@@ -6,7 +6,7 @@ import {
   createModelChoice,
   presentModelChoice,
 } from './model-choice.ts';
-import type { ModelChoiceCandidate, ModelChoiceOutcome } from './model-choice.ts';
+import type { ModelChoiceOutcome } from './model-choice.ts';
 import { eligible } from '../models/index.ts';
 import type { Candidate, EligibilityContext, ModelEntry } from '../models/index.ts';
 

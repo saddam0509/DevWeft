@@ -4,7 +4,7 @@
 // (focus, keys); everything testable lives here and in `shell.tsx`'s
 // section table.
 
-import type { GlobalSearchGroup, GlobalSearchKind, GlobalSearchResult, TaskSummary } from './api.ts';
+import type { GlobalSearchKind, GlobalSearchResult, TaskSummary } from './api.ts';
 import { SECTION_IDS, areaOf, type SectionId } from './sections.ts';
 
 export { SECTION_IDS, type SectionId };

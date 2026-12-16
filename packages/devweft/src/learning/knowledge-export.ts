@@ -21,7 +21,6 @@ import type { LearningAssistance } from './instances.ts';
 import { LEARNING_ASSISTANCE_MODES } from './instances.ts';
 import { createPortfolioExporter, reviewPortfolioSelection } from './portfolio-export.ts';
 import type {
-  PortfolioExporterOptions,
   PortfolioExportItem,
   PortfolioExportOutcome,
   PortfolioReview,

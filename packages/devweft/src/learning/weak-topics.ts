@@ -42,8 +42,6 @@ export const WEAKNESS_TRIGGERS = [
 
 export type WeaknessTrigger = (typeof WEAKNESS_TRIGGERS)[number];
 
-const TRIGGER_SET: ReadonlySet<string> = new Set(WEAKNESS_TRIGGERS);
-
 /** Global cadence modes (design D4): off by default, learner-controlled. */
 export const REVISION_GLOBAL_MODES = ['off', 'enabled', 'paused'] as const;
 export type RevisionGlobalMode = (typeof REVISION_GLOBAL_MODES)[number];

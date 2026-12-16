@@ -195,7 +195,7 @@ test('settled seam shape: handleToolCall refuses tools outside the read-first se
 
 test('pack body declaring an MCP tool or naming an external server is refused at load', () => {
   const seam = fakeSeam();
-  const exercise = createMcpExercise({ seam, permission: approveAll });
+  createMcpExercise({ seam, permission: approveAll });
   const declared = admitExercisePackBody({ mcpTools: ['knowledge.search'] });
   assert.equal(declared.status, 'refused');
   if (declared.status === 'refused') {

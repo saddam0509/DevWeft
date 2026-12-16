@@ -20,7 +20,7 @@
 // admission naming the field. Runs obey the absolute sandbox floor
 // (validators L2 sealed; refused below it, naming AC-19's floor, never L0).
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -42,7 +42,6 @@ import {
 } from './educator-authoring.ts';
 import type {
   EducatorAuthoringInput,
-  EducatorAuthoringDeps,
   HiddenValidatorBody,
   HiddenValidatorRegistration,
   HiddenValidatorStore,

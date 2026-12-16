@@ -26,7 +26,7 @@
 // Other modules are imported only through their `index.ts` (checkout).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import {
   createCheckoutProvider,
   hardenedGitArgs,
@@ -698,7 +698,7 @@ export function createContributionPathway(deps: ContributionDeps): ContributionP
     }
   }
 
-  function requestRealPullRequest(input: { fixtureId: string; issueId: string }): ContributionOutcome<never> {
+  function requestRealPullRequest(_input: { fixtureId: string; issueId: string }): ContributionOutcome<never> {
     // Real upstreams are handled by absence (design D2): DevWeft offers no
     // posting path, holds no posting credential, and touches no git/network
     // seam for a real upstream. The learner acts outside DevWeft instead.

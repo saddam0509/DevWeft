@@ -1,8 +1,6 @@
 // Platform vocabulary for scratch professional-skills exercises
 // (task 3.2 split for boundary hygiene): three OSes, closed set, plus
 // the per-platform step variant shapes. No I/O, no imports beyond types.
-import type { CommandRunResult } from './checks.ts';
-
 export type { CommandRunResult } from './checks.ts';
 
 /** The three learner platforms an exercise may declare variants for. */

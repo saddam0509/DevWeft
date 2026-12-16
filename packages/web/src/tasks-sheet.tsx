@@ -11,7 +11,7 @@ import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
 import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { splitMermaidBlocks } from './markdown.ts';
-import { ConversationSection, canSend, composedText } from './conversation.ts';
+import { ConversationSection, composedText } from './conversation.ts';
 import { deferredRestoreReturnFocus } from './focus-return.ts';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -134,7 +134,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
   }, [task.id]);
 
   // Merge: the detail response carries the contract, the summary the timestamps.
-  const shown: TaskDetail = { ...task, ...(detail ?? {}) };
+  const shown: TaskDetail = { ...task, ...detail };
 
   // R-N16: a fenced mermaid block in the task contract renders through the
   // lazy sanitised renderer; without one the sheet is unchanged.

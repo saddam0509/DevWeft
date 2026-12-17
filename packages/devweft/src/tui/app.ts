@@ -87,6 +87,11 @@ import {
   setSteerText,
   cancelSteer,
   submitSteer,
+  beginChat,
+  cancelChat,
+  setChatInput,
+  scrollChat,
+  submitChat,
   detailTaskFor,
   setTasks,
   setTasksForProject,
@@ -1292,6 +1297,44 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       }
       if (key.ctrl !== true && key.meta !== true && key.tab !== true) {
         setState((s) => setSearchText(s, s.searchText + input));
+      }
+      return;
+    }
+    // Focus Chat Mode
+    if (current.chatMode) {
+      if (key.escape === true || (key.ctrl === true && input === 'c')) {
+        setState((s) => cancelChat(s));
+      } else if (key.return === true) {
+        const { state: next, send } = submitChat(current);
+        setState(next);
+        const conversation = props.conversation;
+        if (send && conversation) {
+          void conversation.sendNote(send.taskId, send.text).then(
+            (r) => setState((s) => recordApprovalOutcome(s, r.ok ? STEER_QUEUED : (r.message ?? 'note refused'))),
+            (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'note refused')),
+          );
+        }
+      } else if (key.backspace === true || key.delete === true) {
+        setState((s) => setChatInput(s, [...s.chatInput].slice(0, -1).join('')));
+      } else if (key.upArrow === true || input === 'k') {
+        setState((s) => scrollChat(s, -1));
+      } else if (key.downArrow === true || input === 'j') {
+        setState((s) => scrollChat(s, 1));
+      } else if (key.ctrl !== true && key.meta !== true && key.tab !== true) {
+        setState((s) => setChatInput(s, s.chatInput + input));
+      }
+      return;
+    }
+    // Focus Chat Mode: 'c' key opens chat for the focused/selected task
+    // First 'c': focus the task's session (enter-focus behavior if not already focused)
+    // Second 'c' (when already focused): open Focus Chat Mode for that task
+    if (input === 'c' && !current.paletteOpen && !current.filtering && !current.helpOpen && !current.detailOpen && !current.searching && !current.searchOpen) {
+      if (current.focusedTaskId !== null) {
+        // Already focused: open Focus Chat Mode for the focused task
+        setState((s) => beginChat(s, current.focusedTaskId as string));
+      } else {
+        // Not focused: focus the selected task first
+        setState((s) => enterFocus(s));
       }
       return;
     }

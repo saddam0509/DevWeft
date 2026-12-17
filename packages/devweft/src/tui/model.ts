@@ -1469,6 +1469,14 @@ export interface TuiModelState {
   conversationEntries: readonly TuiConversationEntry[] | null;
   /** Steering note input in the footer (R-I05); null = not steering. */
   steering: { taskId: string; text: string } | null;
+  /** Focus Chat Mode: active while the user is in the chat pane (R-I05 chat surface). */
+  chatMode: boolean;
+  /** Task whose conversation is shown in chat mode; null = none selected. */
+  chatTaskId: string | null;
+  /** Text being typed into the chat input field, bounded at 2000 chars. */
+  chatInput: string;
+  /** Conversation scroll offset from the tail (0 = newest entries). */
+  chatScroll: number;
   /** Selected task's own worker-log lines (CORRECTION 1 item 6); empty ⇒ events fallback. */
   taskLogLines: readonly string[];
   /** Task the log pane is showing (item 6). */
@@ -1668,6 +1676,10 @@ export function createTuiModel(): TuiModelState {
     conversationTaskId: null,
     conversationEntries: null,
     steering: null,
+    chatMode: false,
+    chatTaskId: null,
+    chatInput: '',
+    chatScroll: 0,
     taskLogLines: [],
     logTaskId: null,
     systemChanges: 0,
@@ -4476,6 +4488,114 @@ export function conversationRowsFor(state: TuiModelState, taskId: string, width:
   return out;
 }
 
+/** Focus Chat Mode (R-I05 chat surface) -------------------------------------------------- */
+
+/** Begin Focus Chat Mode for a task: active pane, selected task, empty input/scroll. */
+export function beginChat(state: TuiModelState, taskId: string): TuiModelState {
+  return {
+    ...state,
+    chatMode: true,
+    chatTaskId: taskId,
+    chatInput: '',
+    chatScroll: 0,
+    approvalMessage: null,
+  };
+}
+
+/** Cancel Focus Chat Mode: reset chat fields, back to normal Mission Control view. */
+export function cancelChat(state: TuiModelState): TuiModelState {
+  if (!state.chatMode && state.chatInput === '' && state.chatTaskId === null && state.chatScroll === 0) return state;
+  return {
+    ...state,
+    chatMode: false,
+    chatTaskId: null,
+    chatInput: '',
+    chatScroll: 0,
+    approvalMessage: null,
+  };
+}
+
+/** Type into the chat input: oneLine sanitised, capped at STEER_NOTE_MAX (2000 chars). */
+export function setChatInput(state: TuiModelState, text: string): TuiModelState {
+  return { ...state, chatInput: oneLine(text).slice(0, STEER_NOTE_MAX) };
+}
+
+/** Scroll the conversation by delta: up grows the scroll offset (toward history),
+ * down shrinks it; clamped at 0 (tail) and the entry count minus one. */
+export function scrollChat(state: TuiModelState, delta: number): TuiModelState {
+  const max = Math.max(0, state.chatTaskId === null ? 0 : state.conversationEntries === null ? 0 : state.conversationEntries.length - 1);
+  const next = Math.min(max, Math.max(0, state.chatScroll - delta));
+  return next === state.chatScroll ? state : { ...state, chatScroll: next };
+}
+
+/** Enter: submit the chat input. Empty/refusal returns `send: null`; non-empty
+ * clears input and returns the send intent for the app to post via sendNote. */
+export function submitChat(state: TuiModelState): { state: TuiModelState; send: { taskId: string; text: string } | null } {
+  if (!state.chatMode || state.chatTaskId === null) return { state, send: null };
+  const text = state.chatInput.trim();
+  if (text === '') return { state, send: null };
+  return { state: { ...state, chatInput: '', chatScroll: 0 }, send: { taskId: state.chatTaskId, text } };
+}
+
+/** Footer input line for chat mode: `chat t1 › text▏`, tail-clipped to `width`. */
+export function chatPromptText(state: TuiModelState, width: number): string {
+  if (!state.chatMode || state.chatTaskId === null) return '';
+  const head = `chat ${sanitize(state.chatTaskId)} › `;
+  const room = Math.max(1, width - displayWidth(head) - 1);
+  const tail = [...state.chatInput].slice(-room).join('');
+  return `${head}${tail}▏`;
+}
+
+/** Render the Focus Chat Mode centre pane: header row, conversation entries
+ * (owner/worker tones, newest last), "No conversation yet" or "No task
+ * selected" states, plus the bottom input hint row. Height caps visible rows. */
+export function chatRowsFor(state: TuiModelState, width: number, height: number): TuiRow[] {
+  const w = Math.max(1, width | 0);
+  const h = Math.max(1, height | 0);
+  const out: TuiRow[] = [];
+
+  // No task selected: honest empty state.
+  if (state.chatTaskId === null) {
+    out.push({ segs: [{ text: 'No task selected', tone: 'dim' }] });
+    out.push({ segs: [{ text: 'Open a task and press `c` to open Focus Chat Mode.', tone: 'dim' }] });
+    return out;
+  }
+
+  const task = state.tasks.find((t) => t.id === state.chatTaskId);
+  const header = task === undefined
+    ? `chat ${sanitize(state.chatTaskId)} · unknown`
+    : `chat ${sanitize(state.chatTaskId)} · ${sanitize(task.status)}`;
+  out.push({ segs: [{ text: header, tone: 'label', bold: true }] });
+  if (task !== undefined && isTerminalStatus(task.status)) {
+    out.push({ segs: [{ text: 'task is terminal; no further worker attempt will read a note', tone: 'warn' }] });
+  }
+
+  const entries = state.conversationEntries === null
+    ? null
+    : state.conversationTaskId === state.chatTaskId
+      ? humanConversationEntries(state.conversationEntries)
+      : [];
+
+  if (entries === null) {
+    out.push({ segs: [{ text: 'conversation unavailable', tone: 'dim' }] });
+  } else if (entries.length === 0) {
+    out.push({ segs: [{ text: 'No conversation yet · type below and press Enter to steer', tone: 'dim' }] });
+  } else {
+    // Newest last: scroll offset counts up from the tail, so show the last
+    // (height - 1 - input line) entries ending at the visible window.
+    const bodyRows = Math.max(0, h - 1);
+    const visible = entries.slice(-(bodyRows + state.chatScroll)).slice(0, bodyRows);
+    for (const e of visible) {
+      const tone: TuiSeg['tone'] = e.kind === 'note' ? 'accent' : 'plain';
+      out.push({ segs: truncateSegs([{ text: conversationLine(e), tone }], w) });
+    }
+  }
+
+  // Bottom input hint row.
+  out.push({ segs: [{ text: chatPromptText(state, w), tone: 'plain' }] });
+  return out;
+}
+
 /** Set the selected task's worker-log lines (CORRECTION 1 item 6). */
 export function setTaskLog(state: TuiModelState, taskId: string | null, lines: readonly string[]): TuiModelState {
   return {
@@ -6150,6 +6270,14 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
   const title = (text: string): void => { out.push({ segs: truncateSegs([{ text, tone: mainFocused ? 'accent' : 'label', bold: true }], width) }); };
   const line = (segs: TuiSeg[]): void => { out.push({ segs: truncateSegs(segs, width) }); };
   const dim = (text: string): void => line([{ text, tone: 'dim' }]);
+  // Focus Chat Mode override: when chatMode is active, show the chat conversation
+  // in the centre pane, replacing the Mission Control view.
+  if (state.chatMode) {
+    const chatRows = chatRowsFor(state, width, b);
+    // Pad with empty rows to fill the budget (exact-fit invariant)
+    while (chatRows.length < b) chatRows.push({ segs: [] });
+    return chatRows.slice(0, b);
+  }
   // D6 single Enter rule (tui spec 'Enter focus and step-back'): a focused
   // task shows its SESSION card in the centre pane at every view — Enter
   // fills the body with the session, then Enter again steers. Overview

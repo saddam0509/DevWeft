@@ -14,9 +14,9 @@ tools and free-model routes you already have.
 
 Our direction: help learners, creators and engineers move from a real-world
 problem to working software through guided discovery, design, development
-and delivery. Learning missions and optional design integrations are
-planned, not yet available — see [Planned learning
-experience](#planned-learning-experience).
+and delivery. Learning missions are available in the source build (see
+[Learn / Build / Engineer](#learn--build--engineer)); the guided Build
+workflow and hosted learning pilot are still planned.
 
 > **Status:** release 0.1 candidate, source runnable with Node.js 24,
 > Linux verified on real hardware (macOS CI-only, Windows L0 only), owner
@@ -31,7 +31,7 @@ experience](#planned-learning-experience).
 
 [What it does today](#what-it-does-today) ·
 [Learn / Build / Engineer](#learn--build--engineer) ·
-[Planned learning experience](#planned-learning-experience) ·
+[Learning experience](#learning-experience) ·
 [Features & integrations](#features-and-integrations) ·
 [Quick start](#quick-start) ·
 [Architecture](#architecture) ·
@@ -75,9 +75,8 @@ so the layout, counters and event lines are the product's own output.
 ## Learn / Build / Engineer
 
 Three experience presets over one project identity — switch any time
-without data loss. Only the **Engineer** path and the underlying engine
-exist today; **Learn** missions and the guided **Build** workflow are
-planned (see [Planned learning experience](#planned-learning-experience)).
+without data loss. The **Engineer** path and the **Learn** mission layer
+exist today in the source build; the guided **Build** workflow is planned.
 
 ### Engineer — available today
 
@@ -94,40 +93,48 @@ same task engine, review gates and test evidence. The plan is a proposal
 you revise and approve — it never implies consent to external access,
 accounts or deployment. Not implemented yet.
 
-### Learn — planned
+### Learn — available in the source build
 
-Story-led missions (the flagship is *A Better Place to Live*, an
-apartment-maintenance workflow) with progressive guidance, checkpoints
-and evidence-based completion. Learning is embedded in the real workflow —
-research, specification, implementation, testing, local run — not a
-separate tutorial app. No mission is playable yet.
+Story-led missions with checkpoints, hint levels and evidence-based
+progress. The flagship mission, `apartment-maintenance-001` (*A Better
+Place to Live*), ships as a local mission pack that materialises under
+`<data>/missions/` on the first `devweft serve`; the learning layer has
+Web UI and TUI views and CLI commands (`devweft learn status|structure|
+aids|explain …`). Learning is embedded in the real workflow — research,
+specification, implementation, testing, local run — not a separate
+tutorial app.
 
-## Planned learning experience
+Limits: learning state is local-first (no upload); provider-backed
+mentor explanations run only when you configure an eligible model, and
+skip honestly with a reason when none exists. The hosted pilot and PWA
+client are not built, and the mission story text still awaits owner
+approval. Evidence and scope: `PROJECT-STATUS.md` and
+[expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md).
+
+## Learning experience
 
 <details>
-<summary>Planned learning experience — the apartment mission (not yet available)</summary>
+<summary>The apartment mission journey</summary>
 
-**Status: planned, not implemented.** The flagship mission,
-`apartment-maintenance-001` ("A Better Place to Live"), teaches the full
-workflow on a fictional-but-realistic problem: residents report faults in
-a chat group, the manager chases technicians, and the committee wants
-accountability and a monthly expense record. You would discover the
-problem, research alternatives, define an MVP, write an OpenSpec change,
-design, implement with agents, test, run locally, and operate it —
-including a simulated missed visit and a restore drill.
+The flagship mission teaches the full workflow on a
+fictional-but-realistic problem: residents report faults in a chat
+group, the manager chases technicians, and the committee wants
+accountability and a monthly expense record. You discover the problem,
+research alternatives, define an MVP, write an OpenSpec change, design,
+implement with agents, test, run locally, and operate it — including a
+simulated missed visit and a restore drill.
 
 ```
 Discovery → Research → OpenSpec → Design → Implementation → Tests → Run locally → Operate → Portfolio
 ```
 
-It is specified, not built: the [owner brief](docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md)
-(§4 flagship mission, §11 README) and the [expansion
-plan](docs/planning/LEARNING-EXPANSION-PLAN.md) (§5, R-P08) describe the
-intended journey. The local-first route (PWA + local server + SQLite,
-encrypted backups, optional hosted pilot) and its acceptance tests
-(AM-01…AM-10) are defined there; nothing in this section is a runnable
-command today. The mission may not be claimed complete until it exists,
-is tested, and passes its own evidence gates.
+The mission pack, learning primitives, progress, mentor/assistant levels,
+assessment portfolio and debug/playground/career surfaces are integrated
+in the source build; the [owner brief](docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md)
+and [expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md) hold the
+full intended journey. Items that need owner approval or extra tooling
+(story text, interactive TUI recording, hosted pilot) stay open and are
+not claimed as complete.
 
 </details>
 
@@ -145,8 +152,8 @@ is tested, and passes its own evidence gates.
 | Per-attempt MCP tools (`task_complete`, `checkpoint`, `knowledge.search`, `browser.check`) | Supported | Fenced by the attempt's lease | ADR-018 |
 | OpenCode / existing free routing (owner-configured) | Supported via your configuration | DevWeft does not reconfigure your routes | ADR-038 |
 | Packaged SEA binary with embedded web UI | Supported, unsigned | `npm run sea` on Node 26; no published binary yet | [Release readiness](docs/research/evidence/docs-release-reconcile-2026-12-14/RELEASE-READINESS.md) |
-| Learning missions, mentor hints, BYOP planning | Planned | Not implemented; specified in the brief and plan | [Planned learning experience](#planned-learning-experience) |
-| Optional design companions (e.g. OpenDesign) | Planned / evaluation only | No adapter shipped; manual/import paths only | [Expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md) |
+| Learning missions, mentor hints, BYOP planning | Available (source build) / planned (Build, hosted pilot) | Local-first; no upload; provider-backed explanations need your eligible model; story text awaits owner approval | [Learning experience](#learning-experience), `PROJECT-STATUS.md` |
+| Optional design companions (e.g. OpenDesign) | Available (source build) | Catalogue, manual import, MCP specialist gate and TUI palette; no automatic install adapter | [Expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md) |
 
 Claims we do **not** make: no "unlimited AI", no "free forever", no
 "one click to production", no "works on every OS". Free-only means
@@ -171,7 +178,7 @@ dw serve                           # leave running in its own terminal
 dw status
 dw provider list                   # exits 1 by design while the catalogue is missing; enable the opt-in refresh to fill it
 dw project add demo /tmp/dw-repo
-dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"
+dw task plan --project demo --id t1 --change demo --objective "Add a greeting" --acceptance "README greets"
 dw logs --events -f                # follow live events
 ```
 
@@ -239,8 +246,8 @@ Track progress in the [roadmap](ROADMAP.md) and
 
 - [x] Controller, task lifecycle, sandbox levels, Control Center & Mission Control (source build)
 - [ ] Owner acceptance and first tagged release (OA-11/OA-15/OA-17)
-- [ ] Learning missions and guided Build path (planned, specified)
-- [ ] Optional design companions and free-resource catalogue (planned, specified)
+- [x] Learning missions, free-resource catalogue and optional design companions (source build)
+- [ ] Guided Build path and hosted learning pilot (planned, specified)
 
 ## Contributing
 

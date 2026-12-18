@@ -36,7 +36,7 @@ function task(id: string, status: string, attempt = 0): TuiTaskRow {
   return { id, status, projectId: 'p1', branch: `task/${id}`, attempt };
 }
 
-function stateWith(tasks: readonly TuiTaskRow[], selectedId?: string): TuiModelState {
+function stateWith(tasks: readonly TuiTaskRow[], _selectedId?: string): TuiModelState {
   return setTasks(createTuiModel(), tasks);
 }
 

@@ -99,7 +99,6 @@ import {
   setActiveView,
   enterFocus,
   stepBack,
-  setFocusedTask,
   setSearching,
   setNewTaskOpen,
   moveNewTaskPicker,
@@ -110,21 +109,16 @@ import {
   isValidSpecItemId,
   newTaskBody,
   toggleRightPane,
-  setActivePane,
   cycleActivePane,
   setChanges,
   setFiles,
   moveFilesSelection,
   setFilePreview,
-  setHistoryFocus,
   moveHistoryFocus,
   setHistoryTableOpen,
   TUI_FRAME_MS,
   toggleTreeOverlay,
   setTreeOpen,
-  toggleTreeGroup,
-  setPending,
-  setSetupReport,
   setSettings,
   setReviewDiff,
   reviewDiffNav,
@@ -140,7 +134,7 @@ import {
   tuiActionForKey,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiLifecycleActionName, TuiOverviewReading, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiChangeRow, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiOverview, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiChangeRow, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiOverview, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
 import { dashboardFromTasks, overviewKpiRowsFromDashboard, taskCountsFromDashboard } from './dashboard.ts';
 
 /**
@@ -1036,7 +1030,6 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         const selected = current.changes?.[current.newTaskIndex];
         const changeName = selected?.name ?? current.newTaskChangeRaw.trim();
         const specItemId = current.newTaskSpecItemId.trim();
-        const title = current.newTaskTitle.trim();
         const fail = (message: string): void => setState((s) => recordApprovalOutcome(s, message));
         if (selected?.archived === true) {
           fail(`change ${selected.name} is archived — pick an active change`);
@@ -1690,15 +1683,6 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'filter-set':
         setState((s) => setFilterText(s, action.text));
-        break;
-      case 'search-open':
-        setState((s) => setSearchOpen(s, action.open));
-        break;
-      case 'search-set':
-        // Move sentinels (keymapper) + literal query extension.
-        if (action.text === '__move-up__') setState((s) => moveSearchSelection(s, -1));
-        else if (action.text === '__move-down__') setState((s) => moveSearchSelection(s, 1));
-        else setState((s) => setSearchText(s, s.searchText + action.text));
         break;
       case 'search-choose': {
         // `index -1` = the highlighted row (set by the keymapper); the

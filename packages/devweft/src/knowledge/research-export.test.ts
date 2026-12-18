@@ -182,7 +182,7 @@ test('manifest is deterministic: selection order and duplicates do not change it
     // Entries are ordered by hash, independent of the caller's order.
     assert.deepEqual(
       forward.entries.map((e) => e.hash),
-      [...forward.entries.map((e) => e.hash)].sort(),
+      forward.entries.map((e) => e.hash).sort(),
     );
     assert.equal(forward.entries.length, 2);
   } finally {

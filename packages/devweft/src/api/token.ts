@@ -2,7 +2,14 @@
 // back to prove contents; a wider pre-existing mode is tightened on POSIX.
 // Node built-ins only; no network calls.
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+
+const CREATE_RACE_RETRIES = 50;
+const CREATE_RACE_DELAY_MS = 10;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 import { dirname } from 'node:path';
 import { ApiError } from './types.ts';
 
@@ -60,20 +67,27 @@ export function requireBearerToken(tokenFile: string): string {
   try {
     writeFileSync(tokenFile, `${token}\n`, { mode: 0o600, flag: 'wx' });
   } catch (err) {
-    // Lost a create race: another process wrote the file first. Clean up
-    // nothing; read back the winner's token below.
+    // Lost a create race: another process created the file first. Never
+    // remove it. Read the winner's token; retry briefly in case the winner
+    // has created the file but not finished writing the contents.
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') {
       throw new ApiError(`failed to create bearer token file ${tokenFile}: ${err instanceof Error ? err.message : String(err)}`, 'bad-token-file', 500);
     }
-    try {
-      unlinkSync(tokenFile);
-    } catch {
-      // best effort; the read-back below is the source of truth
-    }
   }
-  const created = readTokenFile(tokenFile);
+  let created = readTokenFile(tokenFile);
+  for (let i = 0; created === null && i < CREATE_RACE_RETRIES; i += 1) {
+    sleepSync(CREATE_RACE_DELAY_MS);
+    created = readTokenFile(tokenFile);
+  }
   if (created === null) {
     throw new ApiError(`bearer token file ${tokenFile} could not be created`, 'bad-token-file', 500);
+  }
+  if (isPosix()) {
+    try {
+      if ((statSync(tokenFile).mode & 0o777) !== 0o600) chmodSync(tokenFile, 0o600);
+    } catch {
+      // Tightening is best-effort; the token was already read.
+    }
   }
   return created;
 }

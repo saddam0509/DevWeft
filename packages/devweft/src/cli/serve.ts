@@ -5659,14 +5659,23 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   if (dispatchOpts !== null) {
     const snapshot = activeHandler.discoveryService().cached() ?? (await activeHandler.discoveryService().scan(false));
     const opencodePath = resolveCliCommand('opencode');
+    // Seed discovered agents at the level this host can actually run: L1
+    // when the sandbox supports it, otherwise the serve-selected L0. A
+    // hardcoded L1 made every discovered agent fail closed with
+    // `sandbox-unavailable` on hosts without bubblewrap (including the
+    // documented fake-runner path and Windows/WSL L0 hosts).
+    const seedSandbox = dispatchOpts?.sandbox ?? createSandboxBackend();
+    const seedLevels = await seedSandbox.levels();
+    const hostSeedLevel: SandboxLevel = seedLevels.some((i) => i.level === 'L1' && i.available) ? 'L1' : 'L0';
+    const discoveredLevel: SandboxLevel = dispatchOpts?.level ?? hostSeedLevel;
     const discovered = snapshot.agents
       .filter((a) => a.installed)
       .flatMap((a): Array<{ id: string; kind: 'discovered'; command: string[]; sandboxLevel: string }> => {
-        if (a.id === 'opencode') return [{ id: 'opencode', kind: 'discovered', command: [opencodePath], sandboxLevel: 'L1' }];
-        if (a.id === 'claude-code' && a.path !== null) return [{ id: 'claude-code', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
-        if (a.id === 'codex' && a.path !== null) return [{ id: 'codex', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
-        if (a.id === 'gemini-cli' && a.path !== null) return [{ id: 'gemini-cli', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
-        if (a.id === 'cursor-agent' && a.path !== null) return [{ id: 'cursor-agent', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
+        if (a.id === 'opencode') return [{ id: 'opencode', kind: 'discovered', command: [opencodePath], sandboxLevel: discoveredLevel }];
+        if (a.id === 'claude-code' && a.path !== null) return [{ id: 'claude-code', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
+        if (a.id === 'codex' && a.path !== null) return [{ id: 'codex', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
+        if (a.id === 'gemini-cli' && a.path !== null) return [{ id: 'gemini-cli', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
+        if (a.id === 'cursor-agent' && a.path !== null) return [{ id: 'cursor-agent', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
         return [];
       });
     if (discovered.length > 0) {

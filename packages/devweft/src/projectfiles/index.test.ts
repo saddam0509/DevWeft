@@ -1,11 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
-
-const mkfifoSync = (path: string) => execFileSync('mkfifo', [path]);
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
@@ -229,8 +226,8 @@ test('openInEditor: unset refuses naming set editor.command (nothing spawned); c
 
     const events = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'file-opened-in-editor');
     assert.equal(events.length, 1);
-    assert.equal((events[0]?.payload as { path?: string }).path, 'tracked.txt');
-    assert.equal((events[0]?.payload as { argvHead?: string }).argvHead, 'my-editor');
+    assert.equal((events[0]?.payload as { path?: string } | undefined)?.path, 'tracked.txt');
+    assert.equal((events[0]?.payload as { argvHead?: string } | undefined)?.argvHead, 'my-editor');
 
     // Non-member never reaches the editor.
     const evil = await configured.openInEditor({ projectId: 'p1', path: '.env', actor: 'cli' });

@@ -19,7 +19,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
-import { extname, isAbsolute, join, resolve, sep } from 'node:path';
+import { extname, isAbsolute, join, sep } from 'node:path';
 import { hardenedGitArgs, hardenedGitEnv } from '../checkout/index.ts';
 import { SECRET_PATTERNS } from '../vault/index.ts';
 import { createRedactor } from '../log/index.ts';

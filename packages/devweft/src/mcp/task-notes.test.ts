@@ -47,8 +47,8 @@ test('task.notes returns only this task\'s undelivered notes, once, and records 
     assert.equal(cp.data?.pendingNotes, 1);
     // A caller-supplied task id is ignored.
     const got = await handleToolCall(w.ctx, 'task.notes', { taskId: 't2' });
-    assert.deepEqual((got.data?.notes as Array<{ text: string }>).map((n) => n.text), ['use tabs']);
-    assert.ok(!got.text.includes('SECRET-OTHER-TASK'));
+    assert.deepEqual(((got.data?.notes as Array<{ text: string }> | undefined) ?? []).map((n) => n.text), ['use tabs']);
+    assert.ok(!(got.text ?? '').includes('SECRET-OTHER-TASK'));
     const again = await handleToolCall(w.ctx, 'task.notes', {});
     assert.deepEqual(again.data?.notes, []);
     assert.equal(listTaskNotes(w.store, 't1')[0]?.delivered, true);

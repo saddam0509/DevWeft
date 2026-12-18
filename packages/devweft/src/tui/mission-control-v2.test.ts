@@ -24,7 +24,6 @@ import {
   createTuiModel,
   displayWidth,
   enterFocus,
-  footerRows,
   frameLines,
   frameRows,
   historyAxisLabel,
@@ -37,7 +36,6 @@ import {
   kpiStripRows,
   kpiTiles,
   inspectorRows,
-  layoutColumnsFor,
   layoutForCols,
   mainViewRows,
   modeLineText,
@@ -64,8 +62,6 @@ import {
   rowText,
   setActiveView,
   setChanges,
-  moveFilesSelection,
-  setFilePreview,
   setFiles,
   setFocusedTask,
   setHistoryFocus,
@@ -85,7 +81,7 @@ import {
   tuiColorFor,
 } from './model.ts';
 import type { TuiOverview, TuiTaskCounts } from './model.ts';
-import { TUI_PALETTE, TUI_THEME_PROPS } from './app.ts';
+import { TUI_THEME_PROPS } from './app.ts';
 import { changesSourceFrom, createTaskFrom, filesSourceFrom, overviewKpiRowsFromDashboard, searchSourceFrom, taskCountsFromDashboard } from './dashboard.ts';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
@@ -266,7 +262,7 @@ test('MC2 round 2: frame is one continuous shared-edge grid — no doubled verti
       // A pane fringe never stands alone at the row edge: body rows open
       // with the outer fringe and close with the outer fringe; KPI rows
       // with their tile grid (8 verticals: 6 shared + the outer pair).
-      if (/^│/.test(line)) {
+      if (line.startsWith('│')) {
         const verticals = (line.match(/│/g) ?? []).length;
         const isKpiRow = rowIdx >= 2 && rowIdx <= 6;
         const maxV = isKpiRow ? 8 : cols >= 160 ? 4 : 3;

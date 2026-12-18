@@ -1,5 +1,14 @@
 # DevWeft — session handover
 
+### 2026-12-18 — release-readiness fixes and live L0 run (freebuff chat branch)
+
+- **Scope:** `freebuff/fae827f00fdd7c6d77e7c4dd` at base `1320cf91`; no commit, push or deploy. Plan/report in `docs/planning/PRODUCTION-READINESS-REVIEW-PLAN.md` and `docs/research/evidence/production-readiness-2026-12-18/` (new `FIXES.md`).
+- **Fixed:** F1 token race (no unlink on `EEXIST`; race test); F4 lint 0/763 files; F5 lifecycle stop-seam 6/6 (deterministic `deviceProbe`, dispatcher shutdown in `finally`); F6 watchdog keeps `probe-ack-before-reset` over `notify-suppressed` (292/292); discovered agents seed at the host-available sandbox level (fixes L0-only hosts and the two `project-e2e` dispatch tests); docs/guides/website `task plan --change demo`; README learning/companions status; `cli.test.ts` sets its own Git identity (targeted 5/5 pass).
+- **OpenSpec:** `release-readiness-fixes` added (strict valid); `tui-lifecycle-commands`, `cli-task-lifecycle-subcommands`, `gap-analysis-uncommitted` archived after ticking; `--all --strict` 63/63.
+- **Checks:** lint 0, typecheck 0, targeted 41/41, website:test 191/0/2 skipped, web:build ok. Full `npm run check` first run: 3874 tests, 3817 pass, 11 fail, 46 skipped; 4 failures were the pre-fix discovered-level bug (re-run green after fix), 7 are container limits (no `bwrap`; process-group kill). No clean full-suite on this host.
+- **Live run:** `serve --port 3000`, scratch home `/tmp/devweft-live`, project `demo` with tasks `t1`–`t3`, custom-cli L0 worker calling `task_complete` over the attempt socket; tasks reached `awaiting-review` (attempt 2 via `backup/fake-runner`), commits on `task/t1-t1`…`task/t3-t3`, `main` unchanged; `task review t1` → `reviewed`. TUI PTY: Review 2 · Done 1 · Pass 1/1. Web UI not visually verified (chat browser blocks localhost; preview host 421; no Playwright browser); API `/v1/tasks` matches TUI.
+- **Next:** owner decisions on F2/F3/F9/F10/F11/F12 and the existing gates; optionally rerun full `npm run check` on a Linux host with `bwrap`.
+
 ### 2026-12-15 (afternoon) — OpenCode architect seat (epoch 18); R-J05a/R-J05d/e/f + R-P01c + R-P04b integrated
 
 - **Lease:** epoch **18**, `b0d52d27` / `architect-backup-opencode` on `omniroute/auto/pro-reasoning` (footer verified; best-reasoning failover unused). Cooperative handover from Grok `f1c1843a` per owner order. Hold through **2026-12-22** stays active — do NOT `handback-ready`. Failover: Claude → Codex → Grok → Gemini → OpenCode (`architect-backup-opencode`, quota-exempt). Instructions digest `34fd75de…` acked; `lease check` → matched.

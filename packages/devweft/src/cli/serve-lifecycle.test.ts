@@ -58,11 +58,13 @@ function setup(): Fixture {
   writeFileSync(join(roots.config, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1' }) + '\n', 'utf8');
   const store = openStore(join(roots.data, 'devweft.db'));
   const config = loadConfig({ userFile: join(roots.config, 'config.json') });
-  const handler = new ServeHandler(store, config, 'cli', roots.data, roots.config).withCandidates([freeWorker()]);
+  // Deterministic probe: the live device probe can report capacity 1 on a
+  // small host, which would starve these fixtures of leases.
+  const handler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
+    deviceProbe: () => ({ platform: 'linux', arch: 'x64', totalRamMb: 16384, freeRamMb: 8192, cpus: 8, load1: 0, freeDiskBytes: 64 * 1024 ** 3, gpus: [], tools: [] }),
+  }).withCandidates([freeWorker()]);
   handler.registerProject('p1');
   const controller = handler.controllerForDispatch();
-  // Training consent so the free candidate leases in tick-based flows.
-  controller.createTask({ id: 'seed', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
   return {
     home, roots, store, handler, controller,
     cleanup() { store.close(); rmSync(home, { recursive: true, force: true }); },
@@ -268,9 +270,10 @@ class FakeBackend implements ExecutionBackend {
 
 test('R-N01 stop seam: cancel-running stops once, exactly one transition, lease released', async () => {
   const f = setup();
+  let dispatcher: ReturnType<typeof createServeDispatcher> | undefined;
   try {
     const backend = new FakeBackend(f.controller);
-    const dispatcher = createServeDispatcher({
+    const d = createServeDispatcher({
       store: f.store,
       controller: f.controller,
       logger: createLogger({ filePath: join(f.roots.data, 'logs', 'controller.jsonl'), tasksRoot: join(f.roots.data, 'logs', 'tasks') }),
@@ -293,12 +296,13 @@ test('R-N01 stop seam: cancel-running stops once, exactly one transition, lease 
         async remove() {},
       },
     });
-    f.handler.attachStopAttempt(async (taskId, reason) => (await dispatcher.stopAttempt(taskId, reason)).stopped);
+    dispatcher = d;
+    f.handler.attachStopAttempt(async (taskId, reason) => (await d.stopAttempt(taskId, reason)).stopped);
     f.controller.createTask({ id: 't-run', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
     f.controller.tick();
     // dispatchLeased resolves only once launched attempts exit; the fake
     // handle exits on stop, so launch without awaiting and poll for running.
-    const dispatchPromise = dispatcher.dispatchLeased();
+    const dispatchPromise = d.dispatchLeased();
     await waitFor(() => f.store.getTask('t-run')?.status === 'running');
     assert.equal(backend.handles.has('t-run'), true);
     const res = await req(f, 't-run', { command: 'cancel', reason: 'stop now' });
@@ -313,16 +317,19 @@ test('R-N01 stop seam: cancel-running stops once, exactly one transition, lease 
     assert.equal(backend.stops.length >= 1, true);
     assert.equal(f.store.currentLease('t-run')?.expiry !== undefined ? f.store.currentLease('t-run') : null, null);
     await Promise.race([dispatchPromise, sleep(1000)]);
-    await dispatcher.shutdown().catch(() => undefined);
     dispatchPromise.catch(() => undefined);
-  } finally { f.cleanup(); }
+  } finally {
+    await dispatcher?.shutdown().catch(() => undefined);
+    f.cleanup();
+  }
 });
 
 test('R-N01 stop seam: pause-running -> checkpointed + resume prompt note', async () => {
   const f = setup();
+  let dispatcher: ReturnType<typeof createServeDispatcher> | undefined;
   try {
     const backend = new FakeBackend(f.controller);
-    const dispatcher = createServeDispatcher({
+    const d = createServeDispatcher({
       store: f.store,
       controller: f.controller,
       logger: createLogger({ filePath: join(f.roots.data, 'logs', 'controller.jsonl'), tasksRoot: join(f.roots.data, 'logs', 'tasks') }),
@@ -345,10 +352,11 @@ test('R-N01 stop seam: pause-running -> checkpointed + resume prompt note', asyn
         async remove() {},
       },
     });
-    f.handler.attachStopAttempt(async (taskId, reason) => (await dispatcher.stopAttempt(taskId, reason)).stopped);
+    dispatcher = d;
+    f.handler.attachStopAttempt(async (taskId, reason) => (await d.stopAttempt(taskId, reason)).stopped);
     f.controller.createTask({ id: 't-pause', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
     f.controller.tick();
-    const firstDispatch = dispatcher.dispatchLeased();
+    const firstDispatch = d.dispatchLeased();
     await waitFor(() => f.store.getTask('t-pause')?.status === 'running');
     const res = await req(f, 't-pause', { command: 'pause' });
     assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -366,13 +374,15 @@ test('R-N01 stop seam: pause-running -> checkpointed + resume prompt note', asyn
     f.controller.tick();
     f.controller.tick();
     backend.prompts.length = 0;
-    const secondDispatch = dispatcher.dispatchLeased();
+    const secondDispatch = d.dispatchLeased();
     await waitFor(() => backend.prompts.length > 0);
     assert.match(backend.prompts.join('\n'), /Resumed after owner pause\./);
     await Promise.race([secondDispatch, sleep(1000)]);
     secondDispatch.catch(() => undefined);
-    await dispatcher.shutdown().catch(() => undefined);
-  } finally { f.cleanup(); }
+  } finally {
+    await dispatcher?.shutdown().catch(() => undefined);
+    f.cleanup();
+  }
 });
 
 test('R-N01 API: read-scope remote principal gets 403 on lifecycle commands (admission)', async () => {

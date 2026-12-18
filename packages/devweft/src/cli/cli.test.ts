@@ -25,7 +25,16 @@ function runCli(args: string[], options: { env?: Record<string, string>; cwd?: s
   return new Promise((resolvePromise) => {
     const child: ChildProcess = spawn(process.execPath, [MAIN, ...args], {
       cwd: options.cwd ?? REPO_ROOT,
-      env: { ...process.env, ...options.env },
+      // Host-independent Git identity: these tests run real git commits and
+      // must not depend on the developer's global git config.
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'DevWeft Test',
+        GIT_AUTHOR_EMAIL: 'test@devweft.local',
+        GIT_COMMITTER_NAME: 'DevWeft Test',
+        GIT_COMMITTER_EMAIL: 'test@devweft.local',
+        ...options.env,
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -66,6 +75,9 @@ async function seedTestProject(home: string): Promise<void> {
     const git = (...args: string[]) =>
       spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
     assert.equal(git('init', '-q', '-b', 'main').status, 0);
+    // Repo-local identity: never depend on the host's global git config.
+    assert.equal(git('config', 'user.name', 'DevWeft Test').status, 0);
+    assert.equal(git('config', 'user.email', 'test@devweft.local').status, 0);
     writeFileSync(join(repo, 'README.md'), 'test project\n');
     assert.equal(git('add', '.').status, 0);
     const commit = spawnSync('git', ['-C', repo, 'commit', '-q', '-m', 'init', '--author=Test <test@localhost>'], { encoding: 'utf8' });
@@ -86,7 +98,14 @@ async function startServe(home: string, extraArgs: string[] = []): Promise<Serve
   await seedTestProject(home);
   const child: ChildProcess = spawn(process.execPath, [MAIN, 'serve', ...extraArgs], {
     cwd: REPO_ROOT,
-    env: { ...process.env, DEVWEFT_HOME: home },
+    env: {
+      ...process.env,
+      DEVWEFT_HOME: home,
+      GIT_AUTHOR_NAME: 'DevWeft Test',
+      GIT_AUTHOR_EMAIL: 'test@devweft.local',
+      GIT_COMMITTER_NAME: 'DevWeft Test',
+      GIT_COMMITTER_EMAIL: 'test@devweft.local',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

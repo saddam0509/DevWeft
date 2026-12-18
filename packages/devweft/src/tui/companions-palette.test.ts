@@ -17,7 +17,6 @@ import {
   rowText,
   setCompanionRows,
   setCompanionsOpen,
-  setPaletteOpen,
   setPaletteText,
   tuiActionForKey,
   type TuiCompanionRow,
@@ -68,7 +67,7 @@ test('companions picker opens only with rows and walks them by keyboard', () => 
 });
 
 test('Esc closes the companions picker before the palette or anything else', () => {
-  const state = setCompanionsOpen(setCompanionRows(createTuiModel(), ROWS), true);
+  setCompanionsOpen(setCompanionRows(createTuiModel(), ROWS), true);
   const mc = { companionsOpen: true, paletteOpen: true };
   assert.deepEqual(tuiActionForKey('', { escape: true }, 'tasks', false, mc), { type: 'companion-pick-cancel' });
   assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'tasks', false, mc), { type: 'companion-pick-move', delta: 1 });

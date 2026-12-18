@@ -118,7 +118,7 @@ Register the scratch repository and plan a task against it:
 
 ```bash
 dw project add demo /tmp/dw-repo
-dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"
+dw task plan --project demo --id t1 --change demo --objective "Add a greeting" --acceptance "README greets"
 dw logs --events -f   # follows live events; Ctrl-C to stop
 ```
 

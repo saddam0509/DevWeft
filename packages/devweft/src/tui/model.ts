@@ -5332,7 +5332,7 @@ export function treeGroupRows(state: TuiModelState, width: number, nowMs: number
       arr.push(t);
       byProject.set(t.projectId, arr);
     }
-    for (const [projectId, list] of byProject) {
+    for (const list of byProject.values()) {
       // Multi-project: names BOTH the group header and each row's project
       // prefix (`beta/ t2 …`), so a second project's task is identifiable
       // even when its group header scrolled off (CORRECTION 2 item 1). The
@@ -5814,11 +5814,9 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   const holderTxt = architectHeaderText(state, true);
   const epochTxt = architectHeaderText(state, false);
   const segsW = (segs: readonly TuiSeg[]): number => segs.reduce((n, s) => n + displayWidth(s.text), 0);
-  const pillW = segsW(pill);
   const clockSegs: TuiSeg[] = [{ text: ` ${time}`, tone: 'label' }];
   const clockW = segsW(clockSegs);
   const fixturesSegs: TuiSeg[] = state.dashboardUnavailable ? [{ text: ' (fixtures)', tone: 'dim' }] : [];
-  const fixturesW = segsW(fixturesSegs);
   const wmW = segsW(wordmarkSegs);
   // Centre cluster (C): `Project <name>` then branch, then target branch.
   // Target comes from the held state only when a field carries it; the
@@ -6046,13 +6044,11 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'stan
     // R-N11 (D-2): `q` closes Help here — it must never read as quit.
     return [{ segs: [{ text: '?', tone: 'key', bold: true }, { text: ' close help · ', tone: 'dim' }, { text: 'Esc', tone: 'key', bold: true }, { text: ' close · ', tone: 'dim' }, { text: 'q', tone: 'key', bold: true }, { text: ' close help', tone: 'dim' }] }];
   }
-  const chip = (label: string): TuiSeg[] => [{ text: ' ', tone: 'dim' }, { text: label, tone: 'accent', bold: true }, { text: ' ', tone: 'dim' }];
   const hint = (key: string, word: string): TuiSeg[] => [
     { text: key, tone: 'key', bold: true },
     { text: ` ${word}`, tone: 'dim' },
   ];
   // `f` filters the list (D6); pane expansion is Enter/`focusMode`.
-  const focusHint = hint('f', 'filter');
   const join = (groups: TuiSeg[][]): TuiSeg[] => {
     const out: TuiSeg[] = [];
     groups.forEach((g, i) => {
@@ -6170,7 +6166,6 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'stan
  * payloads (`ctrl … -> …`) are filtered OUT of the Overview feed (they
  * stay in the detail timeline / history table, where they belong). */
 export function taggedEventRows(state: TuiModelState, width: number, maxRows: number): TuiRow[] {
-  const out: TuiRow[] = [];
   const fmt = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   // Tail, not head: the bounded-lines invariant keeps the most recent
   // events visible (the `received N` counter is the true total). Walk the

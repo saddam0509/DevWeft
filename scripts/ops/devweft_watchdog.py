@@ -999,8 +999,15 @@ def _record_quota_refusal(state: dict, name: str | None, sid: str | None,
         by_name = state.setdefault("quota_evidence_by_name", {})
         existing = by_name.get(name)
         if isinstance(existing, dict):
-            existing["last_refusal"] = {"kind": rec["kind"], "reason": reason,
-                                        "t": rec["t"], **({"detail": detail} if detail else {})}
+            prior = existing.get("last_refusal") if isinstance(existing.get("last_refusal"), dict) else {}
+            # notify-suppressed is a delivery status, not a cause: keep the
+            # primary refusal (probe-ack-before-reset / probe-gated) on record
+            # so the more specific evidence is not overwritten.
+            preserve = reason == "notify-suppressed" and prior.get("reason") in (
+                "probe-ack-before-reset", "probe-gated")
+            if not preserve:
+                existing["last_refusal"] = {"kind": rec["kind"], "reason": reason,
+                                            "t": rec["t"], **({"detail": detail} if detail else {})}
             existing["session_id"] = sid or existing.get("session_id")
     log("quota-refusal", **rec)
     return rec

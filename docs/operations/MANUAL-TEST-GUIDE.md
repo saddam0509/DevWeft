@@ -59,7 +59,7 @@ commit and exits (the runbook's scenario 8 setup). Restart `dw serve`, then:
 
 ```bash
 dw project add demo /tmp/dw-repo
-dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"
+dw task plan --project demo --id t1 --change demo --objective "Add a greeting" --acceptance "README greets"
 dw logs --events          # one-shot: prints stored events and exits
 dw logs --events -f       # follows live; Ctrl-C to stop
 ```

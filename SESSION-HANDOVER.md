@@ -489,3 +489,7 @@ Start any new chat by opening the actual repository branch and these documents. 
 ### 2026-12-12 non-blocking scheduling and recovery checkpoint
 
 Epoch 6 remains acknowledged. M12-01 is integrated and #102 closed. Priority recovery passed 131 watchdog tests. Continue with native Grok migration under OA-22 while preserving the existing Cursor session until the replacement is verified. The non-blocking policy is in AGENTS.md and WORKER-PROCEDURE. OpenSpec `ops-nonblocking-development` is validated. Sequence its changes to shared watchdog files after native Grok compatibility. OA-20 remains owner-tracked.
+
+### 2026-12-18 production-pilot checkpoint
+
+Production-pilot findings F3, F9 (unsigned tag release path), F10, F11 and F12 are implemented with evidence in `docs/research/evidence/production-readiness-2026-12-18/PILOT-FIXES.md`; F2 closed by owner decision (open L1 egress, ADR-022 reaffirmed). OpenSpec `production-pilot-readiness` is the change. Remaining work is owner-only: signing keys (OA-9), npm publication decision, RPO/RTO confirmation, acceptance scenarios (OA-11/OA-15/OA-17) and pack freeze (OA-32).

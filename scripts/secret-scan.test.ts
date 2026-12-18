@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanText, scanTree } from './secret-scan.ts';
+import { loadAllowlist, scanText, scanTree, suggestAllowEntries } from './secret-scan.ts';
 
 // Fixture secrets are assembled at runtime so no literal secret ever lands in
 // a committed file the scanner walks (this test file is also excluded).
@@ -17,6 +18,7 @@ const JWT = joinParts('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', '.', 'eyJzdWIiOiIx
 const PRIVATE_KEY_HEADER = joinParts('-----BEGIN ', 'RSA PRIVATE KEY-----');
 const BEARER = joinParts('Authorization: Bearer ', 'aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789');
 const FAKE_PASSWORD = joinParts('hunter', '2'.repeat(10));
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 test('private key header is detected', () => {
   const findings = scanText('key.pem', `data\n${PRIVATE_KEY_HEADER}\nMIIB...`);
@@ -87,7 +89,7 @@ test('scanTree flags a committed .env file but allows .env.example', () => {
     writeFileSync(join(root, '.env.example'), 'TOKEN=placeholder\n');
     writeFileSync(join(root, 'sub', 'app.ts'), `const k = "${AWS_KEY}";\n`);
     writeFileSync(join(root, 'sub', 'clean.ts'), 'export const x = 1;\n');
-    const findings = scanTree(root);
+    const findings = scanTree(root, []);
     assert.ok(findings.some((f) => f.rule === 'env-file' && f.path === '.env'), JSON.stringify(findings));
     assert.ok(!findings.some((f) => f.path === '.env.example'), JSON.stringify(findings));
     assert.ok(findings.some((f) => f.rule === 'aws-access-key-id' && f.path.endsWith('app.ts')), JSON.stringify(findings));
@@ -97,14 +99,53 @@ test('scanTree flags a committed .env file but allows .env.example', () => {
   }
 });
 
-test('scanTree skips test fixtures and research evidence gates (fake secrets by design)', () => {
+test('scanTree reports a canary secret in a test file and in evidence (F10)', () => {
   const root = mkdtempSync(join(tmpdir(), 'devweft-secret-scan-'));
   try {
     mkdirSync(join(root, 'packages', 'p', 'src'), { recursive: true });
     mkdirSync(join(root, 'docs', 'research', 'evidence'), { recursive: true });
-    writeFileSync(join(root, 'packages', 'p', 'src', 'thing.test.ts'), AWS_KEY);
-    writeFileSync(join(root, 'docs', 'research', 'evidence', 'gate.mjs'), PRIVATE_KEY_HEADER);
+    writeFileSync(join(root, 'packages', 'p', 'src', 'thing.test.ts'), `// ${AWS_KEY}\n`);
+    writeFileSync(join(root, 'docs', 'research', 'evidence', 'gate.mjs'), `${PRIVATE_KEY_HEADER}\n`);
+    const findings = scanTree(root, []);
+    assert.ok(findings.some((f) => f.path.endsWith('thing.test.ts') && f.rule === 'aws-access-key-id'), JSON.stringify(findings));
+    assert.ok(findings.some((f) => f.path.endsWith('gate.mjs') && f.rule === 'private-key'), JSON.stringify(findings));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('allowlist suppresses only the exact path, rule and matched value', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-secret-scan-'));
+  try {
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    mkdirSync(join(root, 'packages', 'p', 'src'), { recursive: true });
+    writeFileSync(join(root, 'packages', 'p', 'src', 'fixture.test.ts'), `const key = "${AWS_KEY}";\n`);
+    const allow = [{ path: 'packages/p/src/fixture.test.ts', rule: 'aws-access-key-id', valueSha256: sha256(AWS_KEY), note: 'fake' }];
+    writeFileSync(join(root, 'scripts', 'secret-scan-allowlist.json'), JSON.stringify({ entries: allow }));
     assert.deepEqual(scanTree(root), []);
+    // Same fake value in another file is still reported.
+    writeFileSync(join(root, 'packages', 'p', 'src', 'other.test.ts'), `const key = "${AWS_KEY}";\n`);
+    const findings = scanTree(root);
+    assert.ok(findings.some((f) => f.path.endsWith('other.test.ts')), JSON.stringify(findings));
+    // A different fake value in the allowed file is still reported.
+    writeFileSync(join(root, 'packages', 'p', 'src', 'fixture.test.ts'), `const key = "${joinParts('AKIA', 'ZZZZZZZZZZZZZZZZ')}";\n`);
+    const second = scanTree(root);
+    assert.ok(second.some((f) => f.path.endsWith('fixture.test.ts')), JSON.stringify(second));
+    assert.equal(loadAllowlist(root).length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('suggestAllowEntries hashes matches and never returns plaintext values', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-secret-scan-'));
+  try {
+    mkdirSync(join(root, 'x'), { recursive: true });
+    writeFileSync(join(root, 'x', 'fixture.test.ts'), `const key = "${AWS_KEY}";\n`);
+    const entries = suggestAllowEntries(root);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]!.valueSha256, sha256(AWS_KEY));
+    assert.ok(!JSON.stringify(entries).includes(AWS_KEY));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -120,7 +161,7 @@ test('scanTree skips node_modules, .git and the scanner fixtures', () => {
     writeFileSync(join(root, '.git', 'config'), AWS_KEY);
     writeFileSync(join(root, 'scripts', 'secret-scan.test.ts'), AWS_KEY);
     writeFileSync(join(root, 'scripts', 'secret-scan.ts'), AWS_KEY);
-    assert.deepEqual(scanTree(root), []);
+    assert.deepEqual(scanTree(root, []), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

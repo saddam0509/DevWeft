@@ -89,6 +89,67 @@ test('newestFirst returns the tail window in descending id order (R-U04b re-revi
   store.close();
 });
 
+test('migration 25 indexes events and the history query uses the project/kind/created index (F11)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-store-events-'));
+  try {
+    const file = join(dir, 'devweft.db');
+    const store = openStore(file);
+    store.appendEvent({ projectId: 'p1', kind: 'transition', actor: 'tester', taskId: 't1' });
+    store.close();
+    const raw = new DatabaseSync(file, { readOnly: true });
+    try {
+      const names = raw
+        .prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='events'")
+        .all()
+        .map((r) => r.name as string);
+      for (const idx of [
+        'events_project_id_idx',
+        'events_task_id_idx',
+        'events_project_kind_created_idx',
+        'events_created_at_idx',
+      ]) {
+        assert.ok(names.includes(idx), `missing index ${idx}: ${names.join(',')}`);
+      }
+      const plan = (raw
+        .prepare("EXPLAIN QUERY PLAN SELECT * FROM events WHERE project_id = ? AND kind = 'transition' AND created_at >= ?")
+        .all('p1', 0) as Array<{ detail: string }>)
+        .map((r) => r.detail)
+        .join(' | ');
+      assert.match(plan, /events_project_kind_created_idx/, plan);
+      const prunePlan = (raw
+        .prepare('EXPLAIN QUERY PLAN DELETE FROM events WHERE created_at < ?')
+        .all(0) as Array<{ detail: string }>)
+        .map((r) => r.detail)
+        .join(' | ');
+      assert.match(prunePlan, /events_created_at_idx/, prunePlan);
+    } finally {
+      raw.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('pruneEvents deletes only old events and records one audit event (F11)', () => {
+  let t = 1_000_000;
+  const store = openStore(':memory:', { now: () => t });
+  store.appendEvent({ projectId: 'p1', kind: 'old.a', actor: 'tester' });
+  t = 1_000_100;
+  store.appendEvent({ projectId: 'p1', kind: 'fresh.b', actor: 'tester' });
+  t = 1_000_200;
+  assert.equal(store.pruneEvents(1_000_050), 1);
+  const after = store.listEvents();
+  assert.deepEqual(after.map((e) => e.kind), ['fresh.b', 'events-pruned']);
+  const audit = after[1];
+  assert.ok(audit, 'expected the events-pruned audit event');
+  assert.equal((audit.payload as { deleted?: number }).deleted, 1);
+  // A second prune with nothing old enough deletes nothing and adds no audit event.
+  assert.equal(store.pruneEvents(1_000_050), 0);
+  assert.equal(store.listEvents().length, 2);
+  assert.throws(() => store.pruneEvents(0), /positive epoch-ms/);
+  store.close();
+});
+
 test('foreign keys refuse rows for missing tasks (scenario: Foreign-key violations are refused)', () => {
   const store = openStore(':memory:');
   assert.throws(() => store.addTaskDep({ projectId: 'p1', taskId: 'nope', dependsOnTaskId: 'alsono' }), /FOREIGN KEY/);

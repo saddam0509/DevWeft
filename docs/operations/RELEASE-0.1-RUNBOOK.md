@@ -143,3 +143,22 @@ validation output, and the model's cost/price class showing no paid call.
 
 After the gate and the three scenarios pass, the owner tags and publishes
 the artefacts from `build <out>`. No agent tags, publishes or signs.
+
+A `v*` tag runs `.github/workflows/release.yml`: it runs lint, typecheck,
+web build, licence and secret gates, builds the release artefacts and the
+SEA binary, smoke-tests the binary, writes one `SHA256SUMS` and attaches
+the files to a GitHub Release marked **unsigned**.
+
+Still owner-held and not automated:
+
+- code signing and notarization (OA-9);
+- npm publication — `packages/devweft/package.json` is `private: true` and
+  there is no publish job or registry token;
+- acceptance sign-off (OA-11/OA-15/OA-17) before the tag.
+
+Supported platforms: full checks run on Ubuntu CI only; macOS and Windows
+CI jobs cover the sandbox, vault and ACL subsets (Windows is L0 only).
+Release artefacts are built and smoke-tested on Linux. The source and npm
+paths need Node 24+; the SEA build needs Node 26. See
+[BACKUP-RESTORE](BACKUP-RESTORE.md) for the pre-upgrade backup and rollback
+steps.

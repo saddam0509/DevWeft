@@ -1,0 +1,63 @@
+name: Release
+
+# Tag-driven release build (F9, release-readiness-fixes follow-up). Produces
+# the unsigned SEA binary and the npm-pack tarball with a single SHA256SUMS
+# file and attaches them to a GitHub Release. It does NOT publish to npm and
+# does NOT sign: both need the owner decision and keys (OA-9, OA-11).
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release (unsigned, checksummed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Gates
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run web:build
+          node scripts/release.ts check
+          node scripts/secret-scan.ts
+      - name: Build release artefacts (tarball, SBOM, notices check)
+        run: node scripts/release.ts build dist/release
+      - name: Switch to Node 26 for the SEA build
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+      - name: Build SEA binary
+        run: npm run sea
+      - name: SEA smoke tests
+        run: |
+          ./dist/devweft --version
+          ./dist/devweft doctor --json
+          node scripts/sea-smoke.mjs ./dist/devweft
+      - name: Package artefacts with one checksum file
+        run: |
+          cp dist/devweft dist/release/devweft-linux-x64
+          cd dist/release
+          rm -f SHA256SUMS
+          sha256sum * | sort -k2 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+      - name: Attach artefacts to the GitHub Release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/release/* \
+            --title "DevWeft ${GITHUB_REF_NAME} (unsigned)" \
+            --notes "Unsigned build. Verify files with: sha256sum -c SHA256SUMS. Code signing (OA-9) and npm publication are not part of this workflow."

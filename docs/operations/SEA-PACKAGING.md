@@ -81,15 +81,27 @@ npm run sea       # with Node 26 on PATH (or: node scripts/sea.ts --node /path/t
 | macOS x64 | **No** (Node SEA does not support it, ADR-016) | npm package only |
 | Alpine / s390x and others | No (ADR-023) | npm package |
 
-The npm package is first-class, not a degraded fallback: `npm install`
-gives the same `devweft` command on any Node 24+ system, including macOS
-x64. On an unsupported platform `npm run sea` refuses without writing a
-partial artefact and names the npm package as the path. CI builds and
-smoke-tests the SEA on ubuntu-latest only; Windows/macOS SEA builds are the
-documented ADR-023 path and are CI-gated later by owner decision.
+The npm workspace package (`packages/devweft`) is intended as the
+first-class fallback for platforms without SEA (including macOS x64): it
+runs the same `devweft` command on any Node 24+ system. Today the package
+is marked `private: true` in `packages/devweft/package.json` and no npm
+publish job exists, so **no npm package is published yet**; the only built
+release artefacts are the unsigned SEA binary and an npm-pack tarball
+(`.tgz`) from `node scripts/release.ts build <out>` (also built by the
+`Release` workflow on `v*` tags). Publishing to npm needs an owner decision
+and a registry token; until then install from source on Node 24+ or use
+the SEA binary. On an unsupported platform `npm run sea` refuses without
+writing a partial artefact. CI builds and smoke-tests the SEA on
+ubuntu-latest only; Windows/macOS SEA builds remain the documented ADR-023
+path and are CI-gated later by owner decision.
 
 ## Unsigned builds
 
 SEA artefacts built here are **unsigned**. Code signing is owner-held
-(OA-9) and no signing, notarization or upload step exists in this
-repository; verify a downloaded binary against its `SHA256SUMS` entry.
+(OA-9); no signing, notarization or npm upload step exists in this
+repository. The tag-driven `Release` workflow
+(`.github/workflows/release.yml`) builds the SEA binary and the release
+artefacts, writes one sorted `SHA256SUMS` covering every file and attaches
+them to a GitHub Release. Verify a downloaded binary against its
+`SHA256SUMS` entry (`sha256sum -c SHA256SUMS`). Owner acceptance
+(OA-11/OA-15/OA-17) still gates the first tag.

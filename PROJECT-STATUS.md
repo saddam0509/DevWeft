@@ -222,3 +222,10 @@ Read the branch HEAD (not main) at the start of each new session. Confirm it bef
 The research is selective source inspection and documentation review, not a complete audit of all repositories, security certification, compatibility test or runtime benchmark. The register is a candidate inventory, not a dependency lockfile. No application has been implemented. Exact source versions, integration costs, OS support and provider terms remain to be resolved. No private customer data, account details or logs are included in the public repository.
 
 Priority-recovery review passed 131 watchdog tests, including isolated planner and transition-writer fixtures. Native Grok cutover follows this integration.
+
+### 2026-12-18 production-pilot checkpoint
+
+- OpenSpec change `production-pilot-readiness` (F2/F3/F9/F10/F11/F12): backup/verify/restore CLI + drill + `docs/operations/BACKUP-RESTORE.md`; secret scan now covers tests and evidence with a hashed fake-fixture allowlist (`scripts/secret-scan-allowlist.json`); migration 25 adds event indexes and `devweft events prune`; tag release workflow builds unsigned checksummed artefacts; README/docs platform claims aligned.
+- Owner decision: L1 worker egress stays open (ADR-022 reaffirmed); L2 stays sealed.
+- Evidence: `docs/research/evidence/production-readiness-2026-12-18/PILOT-FIXES.md`.
+- Owner items still open: OA-9 signing, npm publication decision, RPO/RTO confirmation, OA-11/OA-15/OA-17 acceptance, OA-32 pack freeze.

@@ -12,6 +12,17 @@ import type { Store as StoreImpl } from './store.ts';
 export { LATEST_SCHEMA_VERSION, MIGRATIONS } from './store.ts';
 export { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from './store.ts';
 export { MigrationError, StaleTokenError, StoreError, REMOTE_SCOPES, KNOWLEDGE_ENTRY_KIND_SET, KNOWLEDGE_ENTRY_ORIGIN_SET } from './types.ts';
+export {
+  checksumFile,
+  createBackup,
+  defaultBackupFile,
+  inspectStoreFile,
+  restoreBackup,
+  sidecarPath,
+  verifyBackup,
+  verifyStoreFile,
+} from './backup.ts';
+export type { BackupCounts, BackupResult } from './backup.ts';
 export type {
   // --- M8-04 project registry (migration 13) ---
   AddProjectInput,

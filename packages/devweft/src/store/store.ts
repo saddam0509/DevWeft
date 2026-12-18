@@ -833,6 +833,28 @@ CREATE TABLE knowledge_index_rows (
 CREATE INDEX knowledge_index_rows_project_idx ON knowledge_index_rows(project_ref, entry_id);
 `;
 
+/**
+ * Schema version 25 (production-pilot-readiness, F11): indexes for the event
+ * history access paths — project replay, task history, project history by
+ * kind/time, and retention pruning by created_at. Additive only; no data is
+ * rewritten.
+ */
+const MIGRATION_25_SQL = `
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT,
+  task_id TEXT,
+  kind TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  payload_json TEXT,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX events_project_id_idx ON events(project_id, id);
+CREATE INDEX events_task_id_idx ON events(task_id, id);
+CREATE INDEX events_project_kind_created_idx ON events(project_id, kind, created_at);
+CREATE INDEX events_created_at_idx ON events(created_at);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -874,6 +896,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 23, sql: MIGRATION_23_SQL },
   // R-Q08c1 2.1: learner-owned knowledge entries (migration 24).
   { version: 24, sql: MIGRATION_24_SQL },
+  // production-pilot-readiness (F11): event history indexes (migration 25).
+  { version: 25, sql: MIGRATION_25_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1669,6 +1693,12 @@ export interface Store {
   appendEvent(input: AppendEventInput): number;
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
   listEvents(input?: ListEventsInput): StoredEvent[];
+  /**
+   * Retention prune (F11): delete events created before `before` (epoch ms)
+   * and append one `events-pruned` audit event when rows were deleted. Returns
+   * the number of deleted events. One transaction; callers choose the policy.
+   */
+  pruneEvents(before: number): number;
   /**
    * Atomically replace the whole `catalogue_snapshot` set (M2-01, migration 4):
    * all rows are deleted and re-inserted with `snapshotAt` in one transaction,
@@ -4077,6 +4107,21 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const order = input.newestFirst === true ? ' ORDER BY id DESC' : ' ORDER BY id';
       const rows = db.prepare(`SELECT * FROM events${where}${order}${limit}`).all(...params) as unknown as EventDbRow[];
       return rows.map(toEvent);
+    },
+
+    pruneEvents(before: number): number {
+      assertOpen();
+      if (!Number.isFinite(before) || before <= 0) {
+        throw new StoreError(`pruneEvents: before must be a positive epoch-ms timestamp, got ${String(before)}`);
+      }
+      return withTransaction(() => {
+        const info = db.prepare('DELETE FROM events WHERE created_at < ?').run(before);
+        const deleted = Number(info.changes);
+        if (deleted > 0) {
+          appendEventInternal({ kind: 'events-pruned', actor: 'maintenance', payload: { before, deleted } });
+        }
+        return deleted;
+      });
     },
 
     replaceCatalogueSnapshot(rows: readonly CatalogueSnapshotInput[], snapshotAt: number): void {

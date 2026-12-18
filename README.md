@@ -151,7 +151,8 @@ not claimed as complete.
 | Web UI (Control Center) & Terminal UI (Mission Control) | Supported | Source build; phones get a bottom bar; TUI degrades outside a TTY | Screenshots above |
 | Per-attempt MCP tools (`task_complete`, `checkpoint`, `knowledge.search`, `browser.check`) | Supported | Fenced by the attempt's lease | ADR-018 |
 | OpenCode / existing free routing (owner-configured) | Supported via your configuration | DevWeft does not reconfigure your routes | ADR-038 |
-| Packaged SEA binary with embedded web UI | Supported, unsigned | `npm run sea` on Node 26; no published binary yet | [Release readiness](docs/research/evidence/docs-release-reconcile-2026-12-14/RELEASE-READINESS.md) |
+| Packaged SEA binary with embedded web UI | Supported, unsigned | `npm run sea` on Node 26; `v*` tags build unsigned binary + tarball + `SHA256SUMS` via the Release workflow (no published binary or npm package yet) | [SEA packaging](docs/operations/SEA-PACKAGING.md) |
+| Backup, verify, restore and event retention | Supported | Local CLI; `backup restore` needs the controller stopped; covers the store, not evidence files or keys | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
 | Learning missions, mentor hints, BYOP planning | Available (source build) / planned (Build, hosted pilot) | Local-first; no upload; provider-backed explanations need your eligible model; story text awaits owner approval | [Learning experience](#learning-experience), `PROJECT-STATUS.md` |
 | Optional design companions (e.g. OpenDesign) | Available (source build) | Catalogue, manual import, MCP specialist gate and TUI palette; no automatic install adapter | [Expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md) |
 
@@ -232,6 +233,8 @@ fallback and no automatic account or provider switching.
 - L1 allows network egress (no allowlist yet, ADR-022).
 - The catalogue is empty until you opt in to `catalogue refresh`; eligibility then relies on your reviewed overlay.
 - Linux is the only platform verified on real hardware so far. macOS L1 and L2 are proven on GitHub's macOS runners (CI-only evidence), not yet on a real Mac with a real agent.
+- CI runs the full check suite on Ubuntu only; macOS and Windows jobs run the sandbox, vault and ACL subsets. Release artefacts are built and smoke-tested on Linux only.
+- Code signing (OA-9) and npm publication are not enabled; tagged releases are unsigned and checksummed.
 
 ## Roadmap
 

@@ -3,6 +3,8 @@
 Date: 2026-12-08 | Status: **Accepted** (resolves the sandbox part of DW-ADR-011; replaces the per-task Git worktree assumption in EXECUTION.md, ARCHITECTURE.md and DW-ADR-008) | Decision owner: DevWeft product owner.
 
 > **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+>
+> **Reaffirmed 2026-12-18 by the owner (F2):** L1 worker network egress stays open by default. Real agents need egress to reach model providers. An egress allowlist is future work and is not required for 0.1. L2 remains sealed with no network. Residual risk is accepted and recorded in `docs/research/evidence/production-readiness-2026-12-18/PILOT-FIXES.md`.
 
 ## Context
 

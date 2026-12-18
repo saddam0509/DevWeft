@@ -17,6 +17,8 @@ import { runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
+import { runBackupCommand } from './backup.ts';
+import { runEventsCommand } from './events.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runKeyCommand } from './keys.ts';
 import { runLeaderCommand } from './leader.ts';
@@ -90,6 +92,8 @@ Commands:
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
   project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
+  backup create [<file>]|verify <file>|restore <file> [--force]  back up, verify and restore the store (docs/operations/BACKUP-RESTORE.md)
+  events prune --older-than-days <n> --yes  delete events older than the cutoff (retention policy, F11)
   tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
@@ -143,6 +147,8 @@ const COMMAND_USAGE: Record<string, string> = {
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
+  backup: 'Usage: devweft backup create [<file>] | verify <file> | restore <file> [--force]\n  Back up the store with a consistency check and SHA-256 sidecar, verify a backup, or restore into the selected --home (stop the controller before restore).',
+  events: 'Usage: devweft events prune --older-than-days <days> --yes [--json]\n  Delete events older than the cutoff and record one events-pruned audit event.',
   doctor: 'Usage: devweft doctor [--bundle]\n  Diagnose the installation.',
   config: 'Usage: devweft config get|set|unset|explain <key> [value] [--project] [--all]\n  Read and edit configuration.',
   account: 'Usage: devweft account add|status|list|sign-in|sign-out|pause|clear-pause <args>\n  Provider account commands.',
@@ -851,6 +857,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'approve': {
       return { code: await runApprove(io, roots, args, { json, host, port }) };
+    }
+    case 'backup': {
+      return { code: await runBackupCommand({ roots, args, json }, io) };
+    }
+    case 'events': {
+      return { code: await runEventsCommand({ roots, args, json }, io) };
     }
     case 'about': {
       // No controller connection, no admission: `about` reads only the

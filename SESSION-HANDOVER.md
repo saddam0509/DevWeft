@@ -1,5 +1,12 @@
 # DevWeft — session handover
 
+## 2026-12-18 — sandbox verification, Web packs panel, website sync
+- Verified source serve live in the sandbox: project + 3 tasks, hold/blocked, pack install/list, profile list, doctor profile line, non-TTY TUI (see `docs/research/evidence/sandbox-live-2026-12-18/REPORT.md`). Windows host and Playwright screenshots remain unverified (no browser binary).
+- Added `packages/web/src/packs-panel.tsx` + animated CSS in the Learn area; fixed `web/test/packs-view.test.ts` to node:test.
+- Updated `website` branch with the current foundation and a new animated `ScreenshotGallery`; pushed `docs/foundation`, `website`, and the chat branch.
+- OpenSpec: `web-tui-ux-polish` valid; `learning-path-catalogue` proposed (5 paths) but not implemented yet.
+
+
 ## 2026-12-18 — Phase Q packs (storage lifecycle, trust boundaries, install profiles)
 - Recorded owner decisions in `docs/operations/OWNER-ACTIONS.md` and accepted ADR-043.
 - Implemented migrations 26–28 (schema 28) and the packs admission/lifecycle/trust/profiles modules with tests (`packs/*.test.ts`), API `/v1/packs*` routes and serve binding, CLI `pack` and `profile` commands, doctor install-profile section, TUI renderers and Web view-model, footprint harness + baseline.

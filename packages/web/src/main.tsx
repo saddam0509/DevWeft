@@ -100,6 +100,7 @@ import {
 import { KnowledgeSearchView } from './knowledge-search-view.ts';
 import { DesignCompanionsView } from './companions-view.ts';
 import { LearnView, MissionView } from './learn-view.ts';
+import { PackStoragePanel } from './packs-panel.tsx';
 import {
   FLAGSHIP_MISSION,
   classifyMissionOutcome,
@@ -971,16 +972,19 @@ function LearnContainer({ projectId }: { projectId: string }) {
   }
 
   return (
-    <LearnView
-      mission={FLAGSHIP_MISSION}
-      outcome={outcome}
-      loading={loading}
-      canWrite={canWrite}
-      projectId={projectId}
-      onEnrol={(p) => void enrol(p)}
-      onOpenMission={() => setOpen(true)}
-      onRetry={() => void reload()}
-    />
+    <>
+      <LearnView
+        mission={FLAGSHIP_MISSION}
+        outcome={outcome}
+        loading={loading}
+        canWrite={canWrite}
+        projectId={projectId}
+        onEnrol={(p) => void enrol(p)}
+        onOpenMission={() => setOpen(true)}
+        onRetry={() => void reload()}
+      />
+      <PackStoragePanel />
+    </>
   );
 }
 

@@ -1,0 +1,22 @@
+# Tasks
+
+## 1. Web UI panel
+
+- [x] 1.1 Add `packages/web/src/packs-panel.tsx` (read via `GET /v1/packs`, plan/apply via
+  `/v1/packs/profiles/plan|apply`) and render it in the Learn container of `main.tsx`
+- [x] 1.2 Add animated, reduced-motion-safe panel styles to `packages/web/src/styles.css`
+  using existing colour and motion tokens
+- [x] 1.3 Add view-model tests (`packages/web/test/packs-view.test.ts`, node:test)
+
+## 2. TUI
+
+- [x] 2.1 Plain-text pack storage and profile-choice renderers with tests
+  (`packages/devweft/src/tui/packs.ts`, `packs.test.ts`)
+- [ ] 2.2 Wire the renderers into an interactive TUI palette view (pending)
+
+## 3. Verification
+
+- [x] 3.1 web build, typecheck, lint and focused tests pass
+- [ ] 3.2 Visual check with Playwright at 1440/390, keyboard-only and reduced motion
+  (not run: no browser binary in this sandbox)
+- [ ] 3.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md

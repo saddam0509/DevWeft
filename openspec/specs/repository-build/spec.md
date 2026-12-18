@@ -56,7 +56,7 @@ The repository SHALL reject, in `npm run check`, any import from one module fold
 
 ### Requirement: CI runs the gates on every change
 
-CI SHALL run on `pull_request` and on `push` to `docs/foundation` with Node 24: `npm ci`, then `npm run check`, the licence check, a secret scan with no secret values in its output, and `openspec validate --all --strict` pinned to OpenSpec 1.16.1; the web and website build and test steps SHALL run only after that `npm ci` install. (ADR-016; ADR-028; ADR-029; ADR-036; DW-022)
+CI SHALL run on `pull_request` and on `push` to `docs/foundation` with Node 24: `npm ci`, then `npm run check`, the licence check, a secret scan that prints no secret value, and `openspec validate --all --strict` pinned to OpenSpec 1.16.1; web and website build/test steps run after `npm ci`. The secret scan SHALL cover every text file, tests and evidence included, with a hashed allowlist for known fake fixtures only. (ADR-016; ADR-028; ADR-029; ADR-036; DW-022; F10)
 
 #### Scenario: A pull request runs the required gates
 
@@ -67,6 +67,11 @@ CI SHALL run on `pull_request` and on `push` to `docs/foundation` with Node 24: 
 
 - **WHEN** a committed file contains a token matching a secret pattern and the secret scan runs
 - **THEN** the scan exits non-zero, naming the file, line and rule, and never prints the matched value
+
+#### Scenario: A canary secret in a test or evidence file fails the scan
+
+- **WHEN** a `*.test.ts` file or an evidence file contains a token that is not in the hashed allowlist
+- **THEN** the scan reports that file, line and rule; an allowlisted fake value passes only in its exact allowlisted path and rule
 
 #### Scenario: Typecheck is reported while the baseline is non-zero
 
@@ -149,3 +154,17 @@ A packaged executable built without embedded web assets SHALL keep the existing 
 #### Scenario: Asset-less binary answers the envelope, not a fake shell
 - **WHEN** an admitted client requests `GET /` from a packaged executable that carries no embedded web assets
 - **THEN** it receives the existing `not-found` error envelope and no HTML shell
+
+### Requirement: Tag releases build unsigned checksummed artefacts
+
+A `v*` tag SHALL run `.github/workflows/release.yml`: run lint, typecheck, the web build, the licence check and the secret scan on Node 24; build the release artefacts and the SEA binary (Node 26); smoke-test the binary; write one sorted `SHA256SUMS`; attach the files to an unsigned GitHub Release. It SHALL use only SHA-pinned official actions and SHALL NOT read repository secrets or publish to npm. (ADR-028; F9)
+
+#### Scenario: A tag build attaches checksummed unsigned artefacts
+
+- **WHEN** a `v*` tag is pushed
+- **THEN** the workflow verifies the gates, builds the binary and tarball, checks `SHA256SUMS`, and creates a GitHub Release marked unsigned
+
+#### Scenario: No npm publish or signing step exists
+
+- **WHEN** the workflow file is reviewed
+- **THEN** it contains no npm publish step, no signing or notarization step and no `secrets.` reference

@@ -8,6 +8,7 @@
 import { PRODUCT_ASSETS } from '../assets.ts';
 import { ProductTourTabs } from '../components/modules/ProductTour.tsx';
 import { TuiRecording } from '../components/modules/TuiRecording.tsx';
+import { ScreenshotGallery } from '../components/ScreenshotGallery.tsx';
 
 export function ProductTour() {
   return (
@@ -23,6 +24,8 @@ export function ProductTour() {
       </p>
 
       <ProductTourTabs />
+
+      <ScreenshotGallery />
 
       <h2 id="product-tour-terminal-title">The terminal, recorded</h2>
       <p className="page-copy">

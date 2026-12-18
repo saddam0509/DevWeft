@@ -1,0 +1,20 @@
+{
+  "key": "linux-x64-source-0.1.0",
+  "os": "linux",
+  "arch": "x64",
+  "form": "source",
+  "version": "0.1.0",
+  "platformLabel": "verified",
+  "measuredAt": "2026-12-18T19:38:26.014Z",
+  "metrics": {
+    "installedBytes": null,
+    "sourceTreeBytes": 9236763,
+    "firstRunWritesBytes": null,
+    "startupMedianMs": null,
+    "idleRssBytes": null,
+    "mandatoryNetworkRequests": 0,
+    "registryCacheBytes": null,
+    "optionalRuntimeBytes": 0,
+    "downloadedPackBytes": 0
+  }
+}

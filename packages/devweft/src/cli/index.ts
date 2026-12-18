@@ -19,6 +19,8 @@ import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runBackupCommand } from './backup.ts';
 import { runEventsCommand } from './events.ts';
+import { runPackCommand } from './pack.ts';
+import { runProfileCommand } from './profile.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runKeyCommand } from './keys.ts';
 import { runLeaderCommand } from './leader.ts';
@@ -94,6 +96,8 @@ Commands:
   logs [-f] [--task <id>] [--events]
   backup create [<file>]|verify <file>|restore <file> [--force]  back up, verify and restore the store (docs/operations/BACKUP-RESTORE.md)
   events prune --older-than-days <n> --yes  delete events older than the cutoff (retention policy, F11)
+  pack list|storage|install --from <dir>|remove <id>|clean [--apply]|enable <id>|disable <id>  local pack lifecycle (R-Q02)
+  profile list|show <id>|apply <id>|edit custom ...  install profiles: plan, apply and custom preview (R-Q05)
   tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
@@ -149,6 +153,8 @@ const COMMAND_USAGE: Record<string, string> = {
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
   backup: 'Usage: devweft backup create [<file>] | verify <file> | restore <file> [--force]\n  Back up the store with a consistency check and SHA-256 sidecar, verify a backup, or restore into the selected --home (stop the controller before restore).',
   events: 'Usage: devweft events prune --older-than-days <days> --yes [--json]\n  Delete events older than the cutoff and record one events-pruned audit event.',
+  pack: 'Usage: devweft pack list|storage|install --from <folder> [--yes]|remove <id> [--yes]|clean [--dry-run] [--apply] [--yes]|enable <id>|disable <id> [--json]\n  Local pack lifecycle: plan, install, remove, clean and enable/disable packs through the controller.',
+  profile: 'Usage: devweft profile list|show <id>|apply <id> [--yes]|edit custom --add|--remove|--set <ids> [--yes] [--json]\n  Install profiles (Essential, Student, Professional, Educator, Custom): plan, apply and edit with explicit approval.',
   doctor: 'Usage: devweft doctor [--bundle]\n  Diagnose the installation.',
   config: 'Usage: devweft config get|set|unset|explain <key> [value] [--project] [--all]\n  Read and edit configuration.',
   account: 'Usage: devweft account add|status|list|sign-in|sign-out|pause|clear-pause <args>\n  Provider account commands.',
@@ -857,6 +863,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'approve': {
       return { code: await runApprove(io, roots, args, { json, host, port }) };
+    }
+    case 'pack': {
+      return { code: await runPackCommand({ roots, args, json, host, port }, io) };
+    }
+    case 'profile': {
+      return { code: await runProfileCommand({ roots, args, json, host, port }, io) };
     }
     case 'backup': {
       return { code: await runBackupCommand({ roots, args, json }, io) };

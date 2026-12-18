@@ -53,3 +53,11 @@ Include the reference, linked task and worker, exact question, reason owner auth
 ### OA-22 — Agent Manager native Grok visibility
 
 Resolved on 2026-12-12. The owner enabled the native Grok CLI in Agent Manager and authorised migration after priority-based architect recovery is integrated. Follow `ops-am-grok-status-delivery`. Verify local conversation resume, status and delivery before archiving the existing Cursor session. Preserve its history and inbox, skills and account configuration.
+
+## Owner decisions recorded 2026-12-18 (production-pilot follow-up)
+
+- **OA-32 — decided:** owner accepted draft ADR-043 as written. `pack.json` v1 envelope and folder-only import are frozen (`docs/decisions/ADR-043-PACK-FORMAT-FREEZE.md`). Archive import stays deferred.
+- **OA-30 — decided:** optional learning code is bundled into the SEA binary. `install-profiles` uses the bundled form; `requiresLearningRuntime` reports it as bundled, not undecided.
+- **OA-34 — decided:** disk budgets are measured and reported only for now; no limit is enforced and no number is set.
+- **OA-36 — decided:** content licences approved: Apache-2.0 for core, CC BY 4.0 for lessons, MIT or Apache-2.0 for sample code, CC0 for data.
+- **OA-9 / release channel — decided:** unsigned SEA releases only for now. No signing keys and no npm publication. Website tour video (task 4.2) is skipped for 0.1 by owner decision; the media slot stays labelled planned.

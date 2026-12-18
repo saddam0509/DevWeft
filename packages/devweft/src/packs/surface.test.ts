@@ -45,7 +45,7 @@ const moduleSources = tsFiles(MODULE_DIR)
 
 test('packs module has production sources to scan (task 3.2)', () => {
   const names = moduleSources.map((s) => s.file.split('/').pop());
-  assert.deepEqual(names, ['index.ts', 'manifest.ts', 'resolve.ts', 'semver.ts']);
+  assert.deepEqual(names, ['admission.ts', 'index.ts', 'lifecycle.ts', 'manifest.ts', 'profiles.ts', 'resolve.ts', 'semver.ts', 'trust.ts']);
 });
 
 test('no new dependency: every import is a Node builtin or a packs-relative path (task 3.2; ADR-028)', () => {
@@ -64,10 +64,18 @@ test('no new dependency: every import is a Node builtin or a packs-relative path
   const specs = new Set(moduleSources.flatMap(({ source }) => specifiersOf(source)));
   assert.deepEqual([...specs].sort(), [
     '../index.ts',
+    '../platform/index.ts',
+    '../store/index.ts',
+    '../vault/index.ts',
+    './admission.ts',
+    './lifecycle.ts',
     './manifest.ts',
+    './profiles.ts',
     './resolve.ts',
     './semver.ts',
+    './trust.ts',
     'node:buffer',
+    'node:crypto',
     'node:fs',
     'node:path',
   ]);

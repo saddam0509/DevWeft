@@ -1,6 +1,6 @@
 # ADR-043: Freeze the `pack.json` envelope (v1) and folder-only import
 
-Status: **Proposed** — draft for owner decision (OA-32, 2026-12-16). Nothing in this ADR takes effect until the owner accepts it. Extends the living `pack-manifest` spec (archived from `pack-manifest-and-compatibility`, R-Q01) and ADR-028/034.
+Status: **Accepted** — approved by the owner on 2026-12-18 (OA-32: "Accept ADR-043 as written"). Extends the living `pack-manifest` spec (archived from `pack-manifest-and-compatibility`, R-Q01) and ADR-028/034.
 
 ## Context
 

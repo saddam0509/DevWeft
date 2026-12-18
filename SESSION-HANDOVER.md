@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+## 2026-12-18 — Phase Q packs (storage lifecycle, trust boundaries, install profiles)
+- Recorded owner decisions in `docs/operations/OWNER-ACTIONS.md` and accepted ADR-043.
+- Implemented migrations 26–28 (schema 28) and the packs admission/lifecycle/trust/profiles modules with tests (`packs/*.test.ts`), API `/v1/packs*` routes and serve binding, CLI `pack` and `profile` commands, doctor install-profile section, TUI renderers and Web view-model, footprint harness + baseline.
+- Live CLI run against source serve verified install/list/profile show/apply/edit flows.
+- Checks: lint/typecheck/boundaries green; packs+store+learning 1146/1146; footprint+TUI 5/5; website 191 pass; OpenSpec 62/62 strict.
+- Open: Web/TUI screens wiring + Playwright, trust prompt surfaces on Web/TUI, sandbox-floor dispatch wiring, R-Q06/R-Q07 deferred negative rows, archive import (OA-32 folder-only), full `npm run check` container limits. Changes remain active for review.
+
+
 ### 2026-12-18 — release-readiness fixes and live L0 run (freebuff chat branch)
 
 - **Scope:** `freebuff/fae827f00fdd7c6d77e7c4dd` at base `1320cf91`; no commit, push or deploy. Plan/report in `docs/planning/PRODUCTION-READINESS-REVIEW-PLAN.md` and `docs/research/evidence/production-readiness-2026-12-18/` (new `FIXES.md`).

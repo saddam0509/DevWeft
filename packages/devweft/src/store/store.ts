@@ -72,6 +72,23 @@ import type {
   InsertVaultKeyInput,
   StoredVaultKey,
   UpdateVaultKeyInput,
+  // --- R-Q02 pack storage lifecycle (migration 26) ---
+  InsertPackInstallationInput,
+  InsertPackOperationInput,
+  InsertPackReferenceInput,
+  PackLifecycleState,
+  PackReferenceFilter,
+  StoredPackInstallation,
+  StoredPackOperation,
+  StoredPackReference,
+  StoredPackQuarantine,
+  StoredPackGrant,
+  PackTrustTier,
+  InstallProfileRecord,
+  UpsertInstallProfileInput,
+  ProfileStateRecord,
+  RecordPackGrantInput,
+  RecordPackQuarantineInput,
   // --- R-U02b provider/agent registry (migration 18) ---
   AgentRecordKind,
   AgentRecordUpdate,
@@ -855,6 +872,108 @@ CREATE INDEX events_project_kind_created_idx ON events(project_id, kind, created
 CREATE INDEX events_created_at_idx ON events(created_at);
 `;
 
+/**
+ * Schema version 26 (R-Q02 pack-storage-lifecycle): pack installation rows,
+ * reference rows and the operation journal. Additive only. `digest` is
+ * computed by the lifecycle and recorded here, never read from pack.json.
+ */
+const MIGRATION_26_SQL = `
+CREATE TABLE pack_installations (
+  id TEXT NOT NULL,
+  version TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('installed', 'active', 'disabled')),
+  measured_bytes INTEGER NOT NULL,
+  manifest_json TEXT NOT NULL,
+  tier TEXT NOT NULL DEFAULT 'local',
+  source_kind TEXT,
+  source_label TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (id, version, digest)
+) STRICT;
+CREATE TABLE pack_references (
+  pack_id TEXT NOT NULL,
+  pack_version TEXT NOT NULL,
+  pack_digest TEXT NOT NULL,
+  referrer_kind TEXT NOT NULL,
+  referrer_id TEXT NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (pack_id, pack_version, pack_digest, referrer_kind, referrer_id)
+) STRICT;
+CREATE TABLE pack_operations (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  pack_id TEXT,
+  pack_version TEXT,
+  pack_digest TEXT,
+  state TEXT NOT NULL,
+  planned_bytes INTEGER,
+  detail TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+`;
+
+/**
+ * Schema version 27 (R-Q03 pack-trust-boundaries): quarantine records and
+ * digest-scoped capability grants. Tier/provenance columns were added in
+ * migration 26. Additive only.
+ */
+const MIGRATION_27_SQL = `
+CREATE TABLE pack_quarantine (
+  id TEXT NOT NULL,
+  version TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  cleared_at INTEGER,
+  PRIMARY KEY (id, version, digest)
+) STRICT;
+CREATE TABLE pack_grants (
+  id TEXT NOT NULL,
+  version TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  capability TEXT NOT NULL,
+  decision TEXT NOT NULL CHECK (decision IN ('granted', 'denied')),
+  decided_at INTEGER NOT NULL,
+  decided_via TEXT NOT NULL,
+  PRIMARY KEY (id, version, digest, capability)
+) STRICT;
+`;
+
+/**
+ * Schema version 28 (R-Q05 install-profiles): profile definitions and the
+ * single applied-profile pointer. Seeds the five built-in profiles and the
+ * default Essential pointer only when the migration runs.
+ */
+const MIGRATION_28_SQL = `
+CREATE TABLE install_profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  pack_ids TEXT NOT NULL,
+  requires_learning_runtime INTEGER NOT NULL CHECK (requires_learning_runtime IN (0, 1)),
+  built_in INTEGER NOT NULL CHECK (built_in IN (0, 1)),
+  edited INTEGER NOT NULL CHECK (edited IN (0, 1)),
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE profile_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  applied_profile_id TEXT NOT NULL,
+  applied_at INTEGER NOT NULL,
+  baseline_label TEXT
+) STRICT;
+INSERT INTO install_profiles(id, name, description, pack_ids, requires_learning_runtime, built_in, edited, updated_at) VALUES
+  ('essential', 'Essential', 'Core only: controller, CLI/TUI/Web UI, store, policy and pack services. No packs, models or runtime.', '[]', 0, 1, 0, 0),
+  ('student', 'Student', 'Essential plus the optional learning runtime and selected starter challenge and mission packs.', '[]', 1, 1, 0, 0),
+  ('professional', 'Professional', 'Essential plus selected engineering adapters; no course packs.', '[]', 0, 1, 0, 0),
+  ('educator', 'Educator', 'Essential plus selected authoring, assessment and curriculum packs.', '[]', 0, 1, 0, 0),
+  ('custom', 'Custom', 'An explicit per-pack selection with previewed permission, size and dependency effects.', '[]', 0, 1, 0, 0);
+INSERT INTO profile_state(id, applied_profile_id, applied_at, baseline_label) VALUES (1, 'essential', 0, NULL);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -898,6 +1017,12 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 24, sql: MIGRATION_24_SQL },
   // production-pilot-readiness (F11): event history indexes (migration 25).
   { version: 25, sql: MIGRATION_25_SQL },
+  // R-Q02 pack storage lifecycle: installations, references, operations journal (migration 26).
+  { version: 26, sql: MIGRATION_26_SQL },
+  // R-Q03 pack trust boundaries: quarantine and capability grants (migration 27).
+  { version: 27, sql: MIGRATION_27_SQL },
+  // R-Q05 install profiles: definitions and applied pointer (migration 28).
+  { version: 28, sql: MIGRATION_28_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1699,6 +1824,50 @@ export interface Store {
    * the number of deleted events. One transaction; callers choose the policy.
    */
   pruneEvents(before: number): number;
+  /** Installed pack copies in (id, version, digest) order (R-Q02). */
+  listPackInstallations(): StoredPackInstallation[];
+  /** Insert one installed pack copy; a duplicate (id, version, digest) is refused. */
+  insertPackInstallation(input: InsertPackInstallationInput): StoredPackInstallation;
+  /** Move one installed copy to a new lifecycle state (installed/active/disabled). */
+  setPackInstallationState(id: string, version: string, digest: string, state: PackLifecycleState): StoredPackInstallation;
+  /** Delete one installation row (the directory is removed by the lifecycle). */
+  deletePackInstallation(id: string, version: string, digest: string): boolean;
+  /** Reference rows matching the filter, ordered by pack and referrer. */
+  listPackReferences(filter?: PackReferenceFilter): StoredPackReference[];
+  /** Add or update one reference (pinned flag updates on conflict). */
+  insertPackReference(input: InsertPackReferenceInput): StoredPackReference;
+  /** Delete one exact reference; returns whether a row was removed. */
+  deletePackReference(input: { packId: string; packVersion: string; packDigest: string; referrerKind: string; referrerId: string }): boolean;
+  /** Append one journal row (R-Q02 pack_operations). */
+  insertPackOperation(input: InsertPackOperationInput): StoredPackOperation;
+  /** Move one journal row to a new state (and optional detail). */
+  updatePackOperation(id: string, state: string, detail?: string | null): StoredPackOperation | null;
+  /** All journal rows in creation order. */
+  listPackOperations(): StoredPackOperation[];
+  /** Set the host-derived trust tier of one installed copy (R-Q03). */
+  setPackInstallationTier(id: string, version: string, digest: string, tier: PackTrustTier): StoredPackInstallation;
+  /** Record or refresh a quarantine row keyed by (id, version, digest); clears any prior cleared_at. */
+  recordPackQuarantine(input: RecordPackQuarantineInput): StoredPackQuarantine;
+  /** One quarantine row (including cleared ones), or null. */
+  getPackQuarantine(id: string, version: string, digest: string): StoredPackQuarantine | null;
+  /** All quarantine rows in key order. */
+  listPackQuarantine(): StoredPackQuarantine[];
+  /** Clear a quarantine row explicitly; returns whether a row changed. */
+  clearPackQuarantine(id: string, version: string, digest: string): boolean;
+  /** Record or replace one capability decision for a pack digest. */
+  recordPackGrant(input: RecordPackGrantInput): StoredPackGrant;
+  /** Grants matching the filter (id/version/digest optional), in key order. */
+  listPackGrants(filter?: { id?: string; version?: string; digest?: string }): StoredPackGrant[];
+  /** All install profiles in name order (R-Q05). */
+  listInstallProfiles(): InstallProfileRecord[];
+  /** One install profile definition, or null. */
+  getInstallProfile(id: string): InstallProfileRecord | null;
+  /** Insert or replace one install profile definition; installs and removes nothing. */
+  upsertInstallProfile(input: UpsertInstallProfileInput): InstallProfileRecord;
+  /** The single applied-profile pointer row. */
+  getProfileState(): ProfileStateRecord;
+  /** Set the applied-profile pointer; returns the new state. */
+  setAppliedProfile(id: string): ProfileStateRecord;
   /**
    * Atomically replace the whole `catalogue_snapshot` set (M2-01, migration 4):
    * all rows are deleted and re-inserted with `snapshotAt` in one transaction,
@@ -2501,6 +2670,88 @@ const EVIDENCE_HASH_RE = /^[0-9a-f]{64}$/;
 
 function jsonOrNull(value: unknown): string | null {
   return value === undefined || value === null ? null : JSON.stringify(value);
+}
+
+function packInstallationFromRow(row: Record<string, unknown>): StoredPackInstallation {
+  let manifest: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(String(row.manifest_json ?? '{}')) as unknown;
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) manifest = parsed as Record<string, unknown>;
+  } catch {
+    manifest = {};
+  }
+  const tier = row.tier === 'built-in' || row.tier === 'revoked' ? row.tier : 'local';
+  return {
+    id: String(row.id),
+    version: String(row.version),
+    digest: String(row.digest),
+    state: (row.state === 'active' || row.state === 'disabled' ? row.state : 'installed') as PackLifecycleState,
+    measuredBytes: Number(row.measured_bytes),
+    manifest,
+    tier: tier as PackTrustTier,
+    sourceKind: row.source_kind === null || row.source_kind === undefined ? null : String(row.source_kind),
+    sourceLabel: row.source_label === null || row.source_label === undefined ? null : String(row.source_label),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+function packQuarantineFromRow(row: Record<string, unknown>): StoredPackQuarantine {
+  return {
+    id: String(row.id),
+    version: String(row.version),
+    digest: String(row.digest),
+    reason: String(row.reason),
+    recordedAt: Number(row.recorded_at),
+    clearedAt: row.cleared_at === null || row.cleared_at === undefined ? null : Number(row.cleared_at),
+  };
+}
+
+function installProfileFromRow(row: Record<string, unknown>): InstallProfileRecord {
+  let packIds: string[] = [];
+  try {
+    const parsed = JSON.parse(String(row.pack_ids)) as unknown;
+    if (Array.isArray(parsed)) packIds = parsed.filter((v): v is string => typeof v === 'string');
+  } catch {
+    packIds = [];
+  }
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    description: String(row.description),
+    packIds,
+    requiresLearningRuntime: Number(row.requires_learning_runtime) === 1,
+    builtIn: Number(row.built_in) === 1,
+    edited: Number(row.edited) === 1,
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+function packGrantFromRow(row: Record<string, unknown>): StoredPackGrant {
+  return {
+    id: String(row.id),
+    version: String(row.version),
+    digest: String(row.digest),
+    capability: String(row.capability),
+    decision: row.decision === 'granted' ? 'granted' : 'denied',
+    decidedAt: Number(row.decided_at),
+    decidedVia: String(row.decided_via),
+  };
+}
+
+function packOperationFromRow(row: Record<string, unknown>): StoredPackOperation {
+  return {
+    id: String(row.id),
+    kind: String(row.kind),
+    packId: row.pack_id === null || row.pack_id === undefined ? null : String(row.pack_id),
+    packVersion: row.pack_version === null || row.pack_version === undefined ? null : String(row.pack_version),
+    packDigest: row.pack_digest === null || row.pack_digest === undefined ? null : String(row.pack_digest),
+    state: String(row.state),
+    plannedBytes: row.planned_bytes === null || row.planned_bytes === undefined ? null : Number(row.planned_bytes),
+    detail: row.detail === null || row.detail === undefined ? null : String(row.detail),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
 }
 
 /**
@@ -5190,6 +5441,265 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         .prepare('SELECT * FROM skill_agent_paths ORDER BY agent_id, platform')
         .all() as unknown as SkillAgentPathDbRow[];
       return rows.map(toSkillAgentPath);
+    },
+
+    listPackInstallations(): StoredPackInstallation[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM pack_installations ORDER BY id, version, digest')
+        .all() as Array<Record<string, unknown>>;
+      return rows.map(packInstallationFromRow);
+    },
+
+    insertPackInstallation(input: InsertPackInstallationInput): StoredPackInstallation {
+      assertOpen();
+      if (!input.id || !input.version || !input.digest) throw new StoreError('insertPackInstallation: id, version and digest are required');
+      if (!Number.isFinite(input.measuredBytes) || input.measuredBytes < 0) throw new StoreError('insertPackInstallation: measuredBytes must be a non-negative number');
+      return withTransaction(() => {
+        const existing = db
+          .prepare('SELECT 1 ok FROM pack_installations WHERE id = ? AND version = ? AND digest = ?')
+          .get(input.id, input.version, input.digest);
+        if (existing) throw new StoreError(`pack installation already exists: ${input.id}@${input.version} (${input.digest.slice(0, 12)})`);
+        const ts = now();
+        db.prepare(
+          `INSERT INTO pack_installations(id, version, digest, state, measured_bytes, manifest_json, tier, source_kind, source_label, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          input.id, input.version, input.digest, input.state ?? 'installed', input.measuredBytes,
+          JSON.stringify(input.manifest ?? {}), input.tier ?? 'local', input.sourceKind ?? null, input.sourceLabel ?? null, ts, ts,
+        );
+        const row = db.prepare('SELECT * FROM pack_installations WHERE id = ? AND version = ? AND digest = ?').get(input.id, input.version, input.digest) as Record<string, unknown>;
+        return packInstallationFromRow(row);
+      });
+    },
+
+    setPackInstallationState(id: string, version: string, digest: string, state: PackLifecycleState): StoredPackInstallation {
+      assertOpen();
+      if (state !== 'installed' && state !== 'active' && state !== 'disabled') throw new StoreError(`invalid pack state: ${String(state)}`);
+      return withTransaction(() => {
+        const info = db
+          .prepare('UPDATE pack_installations SET state = ?, updated_at = ? WHERE id = ? AND version = ? AND digest = ?')
+          .run(state, now(), id, version, digest);
+        if (info.changes === 0) throw new StoreError(`pack installation not found: ${id}@${version}`);
+        const row = db.prepare('SELECT * FROM pack_installations WHERE id = ? AND version = ? AND digest = ?').get(id, version, digest) as Record<string, unknown>;
+        return packInstallationFromRow(row);
+      });
+    },
+
+    deletePackInstallation(id: string, version: string, digest: string): boolean {
+      assertOpen();
+      return withTransaction(() => {
+        const info = db.prepare('DELETE FROM pack_installations WHERE id = ? AND version = ? AND digest = ?').run(id, version, digest);
+        db.prepare('DELETE FROM pack_references WHERE pack_id = ? AND pack_version = ? AND pack_digest = ?').run(id, version, digest);
+        return info.changes > 0;
+      });
+    },
+
+    listPackReferences(filter: PackReferenceFilter = {}): StoredPackReference[] {
+      assertOpen();
+      const clauses: string[] = [];
+      const params: Array<string> = [];
+      if (filter.packId !== undefined) { clauses.push('pack_id = ?'); params.push(filter.packId); }
+      if (filter.packVersion !== undefined) { clauses.push('pack_version = ?'); params.push(filter.packVersion); }
+      if (filter.packDigest !== undefined) { clauses.push('pack_digest = ?'); params.push(filter.packDigest); }
+      if (filter.referrerKind !== undefined) { clauses.push('referrer_kind = ?'); params.push(filter.referrerKind); }
+      if (filter.referrerId !== undefined) { clauses.push('referrer_id = ?'); params.push(filter.referrerId); }
+      const where = clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '';
+      const rows = db
+        .prepare(`SELECT * FROM pack_references${where} ORDER BY pack_id, pack_version, referrer_kind, referrer_id`)
+        .all(...params) as Array<Record<string, unknown>>;
+      return rows.map((r) => ({
+        packId: String(r.pack_id), packVersion: String(r.pack_version), packDigest: String(r.pack_digest),
+        referrerKind: String(r.referrer_kind), referrerId: String(r.referrer_id), pinned: Number(r.pinned) === 1, createdAt: Number(r.created_at),
+      }));
+    },
+
+    insertPackReference(input: InsertPackReferenceInput): StoredPackReference {
+      assertOpen();
+      if (!input.packId || !input.packVersion || !input.packDigest || !input.referrerKind || !input.referrerId) {
+        throw new StoreError('insertPackReference: pack identity and referrer are required');
+      }
+      return withTransaction(() => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO pack_references(pack_id, pack_version, pack_digest, referrer_kind, referrer_id, pinned, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(pack_id, pack_version, pack_digest, referrer_kind, referrer_id) DO UPDATE SET pinned = excluded.pinned`,
+        ).run(input.packId, input.packVersion, input.packDigest, input.referrerKind, input.referrerId, input.pinned === true ? 1 : 0, ts);
+        const row = db
+          .prepare('SELECT * FROM pack_references WHERE pack_id = ? AND pack_version = ? AND pack_digest = ? AND referrer_kind = ? AND referrer_id = ?')
+          .get(input.packId, input.packVersion, input.packDigest, input.referrerKind, input.referrerId) as Record<string, unknown>;
+        return {
+          packId: String(row.pack_id), packVersion: String(row.pack_version), packDigest: String(row.pack_digest),
+          referrerKind: String(row.referrer_kind), referrerId: String(row.referrer_id), pinned: Number(row.pinned) === 1, createdAt: Number(row.created_at),
+        };
+      });
+    },
+
+    deletePackReference(input: { packId: string; packVersion: string; packDigest: string; referrerKind: string; referrerId: string }): boolean {
+      assertOpen();
+      const info = db
+        .prepare('DELETE FROM pack_references WHERE pack_id = ? AND pack_version = ? AND pack_digest = ? AND referrer_kind = ? AND referrer_id = ?')
+        .run(input.packId, input.packVersion, input.packDigest, input.referrerKind, input.referrerId);
+      return info.changes > 0;
+    },
+
+    insertPackOperation(input: InsertPackOperationInput): StoredPackOperation {
+      assertOpen();
+      return withTransaction(() => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO pack_operations(id, kind, pack_id, pack_version, pack_digest, state, planned_bytes, detail, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(input.id, input.kind, input.packId ?? null, input.packVersion ?? null, input.packDigest ?? null, input.state, input.plannedBytes ?? null, input.detail ?? null, ts, ts);
+        return packOperationFromRow(db.prepare('SELECT * FROM pack_operations WHERE id = ?').get(input.id) as Record<string, unknown>);
+      });
+    },
+
+    updatePackOperation(id: string, state: string, detail?: string | null): StoredPackOperation | null {
+      assertOpen();
+      return withTransaction(() => {
+        const info = db
+          .prepare('UPDATE pack_operations SET state = ?, detail = COALESCE(?, detail), updated_at = ? WHERE id = ?')
+          .run(state, detail ?? null, now(), id);
+        if (info.changes === 0) return null;
+        return packOperationFromRow(db.prepare('SELECT * FROM pack_operations WHERE id = ?').get(id) as Record<string, unknown>);
+      });
+    },
+
+    listPackOperations(): StoredPackOperation[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM pack_operations ORDER BY created_at, id').all() as Array<Record<string, unknown>>;
+      return rows.map(packOperationFromRow);
+    },
+
+    setPackInstallationTier(id: string, version: string, digest: string, tier: PackTrustTier): StoredPackInstallation {
+      assertOpen();
+      if (tier !== 'built-in' && tier !== 'local' && tier !== 'revoked') throw new StoreError(`invalid pack tier: ${String(tier)}`);
+      return withTransaction(() => {
+        const info = db
+          .prepare('UPDATE pack_installations SET tier = ?, updated_at = ? WHERE id = ? AND version = ? AND digest = ?')
+          .run(tier, now(), id, version, digest);
+        if (info.changes === 0) throw new StoreError(`pack installation not found: ${id}@${version}`);
+        const row = db.prepare('SELECT * FROM pack_installations WHERE id = ? AND version = ? AND digest = ?').get(id, version, digest) as Record<string, unknown>;
+        return packInstallationFromRow(row);
+      });
+    },
+
+    recordPackQuarantine(input: RecordPackQuarantineInput): StoredPackQuarantine {
+      assertOpen();
+      if (!input.id || !input.version || !input.digest || !input.reason) throw new StoreError('recordPackQuarantine: id, version, digest and reason are required');
+      return withTransaction(() => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO pack_quarantine(id, version, digest, reason, recorded_at, cleared_at)
+           VALUES (?, ?, ?, ?, ?, NULL)
+           ON CONFLICT(id, version, digest) DO UPDATE SET reason = excluded.reason, recorded_at = excluded.recorded_at, cleared_at = NULL`,
+        ).run(input.id, input.version, input.digest, input.reason, ts);
+        return packQuarantineFromRow(db.prepare('SELECT * FROM pack_quarantine WHERE id = ? AND version = ? AND digest = ?').get(input.id, input.version, input.digest) as Record<string, unknown>);
+      });
+    },
+
+    getPackQuarantine(id: string, version: string, digest: string): StoredPackQuarantine | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM pack_quarantine WHERE id = ? AND version = ? AND digest = ?').get(id, version, digest) as Record<string, unknown> | undefined;
+      return row ? packQuarantineFromRow(row) : null;
+    },
+
+    listPackQuarantine(): StoredPackQuarantine[] {
+      assertOpen();
+      return (db.prepare('SELECT * FROM pack_quarantine ORDER BY id, version, digest').all() as Array<Record<string, unknown>>).map(packQuarantineFromRow);
+    },
+
+    clearPackQuarantine(id: string, version: string, digest: string): boolean {
+      assertOpen();
+      const info = db.prepare('UPDATE pack_quarantine SET cleared_at = ? WHERE id = ? AND version = ? AND digest = ? AND cleared_at IS NULL').run(now(), id, version, digest);
+      return info.changes > 0;
+    },
+
+    recordPackGrant(input: RecordPackGrantInput): StoredPackGrant {
+      assertOpen();
+      if (!input.id || !input.version || !input.digest || !input.capability) throw new StoreError('recordPackGrant: pack identity and capability are required');
+      if (input.decision !== 'granted' && input.decision !== 'denied') throw new StoreError('recordPackGrant: decision must be granted or denied');
+      return withTransaction(() => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO pack_grants(id, version, digest, capability, decision, decided_at, decided_via)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id, version, digest, capability) DO UPDATE SET decision = excluded.decision, decided_at = excluded.decided_at, decided_via = excluded.decided_via`,
+        ).run(input.id, input.version, input.digest, input.capability, input.decision, ts, input.decidedVia);
+        return packGrantFromRow(db.prepare('SELECT * FROM pack_grants WHERE id = ? AND version = ? AND digest = ? AND capability = ?').get(input.id, input.version, input.digest, input.capability) as Record<string, unknown>);
+      });
+    },
+
+    listPackGrants(filter: { id?: string; version?: string; digest?: string } = {}): StoredPackGrant[] {
+      assertOpen();
+      const clauses: string[] = [];
+      const params: string[] = [];
+      if (filter.id !== undefined) { clauses.push('id = ?'); params.push(filter.id); }
+      if (filter.version !== undefined) { clauses.push('version = ?'); params.push(filter.version); }
+      if (filter.digest !== undefined) { clauses.push('digest = ?'); params.push(filter.digest); }
+      const where = clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '';
+      return (db.prepare(`SELECT * FROM pack_grants${where} ORDER BY id, version, digest, capability`).all(...params) as Array<Record<string, unknown>>).map(packGrantFromRow);
+    },
+
+    listInstallProfiles(): InstallProfileRecord[] {
+      assertOpen();
+      return (db.prepare('SELECT * FROM install_profiles ORDER BY rowid').all() as Array<Record<string, unknown>>).map(installProfileFromRow);
+    },
+
+    getInstallProfile(id: string): InstallProfileRecord | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM install_profiles WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+      return row ? installProfileFromRow(row) : null;
+    },
+
+    upsertInstallProfile(input: UpsertInstallProfileInput): InstallProfileRecord {
+      assertOpen();
+      if (!input.id || !input.name) throw new StoreError('upsertInstallProfile: id and name are required');
+      return withTransaction(() => {
+        db.prepare(
+          `INSERT INTO install_profiles(id, name, description, pack_ids, requires_learning_runtime, built_in, edited, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, pack_ids = excluded.pack_ids,
+             requires_learning_runtime = excluded.requires_learning_runtime, built_in = excluded.built_in, edited = excluded.edited, updated_at = excluded.updated_at`,
+        ).run(
+          input.id,
+          input.name,
+          input.description,
+          JSON.stringify(input.packIds),
+          input.requiresLearningRuntime ? 1 : 0,
+          input.builtIn ? 1 : 0,
+          input.edited ? 1 : 0,
+          now(),
+        );
+        const row = db.prepare('SELECT * FROM install_profiles WHERE id = ?').get(input.id) as Record<string, unknown>;
+        return installProfileFromRow(row);
+      });
+    },
+
+    getProfileState(): ProfileStateRecord {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM profile_state WHERE id = 1').get() as Record<string, unknown> | undefined;
+      if (!row) return { appliedProfileId: 'essential', appliedAt: 0, baselineLabel: null };
+      return {
+        appliedProfileId: String(row.applied_profile_id),
+        appliedAt: Number(row.applied_at),
+        baselineLabel: row.baseline_label === null || row.baseline_label === undefined ? null : String(row.baseline_label),
+      };
+    },
+
+    setAppliedProfile(id: string): ProfileStateRecord {
+      assertOpen();
+      return withTransaction(() => {
+        const existing = db.prepare('SELECT baseline_label FROM profile_state WHERE id = 1').get() as { baseline_label?: string | null } | undefined;
+        const ts = now();
+        db.prepare(
+          `INSERT INTO profile_state(id, applied_profile_id, applied_at, baseline_label) VALUES (1, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET applied_profile_id = excluded.applied_profile_id, applied_at = excluded.applied_at`,
+        ).run(id, ts, existing?.baseline_label ?? null);
+        return this.getProfileState();
+      });
     },
 
     close(): void {

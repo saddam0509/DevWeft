@@ -1192,6 +1192,169 @@ export interface KnowledgeEntryRevisionPatch {
   tags?: readonly string[];
 }
 
+// ---------------------------------------------------------------------------
+// R-Q02 pack storage lifecycle (migration 26) and R-Q03 trust records (migration 27)
+// ---------------------------------------------------------------------------
+
+/** Stored lifecycle states for an installed pack copy (design D1). */
+export type PackLifecycleState = 'installed' | 'active' | 'disabled';
+
+/** Host-derived trust tier for an installed pack digest (R-Q03). */
+export type PackTrustTier = 'built-in' | 'local' | 'revoked';
+
+/** One immutable installed pack copy; `manifest` is the parsed pack.json object. */
+export interface StoredPackInstallation {
+  id: string;
+  version: string;
+  digest: string;
+  state: PackLifecycleState;
+  measuredBytes: number;
+  manifest: Record<string, unknown>;
+  tier: PackTrustTier;
+  sourceKind: string | null;
+  sourceLabel: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `insertPackInstallation` (digest is computed by the lifecycle, never read from pack.json). */
+export interface InsertPackInstallationInput {
+  id: string;
+  version: string;
+  digest: string;
+  state?: PackLifecycleState;
+  measuredBytes: number;
+  manifest: Record<string, unknown>;
+  tier?: PackTrustTier;
+  sourceKind?: string | null;
+  sourceLabel?: string | null;
+}
+
+/** One reference to a pack copy (a dependent pack, a learning pin or another referrer). */
+export interface StoredPackReference {
+  packId: string;
+  packVersion: string;
+  packDigest: string;
+  referrerKind: string;
+  referrerId: string;
+  pinned: boolean;
+  createdAt: number;
+}
+
+/** Input for `insertPackReference` (idempotent per pack + referrer). */
+export interface InsertPackReferenceInput {
+  packId: string;
+  packVersion: string;
+  packDigest: string;
+  referrerKind: string;
+  referrerId: string;
+  pinned?: boolean;
+}
+
+/** Filter for `listPackReferences`; omitted keys match all rows. */
+export interface PackReferenceFilter {
+  packId?: string;
+  packVersion?: string;
+  packDigest?: string;
+  referrerKind?: string;
+  referrerId?: string;
+}
+
+/** One pack journal row: planned → staging → verified → committed | rolled-back. */
+export interface StoredPackOperation {
+  id: string;
+  kind: string;
+  packId: string | null;
+  packVersion: string | null;
+  packDigest: string | null;
+  state: string;
+  plannedBytes: number | null;
+  detail: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `recordPackQuarantine` (R-Q03). */
+export interface RecordPackQuarantineInput {
+  id: string;
+  version: string;
+  digest: string;
+  reason: string;
+}
+
+/** Input for `recordPackGrant` (R-Q03). */
+export interface RecordPackGrantInput {
+  id: string;
+  version: string;
+  digest: string;
+  capability: string;
+  decision: 'granted' | 'denied';
+  decidedVia: string;
+}
+
+/** A stored install profile definition (R-Q05). */
+export interface InstallProfileRecord {
+  id: string;
+  name: string;
+  description: string;
+  packIds: string[];
+  requiresLearningRuntime: boolean;
+  builtIn: boolean;
+  edited: boolean;
+  updatedAt: number;
+}
+
+/** Input for `upsertInstallProfile`. */
+export interface UpsertInstallProfileInput {
+  id: string;
+  name: string;
+  description: string;
+  packIds: string[];
+  requiresLearningRuntime: boolean;
+  builtIn: boolean;
+  edited: boolean;
+}
+
+/** The single applied-profile pointer row (R-Q05). */
+export interface ProfileStateRecord {
+  appliedProfileId: string;
+  appliedAt: number;
+  baselineLabel: string | null;
+}
+
+/** Input for `insertPackOperation`. */
+export interface InsertPackOperationInput {
+  id: string;
+  kind: string;
+  packId?: string | null;
+  packVersion?: string | null;
+  packDigest?: string | null;
+  state: string;
+  plannedBytes?: number | null;
+  detail?: string | null;
+}
+
+/** One quarantine record keyed by (id, version, digest) (R-Q03). */
+export interface StoredPackQuarantine {
+  id: string;
+  version: string;
+  digest: string;
+  reason: string;
+  recordedAt: number;
+  clearedAt: number | null;
+}
+
+/** One recorded capability decision for a pack digest (R-Q03). */
+export interface StoredPackGrant {
+  id: string;
+  version: string;
+  digest: string;
+  capability: string;
+  decision: 'granted' | 'denied';
+  decidedAt: number;
+  decidedVia: string;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

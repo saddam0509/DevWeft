@@ -87,6 +87,44 @@ async function remoteDoctorInfo(roots: DataRoots, configuredHosts: readonly stri
   };
 }
 
+interface DoctorProfileInfo {
+  appliedProfileId: string;
+  packs: number;
+  installedBytes: number;
+  downloads: number;
+  baseline: string;
+  source: 'controller' | 'unavailable';
+}
+
+/** R-Q05 doctor view: applied profile and measured data from the controller; read-only, no network. */
+async function profileDoctorInfo(roots: DataRoots): Promise<DoctorProfileInfo> {
+  try {
+    const connected = await LoopbackClient.connect({ roots });
+    if (connected.ok) {
+      const res = await connected.value.request<{
+        totals?: { packs?: unknown; installedBytes?: unknown };
+        profileStorage?: { appliedProfileId?: unknown };
+      }>('GET', '/v1/packs');
+      if (res.ok && typeof res.value === 'object' && res.value !== null) {
+        const totals = res.value.totals ?? {};
+        const storage = res.value.profileStorage ?? {};
+        const applied = typeof storage.appliedProfileId === 'string' ? storage.appliedProfileId : 'essential';
+        return {
+          appliedProfileId: applied,
+          packs: typeof totals.packs === 'number' ? totals.packs : 0,
+          installedBytes: typeof totals.installedBytes === 'number' ? totals.installedBytes : 0,
+          downloads: 0,
+          baseline: 'unverified',
+          source: 'controller',
+        };
+      }
+    }
+  } catch {
+    // Fall through to the unavailable view below.
+  }
+  return { appliedProfileId: 'unknown', packs: 0, installedBytes: 0, downloads: 0, baseline: 'unverified', source: 'unavailable' };
+}
+
 interface OverlayDoctorInfo {
   status: 'ok' | 'warn' | 'fail';
   detail: string;
@@ -269,6 +307,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
   const overlay = overlayDoctorInfo(options.roots.config);
   const gatewayToken = gatewayTokenDoctorInfo(options.roots.config);
   const remoteAccess = await remoteDoctorInfo(options.roots, options.remoteHosts ?? []);
+  const profileInfo = await profileDoctorInfo(options.roots);
   const hasFail = report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail';
   if (hasFail) exitCode = EXIT_FAILURE;
 
@@ -303,6 +342,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
         sessions: remoteAccess.sessions,
         source: remoteAccess.source,
       },
+      installProfile: profileInfo,
     }) + '\n');
   } else {
     io.stdout('devweft doctor\n');
@@ -345,6 +385,9 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
         io.stdout('  sessions: unknown (controller unreachable; showing this invocation\'s --remote-host / DEVWEFT_REMOTE_HOSTS)\n');
       }
     }
+    io.stdout('\nInstall profile:\n');
+    io.stdout(`  applied: ${sanitize(profileInfo.appliedProfileId)}  packs: ${profileInfo.packs}  installed pack bytes: ${profileInfo.installedBytes}  downloads: ${profileInfo.downloads}  baseline: ${sanitize(profileInfo.baseline)}\n`);
+    io.stdout('  budget: no per-profile budget is set (OA-34 report-only)\n');
     io.stdout('\nSandbox levels:\n');
     io.stdout(`  tier: ${sanitize(platformTier(process.platform))} (${sanitize(process.platform)})\n`);
     for (const level of levels) {

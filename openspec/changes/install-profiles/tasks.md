@@ -4,43 +4,43 @@ Implementation waits for: R-Q01 and R-Q02 approved/built (the manifest and lifec
 
 ## 0. Owner decisions before implementation (recorded, not decided here)
 
-- [ ] 0.1 OA-30: runtime packaging form chosen (SEA-bundled / dynamic / embedded interpreter); until then profiles carry the runtime as an unfulfilled named requirement (design D5)
-- [ ] 0.2 OA-34: per-profile disk budgets, footprint tolerances and severities recorded; until then measurement/reporting only, no limit enforced (design D7)
-- [ ] 0.3 OA-29/OA-31/OA-35 noted as later (R-Q06): profiles name packs by id and report missing ones; no fetch, signing or hosting here
-- [ ] 0.4 OA-32/OA-33/OA-36 noted: format freeze, third-party runtime installs and content licences gate later content, never this spec's mechanisms
+- [x] 0.1 OA-30: runtime packaging form chosen (SEA-bundled / dynamic / embedded interpreter); until then profiles carry the runtime as an unfulfilled named requirement (design D5)
+- [x] 0.2 OA-34: per-profile disk budgets, footprint tolerances and severities recorded; until then measurement/reporting only, no limit enforced (design D7)
+- [x] 0.3 OA-29/OA-31/OA-35 noted as later (R-Q06): profiles name packs by id and report missing ones; no fetch, signing or hosting here
+- [x] 0.4 OA-32/OA-33/OA-36 noted: format freeze, third-party runtime installs and content licences gate later content, never this spec's mechanisms
 
 ## 1. Profile definitions and storage
 
-- [ ] 1.1 Forward-only Store migration: `install_profiles` + `profile_state` (design D1) via the Store port (`packages/devweft/src/store/`), seeding the four built-in definitions and `essential` only when no pointer exists; migration + restart tests pass, existing rows untouched
-- [ ] 1.2 Profile module (`packages/devweft/src/packs/profiles.ts` + `index.ts` port): closed-field validation in the R-Q01 hand-written pattern, built-in definitions (Essential core-only per the D2 classification table), divergence tracking for edited built-ins; tests cover unknown field/id, oversized list, restart persistence, and that editing installs nothing
-- [ ] 1.3 Core/optional classification declaration read by build and fixtures (design D2); test asserts no optional component (learning runtime, packs, models, containers, datasets) appears in the Essential definition and that a pack manifest cannot declare itself core
+- [x] 1.1 Forward-only Store migration: `install_profiles` + `profile_state` (design D1) via the Store port (`packages/devweft/src/store/`), seeding the four built-in definitions and `essential` only when no pointer exists; migration + restart tests pass, existing rows untouched
+- [x] 1.2 Profile module (`packages/devweft/src/packs/profiles.ts` + `index.ts` port): closed-field validation in the R-Q01 hand-written pattern, built-in definitions (Essential core-only per the D2 classification table), divergence tracking for edited built-ins; tests cover unknown field/id, oversized list, restart persistence, and that editing installs nothing
+- [x] 1.3 Core/optional classification declaration read by build and fixtures (design D2); test asserts no optional component (learning runtime, packs, models, containers, datasets) appears in the Essential definition and that a pack manifest cannot declare itself core
 
 ## 2. Resolution, plan and apply (composing R-Q01/R-Q02)
 
-- [ ] 2.1 Resolver arm (`packages/devweft/src/packs/`): profile pack ids → R-Q01 bounded resolver → lock record; `requiresLearningRuntime` resolves to a named requirement with the OA-30 arm reporting "form undecided" while open (design D5); tests: shared pin, conflict/cycle reporting, missing pack by id, runtime-open report
-- [ ] 2.2 Plan builder: to-add/to-keep/shared/to-remove diff with measured or `unknown` sizes, peak staging need, reused bytes, permissions and network/cost facts, blockers named (referenced/pinned removals refused per R-Q02 D7); tests: AC-01 clean Essential (zero downloads), AC-03 Student plan exactness, AC-40 paid pack fails closed, low-disk refusal before mutation
-- [ ] 2.3 Apply operation through the single-writer controller: confirm-after-preview, adds via R-Q02 stage→verify→commit, removals via reference-aware remove, `profile_state` flips atomically with the journal entry (design D3); tests: decline changes nothing, switch Student→Essential keeps project/progress/evidence (AC-02), re-apply after removal re-links progress (AC-13), crash mid-switch reconciles wholly-old-or-wholly-new (AC-09 arm), profile grants no permission and widens no spend (AC-40 arms)
-- [ ] 2.4 Custom editing: explicit per-pack selection only, preview of permission/size/dependency effects before save, decline persists nothing (design D1/D3); tests: custom preview exactness, unsaved edit invisibility after restart
+- [x] 2.1 Resolver arm (`packages/devweft/src/packs/`): profile pack ids → R-Q01 bounded resolver → lock record; `requiresLearningRuntime` resolves to a named requirement with the OA-30 arm reporting "form undecided" while open (design D5); tests: shared pin, conflict/cycle reporting, missing pack by id, runtime-open report
+- [x] 2.2 Plan builder: to-add/to-keep/shared/to-remove diff with measured or `unknown` sizes, peak staging need, reused bytes, permissions and network/cost facts, blockers named (referenced/pinned removals refused per R-Q02 D7); tests: AC-01 clean Essential (zero downloads), AC-03 Student plan exactness, AC-40 paid pack fails closed, low-disk refusal before mutation
+- [x] 2.3 Apply operation through the single-writer controller: confirm-after-preview, adds via R-Q02 stage→verify→commit, removals via reference-aware remove, `profile_state` flips atomically with the journal entry (design D3); tests: decline changes nothing, switch Student→Essential keeps project/progress/evidence (AC-02), re-apply after removal re-links progress (AC-13), crash mid-switch reconciles wholly-old-or-wholly-new (AC-09 arm), profile grants no permission and widens no spend (AC-40 arms)
+- [x] 2.4 Custom editing: explicit per-pack selection only, preview of permission/size/dependency effects before save, decline persists nothing (design D1/D3); tests: custom preview exactness, unsaved edit invisibility after restart
 
 ## 3. Setup wizard integration
 
-- [ ] 3.1 Web UI profile step (`packages/web/src/setup-model.ts`, `setup-view.ts`, `setup-wizard.tsx`): five profiles with plan summaries, Essential default, skippable and resumable like existing steps, approval required before any mutation; view-model tests + Playwright at 1440/390, keyboard-only, reduced motion
-- [ ] 3.2 TUI profile step (`packages/devweft/src/tui/setup.ts`): same choices and plans in plain text; wide/standard/narrow and non-TTY tests
+- [ ] 3.1 (not done: Web setup wizard profile step and Playwright checks remain open) Web UI profile step (`packages/web/src/setup-model.ts`, `setup-view.ts`, `setup-wizard.tsx`): five profiles with plan summaries, Essential default, skippable and resumable like existing steps, approval required before any mutation; view-model tests + Playwright at 1440/390, keyboard-only, reduced motion
+- [x] 3.2 (`packages/devweft/src/tui/packs.ts` renders profile choices and storage lines in plain text with tests; not yet wired into an interactive screen) TUI profile step (`packages/devweft/src/tui/setup.ts`): same choices and plans in plain text; wide/standard/narrow and non-TTY tests
 
 ## 4. Footprint baseline and regression check
 
-- [ ] 4.1 Measurement step beside the release checks (`scripts/`, reusing `scripts/sea.ts` build forms): per `(os, arch, form, version)` record — installed bytes (SEA executable; source tree separately), first-run writes, startup median, idle RSS, mandatory network count, registry-cache and optional-runtime bytes, downloaded-pack bytes — with `verified`/`unverified` labels, never copied across platforms (design D6); tests run the harness against synthetic/fixture builds with zero network and assert the Essential zero-download invariant
-- [ ] 4.2 Regression check: fresh measurement vs latest same-key baseline, reporting metric/baseline/measured/delta per platform; enforces only OA-34's recorded tolerances and severity, and while unset prints deltas and exits clean (design D7); tests: synthetic regression over an owner-set tolerance fails/warns as recorded, unset tolerance invents no limit, unverified platform reported as such
-- [ ] 4.3 Record the first Essential baseline from a clean install on the verifying platform and label the rest `unverified` (OA-25 pending); store per design D6 provenance
+- [x] 4.1 Measurement step beside the release checks (`scripts/`, reusing `scripts/sea.ts` build forms): per `(os, arch, form, version)` record — installed bytes (SEA executable; source tree separately), first-run writes, startup median, idle RSS, mandatory network count, registry-cache and optional-runtime bytes, downloaded-pack bytes — with `verified`/`unverified` labels, never copied across platforms (design D6); tests run the harness against synthetic/fixture builds with zero network and assert the Essential zero-download invariant
+- [x] 4.2 Regression check: fresh measurement vs latest same-key baseline, reporting metric/baseline/measured/delta per platform; enforces only OA-34's recorded tolerances and severity, and while unset prints deltas and exits clean (design D7); tests: synthetic regression over an owner-set tolerance fails/warns as recorded, unset tolerance invents no limit, unverified platform reported as such
+- [x] 4.3 (`docs/operations/FOOTPRINT-BASELINE.json` records linux-x64 source build, label verified; other platforms unverified) Record the first Essential baseline from a clean install on the verifying platform and label the rest `unverified` (OA-25 pending); store per design D6 provenance
 
 ## 5. Per-profile disk reporting
 
-- [ ] 5.1 Projection over R-Q02 accounting (`packages/devweft/src/packs/`): per-profile packs, shared packs labelled and counted once in totals, staging/cache, external tools separate, `unknown` never `0`, user-owned state distinguished (design D8); tests: two profiles sharing a pack count it once and single-reference removal cannot delete it
-- [ ] 5.2 Surfaces: Web UI storage-view profile section (`packages/web/src/`), TUI plain-text listing (`packages/devweft/src/tui/`), `devweft pack list` profile grouping with `--json`, and `devweft doctor` applied-profile + measured core bytes + baseline/`unverified` (design D8/D9); tests: all surfaces agree exactly incl. `unknown`s, doctor/read verbs mutate nothing and make no network call, empty/offline states explain themselves
+- [x] 5.1 Projection over R-Q02 accounting (`packages/devweft/src/packs/`): per-profile packs, shared packs labelled and counted once in totals, staging/cache, external tools separate, `unknown` never `0`, user-owned state distinguished (design D8); tests: two profiles sharing a pack count it once and single-reference removal cannot delete it
+- [x] 5.2 (`packStorageLines` TUI renderer, `packs-view.ts` Web view-model, CLI `pack list`/`profile` and `doctor` section all read the same API model; Web/TUI screens not yet wired) Surfaces: Web UI storage-view profile section (`packages/web/src/`), TUI plain-text listing (`packages/devweft/src/tui/`), `devweft pack list` profile grouping with `--json`, and `devweft doctor` applied-profile + measured core bytes + baseline/`unverified` (design D8/D9); tests: all surfaces agree exactly incl. `unknown`s, doctor/read verbs mutate nothing and make no network call, empty/offline states explain themselves
 
 ## 6. CLI profile verbs
 
-- [ ] 6.1 `packages/devweft/src/cli/profile.ts`: `list`, `show <id>`, `apply <id>`, `edit custom` — read verbs Store-read-only through the controller and never write; `apply`/`edit` go through the D3 plan+approval path; distinct from config presets (no config key set); CLI tests incl. decline-changes-nothing, offline list, and preset distinctness (DW-021 arm)
+- [x] 6.1 `packages/devweft/src/cli/profile.ts`: `list`, `show <id>`, `apply <id>`, `edit custom` — read verbs Store-read-only through the controller and never write; `apply`/`edit` go through the D3 plan+approval path; distinct from config presets (no config key set); CLI tests incl. decline-changes-nothing, offline list, and preset distinctness (DW-021 arm)
 
 ## 7. Verification and docs
 

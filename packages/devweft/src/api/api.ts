@@ -198,6 +198,31 @@ export interface TaskTemplatesSeam {
 }
 
 /**
+ * Injected pack storage/trust seam (R-Q02/R-Q03): serve binds the lifecycle
+ * over the controller's store and data roots. The api module never imports
+ * the packs module. Errors thrown by the seam carry a `code` string that the
+ * api maps to a status (400 manifest/admission, 404 missing, 409 conflict or
+ * refusal, 400 approval-required).
+ */
+export interface PacksSeam {
+  list(): unknown;
+  install(input: { sourceDir: string; apply: boolean }): Promise<unknown> | unknown;
+  remove(input: { id: string; version?: string; digest?: string; apply: boolean }): Promise<unknown> | unknown;
+  clean(input: { apply: boolean }): Promise<unknown> | unknown;
+  setState(input: { id: string; version?: string; digest?: string; action: 'enable' | 'disable' }): Promise<unknown> | unknown;
+  grant(input: { id: string; version: string; digest: string; capability: string; decision: 'granted' | 'denied'; decidedVia?: string }): Promise<unknown> | unknown;
+  setTier(input: { id: string; version: string; digest: string; tier: 'built-in' | 'local' | 'revoked' }): Promise<unknown> | unknown;
+  quarantine(input: { id: string; version: string; digest: string; reason: string }): Promise<unknown> | unknown;
+  clearQuarantine(input: { id: string; version: string; digest: string }): Promise<unknown> | unknown;
+  profiles(): unknown;
+  profileShow(id: string): unknown;
+  profilePlan(input: { id: string; sourceDirs?: Record<string, string>; freeBytes?: number; policy?: 'free-only' | 'standard' }): Promise<unknown> | unknown;
+  profileApply(input: { id: string; approved: boolean; sourceDirs?: Record<string, string>; freeBytes?: number; policy?: 'free-only' | 'standard' }): Promise<unknown> | unknown;
+  profileEdit(input: { id: string; draft: unknown }): Promise<unknown> | unknown;
+  profilePreview(input: { packIds: string[] }): Promise<unknown> | unknown;
+}
+
+/**
  * Injected spec-sync seam (R-U03b task-openspec-sync; DW-003/DW-004/DW-024;
  * ADR-018/036): serve passes the controller-backed change list + explicit
  * sync over `createApiServer` options. The api module never imports the
@@ -575,7 +600,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine';
 }
 
 const ROUTES: readonly Route[] = [
@@ -636,6 +661,23 @@ const ROUTES: readonly Route[] = [
   // the seam binds explicitAction (never a body flag) and the R-P01e gate
   // decides before any opener runs. Detect/list/import reach no launch route.
   { method: 'POST', segments: ['v1', 'design-companions', ':id', 'launch'], scope: 'local', kind: 'companions-launch' },
+  // Pack storage lifecycle and trust (R-Q02/R-Q03): read-only list is read
+  // scope; every mutation is local scope with confirm-after-preview (plan
+  // call with apply=false, then apply=true).
+  { method: 'GET', segments: ['v1', 'packs'], scope: 'read', kind: 'packs-list' },
+  { method: 'POST', segments: ['v1', 'packs', 'install'], scope: 'local', kind: 'packs-install' },
+  { method: 'POST', segments: ['v1', 'packs', 'remove'], scope: 'local', kind: 'packs-remove' },
+  { method: 'POST', segments: ['v1', 'packs', 'clean'], scope: 'local', kind: 'packs-clean' },
+  { method: 'POST', segments: ['v1', 'packs', 'state'], scope: 'local', kind: 'packs-state' },
+  { method: 'GET', segments: ['v1', 'packs', 'profiles'], scope: 'read', kind: 'packs-profiles' },
+  { method: 'GET', segments: ['v1', 'packs', 'profiles', ':id'], scope: 'read', kind: 'packs-profile-get' },
+  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'plan'], scope: 'local', kind: 'packs-profile-plan' },
+  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'apply'], scope: 'local', kind: 'packs-profile-apply' },
+  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'edit'], scope: 'local', kind: 'packs-profile-edit' },
+  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'preview'], scope: 'local', kind: 'packs-profile-preview' },
+  { method: 'POST', segments: ['v1', 'packs', 'grant'], scope: 'local', kind: 'packs-grant' },
+  { method: 'POST', segments: ['v1', 'packs', 'tier'], scope: 'local', kind: 'packs-tier' },
+  { method: 'POST', segments: ['v1', 'packs', 'quarantine'], scope: 'local', kind: 'packs-quarantine' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
@@ -1083,6 +1125,60 @@ function secretEqual(presented: string, expected: string | null): boolean {
   return timingSafeEqual(a, b);
 }
 
+function packErrorOutcome(err: unknown): { status: number; code: string; message: string } {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = typeof (err as { code?: unknown } | null)?.code === 'string' ? String((err as { code?: unknown }).code) : '';
+  if (code === 'not-found') return { status: 404, code: 'not-found', message };
+  if (code === 'invalid-manifest' || code === 'admission-refused' || code === 'ambiguous' || code === 'invalid-profile') return { status: 400, code: code === 'invalid-profile' ? 'invalid-profile' : 'pack-refused', message };
+  if (code === 'not-approved') return { status: 400, code: 'approval-required', message };
+  if (code === 'blocked') return { status: 409, code: 'profile-blocked', message };
+  if (code === 'insufficient-disk' || code === 'conflict' || code === 'illegal-transition' || code === 'target-exists' || code === 'verification-failed' || code === 'refused' || code === 'pack-conflict') {
+    return { status: 409, code: 'pack-conflict', message };
+  }
+  return { status: 503, code: 'packs-unavailable', message };
+}
+
+async function packPost(
+  req: import('node:http').IncomingMessage,
+  res: import('node:http').ServerResponse,
+  internals: { packs?: PacksSeam | undefined },
+  redactor: ReturnType<typeof createRedactor>,
+  run: (seam: PacksSeam, body: Record<string, unknown>) => unknown | Promise<unknown>,
+): Promise<void> {
+  const seam = internals.packs;
+  if (!seam) {
+    writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+    return;
+  }
+  const body = await readJsonObjectBody(req);
+  if (!body.ok) {
+    writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+    return;
+  }
+  try {
+    writeJson(res, 200, await run(seam, body.value), redactor);
+  } catch (err) {
+    writePackSeamError(res, err, redactor);
+  }
+}
+
+function writePackSeamError(res: import('node:http').ServerResponse, err: unknown, redactor: ReturnType<typeof createRedactor>): void {
+  const outcome = packErrorOutcome(err);
+  writeEnvelope(res, outcome.status, outcome.code, outcome.message, redactor);
+}
+
+async function readJsonObjectBody(req: import('node:http').IncomingMessage): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false }> {
+  const raw = await readBody(req);
+  if (raw.trim() === '') return { ok: true, value: {} };
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { ok: false };
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false };
+  }
+}
+
 interface ApiInternals {
   store: Store;
   token: string;
@@ -1125,6 +1221,8 @@ interface ApiInternals {
   recipes?: RecipesSeam | undefined;
   /** Injected task-templates seam (M11-04); absent ⇒ template routes answer 501. */
   taskTemplates?: TaskTemplatesSeam | undefined;
+  /** Injected pack storage/trust seam (R-Q02/R-Q03); absent ⇒ pack routes answer 501. */
+  packs?: PacksSeam | undefined;
   /** Injected spec-sync seam (R-U03b); absent ⇒ spec routes answer 501. */
   specSync?: SpecSyncSeam | undefined;
   /** Injected design-companions seam (R-P01d); absent ⇒ companions routes answer 501. */
@@ -1501,7 +1599,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1532,6 +1630,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     roles: options.roles,
     recipes: options.recipes,
     taskTemplates: options.taskTemplates,
+    packs: options.packs,
     specSync: options.specSync,
     doctor: options.doctor,
     taskDiff: options.taskDiff,
@@ -3665,6 +3764,204 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             } catch {
               writeEnvelope(res, 503, 'recipes-unavailable', 'recipe view unavailable', redactor);
             }
+            return;
+          }
+          case 'packs-list': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.packs.list(), redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-install': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readJsonObjectBody(req);
+            if (!body.ok) {
+              writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+              return;
+            }
+            const sourceDir = body.value.sourceDir;
+            if (typeof sourceDir !== 'string' || sourceDir.trim() === '') {
+              writeEnvelope(res, 400, 'bad-request', 'sourceDir is required', redactor);
+              return;
+            }
+            try {
+              const result = await internals.packs.install({ sourceDir, apply: body.value.apply === true });
+              writeJson(res, 200, result, redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-remove': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readJsonObjectBody(req);
+            if (!body.ok) {
+              writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+              return;
+            }
+            const id = body.value.id;
+            if (typeof id !== 'string' || id.trim() === '') {
+              writeEnvelope(res, 400, 'bad-request', 'id is required', redactor);
+              return;
+            }
+            const version = typeof body.value.version === 'string' ? body.value.version : undefined;
+            const digest = typeof body.value.digest === 'string' ? body.value.digest : undefined;
+            try {
+              const result = await internals.packs.remove({ id, ...(version !== undefined ? { version } : {}), ...(digest !== undefined ? { digest } : {}), apply: body.value.apply === true });
+              writeJson(res, 200, result, redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-clean': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readJsonObjectBody(req);
+            if (!body.ok) {
+              writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+              return;
+            }
+            try {
+              const result = await internals.packs.clean({ apply: body.value.apply === true });
+              writeJson(res, 200, result, redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-state': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readJsonObjectBody(req);
+            if (!body.ok) {
+              writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+              return;
+            }
+            const id = body.value.id;
+            const action = body.value.action;
+            if (typeof id !== 'string' || id.trim() === '' || (action !== 'enable' && action !== 'disable')) {
+              writeEnvelope(res, 400, 'bad-request', 'id and action (enable|disable) are required', redactor);
+              return;
+            }
+            const version = typeof body.value.version === 'string' ? body.value.version : undefined;
+            const digest = typeof body.value.digest === 'string' ? body.value.digest : undefined;
+            try {
+              const result = await internals.packs.setState({ id, ...(version !== undefined ? { version } : {}), ...(digest !== undefined ? { digest } : {}), action });
+              writeJson(res, 200, result, redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-profiles': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.packs.profiles(), redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-profile-get': {
+            if (!internals.packs) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.packs.profileShow(decodeURIComponent(params.id as string)), redactor);
+            } catch (err) {
+              writePackSeamError(res, err, redactor);
+            }
+            return;
+          }
+          case 'packs-profile-plan': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (typeof b.id !== 'string') throw Object.assign(new Error('id is required'), { code: 'invalid-profile' });
+              const opts: { id: string; sourceDirs?: Record<string, string>; freeBytes?: number; policy?: 'free-only' | 'standard' } = { id: b.id };
+              if (typeof b.sourceDirs === 'object' && b.sourceDirs !== null && !Array.isArray(b.sourceDirs)) opts.sourceDirs = b.sourceDirs as Record<string, string>;
+              if (typeof b.freeBytes === 'number') opts.freeBytes = b.freeBytes;
+              if (b.policy === 'free-only' || b.policy === 'standard') opts.policy = b.policy;
+              return seam.profilePlan(opts);
+            });
+            return;
+          }
+          case 'packs-profile-apply': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (typeof b.id !== 'string') throw Object.assign(new Error('id is required'), { code: 'invalid-profile' });
+              const opts: { id: string; approved: boolean; sourceDirs?: Record<string, string>; freeBytes?: number; policy?: 'free-only' | 'standard' } = { id: b.id, approved: b.approved === true };
+              if (typeof b.sourceDirs === 'object' && b.sourceDirs !== null && !Array.isArray(b.sourceDirs)) opts.sourceDirs = b.sourceDirs as Record<string, string>;
+              if (typeof b.freeBytes === 'number') opts.freeBytes = b.freeBytes;
+              if (b.policy === 'free-only' || b.policy === 'standard') opts.policy = b.policy;
+              return seam.profileApply(opts);
+            });
+            return;
+          }
+          case 'packs-profile-edit': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (typeof b.id !== 'string') throw Object.assign(new Error('id is required'), { code: 'invalid-profile' });
+              return seam.profileEdit({ id: b.id, draft: b.draft });
+            });
+            return;
+          }
+          case 'packs-profile-preview': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (!Array.isArray(b.packIds) || b.packIds.some((v) => typeof v !== 'string')) {
+                throw Object.assign(new Error('packIds must be an array of strings'), { code: 'invalid-profile' });
+              }
+              return seam.profilePreview({ packIds: b.packIds as string[] });
+            });
+            return;
+          }
+          case 'packs-grant': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (typeof b.id !== 'string' || typeof b.version !== 'string' || typeof b.digest !== 'string' || typeof b.capability !== 'string' || (b.decision !== 'granted' && b.decision !== 'denied')) {
+                throw Object.assign(new Error('id, version, digest, capability and decision (granted|denied) are required'), { code: 'refused' });
+              }
+              return seam.grant({
+                id: b.id, version: b.version, digest: b.digest, capability: b.capability, decision: b.decision,
+                ...(typeof b.decidedVia === 'string' ? { decidedVia: b.decidedVia } : {}),
+              });
+            });
+            return;
+          }
+          case 'packs-tier': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (typeof b.id !== 'string' || typeof b.version !== 'string' || typeof b.digest !== 'string' || (b.tier !== 'built-in' && b.tier !== 'local' && b.tier !== 'revoked')) {
+                throw Object.assign(new Error('id, version, digest and tier (built-in|local|revoked) are required'), { code: 'refused' });
+              }
+              return seam.setTier({ id: b.id, version: b.version, digest: b.digest, tier: b.tier });
+            });
+            return;
+          }
+          case 'packs-quarantine': {
+            await packPost(req, res, internals, redactor, (seam, b) => {
+              if (typeof b.id !== 'string' || typeof b.version !== 'string' || typeof b.digest !== 'string') {
+                throw Object.assign(new Error('id, version and digest are required'), { code: 'refused' });
+              }
+              if (b.action === 'clear') return seam.clearQuarantine({ id: b.id, version: b.version, digest: b.digest });
+              if (typeof b.reason !== 'string' || b.reason === '') throw Object.assign(new Error('reason is required to quarantine'), { code: 'refused' });
+              return seam.quarantine({ id: b.id, version: b.version, digest: b.digest, reason: b.reason });
+            });
             return;
           }
           case 'task-templates-list': {

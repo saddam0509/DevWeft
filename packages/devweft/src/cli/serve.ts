@@ -56,6 +56,31 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
   }
 }
 import { createApiServer, createSeaUiAssetSource } from '../api/index.ts';
+import {
+  applyPackClean,
+  applyPackInstall,
+  applyPackRemove,
+  applyProfile,
+  buildProfilePlan,
+  clearPackQuarantine,
+  disablePack,
+  editProfile,
+  enablePack,
+  getProfile,
+  listPackViews,
+  listProfiles,
+  packCapabilityPrompts,
+  packStorageTotals,
+  planPackClean,
+  planPackInstall,
+  planPackRemove,
+  previewCustomProfile,
+  profileStorageReport,
+  quarantinePack,
+  reconcilePackStorage,
+  recordPackGrant,
+  setPackTrustTier,
+} from '../packs/index.ts';
 import { createProjectFiles } from '../projectfiles/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
@@ -5544,6 +5569,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const roots = options.roots;
   Platform.ensureRoots(roots);
   const store = openStore(join(roots.data, 'devweft.db'));
+  // R-Q02 pack reconciliation is report-only: roll back incomplete journal
+  // rows, clear the disposable staging subtree, and report missing or orphan
+  // pack directories without ever deleting from <data>/packs.
+  const packReconcile = reconcilePackStorage(store, roots);
+  if (packReconcile.missingDirectories.length > 0 || packReconcile.orphanPackDirectories.length > 0) {
+    io.stderr(`devweft serve: pack storage needs attention: ${packReconcile.missingDirectories.length} missing director(ies), ${packReconcile.orphanPackDirectories.length} orphan director(ies); run devweft pack list\n`);
+  }
   const logger: Logger = createLogger({
     filePath: join(roots.logs, 'controller.jsonl'),
     tasksRoot: join(roots.logs, 'tasks'),
@@ -6019,6 +6051,77 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M11-04: read-scope bundled task-template catalogue (fill-only;
       // never writes the store).
       taskTemplates: activeHandler.taskTemplatesSeam(),
+      // R-Q02/R-Q03 (DW-026; ADR-017/018): pack storage lifecycle through
+      // the single-writer controller. Read verbs never write; mutations
+      // require apply=true after a plan call.
+      packs: {
+        list: () => {
+          const installations = store.listPackInstallations();
+          return {
+            packs: listPackViews(store, roots).map((view) => {
+              const inst = installations.find((p) => p.id === view.id && p.version === view.version && p.digest === view.digest);
+              return { ...view, capabilityPrompts: inst ? packCapabilityPrompts(store, inst) : [] };
+            }),
+            totals: packStorageTotals(store, roots),
+            profiles: listProfiles(store),
+            profileStorage: profileStorageReport(store, roots),
+          };
+        },
+        install: (input) => {
+          const plan = planPackInstall(store, roots, input.sourceDir);
+          if (!input.apply) return { plan };
+          const result = applyPackInstall(store, roots, plan, { approved: true });
+          return { plan, result };
+        },
+        remove: (input) => {
+          const plan = planPackRemove(store, roots, input.id, input.version, input.digest);
+          if (!input.apply) return { plan };
+          const result = applyPackRemove(store, roots, plan, { approved: true });
+          return { plan, result };
+        },
+        clean: (input) => {
+          const plan = planPackClean(store, roots);
+          if (!input.apply) return { plan };
+          const result = applyPackClean(store, roots, plan, { approved: true });
+          return { plan, result };
+        },
+        setState: (input) => ({
+          installation: input.action === 'enable'
+            ? enablePack(store, input.id, input.version, input.digest)
+            : disablePack(store, input.id, input.version, input.digest),
+        }),
+        grant: (input) => ({
+          grant: recordPackGrant(
+            store,
+            { id: input.id, version: input.version, digest: input.digest },
+            input.capability as Parameters<typeof recordPackGrant>[2],
+            input.decision,
+            input.decidedVia ?? 'api',
+          ),
+        }),
+        setTier: (input) => ({ installation: setPackTrustTier(store, input.id, input.version, input.digest, input.tier) }),
+        quarantine: (input) => ({ quarantine: quarantinePack(store, input) }),
+        clearQuarantine: (input) => ({ cleared: clearPackQuarantine(store, input.id, input.version, input.digest) }),
+        profiles: () => ({ profiles: listProfiles(store), appliedProfileId: store.getProfileState().appliedProfileId }),
+        profileShow: (id) => ({ profile: getProfile(store, id) }),
+        profilePlan: (input) => ({
+          plan: buildProfilePlan(store, roots, input.id, {
+            ...(input.sourceDirs !== undefined ? { sourceDirs: input.sourceDirs } : {}),
+            ...(input.freeBytes !== undefined ? { freeBytes: input.freeBytes } : {}),
+            ...(input.policy !== undefined ? { policy: input.policy } : {}),
+          }),
+        }),
+        profileApply: (input) => ({
+          result: applyProfile(store, roots, input.id, {
+            approved: input.approved,
+            ...(input.sourceDirs !== undefined ? { sourceDirs: input.sourceDirs } : {}),
+            ...(input.freeBytes !== undefined ? { freeBytes: input.freeBytes } : {}),
+            ...(input.policy !== undefined ? { policy: input.policy } : {}),
+          }),
+        }),
+        profileEdit: (input) => ({ profile: editProfile(store, input.id, input.draft) }),
+        profilePreview: (input) => previewCustomProfile(store, roots, input.packIds),
+      },
       // R-U03b: OpenSpec change metadata (read from the project tree)
       // + explicit sync, controller-backed behind admission.
       specSync: activeHandler.specSyncSeam(),

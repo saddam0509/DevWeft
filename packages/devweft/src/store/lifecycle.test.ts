@@ -51,7 +51,7 @@ test('R-N01 store: migration 16 present and schemaVersion advances', () => {
 });
 
 test('R-U03b store: migration 17 carries the OpenSpec change link columns', () => {
-  assert.equal(LATEST_SCHEMA_VERSION, 25);
+  assert.equal(LATEST_SCHEMA_VERSION, 28);
   tmpStore((store) => {
     seed(store, 't1', { changeName: 'task-openspec-sync', specItemId: '1.1' });
     const row = store.getTask('t1');

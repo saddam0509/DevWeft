@@ -1,5 +1,10 @@
 # DevWeft — session handover
 
+## 2026-12-19 — real-PTY TUI Learn check + regression test
+- Ran the TUI Learn overlay in a real 70×160 PTY against a live `devweft serve` on a fresh home: palette `learn`, Tab into learning paths, down/down/up arrows to Data and SQL, Enter set the goal (`* data-and-sql` after Tab back), clean `q` exit 0.
+- Confirmed persistence from the host: `GET /v1/learning/goal` returned `{"goal":{"pathId":"data-and-sql"}}`; a fresh TUI process opened Learn and showed `* data-and-sql` without pressing Enter. No progress, evidence or packs changed.
+- Added PTY regression test `packages/devweft/src/cli/tui-learn-pty.test.ts` with helper `packages/devweft/test/helpers/pty-drive.py` (Python stdlib `pty`; test skips on Windows or when `python3` is missing). The test starts a real `serve`, drives the full key sequence, checks the API record and the reopened TUI marker; passes (19.4s). Windows host still untested.
+
 ## 2026-12-19 — TUI Learn wiring, durable goal record, Web browser check
 - Goal selection now writes the real goal-only career-paths record: store migration 29 adds single-row `learning_path_goal` (`getLearningPathGoal`/`setLearningPathGoal`), `createCareerPaths` accepts a `goalRecord`, `createLearningPathService` wraps the catalogue + career goal, and `GET/POST /v1/learning/goal` (read/local scope, 404 unknown path) is bound in `serve.ts`. Selecting a path changes no mission progress, evidence, events, install state or packs.
 - Web `LearningPathsPanel` reads `/v1/learning/goal` and POSTs the selection (no localStorage); reports goal errors honestly and updates the goal marker after remount from the server.

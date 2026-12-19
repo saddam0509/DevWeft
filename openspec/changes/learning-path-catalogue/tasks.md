@@ -24,3 +24,6 @@
 - [x] 3.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md
 - [x] 3.3 Browser check of the Web learning-paths panel (real controller, goal switch,
   availability labels, 390px narrow width, reduced motion)
+- [x] 3.4 Real-PTY regression test for the TUI Learn overlay against a live `serve`:
+  palette `learn`, Tab focus, arrow movement, Enter sets the goal, API returns it,
+  fresh TUI process shows the saved `*` marker

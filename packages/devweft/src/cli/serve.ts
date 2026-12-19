@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { openStore } from '../store/index.ts';
-import type { Store, StoredEvent } from '../store/index.ts';
+import { acquireControllerLock, openStore } from '../store/index.ts';
+import type { ControllerLock, Store, StoredEvent } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
 import { loadConfig, setConfigValue, KEY_SPECS } from '../config/index.ts';
@@ -5569,6 +5569,18 @@ function seedProjects(store: Store): string[] {
 export async function runServe(options: ServeOptions, io: CliIo): Promise<number> {
   const roots = options.roots;
   Platform.ensureRoots(roots);
+  // One controller per home: a second `serve` on the same store is the most
+  // likely way live data is damaged, so it is refused before the store opens.
+  let controllerLock: ControllerLock;
+  try {
+    controllerLock = acquireControllerLock(roots.data, { role: 'serve' });
+  } catch (err) {
+    io.stderr(`devweft serve: ${err instanceof Error ? err.message : String(err)}\n`);
+    return EXIT_FAILURE;
+  }
+  // A clean exit removes the lock; a hard kill leaves it, and the next start
+  // replaces it because the recorded pid is then dead.
+  process.once('exit', () => controllerLock.release());
   const store = openStore(join(roots.data, 'devweft.db'));
   // R-Q02 pack reconciliation is report-only: roll back incomplete journal
   // rows, clear the disposable staging subtree, and report missing or orphan

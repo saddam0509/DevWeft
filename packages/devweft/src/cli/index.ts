@@ -18,6 +18,7 @@ import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runBackupCommand } from './backup.ts';
+import { runStoreCommand } from './store.ts';
 import { runEventsCommand } from './events.ts';
 import { runPackCommand } from './pack.ts';
 import { runProfileCommand } from './profile.ts';
@@ -95,7 +96,10 @@ Commands:
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
   project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
-  backup create [<file>]|verify <file>|restore <file> [--force]  back up, verify and restore the store (docs/operations/BACKUP-RESTORE.md)
+  backup create [<file>]|verify <file>|restore <file> [--force]|snapshots|prune --keep <n>|rehearse|recover [--yes]
+                             back up, verify, restore; list/prune pre-migration snapshots; rehearse an upgrade; recover from a snapshot
+  store check|compact|export <dir>|import <dir> [--force]
+                             store health report, compaction, and portable export/import (open JSON Lines format)
   events prune --older-than-days <n> --yes  delete events older than the cutoff (retention policy, F11)
   pack list|storage|install --from <dir>|remove <id>|clean [--apply]|enable <id>|disable <id>  local pack lifecycle (R-Q02)
   profile list|show <id>|apply <id>|edit custom ...  install profiles: plan, apply and custom preview (R-Q05)
@@ -153,7 +157,8 @@ const COMMAND_USAGE: Record<string, string> = {
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
-  backup: 'Usage: devweft backup create [<file>] | verify <file> | restore <file> [--force]\n  Back up the store with a consistency check and SHA-256 sidecar, verify a backup, or restore into the selected --home (stop the controller before restore).',
+  backup: 'Usage: devweft backup create [<file>] | verify <file> | restore <file> [--force] | snapshots | prune --keep <n> | rehearse | recover [--yes]\n  Back up the store with a consistency check and SHA-256 sidecar, verify or restore a backup, list or prune the automatic pre-migration snapshots, rehearse a migration on a copy, or recover from the newest verified snapshot.',
+  store: 'Usage: devweft store check [--json] | compact | export <dir> | import <dir> [--force]\n  Read-only health report (integrity, foreign keys, sizes, evidence files, snapshots), compaction, and portable export/import as JSON Lines.',
   events: 'Usage: devweft events prune --older-than-days <days> --yes [--json]\n  Delete events older than the cutoff and record one events-pruned audit event.',
   pack: 'Usage: devweft pack list|storage|install --from <folder> [--yes]|remove <id> [--yes]|clean [--dry-run] [--apply] [--yes]|enable <id>|disable <id> [--json]\n  Local pack lifecycle: plan, install, remove, clean and enable/disable packs through the controller.',
   profile: 'Usage: devweft profile list|show <id>|apply <id> [--yes]|edit custom --add|--remove|--set <ids> [--yes] [--json]\n  Install profiles (Essential, Student, Professional, Educator, Custom): plan, apply and edit with explicit approval.',
@@ -882,6 +887,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'backup': {
       return { code: await runBackupCommand({ roots, args, json }, io) };
+    }
+    case 'store': {
+      return { code: await runStoreCommand({ roots, args, json }, io) };
     }
     case 'events': {
       return { code: await runEventsCommand({ roots, args, json }, io) };

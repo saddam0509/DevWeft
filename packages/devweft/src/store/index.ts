@@ -25,6 +25,38 @@ export {
   verifyStoreFile,
 } from './backup.ts';
 export type { BackupCounts, BackupResult } from './backup.ts';
+export {
+  checkStore,
+  compactStore,
+  listPreMigrationSnapshots,
+  prunePreMigrationSnapshots,
+  rehearsalPath,
+  recoverStoreFromSnapshot,
+  rehearseMigration,
+} from './recovery.ts';
+export type {
+  EvidenceHealth,
+  MigrationRehearsal,
+  SnapshotEntry,
+  StoreHealthReport,
+  StoreRecoveryResult,
+} from './recovery.ts';
+export {
+  EXPORT_FORMAT,
+  EXPORT_FORMAT_VERSION,
+  exportSchemaTarget,
+  exportStore,
+  importStore,
+  readExportManifest,
+} from './portable.ts';
+export type { ExportResult, ImportResult } from './portable.ts';
+export {
+  acquireControllerLock,
+  controllerLockPath,
+  ControllerLockError,
+  readControllerLock,
+} from './controller-lock.ts';
+export type { ControllerLock, ControllerLockInfo } from './controller-lock.ts';
 export type {
   // --- M8-04 project registry (migration 13) ---
   AddProjectInput,

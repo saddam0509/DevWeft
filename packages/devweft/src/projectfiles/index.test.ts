@@ -469,9 +469,9 @@ test('touchedBy: merge past the events cap still reaches the listing (re-review 
 
     const store = openStore(join(dir, 'store.db'));
     store.addProject({ id: 'p1', repositoryPath: dir, targetBranch: mainBranch });
-    // More filler events than the read cap, THEN the merge record last —
-    // only a tail (newest-first) read can see it.
-    for (let i = 0; i < 1_050; i += 1) {
+    // More filler events than the (test-overridden) read cap, THEN the merge
+    // record last — only a tail (newest-first) read can see it.
+    for (let i = 0; i < 15; i += 1) {
       store.appendEvent({ projectId: 'p1', taskId: null, kind: 'filler', actor: 'test' });
     }
     store.insertTask({ id: 't9', projectId: 'p1', title: 'T9', status: 'integrated', sourceRequirement: null });
@@ -480,7 +480,7 @@ test('touchedBy: merge past the events cap still reaches the listing (re-review 
       payload: { mergeSha, taskBranch: 'task/t9-merged' },
     });
 
-    const port = createProjectFiles({ store });
+    const port = createProjectFiles({ store, maxEventsRead: 10 });
     const result = await port.list('p1');
     const tail = result.entries.find((e) => e.path === 'tail.txt');
     assert.ok(tail, 'tail.txt listed');

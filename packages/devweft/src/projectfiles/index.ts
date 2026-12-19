@@ -32,7 +32,7 @@ export const FILES_MAX_BRANCH_DIFFS = 50;
 /** Bound on merge-record diffs per listing (same cap as live branches). */
 export const FILES_MAX_MERGE_DIFFS = FILES_MAX_BRANCH_DIFFS;
 /** Events read per listing for integration records, newest first. */
-export const FILES_MAX_EVENTS_READ = 1_000;
+export const FILES_MAX_EVENTS_READ = 20_000;
 /** How long to wait for an editor child's 'spawn' before failing (ms). */
 export const EDITOR_SPAWN_TIMEOUT_MS = 5_000;
 export const PREVIEW_MAX_BYTES = 256 * 1024;
@@ -102,6 +102,8 @@ export interface ProjectFilesOptions {
   beforePreviewOpen?: (real: string) => void;
   /** Editor spawn-wait budget (ms); default {@link EDITOR_SPAWN_TIMEOUT_MS}. */
   spawnTimeoutMs?: number;
+  /** Test seam: override the events-read cap; defaults to {@link FILES_MAX_EVENTS_READ}. */
+  maxEventsRead?: number;
 }
 
 export interface ProjectFiles {
@@ -328,6 +330,7 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
   const now = options.now ?? Date.now;
   const gitRun = options.gitRun ?? defaultGitRun;
   const vaultSecrets = options.vaultSecrets ?? (() => []);
+  const maxEventsRead = options.maxEventsRead ?? FILES_MAX_EVENTS_READ;
   // Branch diffs cached by (branch head SHA, base): a page request whose
   // heads are unchanged never re-diffs (D5).
   const diffCache = new Map<string, Set<string>>();
@@ -487,7 +490,7 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
     // The stored mergeSha must be a full object id — anything else is
     // skipped without a git run. Merge diffs share the branch cap, and
     // failed diffs are cached (empty) like branch failures.
-    const events = store.listEvents({ projectId, limit: FILES_MAX_EVENTS_READ, newestFirst: true });
+    const events = store.listEvents({ projectId, limit: maxEventsRead, newestFirst: true });
     let mergeDiffsThisMiss = 0;
     for (const e of events) {
       if (e.kind !== 'integration-recorded' || e.taskId === null) continue;

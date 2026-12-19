@@ -136,7 +136,15 @@ devweft store check                       # schema, integrity, foreign keys, siz
 devweft store compact                     # truncate the WAL and VACUUM (stop serve first)
 devweft store export /path/to/export-dir  # every table as JSON Lines + manifest.json
 devweft store import /path/to/export-dir  # rebuild a store from an export
+devweft store import /path/to/export-dir --replace-conflicts  # allow replacing a differing row
 ```
+
+- `store import` compares every exported row with the target by primary key.
+  Identical rows are counted as unchanged and left alone. A row with other
+  values is a conflict: the import refuses the whole run, names the table, key
+  and differing columns, and leaves no store behind. Pass
+  `--replace-conflicts` only when you mean to replace those rows; the result
+  then reports how many were replaced.
 
 - `store check` is read-only. It also names evidence rows with no file and
   evidence files with no row, so a restore never hides a broken link.

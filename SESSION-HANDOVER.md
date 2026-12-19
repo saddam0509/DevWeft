@@ -1,5 +1,23 @@
 # DevWeft — session handover
 
+## 2026-12-19 — parallel worker guard
+- New `src/workers/{scope,states,index}.ts`: declared file scope parsed from a task's in-scope text (paths, globs, Windows separators), overlap detection, deterministic admission, and worker-state classification where a provider limit beats a question.
+- `controller.ts` phase 4 checks the scope guard against the live holder row before leasing; a wait stays `ready` and records one `scope-conflict` event. No path in scope means no change from today.
+- `serve` records one `worker-needs-input` event per attempt for a real question; the disguised-limit path is unchanged.
+- Owner corrections recorded: the controller stays the only launcher/stopper (the architect plans, reviews and requests stops); GPU bounds local-model choice only; parallel work saves time, not tokens by itself.
+- Docs: `docs/operations/PARALLEL-WORKERS.md`, README, status. OpenSpec change `parallel-worker-guard` (proposal, design, continuous-scheduling/controller deltas, tasks).
+- Checks: typecheck 0; lint 0/0 on 826 files; controller 132/132; workers 5/5 and scope guard 2/2; serve dispatch/lifecycle/device/recovery 15/15; OpenSpec 68/68 strict.
+- Open: Web/TUI view of waits and questions, autonomous architect planner, automated checkpoint-first stop, VRAM admission for local models, owner Windows/macOS run.
+
+## 2026-12-19 — architect tiers, provider stops and safe import
+- New `src/architect/{profiles,tiers,failover,index}.ts`: per-provider limit detection with reset parsing (`resets 3:45pm`, `try again at …`, `resets Mon 12:00am`, `Resets in 143h57m55s`, days) and a `disguised` flag for purchase/wait offers; deterministic task-weight classification; a Claude-primary/Codex-backup/OpenCode-free architecture with light/standard/deep ladders; and `planArchitecture` with a recorded `handbackAt`.
+- `serve`'s per-attempt `onOutput` runs the detector: one `provider-stop-detected` event per attempt, the matching accounts paused until the reset, and no pause when no reset is named. The attempt is not killed; existing lease/exit handling takes over.
+- `devweft architect status [--weight] [--json]` reads `architecture.json`, `allowedRunners` and `limit_pauses` read-only. Invalid config is refused; unlisted models are never chosen.
+- `store import` refuses a row that would replace existing data (table, key, differing columns) and skips identical rows; `--replace-conflicts` is the explicit opt-in. Refused import leaves no store.
+- New `cli/serve-recovery-start.test.ts` boots the real serve against a damaged store and a verified snapshot; serve restores it and keeps the damaged file.
+- Docs: `docs/operations/ARCHITECT-TIERS.md`, `docs/research/architect-tiers-provider-stops.md`, BACKUP-RESTORE, README. OpenSpec change `architect-tiers` (proposal, design, controller/provider-accounts/store deltas, tasks).
+- Open: architect-agent launch, Web/TUI plan view, two follow-up CLI tests, owner confirmation of ladder keys, owner Windows/macOS run. Graphify is not installed here, so the graph was not refreshed.
+
 ## 2026-12-19 — store recovery, portability and platform CI
 - New modules `store/recovery.ts` (list/prune snapshots, rehearse a migration on a copy, recover from the newest verified snapshot, read-only `checkStore` with evidence gaps, `compactStore`), `store/portable.ts` (JSON Lines export + manifest, transactional import that builds the current schema and lets restored rows win over seed rows) and `store/controller-lock.ts` (pid lock, live holder refused, stale lock replaced).
 - Start-up fallback: `serve` uses `openStoreWithRecovery`; a damaged store is replaced by the newest verified snapshot with the damaged file kept, unless `DEVWEFT_AUTO_RECOVER=0`. Snapshot ledger table rejected (design D9) — verified files are authoritative.

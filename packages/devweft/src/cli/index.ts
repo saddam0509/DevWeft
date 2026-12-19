@@ -19,6 +19,7 @@ import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runBackupCommand } from './backup.ts';
 import { runStoreCommand } from './store.ts';
+import { runArchitectCommand } from './architect.ts';
 import { runEventsCommand } from './events.ts';
 import { runPackCommand } from './pack.ts';
 import { runProfileCommand } from './profile.ts';
@@ -98,8 +99,10 @@ Commands:
   logs [-f] [--task <id>] [--events]
   backup create [<file>]|verify <file>|restore <file> [--force]|snapshots|prune --keep <n>|rehearse|recover [--yes]
                              back up, verify, restore; list/prune pre-migration snapshots; rehearse an upgrade; recover from a snapshot
-  store check|compact|export <dir>|import <dir> [--force]
+  store check|compact|export <dir>|import <dir> [--force] [--replace-conflicts]
                              store health report, compaction, and portable export/import (open JSON Lines format)
+  architect status [--weight <w>]
+                             active architect, backup, workers and model step for a task weight
   events prune --older-than-days <n> --yes  delete events older than the cutoff (retention policy, F11)
   pack list|storage|install --from <dir>|remove <id>|clean [--apply]|enable <id>|disable <id>  local pack lifecycle (R-Q02)
   profile list|show <id>|apply <id>|edit custom ...  install profiles: plan, apply and custom preview (R-Q05)
@@ -158,7 +161,8 @@ const COMMAND_USAGE: Record<string, string> = {
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
   backup: 'Usage: devweft backup create [<file>] | verify <file> | restore <file> [--force] | snapshots | prune --keep <n> | rehearse | recover [--yes]\n  Back up the store with a consistency check and SHA-256 sidecar, verify or restore a backup, list or prune the automatic pre-migration snapshots, rehearse a migration on a copy, or recover from the newest verified snapshot.',
-  store: 'Usage: devweft store check [--json] | compact | export <dir> | import <dir> [--force]\n  Read-only health report (integrity, foreign keys, sizes, evidence files, snapshots), compaction, and portable export/import as JSON Lines.',
+  store: 'Usage: devweft store check [--json] | compact | export <dir> | import <dir> [--force] [--replace-conflicts]\n  Read-only health report (integrity, foreign keys, sizes, evidence files, snapshots), compaction, and portable export/import as JSON Lines. An import refuses rows that would replace existing data unless --replace-conflicts is given.',
+  architect: 'Usage: devweft architect status [--weight trivial|small|standard|heavy|critical] [--json]\n  Show the active architect, its backup, the free workers and the model step for a task weight. Read-only.',
   events: 'Usage: devweft events prune --older-than-days <days> --yes [--json]\n  Delete events older than the cutoff and record one events-pruned audit event.',
   pack: 'Usage: devweft pack list|storage|install --from <folder> [--yes]|remove <id> [--yes]|clean [--dry-run] [--apply] [--yes]|enable <id>|disable <id> [--json]\n  Local pack lifecycle: plan, install, remove, clean and enable/disable packs through the controller.',
   profile: 'Usage: devweft profile list|show <id>|apply <id> [--yes]|edit custom --add|--remove|--set <ids> [--yes] [--json]\n  Install profiles (Essential, Student, Professional, Educator, Custom): plan, apply and edit with explicit approval.',
@@ -890,6 +894,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'store': {
       return { code: await runStoreCommand({ roots, args, json }, io) };
+    }
+    case 'architect': {
+      // Read-only: no controller connection, no store write.
+      return { code: runArchitectCommand({ roots, args, json }, io) };
     }
     case 'events': {
       return { code: await runEventsCommand({ roots, args, json }, io) };

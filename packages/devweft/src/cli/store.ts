@@ -9,6 +9,7 @@ import {
   compactStore,
   exportStore,
   importStore,
+  ImportConflictError,
   readExportManifest,
 } from '../store/index.ts';
 import { parseArgs } from 'node:util';
@@ -22,7 +23,7 @@ export interface StoreCliOptions {
   json: boolean;
 }
 
-const USAGE = 'Usage: devweft store check [--json] | compact | export <dir> | import <dir> [--force]';
+const USAGE = 'Usage: devweft store check [--json] | compact | export <dir> | import <dir> [--force] [--replace-conflicts]';
 
 function storePath(roots: DataRoots): string {
   return join(roots.data, 'devweft.db');
@@ -40,7 +41,7 @@ export async function runStoreCommand(options: StoreCliOptions, io: CliIo): Prom
     parsed = parseArgs({
       args: options.args,
       allowPositionals: true,
-      options: { json: { type: 'boolean' }, force: { type: 'boolean' } },
+      options: { json: { type: 'boolean' }, force: { type: 'boolean' }, 'replace-conflicts': { type: 'boolean' } },
     });
   } catch (err) {
     io.stderr(`devweft store: ${err instanceof Error ? err.message : String(err)}\n${USAGE}\n`);
@@ -121,11 +122,16 @@ export async function runStoreCommand(options: StoreCliOptions, io: CliIo): Prom
     const dir = rest[0] as string;
     try {
       const manifest = readExportManifest(dir);
-      const result = importStore(dir, target, { force: parsed.values.force === true });
+      const result = importStore(dir, target, {
+        force: parsed.values.force === true,
+        conflicts: parsed.values['replace-conflicts'] === true ? 'replace' : 'refuse',
+      });
       if (options.json) io.stdout(`${JSON.stringify({ manifest, result })}\n`);
       else {
         io.stdout(`store imported into ${sanitize(result.target)} (from schema v${manifest.schemaVersion})\n`);
         io.stdout(`tables: ${result.tables.length}, rows: ${result.totalRows}\n`);
+        if (result.unchangedRows > 0) io.stdout(`unchanged: ${result.unchangedRows} row(s) already matched\n`);
+        if (result.replacedRows > 0) io.stdout(`replaced: ${result.replacedRows} row(s) with --replace-conflicts\n`);
         if (result.skippedTables.length > 0) {
           io.stderr(`import: skipped tables this schema does not know: ${result.skippedTables.join(', ')}\n`);
         }
@@ -135,6 +141,23 @@ export async function runStoreCommand(options: StoreCliOptions, io: CliIo): Prom
       }
       return EXIT_OK;
     } catch (err) {
+      if (err instanceof ImportConflictError) {
+        if (options.json) {
+          io.stdout(`${JSON.stringify({ error: 'import-conflict', conflicts: err.conflicts })}\n`);
+        } else {
+          io.stderr(
+            `devweft store import: refused: ${err.conflicts.length} row(s) would replace data already in the store\n`,
+          );
+          for (const conflict of err.conflicts.slice(0, 10)) {
+            io.stderr(
+              `  ${conflict.table} ${JSON.stringify(conflict.key)} differs in: ${conflict.columns.join(', ')}\n`,
+            );
+          }
+          if (err.conflicts.length > 10) io.stderr(`  ... ${err.conflicts.length - 10} more\n`);
+          io.stderr('  pass --replace-conflicts to replace these rows\n');
+        }
+        return EXIT_FAILURE;
+      }
       io.stderr(`devweft store import: ${err instanceof Error ? err.message : String(err)}\n`);
       return EXIT_FAILURE;
     }

@@ -14,6 +14,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
+import { detectStopSignal, providerMatchesFamily } from '../architect/index.ts';
+import { classifyWorkerOutput } from '../workers/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { acquireControllerLock, checkStore, openStoreWithRecovery } from '../store/index.ts';
 import type { ControllerLock, Store, StoredEvent } from '../store/index.ts';
@@ -486,6 +488,17 @@ interface LiveAttempt {
    * `applyAttemptExit` because the command owns the transition (exactly one).
    */
   ownerStopped?: boolean;
+  /**
+   * architect-tiers: the first provider plan-limit line seen in this
+   * attempt's output. Recorded once, so a repeating prompt cannot flood the
+   * event stream or overwrite a newer pause.
+   */
+  stopSignalRecorded?: boolean;
+  /**
+   * parallel-worker-guard: one `worker-needs-input` event per attempt when the
+   * worker asks a real question. A provider limit is never this state.
+   */
+  needsInputRecorded?: boolean;
 }
 
 function slugFor(taskId: string, branch: string | null | undefined): string {
@@ -1124,7 +1137,79 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     live.set(liveKey, rec);
     // --- M3-09 (design 1): worker output is activity. onOutput replays
     // buffered lines immediately; every chunk refreshes lastActivityAt.
-    handle.onOutput(() => { rec.lastActivityAt = now(); });
+    handle.onOutput((_stream, line) => {
+      rec.lastActivityAt = now();
+      // architect-tiers: a plan-limit line is a provider stop, even when it
+      // looks like a question to the user. Record it once and pause every
+      // matching account until the reset the line names, so the scheduler
+      // fails over to the next candidate instead of waiting for a person.
+      if (rec.stopSignalRecorded === true) return;
+      const signal = detectStopSignal(line, { now: now() });
+      if (signal === null) {
+        // A real question is the worker's own state, not a stop; record it
+        // once so the architect/supervision view can answer it.
+        if (rec.needsInputRecorded === true) return;
+        const verdict = classifyWorkerOutput(line, { now: now() });
+        if (verdict.state !== 'needs-input') return;
+        rec.needsInputRecorded = true;
+        try {
+          store.appendEvent({
+            projectId: row.projectId,
+            taskId,
+            kind: 'worker-needs-input',
+            actor: 'scheduler',
+            payload: {
+              token: lease.token,
+              attempt: attemptNo,
+              reason: verdict.reason,
+              evidence: verdict.evidence,
+            },
+          });
+        } catch { /* store closing during shutdown */ }
+        return;
+      }
+      rec.stopSignalRecorded = true;
+      const accounts = store.listAccounts().filter((account) =>
+        signal.provider !== null && providerMatchesFamily(account.provider, signal.provider));
+      const pausedUntil = signal.resetsAt !== null && signal.resetsAt > now() ? signal.resetsAt : null;
+      for (const account of accounts) {
+        if (pausedUntil === null) continue;
+        try {
+          store.setLimitPause({
+            accountId: account.id,
+            pausedUntil,
+            resetSource: `runner-output:${signal.kind}`,
+          });
+        } catch { /* the account vanished; the event below still records the stop */ }
+      }
+      try {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'provider-stop-detected',
+          actor: 'scheduler',
+          payload: {
+            token: lease.token,
+            attempt: attemptNo,
+            provider: signal.provider,
+            kind: signal.kind,
+            window: signal.window,
+            disguised: signal.disguised,
+            resetsAt: signal.resetsAt,
+            evidence: signal.evidence,
+            pausedAccounts: pausedUntil === null ? [] : accounts.map((account) => account.id),
+          },
+        });
+      } catch { /* store closing during shutdown */ }
+      logger.log('warn', 'serve', 'provider stop detected in worker output', {
+        task: taskId,
+        attempt: attemptNo,
+        provider: signal.provider,
+        kind: signal.kind,
+        disguised: signal.disguised,
+        resetsAt: signal.resetsAt,
+      });
+    });
     void handle.exit.then(async (exit) => {
       live.delete(liveKey);
       // M7-04 (DW-025): the attempt ended — deactivate its specialists

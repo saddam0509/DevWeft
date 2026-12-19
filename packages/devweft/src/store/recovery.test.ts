@@ -14,7 +14,7 @@ import {
   recoverStoreFromSnapshot,
   rehearseMigration,
 } from './recovery.ts';
-import { exportStore, importStore, readExportManifest } from './portable.ts';
+import { exportStore, ImportConflictError, importStore, readExportManifest } from './portable.ts';
 import { acquireControllerLock, ControllerLockError, readControllerLock } from './controller-lock.ts';
 
 function home(): { dir: string; cleanup: () => void } {
@@ -170,7 +170,10 @@ test('export then import round-trips user data into a fresh store', () => {
     const target = join(h.dir, 'restored', 'devweft.db');
     const imported = importStore(out, target);
     assert.equal(imported.skippedTables.length, 0);
-    assert.equal(imported.totalRows, exported.totalRows);
+    // Written rows plus rows that already matched (migration seeds) account
+    // for every exported row; nothing is lost and nothing is overwritten.
+    assert.equal(imported.totalRows + imported.unchangedRows, exported.totalRows);
+    assert.equal(imported.conflicts.length, 0);
     const restored = openStore(target);
     assert.equal(restored.listProjects().length, 1);
     assert.equal(restored.getTask('t1')?.status, 'ready');
@@ -191,6 +194,55 @@ test('import refuses an existing target without force and rejects a non-export f
     assert.throws(() => readExportManifest(h.dir), /not a DevWeft export/);
     const forced = importStore(out, join(h.dir, 'forced.db'), { force: true });
     assert.ok(forced.totalRows > 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('import refuses a row that would replace existing data, and reports it', () => {
+  const h = home();
+  try {
+    const store = join(h.dir, 'devweft.db');
+    seed(store);
+    const out = join(h.dir, 'export');
+    exportStore(store, out);
+
+    // Migration 28 seeds the built-in install profiles. Change one exported
+    // profile so the import would replace the seeded row with other data.
+    const profiles = join(out, 'data', 'install_profiles.jsonl');
+    const rows = readFileSync(profiles, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const essential = rows.find((row) => row.id === 'essential');
+    assert.ok(essential, 'the export holds the seeded essential profile');
+    essential.name = 'Essential (owner copy)';
+    writeFileSync(profiles, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+    const target = join(h.dir, 'conflict.db');
+    assert.throws(
+      () => importStore(out, target),
+      (err: unknown) => {
+        assert.ok(err instanceof ImportConflictError);
+        assert.equal(err.conflicts.length, 1);
+        assert.equal(err.conflicts[0]?.table, 'install_profiles');
+        assert.deepEqual(err.conflicts[0]?.key, { id: 'essential' });
+        assert.deepEqual(err.conflicts[0]?.columns, ['name']);
+        assert.match(err.message, /would replace data already in the target store/);
+        return true;
+      },
+    );
+    assert.equal(existsSync(target), false, 'a refused import leaves no store behind');
+
+    // The owner can allow the replacement explicitly; identical rows are
+    // left alone rather than rewritten.
+    const replaced = importStore(out, target, { conflicts: 'replace' });
+    assert.equal(replaced.replacedRows, 1);
+    assert.ok(replaced.unchangedRows > 0, 'matching seed rows are counted as unchanged');
+    assert.equal(replaced.conflicts[0]?.table, 'install_profiles');
+    const restored = openStore(target);
+    assert.equal(restored.getInstallProfile('essential')?.name, 'Essential (owner copy)');
+    restored.close();
   } finally {
     h.cleanup();
   }

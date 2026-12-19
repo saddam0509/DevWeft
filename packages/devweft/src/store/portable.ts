@@ -130,11 +130,70 @@ export interface ImportResult {
   /** Exported tables where only some columns fit; those columns were dropped. */
   skippedColumns: Array<{ table: string; columns: string[] }>;
   totalRows: number;
+  /** Rows with the same key and the same values: left as they are. */
+  unchangedRows: number;
+  /** Rows that would have replaced an existing row with other values. */
+  conflicts: ImportConflict[];
+  /** Conflicts written because the caller allowed replacement. */
+  replacedRows: number;
 }
+
+/** One exported row whose key already exists in the target with other values. */
+export interface ImportConflict {
+  table: string;
+  /** Primary-key values of the row, as they appear in the export. */
+  key: Record<string, unknown>;
+  /** Columns whose values differ from the existing target row. */
+  columns: string[];
+}
+
+/**
+ * Thrown when the import would replace existing rows and the caller did not
+ * allow it. The target store is removed, so a refused import leaves nothing
+ * behind. `conflicts` names every affected row (bounded by the caller).
+ */
+export class ImportConflictError extends Error {
+  readonly conflicts: ImportConflict[];
+  constructor(conflicts: ImportConflict[]) {
+    const first = conflicts[0];
+    const detail = first ? ` (first: ${first.table} ${JSON.stringify(first.key)})` : '';
+    super(
+      `import refused: ${conflicts.length} row(s) would replace data already in the target store${detail}; ` +
+        'pass --replace-conflicts to replace them',
+    );
+    this.name = 'ImportConflictError';
+    this.conflicts = conflicts;
+  }
+}
+
+/** How an import treats a row whose key exists with other values. */
+export type ImportConflictMode = 'refuse' | 'replace';
 
 function columnsOf(db: DatabaseSync, table: string): string[] {
   const rows = db.prepare(`PRAGMA table_info(${quoteIdent(table)})`).all() as Array<{ name: string }>;
   return rows.map((r) => r.name);
+}
+
+/** Primary-key columns of a table in key order; empty when it has none. */
+function primaryKeyOf(db: DatabaseSync, table: string): string[] {
+  const rows = db.prepare(`PRAGMA table_info(${quoteIdent(table)})`).all() as Array<{ name: string; pk: number }>;
+  return rows.filter((r) => Number(r.pk) > 0).sort((a, b) => Number(a.pk) - Number(b.pk)).map((r) => r.name);
+}
+
+/** Compare one stored value with one exported value (BLOBs as bytes). */
+function sameValue(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown => (v instanceof Uint8Array ? Buffer.from(v) : v);
+  const left = norm(a);
+  const right = norm(b);
+  if (left instanceof Buffer && right instanceof Buffer) return left.equals(right);
+  return left === right;
+}
+
+function rowKeyOf(row: Record<string, unknown>, key: readonly string[]): string {
+  return JSON.stringify(key.map((c) => {
+    const value = decodeValue(row[c]);
+    return value instanceof Uint8Array ? Buffer.from(value).toString('base64') : value;
+  }));
 }
 
 /**
@@ -147,8 +206,9 @@ function columnsOf(db: DatabaseSync, table: string): string[] {
 export function importStore(
   exportDir: string,
   targetFile: string,
-  options: { force?: boolean; migrations?: typeof MIGRATIONS } = {},
+  options: { force?: boolean; migrations?: typeof MIGRATIONS; conflicts?: ImportConflictMode } = {},
 ): ImportResult {
+  const conflictMode = options.conflicts ?? 'refuse';
   const manifest = readExportManifest(exportDir);
   if (existsSync(targetFile)) {
     if (options.force !== true) throw new Error(`target store already exists: ${targetFile} (use --force to replace it)`);
@@ -162,9 +222,54 @@ export function importStore(
   const imported: Array<{ name: string; rows: number }> = [];
   const skippedTables: string[] = [];
   const skippedColumns: Array<{ table: string; columns: string[] }> = [];
+  const conflicts: ImportConflict[] = [];
+  const conflictKeys = new Set<string>();
+  const unchangedByTable = new Map<string, Set<string>>();
+  let unchangedRows = 0;
+  let replacedRows = 0;
   let ok = false;
   try {
     db.exec('PRAGMA foreign_keys=OFF;');
+    // Preflight, before any write: a row whose primary key already exists
+    // with other values would silently replace that data (for example a
+    // migration-seeded install profile). Refuse by default and name each
+    // row; rows with identical values are left untouched.
+    for (const table of manifest.tables) {
+      const targetColumns = columnsOf(db, table.name);
+      if (targetColumns.length === 0) continue;
+      const key = primaryKeyOf(db, table.name);
+      if (key.length === 0) continue;
+      const file = join(exportDir, table.file);
+      if (!existsSync(file)) continue;
+      const unchanged = new Set<string>();
+      for (const line of readFileSync(file, 'utf8').split('\n')) {
+        if (line.trim().length === 0) continue;
+        const row = JSON.parse(line) as Record<string, unknown>;
+        if (key.some((c) => !(c in row))) continue;
+        const where = key.map((c) => `${quoteIdent(c)} = ?`).join(' AND ');
+        const existing = db
+          .prepare(`SELECT * FROM ${quoteIdent(table.name)} WHERE ${where}`)
+          .get(...key.map((c) => decodeValue(row[c]) as string | number | null | Uint8Array)) as
+          | Record<string, unknown>
+          | undefined;
+        if (existing === undefined) continue;
+        const columns = Object.keys(row).filter((c) => targetColumns.includes(c));
+        const different = columns.filter((c) => !sameValue(existing[c], decodeValue(row[c])));
+        if (different.length === 0) {
+          unchanged.add(rowKeyOf(row, key));
+        } else {
+          conflicts.push({
+            table: table.name,
+            key: Object.fromEntries(key.map((c) => [c, decodeValue(row[c])])),
+            columns: different,
+          });
+          conflictKeys.add(`${table.name}\u0000${rowKeyOf(row, key)}`);
+        }
+      }
+      unchangedByTable.set(table.name, unchanged);
+    }
+    if (conflicts.length > 0 && conflictMode === 'refuse') throw new ImportConflictError(conflicts);
+    for (const values of unchangedByTable.values()) unchangedRows += values.size;
     db.exec('BEGIN IMMEDIATE');
     try {
       for (const table of manifest.tables) {
@@ -176,17 +281,26 @@ export function importStore(
         const file = join(exportDir, table.file);
         if (!existsSync(file)) throw new Error(`export is missing ${table.file}`);
         const lines = readFileSync(file, 'utf8').split('\n').filter((line) => line.trim().length > 0);
+        const key = primaryKeyOf(db, table.name);
+        const unchanged = unchangedByTable.get(table.name) ?? new Set<string>();
         let inserted = 0;
         const droppedColumns = new Set<string>();
         for (const line of lines) {
           const row = JSON.parse(line) as Record<string, unknown>;
           const columns = Object.keys(row).filter((c) => targetColumns.includes(c));
-          for (const key of Object.keys(row)) if (!targetColumns.includes(key)) droppedColumns.add(key);
+          for (const keyName of Object.keys(row)) if (!targetColumns.includes(keyName)) droppedColumns.add(keyName);
           if (columns.length === 0) throw new Error(`export row in ${table.name} has no column the schema knows`);
+          if (key.length > 0 && key.every((c) => c in row)) {
+            const rowKey = rowKeyOf(row, key);
+            if (unchanged.has(rowKey)) continue;
+            if (conflictKeys.has(`${table.name}\u0000${rowKey}`)) replacedRows += 1;
+          }
           // OR REPLACE: the export is authoritative for a restore, and a
           // fresh store already holds rows a migration seeded (for example
-          // the built-in install profiles). Foreign keys are off for the
-          // import, so a replace never cascades a delete into user rows.
+          // the built-in install profiles). This branch runs only when the
+          // caller allowed replacement; otherwise conflicts refused above.
+          // Foreign keys are off for the import, so a replace never
+          // cascades a delete into user rows.
           const sql = `INSERT OR REPLACE INTO ${quoteIdent(table.name)} (${columns.map(quoteIdent).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
           db.prepare(sql).run(...columns.map((c) => decodeValue(row[c]) as string | number | null | Uint8Array));
           inserted += 1;
@@ -218,6 +332,9 @@ export function importStore(
     skippedTables,
     skippedColumns,
     totalRows: imported.reduce((sum, t) => sum + t.rows, 0),
+    unchangedRows,
+    conflicts,
+    replacedRows,
   };
 }
 

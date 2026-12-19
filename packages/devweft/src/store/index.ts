@@ -48,10 +48,11 @@ export {
   EXPORT_FORMAT_VERSION,
   exportSchemaTarget,
   exportStore,
+  ImportConflictError,
   importStore,
   readExportManifest,
 } from './portable.ts';
-export type { ExportResult, ImportResult } from './portable.ts';
+export type { ExportResult, ImportConflict, ImportConflictMode, ImportResult } from './portable.ts';
 export {
   acquireControllerLock,
   controllerLockPath,

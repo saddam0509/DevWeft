@@ -21,6 +21,7 @@ import {
 } from '../specsync/index.ts';
 import type { SpecsyncError } from '../specsync/index.ts';
 import { classifyEmptyQueue, dependencyIdsOf, missingFieldsOf, ownerActionFor } from './classify.ts';
+import { findScopeConflicts, parseFileScope } from '../workers/index.ts';
 import { cleanNoteText } from './notes.ts';
 import type { QueueClassification } from './types.ts';
 import { reconcileLeadership } from '../leadership/index.ts';
@@ -1608,6 +1609,40 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return count;
   }
 
+  /**
+   * Declared file-scope guard for parallel workers: a ready task waits while a
+   * task in the same project that is already leased or running claims an
+   * overlapping file. Signatures dedupe the `scope-conflict` event across
+   * ticks; a task with no declared scope never blocks and is never blocked.
+   */
+  const scopeConflictSignatures = new Map<string, string>();
+
+  function scopeConflictFor(
+    row: TaskRow,
+    rows: readonly TaskRow[],
+  ): { holderTaskId: string; path: string; holderPath: string } | null {
+    const own = parseFileScope(typeof row.scopeIn === 'string' ? row.scopeIn : null);
+    if (own.length === 0) return null;
+    for (const other of rows) {
+      if (other.id === row.id || other.projectId !== row.projectId) continue;
+      // Read the live row: a task leased earlier in this same tick must guard
+      // too, and the tick's snapshot still shows it ready.
+      const live = store.getTask(other.id);
+      if (!live || (live.status !== 'leased' && live.status !== 'running')) continue;
+      const theirs = parseFileScope(typeof live.scopeIn === 'string' ? live.scopeIn : null);
+      if (theirs.length === 0) continue;
+      const conflicts = findScopeConflicts(
+        { taskId: row.id, paths: own },
+        [{ taskId: other.id, paths: theirs }],
+      );
+      const first = conflicts[0];
+      if (first !== undefined) {
+        return { holderTaskId: first.holderTaskId, path: first.path, holderPath: first.holderPath };
+      }
+    }
+    return null;
+  }
+
   /** This tick's no-eligible reasons per task id, for the classification pass. */
   const tickNoEligibleReasons: Record<string, string[]> = {};
 
@@ -1811,8 +1846,39 @@ export function createController(store: Store, options: ControllerOptions = {}):
         continue;
       }
       if (deviceCapacity !== undefined && liveLeaseCount() >= deviceCapacity) continue;
+      // Parallel-worker guard: two workers must not edit the same declared
+      // files at the same time. The waiting task stays ready and names the
+      // holder once, so the architect can re-sequence or split the work.
+      const scopeConflict = scopeConflictFor(current, allRows);
+      if (scopeConflict !== null) {
+        const signature = `${scopeConflict.holderTaskId}:${scopeConflict.path}:${scopeConflict.holderPath}`;
+        if (scopeConflictSignatures.get(current.id) !== signature) {
+          scopeConflictSignatures.set(current.id, signature);
+          store.appendEvent({
+            projectId: current.projectId,
+            taskId: current.id,
+            kind: 'scope-conflict',
+            actor: 'scheduler',
+            payload: {
+              holderTaskId: scopeConflict.holderTaskId,
+              path: scopeConflict.path,
+              holderPath: scopeConflict.holderPath,
+            },
+          });
+        }
+        continue;
+      }
+      scopeConflictSignatures.delete(current.id);
       if (leaseTask(current)) result.leased.push(current.id);
       else result.noEligible.push(current.id);
+    }
+    // Drop signatures for tasks that are no longer waiting, so the map stays
+    // as small as the current waits.
+    for (const id of scopeConflictSignatures.keys()) {
+      const row = allRows.find((candidate) => candidate.id === id);
+      if (row === undefined || (row.status !== 'ready' && row.status !== 'retryable')) {
+        scopeConflictSignatures.delete(id);
+      }
     }
 
     // M8-05 (#79): a task no longer evaluated for leasing (left

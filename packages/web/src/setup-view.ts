@@ -25,8 +25,9 @@ import {
   type RolesPreview,
   type SetupProgress,
   type SetupStepId,
+  type SetupProfileSummary,
 } from './setup-model.ts';
-import { wizardSteps } from './setup-model.ts';
+import { wizardSteps, SETUP_PROFILES } from './setup-model.ts';
 import { btnClass } from './primitives-view.ts';
 
 export interface SetupWizardViewProps {
@@ -64,6 +65,27 @@ export interface SetupWizardViewProps {
   preview: RolesPreview | null;
   previewFailure: FailureState | null;
   previewLoading: boolean;
+  /** Profile step (R-Q05): list of five profiles; Essential is the default. */
+  profiles?: ReadonlyArray<SetupProfileSummary> | null;
+  selectedProfileId?: string | null;
+  profilePlan?: {
+    profileId: string;
+    profileName: string;
+    toAdd: Array<{ id: string; versions: string[]; measuredBytes: number | null }>;
+    toKeep: Array<{ id: string; versions: string[]; sharedWith: string[]; measuredBytes: number | null }>;
+    missing: Array<{ id: string; reason: string }>;
+    toRemove: Array<{ id: string; version: string; blockers: string[] }>;
+    blockers: string[];
+    staging: { peakStagingBytes: number };
+    runtime: { required: boolean; status: string; note: string };
+    budget: { note: string };
+  } | null;
+  profilePlanLoading?: boolean;
+  confirmingProfileApply?: boolean;
+  confirmProfileOverlay?: boolean;
+  profileApplyFailure?: FailureState | null;
+  appliedProfileId?: string | null;
+  profileApprovalRequired?: boolean;
   /** Recipe apply confirmation: plan summary + overlay checkbox. */
   confirmingApply: boolean;
   confirmOverlay: boolean;
@@ -93,6 +115,12 @@ export interface SetupWizardViewProps {
   onRetryRecipes?: () => void;
   onRetryPlugins?: () => void;
   onRetryPreview?: () => void;
+  onSelectProfile?: (id: string) => void;
+  onPlanProfile?: (id: string) => void;
+  onBeginApplyProfile?: () => void;
+  onConfirmApplyProfile?: () => void;
+  onCancelApplyProfile?: () => void;
+  onConfirmProfileOverlayChange?: (value: boolean) => void;
 }
 
 const h = createElement;
@@ -728,6 +756,94 @@ function pluginStep(props: SetupWizardViewProps): ReactElement {
   return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
 }
 
+function profileStep(props: SetupWizardViewProps): ReactElement {
+  const profiles = props.profiles && props.profiles.length > 0 ? props.profiles : SETUP_PROFILES;
+  const selectedId = props.selectedProfileId ?? props.appliedProfileId ?? 'essential';
+  const children: ReactNode[] = [
+    h('h2', { id: 'setup-heading' }, 'Choose an install profile'),
+    h('p', { key: 'intro' }, 'Pick the DevWeft you need. Essential is the default and installs core only — no packs, models or runtime. Nothing is downloaded or installed until you approve the plan.'),
+  ];
+  const rows = profiles.map((p) =>
+    h(
+      'li',
+      { key: p.id, className: 'setup-card' },
+      h(
+        'p',
+        { className: 'setup-card-title' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'setup-recipe-pick',
+            'aria-pressed': selectedId === p.id,
+            'aria-label': `Select profile ${p.name}`,
+            onClick: () => props.onSelectProfile?.(p.id),
+          },
+          `${p.id === 'essential' ? 'Essential (default)' : p.name}`,
+        ),
+      ),
+      h('p', { className: 'setup-card-meta' }, `${p.description} · ${p.requiresLearningRuntime ? 'requires learning runtime' : 'no learning runtime'} · ${p.packCount} pack(s)`),
+      selectedId === p.id
+        ? h(
+            'button',
+            {
+              type: 'button',
+              disabled: props.profilePlanLoading || !props.canWrite,
+              onClick: () => props.onPlanProfile?.(p.id),
+              'aria-label': `Preview plan for ${p.name}`,
+            },
+            props.profilePlanLoading ? 'Planning…' : 'Preview plan',
+          )
+        : null,
+    ),
+  );
+  children.push(h('ul', { key: 'list', className: 'setup-cards' }, rows));
+
+  const plan = props.profilePlan;
+  if (props.profilePlanLoading && !plan) {
+    children.push(h('div', { key: 'planload' }, skeleton('Computing the profile plan…')));
+  }
+  if (plan) {
+    const planChildren: ReactNode[] = [
+      h('h3', { key: 'h3' }, `Plan for ${plan.profileName}`),
+      h('ul', { key: 'changes', className: 'setup-plan-list', 'aria-label': 'Planned changes' },
+        plan.toAdd.map((p, i) => h('li', { key: `add-${i}` }, `Add ${p.id} v${p.versions.join(', ')} — ${p.measuredBytes === null ? 'unknown' : p.measuredBytes}`)),
+      ),
+    ];
+    if (plan.missing.length > 0) {
+      planChildren.push(h('ul', { key: 'missing', className: 'setup-plan-list' }, plan.missing.map((m, i) => h('li', { key: `miss-${i}` }, `Missing ${m.id}: ${m.reason}`))));
+    }
+    if (plan.blockers.length > 0) {
+      planChildren.push(h('div', { key: 'blockers', className: 'setup-failure', role: 'status' }, plan.blockers.join('; ')));
+    }
+    if (props.canWrite) {
+      if (props.confirmingProfileApply) {
+        planChildren.push(
+          h('div', { key: 'confirm', className: 'setup-confirm', role: 'group', 'aria-label': 'Confirm profile apply' },
+            h('p', { key: 'prompt' }, `Apply profile ${plan.profileName}? Approval required before any mutation.`),
+            h('button', { key: 'confirm', type: 'button', className: 'btn-primary', disabled: props.profilePlanLoading, onClick: props.onConfirmApplyProfile }, props.profilePlanLoading ? 'Applying…' : 'Confirm apply'),
+            h('button', { key: 'cancel', type: 'button', onClick: props.onCancelApplyProfile }, 'Cancel'),
+          ),
+        );
+      } else {
+        planChildren.push(
+          h('button', { key: 'apply', type: 'button', className: 'btn-primary', disabled: props.profilePlanLoading || plan.blockers.length > 0, onClick: props.onBeginApplyProfile, 'aria-label': `Apply profile ${plan.profileName}` }, props.profilePlanLoading ? 'Applying…' : `Apply ${plan.profileName}`),
+        );
+      }
+    } else {
+      planChildren.push(h('p', { key: 'readonly', className: 'note' }, 'Your session is read-only — applying a profile needs local scope. The plan above is shown for review only.'));
+    }
+    children.push(h('div', { key: 'plan', className: 'setup-plan' }, planChildren));
+  }
+  if (props.profileApplyFailure) {
+    children.push(h('div', { key: 'applyfail' }, failureBlock(props.profileApplyFailure)));
+  }
+  if (props.appliedProfileId) {
+    children.push(h('p', { key: 'applied', role: 'status' }, `Applied profile: ${props.appliedProfileId}.`));
+  }
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
 function doneStep(props: SetupWizardViewProps): ReactElement {
   const children: ReactNode[] = [
     h('h2', { id: 'setup-heading' }, 'You are set up'),
@@ -778,6 +894,8 @@ export function SetupWizardView(props: SetupWizardViewProps): ReactElement {
   const body = (() => {
     switch (props.step) {
       case 'detect': return detectStep(props);
+      case 'profile':
+      case 'profiles': return profileStep(props);
       case 'recipe': return recipeStep(props);
       case 'key': return keyStep(props);
       case 'plugins': return pluginStep(props);

@@ -295,12 +295,14 @@ export function pluginInstallBody(agent: string): { agent: string; confirm: true
 
 // --- Wizard progress (localStorage; no secret member by construction) ----
 
-export type SetupStepId = 'detect' | 'recipe' | 'key' | 'plugins' | 'done';
+export type SetupStepId = 'detect' | 'profile' | 'profiles' | 'recipe' | 'key' | 'plugins' | 'done';
 
-export const SETUP_STEP_ORDER: readonly SetupStepId[] = ['detect', 'recipe', 'key', 'plugins', 'done'];
+export const SETUP_STEP_ORDER: readonly SetupStepId[] = ['detect', 'profile', 'recipe', 'key', 'plugins', 'done'];
 
 export const SETUP_STEP_LABELS: Record<SetupStepId, string> = {
   detect: 'Detect',
+  profile: 'Profile',
+  profiles: 'Profile',
   recipe: 'Recipe',
   key: 'Add a key',
   plugins: 'Agent plugins',
@@ -501,3 +503,26 @@ export function failureHeading(failure: FailureState): string {
     case 'error': return 'Request failed';
   }
 }
+
+// --- Install profile step (R-Q05) ---------------------------------------
+
+/** The five install profiles offered during first-run setup (Essential default). */
+export interface SetupProfileSummary {
+  id: string;
+  name: string;
+  description: string;
+  requiresLearningRuntime: boolean;
+  packCount: number;
+}
+
+export const SETUP_PROFILES: readonly SetupProfileSummary[] = [
+  { id: 'essential', name: 'Essential', description: 'Core only: controller, CLI/TUI/Web UI, store, policy and pack services. No packs, models or runtime.', requiresLearningRuntime: false, packCount: 0 },
+  { id: 'student', name: 'Student', description: 'Essential plus the optional learning runtime and selected starter challenge and mission packs.', requiresLearningRuntime: true, packCount: 0 },
+  { id: 'professional', name: 'Professional', description: 'Essential plus selected engineering adapters; no course packs.', requiresLearningRuntime: false, packCount: 0 },
+  { id: 'educator', name: 'Educator', description: 'Essential plus selected authoring, assessment and curriculum packs.', requiresLearningRuntime: false, packCount: 0 },
+  { id: 'custom', name: 'Custom', description: 'An explicit per-pack selection with previewed permission, size and dependency effects.', requiresLearningRuntime: false, packCount: 0 },
+];
+
+export const PROFILE_IDS: readonly string[] = SETUP_PROFILES.map((p) => p.id);
+export const SETUP_PROFILE_IDS: readonly string[] = PROFILE_IDS;
+export const DEFAULT_PROFILE_ID = 'essential';

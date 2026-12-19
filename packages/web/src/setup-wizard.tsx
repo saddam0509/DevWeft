@@ -40,8 +40,10 @@ import {
   resolveProgress,
   vaultKeyBody,
   viewProgressAtStep,
+  SETUP_PROFILES,
   type SetupProgress,
   type SetupStepId,
+  type SetupProfileSummary,
   type StepState,
 } from './setup-model.ts';
 import { canApprove } from './scope.ts';
@@ -128,6 +130,13 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
   const [previewFailure, setPreviewFailure] = useState<FailureState | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [setupProfiles, setSetupProfiles] = useState<ReadonlyArray<SetupProfileSummary>>(SETUP_PROFILES);
+  const [selectedSetupProfileId, setSelectedSetupProfileId] = useState<string | null>('essential');
+  const [setupProfilePlan, setSetupProfilePlan] = useState<any>(null);
+  const [setupProfilePlanLoading, setSetupProfilePlanLoading] = useState(false);
+  const [confirmingSetupProfileApply, setConfirmingSetupProfileApply] = useState(false);
+  const [setupProfileApplyFailure, setSetupProfileApplyFailure] = useState<FailureState | null>(null);
+  const [appliedSetupProfileId, setAppliedSetupProfileId] = useState<string | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
 
   const setProgress = useCallback((next: SetupProgress | ((p: SetupProgress) => SetupProgress)) => {
@@ -167,6 +176,63 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
   }, []);
 
   useEffect(() => { void loadDiscovery(); }, [loadDiscovery]);
+
+  const loadSetupProfiles = useCallback(async () => {
+    try {
+      const res = await fetch('/v1/packs/profiles', { credentials: 'same-origin', headers: { accept: 'application/json' } });
+      if (!res.ok) return;
+      const data = (await res.json()) as { profiles?: Array<{ id: string; name: string; description?: string; requiresLearningRuntime?: boolean; packIds?: string[] }>; appliedProfileId?: string };
+      if (Array.isArray(data.profiles)) {
+        setSetupProfiles(data.profiles.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description ?? '',
+          requiresLearningRuntime: p.requiresLearningRuntime === true,
+          packCount: Array.isArray(p.packIds) ? p.packIds.length : 0,
+        })));
+      }
+      if (typeof data.appliedProfileId === 'string') setAppliedSetupProfileId(data.appliedProfileId);
+    } catch {
+      // keep defaults
+    }
+  }, []);
+
+  useEffect(() => {
+    if (step !== 'profile' && step !== 'profiles') return;
+    void loadSetupProfiles();
+  }, [step, loadSetupProfiles]);
+
+  const doPlanProfile = useCallback(async (id: string) => {
+    setSetupProfilePlanLoading(true);
+    setSetupProfileApplyFailure(null);
+    try {
+      const res = await fetch('/v1/packs/profiles/plan', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ id }) });
+      const data = (await res.json()) as { plan?: any; error?: { message?: string } };
+      if (!res.ok) throw new Error(data?.error?.message ?? `request failed (${res.status})`);
+      setSetupProfilePlan(data.plan ?? null);
+    } catch (err) {
+      setSetupProfileApplyFailure({ kind: 'error', message: err instanceof Error ? err.message : String(err) } as FailureState);
+    } finally {
+      setSetupProfilePlanLoading(false);
+    }
+  }, []);
+
+  const doApplyProfile = useCallback(async () => {
+    if (!setupProfilePlan) return;
+    setSetupProfilePlanLoading(true);
+    setSetupProfileApplyFailure(null);
+    try {
+      await fetch('/v1/packs/profiles/apply', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ id: setupProfilePlan.profileId, approved: true }) });
+      setAppliedSetupProfileId(setupProfilePlan.profileId);
+      setNotice(`Applied profile ${setupProfilePlan.profileName}.`);
+      setConfirmingSetupProfileApply(false);
+      setSetupProfilePlan(null);
+    } catch (err) {
+      setSetupProfileApplyFailure({ kind: 'error', message: err instanceof Error ? err.message : String(err) } as FailureState);
+    } finally {
+      setSetupProfilePlanLoading(false);
+    }
+  }, [setupProfilePlan]);
 
   // Retry clears the cached null so the lazy effect below refetches (3.11).
   const retryRecipes = useCallback((): void => {
@@ -489,6 +555,18 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
         onRetryRecipes={retryRecipes}
         onRetryPlugins={retryPlugins}
         onRetryPreview={() => void loadPreview()}
+        profiles={setupProfiles}
+        selectedProfileId={selectedSetupProfileId}
+        profilePlan={setupProfilePlan}
+        profilePlanLoading={setupProfilePlanLoading}
+        confirmingProfileApply={confirmingSetupProfileApply}
+        profileApplyFailure={setupProfileApplyFailure}
+        appliedProfileId={appliedSetupProfileId}
+        onSelectProfile={(id) => { setSelectedSetupProfileId(id); setSetupProfilePlan(null); }}
+        onPlanProfile={(id) => void doPlanProfile(id)}
+        onBeginApplyProfile={() => { setConfirmingSetupProfileApply(true); }}
+        onConfirmApplyProfile={() => void doApplyProfile()}
+        onCancelApplyProfile={() => setConfirmingSetupProfileApply(false)}
       />
     </div>
   );

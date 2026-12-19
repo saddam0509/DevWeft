@@ -144,27 +144,28 @@ test('progress round-trips and never contains a secret (scenario: Wizard progres
 test('parseProgress tolerates corrupt or partial storage (scenario: Wizard progress resumes without secrets)', () => {
   assert.deepEqual(parseProgress('not json'), defaultProgress());
   assert.deepEqual(parseProgress(null), defaultProgress());
-  assert.equal(parseProgress('{"stepIndex":99}').stepIndex, 4);
+  assert.equal(parseProgress('{"stepIndex":99}').stepIndex, 5);
   assert.equal(parseProgress('{"stepIndex":-1}').stepIndex, 0);
   assert.deepEqual(parseProgress('{"testedProviders":["a",42,null]}').testedProviders, ['a']);
 });
 
 test('setupStepStates marks done, skipped, current and todo (scenario: Keyboard-only wizard completion path)', () => {
-  const states = setupStepStates(2, new Set(['key']), false);
+  const states = setupStepStates(3, new Set(['key']), false);
   assert.equal(states[0]?.state, 'done');
   assert.equal(states[1]?.state, 'done');
-  assert.equal(states[2]?.state, 'current');
-  assert.equal(states[3]?.state, 'todo');
-  const doneStates = setupStepStates(4, new Set(['key']), true);
+  assert.equal(states[2]?.state, 'done');
+  assert.equal(states[3]?.state, 'current');
+  assert.equal(states[4]?.state, 'todo');
+  const doneStates = setupStepStates(5, new Set(['key']), true);
   assert.ok(doneStates.every((s) => s.state === 'done' || s.state === 'skipped'));
   assert.equal(doneStates.find((s) => s.id === 'key')?.state, 'skipped');
 });
 
 test('steps are never trapped and next clamps (scenario: Wizard progress resumes without secrets)', () => {
-  assert.deepEqual([...wizardSteps()], ['detect', 'recipe', 'key', 'plugins', 'done']);
+  assert.deepEqual([...wizardSteps()], ['detect', 'profile', 'recipe', 'key', 'plugins', 'done']);
   assert.equal(canLeaveStep(0), true);
   assert.equal(nextStepIndex(0), 1);
-  assert.equal(nextStepIndex(4), 4);
+  assert.equal(nextStepIndex(5), 5);
 });
 
 test('recordTested dedupes tested providers', () => {
@@ -188,7 +189,7 @@ test('resolveProgress keeps current <= furthest and clamps both (correction: rev
   // parse defaults current to it (pinned in the parse test below).
   // Out-of-range values clamp into the step order.
   const wild = resolveProgress({ ...defaultProgress(), stepIndex: 99, currentStepIndex: -3 });
-  assert.equal(wild.stepIndex, 4);
+  assert.equal(wild.stepIndex, 5);
   assert.equal(wild.currentStepIndex, 0);
 });
 
@@ -221,10 +222,10 @@ test('viewProgressAtStep opens the plugins step without wiping durable progress 
     collapsedSections: ['agents'],
   });
   const viewed = viewProgressAtStep(stored, 'plugins');
-  // The viewed step becomes plugins (index 3) and the furthest step
+  // The viewed step becomes plugins (index 4) and the furthest step
   // grows to reach it so `resolveProgress` does not clamp it back.
-  assert.equal(viewed.currentStepIndex, 3);
-  assert.equal(viewed.stepIndex, 3);
+  assert.equal(viewed.currentStepIndex, 4);
+  assert.equal(viewed.stepIndex, 4);
   // Every durable answer survives the deep-link jump.
   assert.equal(viewed.recipeId, 'free-student');
   assert.equal(viewed.appliedRecipeId, 'free-student');
@@ -235,20 +236,20 @@ test('viewProgressAtStep opens the plugins step without wiping durable progress 
   assert.equal(viewed.done, false);
   // Serializes through the existing shape (no new fields, no secrets).
   const roundTripped = parseProgress(serializeProgress(viewed));
-  assert.equal(roundTripped.currentStepIndex, 3);
+  assert.equal(roundTripped.currentStepIndex, 4);
   assert.equal(roundTripped.recipeId, 'free-student');
 });
 
 test('viewProgressAtStep from a fresh start and backwards preserves answers (M12-01)', () => {
   const fresh = viewProgressAtStep(defaultProgress(), 'plugins');
-  assert.equal(fresh.currentStepIndex, 3);
-  assert.equal(fresh.stepIndex, 3);
+  assert.equal(fresh.currentStepIndex, 4);
+  assert.equal(fresh.stepIndex, 4);
   assert.equal(fresh.recipeId, null);
   // Jumping back to an earlier step never rewinds the furthest step.
-  const ahead = resolveProgress({ ...defaultProgress(), stepIndex: 4, currentStepIndex: 4, recipeId: 'r1' });
+  const ahead = resolveProgress({ ...defaultProgress(), stepIndex: 5, currentStepIndex: 5, recipeId: 'r1' });
   const back = viewProgressAtStep(ahead, 'detect');
   assert.equal(back.currentStepIndex, 0);
-  assert.equal(back.stepIndex, 4);
+  assert.equal(back.stepIndex, 5);
   assert.equal(back.recipeId, 'r1');
 });
 

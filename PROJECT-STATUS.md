@@ -258,3 +258,9 @@ Priority-recovery review passed 131 watchdog tests, including isolated planner a
 - Owner decision: L1 worker egress stays open (ADR-022 reaffirmed); L2 stays sealed.
 - Evidence: `docs/research/evidence/production-readiness-2026-12-18/PILOT-FIXES.md`.
 - Owner items still open: OA-9 signing, npm publication decision, RPO/RTO confirmation, OA-11/OA-15/OA-17 acceptance, OA-32 pack freeze.
+
+### 2026-12-19 install-profiles Web setup profile step (task 3.1)
+
+- Added `profile` step to the Web setup wizard (`packages/web/src/setup-model.ts`, `setup-view.ts`, `setup-wizard.tsx`): five profiles (Essential, Student, Professional, Educator, Custom) with plan summaries, Essential default, skippable/resumable like existing steps, approval required before any mutation.
+- View-model + render tests pass (787 pass, 5 skip); typecheck and lint clean.
+- Playwright visual checks remain unrunnable in this Linux sandbox.

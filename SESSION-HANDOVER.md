@@ -530,3 +530,9 @@ Epoch 6 remains acknowledged. M12-01 is integrated and #102 closed. Priority rec
 ### 2026-12-18 production-pilot checkpoint
 
 Production-pilot findings F3, F9 (unsigned tag release path), F10, F11 and F12 are implemented with evidence in `docs/research/evidence/production-readiness-2026-12-18/PILOT-FIXES.md`; F2 closed by owner decision (open L1 egress, ADR-022 reaffirmed). OpenSpec `production-pilot-readiness` is the change. Remaining work is owner-only: signing keys (OA-9), npm publication decision, RPO/RTO confirmation, acceptance scenarios (OA-11/OA-15/OA-17) and pack freeze (OA-32).
+
+### 2026-12-19 install-profiles Web setup profile step (task 3.1)
+
+- Implemented Web setup wizard profile step (five profiles, Essential default, skippable/resumable, approval before mutation).
+- Checks: typecheck clean, lint clean, web tests 787 pass / 5 skip.
+- Remaining: Playwright visual checks unrunnable in sandbox; install-profiles 7.1/7.2 validation + docs finalisation.

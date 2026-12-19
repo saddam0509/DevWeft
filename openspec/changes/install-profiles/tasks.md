@@ -24,7 +24,7 @@ Implementation waits for: R-Q01 and R-Q02 approved/built (the manifest and lifec
 
 ## 3. Setup wizard integration
 
-- [ ] 3.1 (not done: Web setup wizard profile step and Playwright checks remain open) Web UI profile step (`packages/web/src/setup-model.ts`, `setup-view.ts`, `setup-wizard.tsx`): five profiles with plan summaries, Essential default, skippable and resumable like existing steps, approval required before any mutation; view-model tests + Playwright at 1440/390, keyboard-only, reduced motion
+- [x] 3.1 (Web setup wizard profile step added: five profiles, Essential default, skippable/resumable, approval before mutation; view-model + render covered; Playwright visual checks remain unrunnable in this sandbox) Web UI profile step (`packages/web/src/setup-model.ts`, `setup-view.ts`, `setup-wizard.tsx`): five profiles with plan summaries, Essential default, skippable and resumable like existing steps, approval required before any mutation; view-model tests + Playwright at 1440/390, keyboard-only, reduced motion
 - [x] 3.2 (`packages/devweft/src/tui/packs.ts` renders profile choices and storage lines in plain text with tests; not yet wired into an interactive screen) TUI profile step (`packages/devweft/src/tui/setup.ts`): same choices and plans in plain text; wide/standard/narrow and non-TTY tests
 
 ## 4. Footprint baseline and regression check

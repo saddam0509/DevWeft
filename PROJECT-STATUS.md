@@ -1,5 +1,9 @@
 # DevWeft — project status
 
+**Latest (2026-12-19 — TUI interactive packs view):**
+- Wired the existing plain-text pack storage/profile renderers into an interactive TUI palette view: `packs` palette command opens a read-only overlay that fetches `GET /v1/packs` through a new `TuiPacksSource` seam, renders `packStorageLines`, closes on Esc. Added `packsOpen`/`packsInput`/`packsMessage` state and `setPacksOpen`/`setPacksInput`/`cancelPacks`; `TuiPacksSource`/`TuiPackStorageInput` exported. Web/TUI apply still goes through CLI/Web panel; overlay is read-only.
+- Checks: typecheck 0, lint 0, boundaries ok, targeted TUI tests pass (85). Windows host still untested.
+
 Updated: 2026-12-19 | Stage: release-readiness fixes plus learning-path catalogue, TUI Learn wiring and durable goal record; live source run at L0 reached awaiting-review/reviewed; owner gates unchanged
 
 **Latest (2026-12-19 — TUI Learn wiring, durable goal record, Web browser check):**

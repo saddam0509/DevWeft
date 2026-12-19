@@ -438,6 +438,67 @@ export interface TuiLearningPathsReading {
  * record `GET /v1/learning/goal`. A malformed or refused read returns a
  * null catalogue with the honest message — never fabricated paths.
  */
+export async function runTuiPacks(
+  client: TuiApiClient,
+): Promise<import('../tui/index.ts').TuiPackStorageInput | null> {
+  const res = await client.request<unknown>('GET', '/v1/packs');
+  if (!res.ok) return null;
+  const raw = res.value as unknown;
+  if (raw === null || typeof raw !== 'object') return null;
+  const root = raw as Record<string, unknown>;
+  const rawPacks = Array.isArray(root.packs) ? root.packs : [];
+  const packs = rawPacks
+    .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
+    .map((p) => ({
+      id: String(p.id ?? ''),
+      version: String(p.version ?? ''),
+      digest: String(p.digest ?? ''),
+      state: String(p.visibleState ?? p.state ?? 'unknown'),
+      tier: String(p.tier ?? 'local'),
+      measuredBytes: typeof p.measuredBytes === 'number' && Number.isFinite(p.measuredBytes) ? (p.measuredBytes as number) : null,
+    }));
+  const totalsRaw = (typeof root.totals === 'object' && root.totals !== null ? root.totals : {}) as Record<string, unknown>;
+  const storage = (typeof root.profileStorage === 'object' && root.profileStorage !== null ? root.profileStorage : {}) as Record<string, unknown>;
+  const rawProfiles = Array.isArray(storage.profiles) ? storage.profiles : [];
+  const profiles = rawProfiles
+    .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
+    .map((p) => ({
+      id: String(p.id ?? ''),
+      name: String(p.name ?? ''),
+      applied: p.applied === true,
+      packs: (Array.isArray(p.packs) ? p.packs : [])
+        .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
+        .map((x) => ({
+          id: String(x.id ?? ''),
+          versions: Array.isArray(x.versions) ? x.versions.map((v) => String(v)) : [],
+          measuredBytes: typeof x.measuredBytes === 'number' && Number.isFinite(x.measuredBytes) ? (x.measuredBytes as number) : null,
+          shared: x.shared === true,
+          sharedWith: Array.isArray(x.sharedWith) ? x.sharedWith.map((v) => String(v)) : [],
+        })),
+    }));
+  const storageTotals = (typeof storage.totals === 'object' && storage.totals !== null ? storage.totals : {}) as Record<string, unknown>;
+  const input: import('../tui/index.ts').TuiPackStorageInput = {
+    packs,
+    totals: {
+      packs: typeof totalsRaw.packs === 'number' ? totalsRaw.packs : packs.length,
+      installedBytes: typeof totalsRaw.installedBytes === 'number' ? (totalsRaw.installedBytes as number) : null,
+      stagingBytes: typeof totalsRaw.stagingBytes === 'number' ? (totalsRaw.stagingBytes as number) : null,
+      cacheBytes: typeof totalsRaw.cacheBytes === 'number' ? (totalsRaw.cacheBytes as number) : null,
+    },
+    profiles: profiles.map((p) => ({ id: p.id, name: p.name, packIds: p.packs.map((x) => x.id), edited: false })),
+    profileStorage: {
+      appliedProfileId: typeof storage.appliedProfileId === 'string' ? storage.appliedProfileId : 'essential',
+      profiles,
+      totals: {
+        installedBytes: typeof storageTotals.installedBytes === 'number' ? (storageTotals.installedBytes as number) : null,
+        userOwnedBytes: typeof storageTotals.userOwnedBytes === 'number' ? (storageTotals.userOwnedBytes as number) : null,
+        unknownCount: typeof storageTotals.unknownCount === 'number' ? (storageTotals.unknownCount as number) : 0,
+      },
+    },
+  };
+  return input;
+}
+
 export async function runTuiLearningPaths(client: TuiApiClient): Promise<TuiLearningPathsReading> {
   const [pathsRes, goalRes] = await Promise.all([
     client.request<LearningPathCatalogue>('GET', '/v1/learning/paths'),
@@ -1122,6 +1183,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // settled mission-progress routes (empty-body chapter verbs;
       // the server re-checks every transition).
       learn: learnSourceFrom(client),
+      packs: {
+        getPacks: async () => {
+          const input = await runTuiPacks(client);
+          return { input, message: input === null ? 'packs unavailable — request failed' : undefined };
+        },
+      },
       // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
       // same client seam as the commands above.
       conversation: {

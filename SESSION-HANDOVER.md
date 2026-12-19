@@ -1,5 +1,9 @@
 # DevWeft — session handover
 
+## 2026-12-19 — TUI interactive packs view
+- Wired the existing plain-text pack storage/profile renderers into an interactive TUI palette view: a new `packs` palette command opens a read-only overlay that fetches `GET /v1/packs` through a new `TuiPacksSource` seam (`runTuiPacks` converter in cli/tui.ts), renders `packStorageLines`, and closes on Esc. Added `packsOpen`/`packsInput`/`packsMessage` state, `setPacksOpen`/`setPacksInput`/`cancelPacks`, a `packs-cancel` action, and `TuiPacksSource`/`TuiPackStorageInput` exports.
+- Checks: typecheck 0, lint 0, boundaries ok, targeted TUI tests pass (85). Web/TUI apply still goes through the CLI/Web panel; the overlay is read-only.
+
 ## 2026-12-19 — real-PTY TUI Learn check + regression test
 - Ran the TUI Learn overlay in a real 70×160 PTY against a live `devweft serve` on a fresh home: palette `learn`, Tab into learning paths, down/down/up arrows to Data and SQL, Enter set the goal (`* data-and-sql` after Tab back), clean `q` exit 0.
 - Confirmed persistence from the host: `GET /v1/learning/goal` returned `{"goal":{"pathId":"data-and-sql"}}`; a fresh TUI process opened Learn and showed `* data-and-sql` without pressing Enter. No progress, evidence or packs changed.

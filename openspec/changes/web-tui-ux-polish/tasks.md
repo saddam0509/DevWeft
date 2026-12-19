@@ -12,11 +12,11 @@
 
 - [x] 2.1 Plain-text pack storage and profile-choice renderers with tests
   (`packages/devweft/src/tui/packs.ts`, `packs.test.ts`)
-- [ ] 2.2 Wire the renderers into an interactive TUI palette view (pending)
+- [x] 2.2 Wire the renderers into an interactive TUI palette view (`packs` palette command opens a read-only overlay rendering `packStorageLines`; Esc closes; seam wired in cli/tui.ts)
 
 ## 3. Verification
 
 - [x] 3.1 web build, typecheck, lint and focused tests pass
 - [ ] 3.2 Visual check with Playwright at 1440/390, keyboard-only and reduced motion
   (not run: no browser binary in this sandbox)
-- [ ] 3.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md
+- [x] 3.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md

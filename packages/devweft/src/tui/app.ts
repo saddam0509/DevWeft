@@ -34,6 +34,9 @@ import {
   layoutForCols,
   movePalette,
   cancelCompanionsPicker,
+  cancelPacks,
+  setPacksOpen,
+  setPacksInput,
   companionsSelection,
   moveCompanionsPicker,
   setCompanionRows,
@@ -302,6 +305,12 @@ export interface TuiLearnSource {
   setGoal?(pathId: string): Promise<{ ok: true; goal: string } | { ok: false; message: string }>;
 }
 
+/** R-Q05 packs seam: read-only pack storage + profiles over the loopback
+ *  client. Absent ⇒ the overlay reads its honest unwired line. */
+export interface TuiPacksSource {
+  getPacks(): Promise<{ input: import('./model.ts').TuiPackStorageInput | null; message?: string | undefined }>;
+}
+
 /** Approval mutation seam: exactly one request per confirmed approval. */
 export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
@@ -390,6 +399,9 @@ export interface TuiAppProps {
    * over the loopback client. Absent ⇒ the overlay reads its honest
    * unwired line; the palette action stays listed either way. */
   learn?: TuiLearnSource | undefined;
+  /** R-Q05 packs seam: pack storage + profiles over the loopback client.
+   * Absent ⇒ the overlay reads its honest unwired line. */
+  packs?: TuiPacksSource | undefined;
   /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
   /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
@@ -1216,6 +1228,18 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // without a seam the bundled catalogue rows (status
           // `unknown`) are seeded there, so this never silently no-ops.
           setState((s) => setCompanionsOpen(setPaletteOpen(s, false), true));
+        } else if (name === 'packs') {
+          // R-Q05: open the packs storage overlay and load the data.
+          setState((s) => setPacksOpen(setPaletteOpen(s, false), true));
+          const packs = props.packs;
+          if (packs) {
+            void packs.getPacks().then(
+              (res) => setState((s) => (s.packsOpen ? setPacksInput(s, res.input, res.message ?? null) : s)),
+              () => setState((s) => (s.packsOpen ? setPacksInput(s, null, 'packs unavailable — request failed') : s)),
+            );
+          } else {
+            setState((s) => setPacksInput(s, null, 'packs not wired — start devweft serve, then reopen'));
+          }
         } else {
           setState((s) => setPaletteOpen(s, false));
         }
@@ -1391,6 +1415,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       projectPickerOpen: current.projectPickerOpen,
       companionsOpen: current.companionsOpen,
       learnMissionOpen: current.learnMissionOpen,
+      packsOpen: current.packsOpen,
       searchOpen: current.searchOpen,
       searching: current.searching,
       newTaskOpen: current.newTaskOpen,
@@ -1561,6 +1586,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       }
       case 'companion-pick-cancel':
         setState((s) => cancelCompanionsPicker(s));
+        break;
+      case 'packs-cancel':
+        setState((s) => cancelPacks(s));
         break;
       case 'learn-mission-open':
         setState((s) => setLearnMissionOpen(s, true));
@@ -1738,6 +1766,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // design-companions task 4.2 (R-P01k): palette-action path —
           // open the picker (rows seeded on mount; never a silent close).
           setState((s) => setCompanionsOpen(s, true));
+        } else if (action.name === 'packs') {
+          setState((s) => setPacksOpen(s, true));
+          const packs = props.packs;
+          if (packs) {
+            void packs.getPacks().then(
+              (res) => setState((s) => (s.packsOpen ? setPacksInput(s, res.input, res.message ?? null) : s)),
+              () => setState((s) => (s.packsOpen ? setPacksInput(s, null, 'packs unavailable — request failed') : s)),
+            );
+          } else {
+            setState((s) => setPacksInput(s, null, 'packs not wired — start devweft serve, then reopen'));
+          }
         } else if (intent.kind === 'mutating') {
           setState((s) => setPaletteOpen(s, false));
         }

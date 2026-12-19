@@ -16,6 +16,8 @@
 import { formatAgentLogLine } from './agent-log.ts';
 import { conversationLine, isTerminalStatus, oneLine, STEER_NOTE_MAX, type TuiConversationEntry } from './conversation.ts';
 import { learningPathLines, learningPathOverlayLines } from './learning-paths.ts';
+import { packStorageLines, type TuiPackStorageInput } from './packs.ts';
+export type { TuiPackStorageInput } from './packs.ts';
 import type { LearningPathCatalogue } from '../learning/index.ts';
 
 function sanitize(text: string): string {
@@ -640,6 +642,7 @@ export type TuiAction =
   | { type: 'companion-pick-move'; delta: number }
   | { type: 'companion-pick-choose' }
   | { type: 'companion-pick-cancel' }
+  | { type: 'packs-cancel' }
   // tui-mission-control-v2 (D6): `/` global search, `f` filter, `n`
   // new-task change picker, Enter focus/steer step-back, and the
   // 120–159 right-pane / ≥160 tree `T` toggle.
@@ -675,6 +678,7 @@ export type PaletteActionName =
   | 'settings'
   | 'learn'
   | 'companions'
+  | 'packs'
   | 'quit';
 
 /** Server `taskCounts`: per-status totals the KPI strip derives its
@@ -888,7 +892,7 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
     // learning-paths task 5.2 (R-P02ae): the Learn mission overlay
     // closes first (it opens from the palette, so it is the deepest).
@@ -896,6 +900,7 @@ export function tuiActionForKey(input: string, key: {
     // design-companions task 4.2: the companions picker closes first
     // (it opens from the palette, so it is the deepest overlay).
     if (mc?.companionsOpen) return { type: 'companion-pick-cancel' };
+    if (mc?.packsOpen) return { type: 'packs-cancel' };
     // R-N11 (D-9): the project picker closes before anything else.
     if (mc?.projectPickerOpen) return { type: 'project-pick-cancel' };
     if (mc?.paletteOpen) return { type: 'palette', open: false };
@@ -960,6 +965,11 @@ export function tuiActionForKey(input: string, key: {
     if (key.upArrow === true) return { type: 'companion-pick-move', delta: -1 };
     if (key.downArrow === true) return { type: 'companion-pick-move', delta: 1 };
     if (key.return === true) return { type: 'companion-pick-choose' };
+    return { type: 'none' };
+  }
+  if (mc?.packsOpen) {
+    // Read-only view: any key other than Esc/q closes nothing; Esc/q
+    // (handled above as packs-cancel) closes the overlay.
     return { type: 'none' };
   }
   if (mc?.projectPickerOpen) {
@@ -1200,6 +1210,7 @@ export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutatin
     case 'settings': return { kind: 'local', label: 'Settings' };
     case 'learn': return { kind: 'local', label: 'Learn missions' };
     case 'companions': return { kind: 'local', label: 'Design companions' };
+    case 'packs': return { kind: 'local', label: 'Packs & install profiles' };
     case 'quit': return { kind: 'local', label: 'Quit' };
     default: return { kind: 'unknown' };
   }
@@ -1608,6 +1619,11 @@ export interface TuiModelState {
   learnPaths: LearningPathCatalogue | null;
   learnPathsGoal: string | null;
   learnPathsIndex: number;
+  /** R-Q05 TUI packs view: interactive overlay open flag, the fetched
+   *  pack storage input (null until loaded) and an honest message. */
+  packsOpen: boolean;
+  packsInput: TuiPackStorageInput | null;
+  packsMessage: string | null;
   learnPathsFailure: string | null;
 }
 
@@ -1741,6 +1757,9 @@ export function createTuiModel(): TuiModelState {
     learnPathsGoal: null,
     learnPathsIndex: 0,
     learnPathsFailure: null,
+    packsOpen: false,
+    packsInput: null,
+    packsMessage: null,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2331,7 +2350,7 @@ export function paneMarker(state: TuiModelState, pane: TuiPaneId): string {
 
 /** Palette actions with stable labels (M9-06; D6 adds search/settings). */
 export const PALETTE_ACTIONS: readonly PaletteActionName[] = [
-  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'quit',
+  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'packs', 'quit',
 ];
 
 /** Mission-control themes in cycle order (M9-06). */
@@ -2747,6 +2766,25 @@ export function setLearnMissionReading(state: TuiModelState, reading: TuiLearnMi
 export function setLearnMissionOpen(state: TuiModelState, open: boolean): TuiModelState {
   if (!open) return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters' } : state;
   return { ...state, learnMissionOpen: true };
+}
+
+/** R-Q05 TUI packs view: open/close the read-only pack storage overlay. */
+export function setPacksOpen(state: TuiModelState, open: boolean): TuiModelState {
+  if (!open) return state.packsOpen ? { ...state, packsOpen: false } : state;
+  return { ...state, packsOpen: true };
+}
+
+/** Seed the pack storage input read from GET /v1/packs. */
+export function setPacksInput(
+  state: TuiModelState,
+  input: TuiPackStorageInput | null,
+  message: string | null = null,
+): TuiModelState {
+  return { ...state, packsInput: input, packsMessage: message };
+}
+
+export function cancelPacks(state: TuiModelState): TuiModelState {
+  return state.packsOpen ? { ...state, packsOpen: false } : state;
 }
 
 /** Seed the learning-path catalogue read from GET /v1/learning/paths plus
@@ -6829,6 +6867,20 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       overlay.push(`${i === state.companionsIndex ? '▸' : ' '} ${sanitize(row.name)} — ${status} · ${sanitize(licence)}${row.isDefault ? ' (default)' : ''}${detail}`);
     });
     overlay.push('↑↓ move · Enter shows the selected companion · Esc back');
+  }
+
+  // R-Q05 TUI packs view: read-only pack storage + profiles overlay.
+  if (state.packsOpen) {
+    if (state.packsInput !== null) {
+      for (const line of packStorageLines(state.packsInput)) {
+        overlay.push(sanitize(line));
+      }
+    } else if (state.packsMessage !== null) {
+      overlay.push(state.packsMessage);
+    } else {
+      overlay.push('loading packs…');
+    }
+    overlay.push('Esc back');
   }
 
   // Fixed frame chrome (tui-mission-control-v2 D1/D2): header, view tabs

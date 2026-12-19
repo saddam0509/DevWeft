@@ -10,7 +10,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.ts\"",
+    "test": "node --test --test-concurrency=1 \"packages/devweft/src/**/*.test.ts\" && npm run test --workspace=@devweft/web && npm run test --workspace=@devweft/website && node --test --test-concurrency=1 \"scripts/*.test.ts\"",
     "check": "node scripts/check-boundaries.ts && npm test",
     "web:build": "npm run build --workspace=@devweft/web",
     "web:size": "node scripts/web-bundle-size.ts",

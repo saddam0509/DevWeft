@@ -32,7 +32,7 @@ export const FILES_MAX_BRANCH_DIFFS = 50;
 /** Bound on merge-record diffs per listing (same cap as live branches). */
 export const FILES_MAX_MERGE_DIFFS = FILES_MAX_BRANCH_DIFFS;
 /** Events read per listing for integration records, newest first. */
-export const FILES_MAX_EVENTS_READ = 20_000;
+export const FILES_MAX_EVENTS_READ = 1_000;
 /** How long to wait for an editor child's 'spawn' before failing (ms). */
 export const EDITOR_SPAWN_TIMEOUT_MS = 5_000;
 export const PREVIEW_MAX_BYTES = 256 * 1024;

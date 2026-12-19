@@ -471,7 +471,7 @@ test('touchedBy: merge past the events cap still reaches the listing (re-review 
     store.addProject({ id: 'p1', repositoryPath: dir, targetBranch: mainBranch });
     // More filler events than the read cap, THEN the merge record last —
     // only a tail (newest-first) read can see it.
-    for (let i = 0; i < 20_050; i += 1) {
+    for (let i = 0; i < 1_050; i += 1) {
       store.appendEvent({ projectId: 'p1', taskId: null, kind: 'filler', actor: 'test' });
     }
     store.insertTask({ id: 't9', projectId: 'p1', title: 'T9', status: 'integrated', sourceRequirement: null });

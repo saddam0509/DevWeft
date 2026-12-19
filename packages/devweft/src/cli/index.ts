@@ -39,6 +39,7 @@ import { runResourceList, runResourceRefresh } from './resources.ts';
 import { runCompanionsCommand } from './companions.ts';
 import { runDeviceCommand } from './device.ts';
 import { runLearnCommand } from './learn.ts';
+import { runLearningPathsCommand } from './learning-paths.ts';
 import { runQuotaCommand } from './quota.ts';
 import { runTuiCommand } from './tui.ts';
 import { DEFAULT_MISSION_PACKS_DIR, ensureBundledMissionPacks } from './missions-install.ts';
@@ -98,6 +99,7 @@ Commands:
   events prune --older-than-days <n> --yes  delete events older than the cutoff (retention policy, F11)
   pack list|storage|install --from <dir>|remove <id>|clean [--apply]|enable <id>|disable <id>  local pack lifecycle (R-Q02)
   profile list|show <id>|apply <id>|edit custom ...  install profiles: plan, apply and custom preview (R-Q05)
+  learn paths                  list the five built-in learning paths with honest availability (read-only)
   tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
@@ -167,7 +169,7 @@ const COMMAND_USAGE: Record<string, string> = {
   knowledge: 'Usage: devweft knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>\n  Search project knowledge.',
   supervise: 'Usage: devweft supervise [--json]\n  Read-only supervision view (running attempts, recent stalls/crashes/escalations).',
   device: 'Usage: devweft device [--json]\n  Device profile and worker recommendation.',
-  learn: 'Usage: devweft learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]\n  Learning aids and explanations.',
+  learn: 'Usage: devweft learn paths | status|explanation|explain|structure|aids [--project <id>] [--task <id>]\n  Learning paths (read-only, with honest availability) and learning aids/explanations.',
   remote: 'Usage: devweft remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>\n  Remote (git/GitHub) commands.',
   'remote-access': 'Usage: devweft remote-access pair|status|revoke <args>\n  Remote mode pairing + sessions.',
   skill: 'Usage: devweft skill list|show|approve|override|reject <args>\n  Skill commands.',
@@ -761,8 +763,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the config, index, store and explanation model;
       // aids are read-scope API reads, generation is a handler-gated write.
       const sub = args[0] ?? '';
+      if (sub === 'paths') {
+        return {
+          code: await runLearningPathsCommand(
+            { roots, json, ...(host !== undefined ? { host } : {}), ...(port !== undefined ? { port } : {}) },
+            io,
+          ),
+        };
+      }
       if (!['status', 'explanation', 'explain', 'structure', 'aids'].includes(sub)) {
-        return { code: subUsage(io, 'learn', 'status|explanation|explain|structure|aids [--project <id>] [--task <id>]') };
+        return { code: subUsage(io, 'learn', 'status|explanation|explain|structure|aids|paths [--project <id>] [--task <id>]') };
       }
       const code = await runLearnCommand({ roots, action: sub as 'status' | 'explanation' | 'explain' | 'structure' | 'aids', args: args.slice(1), json }, io);
       return { code };

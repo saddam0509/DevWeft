@@ -204,6 +204,10 @@ export interface TaskTemplatesSeam {
  * api maps to a status (400 manifest/admission, 404 missing, 409 conflict or
  * refusal, 400 approval-required).
  */
+export interface LearningPathsSeam {
+  list(): unknown;
+}
+
 export interface PacksSeam {
   list(): unknown;
   install(input: { sourceDir: string; apply: boolean }): Promise<unknown> | unknown;
@@ -600,7 +604,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths';
 }
 
 const ROUTES: readonly Route[] = [
@@ -772,6 +776,7 @@ const ROUTES: readonly Route[] = [
   // opens no index and imports no learning module. The explain write is
   // local-scope and delegates to the handler, which gates it with the
   // privileged-principal check and stores the labelled record as an event.
+  { method: 'GET', segments: ['v1', 'learning', 'paths'], scope: 'read', kind: 'learning-paths' },
   { method: 'GET', segments: ['v1', 'learning', 'project', ':projectId', 'aids'], scope: 'read', kind: 'learning-aids' },
   { method: 'GET', segments: ['v1', 'learning', 'explanations'], scope: 'read', kind: 'learning-explanations' },
   // Mission progress (learning-paths task 1.4, DW-026, QA-24; ADR-017/018/
@@ -1223,6 +1228,8 @@ interface ApiInternals {
   taskTemplates?: TaskTemplatesSeam | undefined;
   /** Injected pack storage/trust seam (R-Q02/R-Q03); absent ⇒ pack routes answer 501. */
   packs?: PacksSeam | undefined;
+  /** Injected read-only learning-path catalogue seam; absent ⇒ route answers 501. */
+  learningPaths?: LearningPathsSeam | undefined;
   /** Injected spec-sync seam (R-U03b); absent ⇒ spec routes answer 501. */
   specSync?: SpecSyncSeam | undefined;
   /** Injected design-companions seam (R-P01d); absent ⇒ companions routes answer 501. */
@@ -1599,7 +1606,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1631,6 +1638,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     recipes: options.recipes,
     taskTemplates: options.taskTemplates,
     packs: options.packs,
+    learningPaths: options.learningPaths,
     specSync: options.specSync,
     doctor: options.doctor,
     taskDiff: options.taskDiff,
@@ -3504,6 +3512,21 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               allowedHosts: [...internals.remoteHosts],
               sessions,
             }, redactor);
+            return;
+          }
+          case 'learning-paths': {
+            // Read-only built-in learning-path catalogue (learning-path-catalogue
+            // task 1.2): read-scope admission already ran; the seam derives
+            // availability from local pack facts only and never downloads.
+            if (!internals.learningPaths) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.learningPaths.list(), redactor);
+            } catch {
+              writeEnvelope(res, 503, 'learning-paths-unavailable', 'learning paths unavailable', redactor);
+            }
             return;
           }
           case 'learning-aids': {

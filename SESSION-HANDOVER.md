@@ -1,5 +1,11 @@
 # DevWeft — session handover
 
+## 2026-12-19 — learning-path-catalogue implemented
+- Five built-in paths over six shared packs/skills (`packages/devweft/src/learning/path-catalogue.ts`) with honest installed / missing locally / planned availability and goal-only selection.
+- Read-only API `GET /v1/learning/paths` (serve-bound seam), CLI `devweft learn paths [--json]`, TUI plain-text `learningPathLines`, Web `LearningPathsPanel` under Learn.
+- Verified: targeted tests 20 pass, web tests 786 pass / 0 fail, typecheck 0, lint 0, web build ok; live loopback `learn paths` exit 0 with 5 paths / 0 downloads. OpenSpec `learning-path-catalogue` tasks 1.1-3.2 ticked; all 64 strict valid.
+
+
 ## 2026-12-18 — sandbox verification, Web packs panel, website sync
 - Verified source serve live in the sandbox: project + 3 tasks, hold/blocked, pack install/list, profile list, doctor profile line, non-TTY TUI (see `docs/research/evidence/sandbox-live-2026-12-18/REPORT.md`). Windows host and Playwright screenshots remain unverified (no browser binary).
 - Added `packages/web/src/packs-panel.tsx` + animated CSS in the Learn area; fixed `web/test/packs-view.test.ts` to node:test.

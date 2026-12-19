@@ -337,3 +337,6 @@ export {
   wizardLine,
 } from './setup.ts';
 export type { TuiSetupStep } from './setup.ts';
+
+export { learningPathLines } from './learning-paths.ts';
+export type { LearningPathLinesOptions } from './learning-paths.ts';

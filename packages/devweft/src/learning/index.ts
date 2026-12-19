@@ -1929,3 +1929,15 @@ export type {
   SpecialtyLabRun,
   SpecialtyActivities,
 } from './specialty-activities.ts';
+
+// Built-in learning-path catalogue (learning-path-catalogue, 2026-12-19):
+// five named paths over shared packs/skills, honest local availability.
+export { buildLearningPathCatalogue, selectLearningPath, LEARNING_PATHS } from './path-catalogue.ts';
+export type {
+  LearningPathCatalogue,
+  CataloguePath,
+  CataloguePathPack,
+  PathAvailability,
+  PathPackAvailability,
+  InstalledPackFact,
+} from './path-catalogue.ts';

@@ -13,6 +13,7 @@ import { promisify } from 'node:util';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
+import { buildLearningPathCatalogue } from '../learning/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 import type { Store, StoredEvent } from '../store/index.ts';
@@ -6054,6 +6055,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // R-Q02/R-Q03 (DW-026; ADR-017/018): pack storage lifecycle through
       // the single-writer controller. Read verbs never write; mutations
       // require apply=true after a plan call.
+      learningPaths: {
+        list: () => buildLearningPathCatalogue(store.listPackInstallations()),
+      },
       packs: {
         list: () => {
           const installations = store.listPackInstallations();

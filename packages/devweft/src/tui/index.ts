@@ -343,3 +343,6 @@ export {
 export type { TuiSetupStep } from './setup.ts';
 export { STEER_QUEUED, parseConversation } from './conversation.ts';
 export type { TuiConversationEntry } from './conversation.ts';
+
+export { learningPathLines } from './learning-paths.ts';
+export type { LearningPathLinesOptions } from './learning-paths.ts';

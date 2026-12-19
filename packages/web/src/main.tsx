@@ -101,6 +101,7 @@ import { KnowledgeSearchView } from './knowledge-search-view.ts';
 import { DesignCompanionsView } from './companions-view.ts';
 import { LearnView, MissionView } from './learn-view.ts';
 import { PackStoragePanel } from './packs-panel.tsx';
+import { LearningPathsPanel } from './learning-paths-panel.tsx';
 import {
   FLAGSHIP_MISSION,
   classifyMissionOutcome,
@@ -983,6 +984,7 @@ function LearnContainer({ projectId }: { projectId: string }) {
         onOpenMission={() => setOpen(true)}
         onRetry={() => void reload()}
       />
+      <LearningPathsPanel />
       <PackStoragePanel />
     </>
   );

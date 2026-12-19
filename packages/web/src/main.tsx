@@ -101,6 +101,7 @@ import { KnowledgeSearchView } from './knowledge-search-view.ts';
 import { DesignCompanionsView } from './companions-view.ts';
 import { LearnView, MissionView } from './learn-view.ts';
 import { PackStoragePanel } from './packs-panel.tsx';
+import { RecoveryPanel } from './recovery-panel.tsx';
 import { LearningPathsPanel } from './learning-paths-panel.tsx';
 import {
   FLAGSHIP_MISSION,
@@ -2732,7 +2733,14 @@ function App() {
     }
     if (section === 'logs') return <LogsView onSummary={stableSummary} />;
     if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} />;
-    if (section === 'settings') return <SettingsView projectId={projectId} />;
+    if (section === 'settings') {
+      return (
+        <>
+          <SettingsView projectId={projectId} />
+          <RecoveryPanel />
+        </>
+      );
+    }
     if (section === 'security') return <SecurityView />;
     if (section === 'device') return <DeviceView />;
     if (section === 'local') return <LocalModelsView />;

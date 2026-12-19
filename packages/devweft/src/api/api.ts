@@ -574,6 +574,44 @@ export interface DoctorSeam {
 }
 
 /**
+ * Injected store-recovery seam (store recovery follow-ups; ADR-017/018):
+ * serve passes a read-only `checkStore` report over the live store and its
+ * pre-migration snapshots. The api module opens no store itself. Absent ⇒
+ * the route answers 501; a throwing seam ⇒ 503. Read-scope only: the report
+ * never restores, deletes or writes anything.
+ */
+export interface RecoverySeam {
+  report(): {
+    ok: boolean;
+    storeFile: string;
+    schemaVersion: number;
+    latestSchemaVersion: number;
+    counts: { tasks: number; events: number; evidence: number; projects: number; schemaVersion: number };
+    integrity: string[];
+    foreignKeyViolations: number;
+    sizes: { bytes: number; walBytes: number; shmBytes: number };
+    evidence: {
+      rows: number;
+      files: number;
+      missingFiles: string[];
+      missingTotal: number;
+      untrackedFiles: string[];
+      untrackedTotal: number;
+      checkedDir: string | null;
+    };
+    snapshots: Array<{
+      file: string;
+      version: number;
+      bytes: number;
+      createdAt: number;
+      verified: boolean;
+      problems: string[];
+    }>;
+    problems: string[];
+  };
+}
+
+/**
  * Injected task-diff seam (R-H10): computes the task branch diff from git
  * when no checkpoint diff is recorded. Absent or '' ⇒ source 'none'.
  */
@@ -610,7 +648,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'recovery' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal';
 }
 
 const ROUTES: readonly Route[] = [
@@ -747,6 +785,10 @@ const ROUTES: readonly Route[] = [
   // outbound destinations) read-only — the api module imports no platform
   // code and invents no checks. Unwired ⇒ 501; a throwing seam ⇒ 503.
   { method: 'GET', segments: ['v1', 'doctor'], scope: 'read', kind: 'doctor' },
+  // Store recovery view (store recovery follow-ups): read scope, served from
+  // the injected controller seam. Read-only: listing snapshots and health
+  // never restores, deletes or writes.
+  { method: 'GET', segments: ['v1', 'recovery'], scope: 'read', kind: 'recovery' },
   // Agent plugin catalogue + consent-gated install (M10-01, ADR-042;
   // DW-005): the catalogue is read scope; the install is local scope and
   // additionally human-gated in the handler (scope admission alone never
@@ -1249,6 +1291,8 @@ interface ApiInternals {
   missionProgress?: MissionProgressApiSeam | undefined;
   /** Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/DW-024; ADR-018/032/035); absent ⇒ route answers 501. */
   doctor?: DoctorSeam | undefined;
+  /** Injected store-recovery seam (store recovery follow-ups); absent ⇒ 501. */
+  recovery?: RecoverySeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
   taskDiff?: TaskDiffSeam | undefined;
   /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
@@ -1617,7 +1661,10 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined;   doctor?: DoctorSeam | undefined;
+  /** Injected store-recovery seam; absent ⇒ route answers 501. */
+  recovery?: RecoverySeam | undefined;
+  taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1652,6 +1699,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     learningPaths: options.learningPaths,
     specSync: options.specSync,
     doctor: options.doctor,
+    recovery: options.recovery,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
     companions: options.companions,
@@ -3067,6 +3115,21 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, internals.supervision(), redactor);
             } catch {
               writeEnvelope(res, 503, 'supervision-unavailable', 'supervision view unavailable', redactor);
+            }
+            return;
+          }
+          case 'recovery': {
+            // Read-only store health and snapshot inventory. Restoring is a
+            // CLI action with the controller stopped, so this route never
+            // mutates the store (local-first safety, ADR-017).
+            if (!internals.recovery) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.recovery.report(), redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'recovery-unavailable', err instanceof Error ? err.message : String(err), redactor);
             }
             return;
           }

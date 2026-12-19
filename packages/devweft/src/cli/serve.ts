@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { acquireControllerLock, openStore } from '../store/index.ts';
+import { acquireControllerLock, checkStore, openStore } from '../store/index.ts';
 import type { ControllerLock, Store, StoredEvent } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
@@ -6054,6 +6054,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
             return null;
           }
         },
+      },
+      // Store recovery: read-only health and snapshot inventory for the Web
+      // UI and TUI. Restoring stays a CLI action with the controller
+      // stopped, so this seam never writes (store recovery follow-ups).
+      recovery: {
+        report: () =>
+          checkStore(join(roots.data, 'devweft.db'), { evidenceDir: join(roots.data, 'evidence') }),
       },
       // M9-04: read-scope roles view over the handler's resolved config
       // and live candidates; PUT delegates to the handler's human gate.

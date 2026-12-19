@@ -1,5 +1,10 @@
 # DevWeft — session handover
 
+## 2026-12-19 — pack-trust-boundaries 5.2/8.x
+- Added regression test in `packages/devweft/src/packs/trust.test.ts` proving data reading needs no sandbox level; ticked 5.2, 8.1, 8.2, 8.3 in `openspec/changes/pack-trust-boundaries/tasks.md`.
+- Validation: boundaries ok, typecheck 0, lint 0, targeted trust tests pass. OpenSpec CLI unavailable; full npm test has pre-existing unrelated failures.
+- Remaining open items are blocked/deferred (OA-32, Playwright, owner acceptance, media tooling).
+
 ## 2026-12-19 — profile plan summary + apply error handling
 - Improved the Web setup wizard profile step plan summary (packages/web/src/setup-view.ts): renders to-add/to-keep/missing/to-remove with measured sizes via formatBytes, shared-with labels, runtime status, peak temporary space, reused bytes and budget note, plus blockers. Mirrors the packs panel plan UI.
 - Hardened apply error handling (packages/web/src/setup-wizard.tsx): doApplyProfile now checks res.ok, parses controller error messages, sets applied id only on success, reports added/removed/skipped counts; doPlanProfile uses safe JSON parsing.

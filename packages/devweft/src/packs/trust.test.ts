@@ -173,3 +173,18 @@ test('R-Q03 identical copies produce the same digest', () => {
     assert.equal(planPackInstall(store, roots, dir).digest, planPackInstall(store, roots, copy).digest);
   });
 });
+
+test('R-Q03 data reading and rendering need no sandbox level (no pack code runs)', () => {
+  withStore(({ base, roots, store }) => {
+    const dir = writePack(base, 'packdata', { id: 'course.data' });
+    const plan = planPackInstall(store, roots, dir);
+    const inst = applyPackInstall(store, roots, plan, { approved: true }).installation!;
+    const rows = store.listPackInstallations();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.id, inst.id);
+    assert.equal(rows[0]?.version, inst.version);
+    const floor = packExecutionFloor('runner', []);
+    assert.equal(floor.ok, false);
+    if (!floor.ok) assert.equal(floor.required, 'L1');
+  });
+});

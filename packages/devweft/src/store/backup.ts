@@ -60,7 +60,15 @@ export function inspectStoreFile(file: string): BackupCounts {
       schemaVersion: Number(version?.v ?? 0),
     };
     for (const table of COUNTED_TABLES) {
-      counts[table] = Number((db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n);
+      // Older schemas may lack a table (e.g. a v1 store before `events`);
+      // a snapshot of such a store is still valid, so count it as zero.
+      const present = db
+        .prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name=?")
+        .get(table) as { n: number };
+      counts[table] =
+        Number(present?.n ?? 0) === 0
+          ? 0
+          : Number((db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n);
     }
     return counts;
   } finally {
@@ -177,6 +185,42 @@ export function restoreBackup(backupFile: string, targetDb: string, options: { f
   const restoredProblems = verifyStoreFile(targetDb);
   if (restoredProblems.length > 0) throw new Error(`restored store failed integrity check: ${restoredProblems.join('; ')}`);
   return inspectStoreFile(targetDb);
+}
+
+/** Path of the pre-migration snapshot for a store upgrading from `fromVersion`. */
+export function preMigrationSnapshotPath(storeFile: string, fromVersion: number): string {
+  return `${storeFile}.pre-migration-v${fromVersion}.db`;
+}
+
+/**
+ * Snapshot a store before pending forward migrations run. The snapshot is
+ * `<storeFile>.pre-migration-v<fromVersion>.db` plus its `.sha256` sidecar.
+ * An intact snapshot for that version is reused, so repeated opens do not
+ * multiply files. Returns null when an existing snapshot was reused, else
+ * the new backup. Throws when the snapshot cannot be made or verified, so
+ * the caller can refuse the upgrade instead of migrating without a copy.
+ */
+export function snapshotBeforeMigration(storeFile: string, fromVersion: number): BackupResult | null {
+  const target = preMigrationSnapshotPath(storeFile, fromVersion);
+  if (existsSync(target) && verifyBackup(target).length === 0) return null;
+  if (existsSync(target)) {
+    // Keep only verified copies: a damaged snapshot is replaced.
+    rmSync(target, { force: true });
+    rmSync(sidecarPath(target), { force: true });
+  }
+  try {
+    const result = createBackup(storeFile, target);
+    if (result.counts.schemaVersion !== fromVersion) {
+      throw new Error(
+        `snapshot schema version ${result.counts.schemaVersion} does not match the pre-migration version ${fromVersion}`,
+      );
+    }
+    return result;
+  } catch (err) {
+    // A concurrent open may have written the same snapshot first.
+    if (existsSync(target) && verifyBackup(target).length === 0) return null;
+    throw err;
+  }
 }
 
 /** Default backup file name under `<data>/backups/` for an epoch-ms time. */

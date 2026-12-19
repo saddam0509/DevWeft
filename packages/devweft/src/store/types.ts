@@ -13,6 +13,14 @@ export interface OpenStoreOptions {
   now?: () => number;
   /** Migration list override (test seam). Defaults to the shipped migrations. */
   migrations?: readonly Migration[];
+  /**
+   * Write a verified snapshot next to the store
+   * (`<path>.pre-migration-v<N>.db` plus a `.sha256` sidecar) before pending
+   * forward migrations run. Default true for file stores; ignored for
+   * `:memory:`. A failed snapshot refuses the open, so an upgrade never runs
+   * without a recovery copy.
+   */
+  preMigrationSnapshot?: boolean;
 }
 
 /** A live lease row. `token` is the per-task fencing token. */

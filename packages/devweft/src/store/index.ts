@@ -17,8 +17,10 @@ export {
   createBackup,
   defaultBackupFile,
   inspectStoreFile,
+  preMigrationSnapshotPath,
   restoreBackup,
   sidecarPath,
+  snapshotBeforeMigration,
   verifyBackup,
   verifyStoreFile,
 } from './backup.ts';

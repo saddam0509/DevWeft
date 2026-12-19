@@ -1,10 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, LATEST_SCHEMA_VERSION, MIGRATIONS } from './index.ts';
+import {
+  inspectStoreFile,
+  openStore,
+  preMigrationSnapshotPath,
+  restoreBackup,
+  verifyBackup,
+  LATEST_SCHEMA_VERSION,
+  MIGRATIONS,
+} from './index.ts';
 import type { Store } from './index.ts';
 
 function tmpDir(): string {
@@ -165,6 +173,100 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
     newer.exec('CREATE TABLE schema_version(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT; INSERT INTO schema_version VALUES (99, 0);');
     newer.close();
     assert.throws(() => openStore(newerFile), /newer/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('a forward upgrade snapshots the store first and the snapshot restores intact', () => {
+  const dir = tmpDir();
+  try {
+    const file = join(dir, 'devweft.db');
+    const before20 = MIGRATIONS.filter((m) => m.version <= 20);
+    const old = openStore(file, { migrations: before20 });
+    old.insertTask({ id: 'pre1', projectId: 'p1', status: 'ready' });
+    old.close();
+
+    const store = openStore(file);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
+    assert.equal(store.listTasks('p1').length, 1, 'the pre-upgrade task survives the migration');
+    store.close();
+
+    const snapshot = preMigrationSnapshotPath(file, 20);
+    assert.ok(existsSync(snapshot), 'snapshot written before the migration ran');
+    assert.ok(existsSync(`${snapshot}.sha256`), 'snapshot has a checksum sidecar');
+    assert.deepEqual(verifyBackup(snapshot), []);
+    assert.equal(inspectStoreFile(snapshot).schemaVersion, 20, 'snapshot keeps the pre-migration schema');
+    assert.equal(inspectStoreFile(snapshot).tasks, 1);
+
+    // The recovery path users need: restore the snapshot into a fresh home.
+    const restoredFile = join(dir, 'restored', 'devweft.db');
+    const counts = restoreBackup(snapshot, restoredFile);
+    assert.equal(counts.schemaVersion, 20);
+    assert.equal(counts.tasks, 1);
+    const restored = openStore(restoredFile, { migrations: before20 });
+    assert.equal(restored.schemaVersion(), 20);
+    assert.equal(restored.getTask('pre1')?.id, 'pre1', 'restored store keeps the pre-upgrade task');
+    restored.close();
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('reopening an up-to-date store does not duplicate the pre-migration snapshot', () => {
+  const dir = tmpDir();
+  try {
+    const file = join(dir, 'devweft.db');
+    openStore(file, { migrations: MIGRATIONS.filter((m) => m.version <= 20) }).close();
+    openStore(file).close();
+    const snapshot = preMigrationSnapshotPath(file, 20);
+    assert.deepEqual(verifyBackup(snapshot), []);
+    const before = inspectStoreFile(snapshot);
+    openStore(file).close();
+    assert.deepEqual(inspectStoreFile(snapshot), before);
+    const snapshots = readdirSync(dir).filter((f) => f.includes('pre-migration-v20.db') && !f.endsWith('.sha256'));
+    assert.equal(snapshots.length, 1);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('a failed upgrade leaves the pre-migration snapshot restorable', () => {
+  const dir = tmpDir();
+  try {
+    const file = join(dir, 'devweft.db');
+    const before20 = MIGRATIONS.filter((m) => m.version <= 20);
+    const old = openStore(file, { migrations: before20 });
+    old.insertTask({ id: 'keep1', projectId: 'p1', status: 'draft' });
+    old.close();
+
+    const broken = [...before20, { version: 21, sql: 'INSERT INTO missing_table VALUES (1);' }];
+    assert.throws(() => openStore(file, { migrations: broken }), /migration 21 failed/);
+
+    const snapshot = preMigrationSnapshotPath(file, 20);
+    assert.deepEqual(verifyBackup(snapshot), []);
+    const recovered = join(dir, 'recovered', 'devweft.db');
+    restoreBackup(snapshot, recovered);
+    const store = openStore(recovered, { migrations: before20 });
+    assert.equal(store.getTask('keep1')?.id, 'keep1', 'the failed upgrade loses no rows');
+    store.close();
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('a fresh store writes no snapshot; preMigrationSnapshot: false skips it', () => {
+  const dir = tmpDir();
+  try {
+    const file = join(dir, 'devweft.db');
+    openStore(file, { migrations: MIGRATIONS.filter((m) => m.version <= 20) }).close();
+    assert.deepEqual(
+      readdirSync(dir).filter((f) => f.includes('pre-migration')),
+      [],
+      'a store created at its own latest schema needs no snapshot',
+    );
+    openStore(file, { preMigrationSnapshot: false }).close();
+    assert.equal(existsSync(preMigrationSnapshotPath(file, 20)), false);
   } finally {
     cleanup(dir);
   }

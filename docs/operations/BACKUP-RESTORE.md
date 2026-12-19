@@ -65,15 +65,61 @@ devweft --home /path/to/home backup restore /path/to/backup.db --force
 Never copy `devweft.db` while the controller is running to make a backup: use
 `devweft backup create`.
 
+## Pre-migration snapshots
+
+Before the store migrates, DevWeft copies the store automatically. This is a
+second safety net, beside the operator backup. If an upgrade succeeds but proves
+wrong, you can go back to the data as it was.
+
+Where it lives, next to the store:
+
+```text
+<data>/devweft.db.pre-migration-v<N>.db          # N is the schema version left behind
+<data>/devweft.db.pre-migration-v<N>.db.sha256   # checksum sidecar
+```
+
+So upgrading a store at schema version 25 writes
+`<data>/devweft.db.pre-migration-v25.db`.
+
+When it is written:
+
+- Only when an existing file store has pending migrations. A new store writes
+  nothing. An in-memory store writes nothing.
+- Before the first migration runs, using the same safe copy as
+  `devweft backup create` (`VACUUM INTO`, mode `0600`, integrity check).
+- If the copy fails, the upgrade stops. Nothing migrates and the store stays at
+  its old version. Fix the cause (free disk space, file permissions) and try
+  again. Only pass `preMigrationSnapshot: false` in code if you already have your
+  own backup.
+- One snapshot per version. A later open of the same version reuses the intact
+  snapshot. A snapshot with a bad checksum is replaced.
+
+Verify and restore a snapshot with the normal backup commands, after stopping
+`devweft serve`:
+
+```bash
+devweft backup verify <data>/devweft.db.pre-migration-v25.db
+devweft --home <home> backup restore <data>/devweft.db.pre-migration-v25.db --force
+```
+
+Then start the previous DevWeft version. Restore into a fresh home first if you
+want to inspect the data before you replace the live store.
+
+The snapshot holds the store only, like any backup: not `evidence/`,
+`checkouts/` or `<config>/` (see "What a backup covers"). Delete old snapshots
+once an upgrade is proven good; each one is a full copy of the store.
+
 ## Upgrade and rollback
 
 1. Stop `devweft serve`.
 2. Run `devweft backup create`.
 3. Install the new version and start it. Migrations are forward-only and
-   transactional; a failed migration leaves the previous schema version.
+   transactional; a failed migration leaves the previous schema version. The
+   automatic pre-migration snapshot is also written at this step (see above).
 4. If the new version cannot start or behaves wrongly: stop it, restore the
    pre-upgrade backup with `devweft --home <home> backup restore <file> --force`,
-   then start the previous version.
+   then start the previous version. If you have no operator backup, restore the
+   pre-migration snapshot at `<data>/devweft.db.pre-migration-v<N>.db` instead.
 
 Downgrading with an older binary against a store already migrated by a newer
 version is refused (`database schema version N is newer than ...`); restore

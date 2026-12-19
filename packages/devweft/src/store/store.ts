@@ -11,6 +11,7 @@ import {
   StaleTokenError,
   StoreError,
 } from './types.ts';
+import { preMigrationSnapshotPath, snapshotBeforeMigration } from './backup.ts';
 import type {
   AcquireLeadershipInput,
   AcquireLeaseInput,
@@ -2837,6 +2838,20 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     const latest = migrations[migrations.length - 1]?.version ?? 0;
     if (current > latest) {
       throw new MigrationError(`database schema version ${current} is newer than the latest known migration ${latest}; refusing to open`);
+    }
+    // A forward migration changes the user's only copy of their tasks, packs
+    // and learning record. Take a verified snapshot first; if it cannot be
+    // made, refuse the upgrade rather than migrate without a recovery copy.
+    if (!isMemory && current > 0 && current < latest && options.preMigrationSnapshot !== false) {
+      try {
+        snapshotBeforeMigration(path, current);
+      } catch (err) {
+        throw new StoreError(
+          `failed to snapshot store at ${path} before migrating schema v${current} to v${latest}: ` +
+            `${err instanceof Error ? err.message : String(err)}; no migration ran. ` +
+            `The recovery copy would be ${preMigrationSnapshotPath(path, current)}.`,
+        );
+      }
     }
     for (const migration of migrations) {
       if (migration.version <= current) continue;

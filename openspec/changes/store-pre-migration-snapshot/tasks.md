@@ -28,7 +28,7 @@
 
 - [x] 5.1 `npm run typecheck` → exit 0; `npm run lint` on the changed files → 0 warnings, 0 errors
 - [x] 5.2 `openspec validate store-pre-migration-snapshot --strict` and `openspec validate --all --strict`
-- [ ] 5.3 Record results in PROJECT-STATUS.md and SESSION-HANDOVER.md at integration
+- [x] 5.3 Record results in PROJECT-STATUS.md and SESSION-HANDOVER.md at integration (pushed in the docs commit on `docs/foundation`)
 
 ## Workflow follow-up
 

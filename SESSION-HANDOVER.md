@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+## 2026-12-19 — pre-migration store snapshot
+- `openStore` now snapshots an existing file store before pending forward migrations, at `<store>.pre-migration-v<N>.db` with a `.sha256` sidecar (default home: `<data>/devweft.db.pre-migration-v25.db`). It reuses `createBackup` (`VACUUM INTO`, mode 0600, integrity check). A failed snapshot throws `StoreError` and no migration runs. One snapshot per source version: intact reused, damaged replaced. `:memory:` and fresh stores write none; `preMigrationSnapshot: false` opts out.
+- Files: `packages/devweft/src/store/{backup,store,types,index,migrations.test}.ts`. `inspectStoreFile` now reports zero rows for a counted table an old schema lacks, so old and partial schemas can be snapshotted.
+- OpenSpec: new change `store-pre-migration-snapshot` (proposal, design, store delta spec, tasks), strict valid; task 5.3 recorded here.
+- Docs: `docs/operations/BACKUP-RESTORE.md` "Pre-migration snapshots" section plus updated upgrade steps.
+- Checks: store tests 157 pass / 0 fail (~106 s), typecheck 0, lint 0/0 on changed files, `--all --strict` 65/65. Graphify not installed here (graph not refreshed). Windows not tested; Linux only.
+- Pushed `9aac42ed` to `docs/foundation` and the chat branch. Not archived; waits for review.
+
 ## 2026-12-19 — pack-trust-boundaries 5.2/8.x
 - Added regression test in `packages/devweft/src/packs/trust.test.ts` proving data reading needs no sandbox level; ticked 5.2, 8.1, 8.2, 8.3 in `openspec/changes/pack-trust-boundaries/tasks.md`.
 - Validation: boundaries ok, typecheck 0, lint 0, targeted trust tests pass. OpenSpec CLI available (64/64 validate pass); full npm test has pre-existing unrelated failures.

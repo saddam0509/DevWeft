@@ -1,5 +1,13 @@
 # DevWeft — project status
 
+**Latest (2026-12-19 — pre-migration store snapshot, OpenSpec change `store-pre-migration-snapshot`):**
+- A forward upgrade of the store can no longer run without a recovery copy. Before the first pending migration on a file store, `openStore` writes `<store>.pre-migration-v<N>.db` plus a `.sha256` sidecar, using the existing `VACUUM INTO` backup code. If the copy fails, the open throws `StoreError` and no migration runs. One snapshot per source version: an intact one is reused, a damaged one is replaced. `:memory:` and a fresh store write nothing; `preMigrationSnapshot: false` is the escape hatch.
+- Code: `packages/devweft/src/store/backup.ts` (`preMigrationSnapshotPath`, `snapshotBeforeMigration`; `inspectStoreFile` counts a missing old table as zero), `store.ts` (snapshot in `runMigrations`), `types.ts` (`OpenStoreOptions.preMigrationSnapshot`), `index.ts` (exports), `migrations.test.ts` (4 new tests: snapshot then restore into a fresh home, one snapshot on reopen, failed upgrade restores, fresh and opted-out write none).
+- OpenSpec: new change `store-pre-migration-snapshot` (proposal, design, store delta spec with two requirements and seven scenarios, tasks); task 5.3 (this status update) ticked.
+- Docs: `docs/operations/BACKUP-RESTORE.md` gains a "Pre-migration snapshots" section (path, when one is written, fail-closed rule, verify/restore commands, cleanup) and the upgrade steps name the automatic snapshot.
+- Checks: store tests 157 pass / 0 fail (~106 s), typecheck exit 0, lint 0 warnings and 0 errors on the changed files, `openspec validate store-pre-migration-snapshot --strict` valid, `openspec validate --all --strict` 65/65. Graphify is not installed in this sandbox, so the graph was not refreshed. Windows was not tested; all checks ran on Linux.
+- Pushed commit `9aac42ed` to `docs/foundation` and the chat branch. The change is not archived; that waits for review.
+
 **Latest (2026-12-19 — pack-trust-boundaries 5.2/8.x):**
 - Added a regression test proving data reading/rendering needs no sandbox level (no pack code runs); `packExecutionFloor` stays refusal-only on empty levels. Updated `packages/devweft/src/packs/trust.test.ts`.
 - Ticked pack-trust-boundaries 5.2, 8.1, 8.2, 8.3; recorded validation (boundaries ok, typecheck 0, lint 0, targeted trust tests pass; OpenSpec CLI unavailable; full npm test has pre-existing unrelated failures).

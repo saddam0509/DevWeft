@@ -1,5 +1,12 @@
 # DevWeft — session handover
 
+## 2026-12-19 — TUI Learn wiring, durable goal record, Web browser check
+- Goal selection now writes the real goal-only career-paths record: store migration 29 adds single-row `learning_path_goal` (`getLearningPathGoal`/`setLearningPathGoal`), `createCareerPaths` accepts a `goalRecord`, `createLearningPathService` wraps the catalogue + career goal, and `GET/POST /v1/learning/goal` (read/local scope, 404 unknown path) is bound in `serve.ts`. Selecting a path changes no mission progress, evidence, events, install state or packs.
+- Web `LearningPathsPanel` reads `/v1/learning/goal` and POSTs the selection (no localStorage); reports goal errors honestly and updates the goal marker after remount from the server.
+- TUI Learn overlay now loads `GET /v1/learning/paths` + goal, shows the catalogue with availability and `*` goal marker, Tab toggles chapter/learning-path focus, Enter on a path sets the goal through the same API; non-TTY `devweft tui --mission` prints the same path lines and marks the saved goal.
+- Tests: `path-catalogue.test.ts` proves completed mission progress and evidence survive a path switch and the goal persists across a reopened store; API goal route tests; TUI overlay/model/CLI tests; Web view helper test. Targeted tests 69 pass + 12 instances tests; typecheck 0, lint 0, boundaries ok, web tests 787 pass / 0 fail, web build ok, `openspec validate learning-path-catalogue --strict` ok.
+- Browser check: real `devweft serve` + built `packages/web/dist`, local Playwright Chromium (extracted system libs/fonts in sandbox): 5 path cards with honest labels, goal switch to Data and SQL updates the button and notice, API returns `{"goal":{"pathId":"data-and-sql"}}`, remount keeps the server goal, 390px width has no horizontal overflow, reduced motion disables the card animation, no console errors. Screenshots: `/tmp/lp-1280.png`, `/tmp/lp-390.png` (sandbox-only). Windows host still untested.
+
 ## 2026-12-19 — learning-path-catalogue implemented
 - Five built-in paths over six shared packs/skills (`packages/devweft/src/learning/path-catalogue.ts`) with honest installed / missing locally / planned availability and goal-only selection.
 - Read-only API `GET /v1/learning/paths` (serve-bound seam), CLI `devweft learn paths [--json]`, TUI plain-text `learningPathLines`, Web `LearningPathsPanel` under Learn.

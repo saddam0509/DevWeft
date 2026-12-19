@@ -55,6 +55,16 @@ export function pathAvailabilityLabel(value: PathAvailability): string {
   return PATH_LABEL[value] ?? 'Missing locally';
 }
 
+/** Parse `GET /v1/learning/goal` (or the POST answer) into the goal path id.
+ *  An absent or malformed goal reads null — never an invented selection. */
+export function parseLearningGoal(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const goal = (payload as Record<string, unknown>).goal;
+  if (goal === null || goal === undefined || typeof goal !== 'object') return null;
+  const pathId = (goal as Record<string, unknown>).pathId;
+  return typeof pathId === 'string' && pathId !== '' ? pathId : null;
+}
+
 function asAvailability(v: unknown): PathPackAvailability {
   return v === 'installed' || v === 'planned' ? v : 'missing-local';
 }

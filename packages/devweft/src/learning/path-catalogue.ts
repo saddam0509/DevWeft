@@ -9,6 +9,8 @@ import type { LearningInstances } from './instances.ts';
 import {
   createCareerPaths,
   createMemoryPackRegistry,
+  type CareerPathGoalRecord,
+  type CareerPaths,
   type PathReference,
   type SharedPackRecord,
 } from './career-paths.ts';
@@ -190,6 +192,33 @@ function packDefinition(packId: string, version: string): CataloguePackDefinitio
   return found;
 }
 
+/** Build the career-paths port with every built-in path defined over the
+ *  shared registry. Used by the read-only catalogue and the goal service. */
+function createCatalogueCareer(goalRecord?: CareerPathGoalRecord): {
+  career: CareerPaths;
+  resolved: Map<string, ReturnType<CareerPaths['resolvePath']>>;
+} {
+  const registry = createMemoryPackRegistry();
+  for (const pack of CATALOGUE_PACKS) registry.register({ ...pack });
+  const instances = { getInstance: () => { throw new Error('catalogue reads no learning instance'); } } as unknown as Pick<LearningInstances, 'getInstance'>;
+  const career = createCareerPaths({
+    instances,
+    registry,
+    ...(goalRecord !== undefined ? { goalRecord } : {}),
+  });
+  const resolved = new Map<string, ReturnType<CareerPaths['resolvePath']>>();
+  for (const path of LEARNING_PATHS) {
+    const defined = career.definePath({
+      pathId: path.pathId,
+      title: path.title,
+      references: path.references,
+    });
+    if (defined.status !== 'ok') throw new Error(`catalogue path ${path.pathId} is invalid: ${defined.detail}`);
+    resolved.set(path.pathId, defined);
+  }
+  return { career, resolved };
+}
+
 /** Build the read-only catalogue from locally installed pack facts. Pure:
  *  no store write, no filesystem access, no network. */
 export function buildLearningPathCatalogue(
@@ -200,20 +229,7 @@ export function buildLearningPathCatalogue(
   // Validate the reference graph through career-paths: every path pins exact
   // registered versions, and two paths pinning the same version share one
   // immutable record (never a copy).
-  const registry = createMemoryPackRegistry();
-  for (const pack of CATALOGUE_PACKS) registry.register({ ...pack });
-  const instances = { getInstance: () => { throw new Error('catalogue reads no learning instance'); } } as unknown as Pick<LearningInstances, 'getInstance'>;
-  const career = createCareerPaths({ instances, registry });
-  const resolved = new Map<string, ReturnType<typeof career.resolvePath>>();
-  for (const path of LEARNING_PATHS) {
-    const defined = career.definePath({
-      pathId: path.pathId,
-      title: path.title,
-      references: path.references,
-    });
-    if (defined.status !== 'ok') throw new Error(`catalogue path ${path.pathId} is invalid: ${defined.detail}`);
-    resolved.set(path.pathId, defined);
-  }
+  const { resolved } = createCatalogueCareer();
 
   const pathsUsingPack = (packId: string, version: string): string[] =>
     LEARNING_PATHS.filter((p) => p.references.some((r) => r.packId === packId && r.version === version)).map(
@@ -332,4 +348,50 @@ export function selectLearningPath(
     return { ok: false, reason: 'no-path', detail: `no learning path "${pathId}" is in the catalogue; the goal was not changed` };
   }
   return { ok: true, goal: { pathId }, catalogue };
+}
+
+/** The learner goal record port (goal only; no progress, evidence or packs). */
+export type LearningPathGoalStore = CareerPathGoalRecord;
+
+export interface LearningPathServiceOptions {
+  /** Local installed-pack facts read on each list call (no network). */
+  installed?: () => readonly InstalledPackFact[];
+  /** Durable learner-owned goal record; absent keeps the goal in memory. */
+  goalRecord?: LearningPathGoalStore;
+}
+
+export type LearningPathSetGoalOutcome =
+  | { ok: true; goal: { pathId: string } }
+  | { ok: false; reason: 'no-path' | 'invalid-input'; detail: string };
+
+/** The controller-owned learning-path service: read-only list plus the
+ *  goal-only career-paths selection record. */
+export interface LearningPathService {
+  list(): LearningPathCatalogue;
+  goal(): { pathId: string } | null;
+  setGoal(input: { pathId: string }): LearningPathSetGoalOutcome;
+}
+
+/** Create the learning-path service over local pack facts and an optional
+ *  durable goal record. Selecting a path writes only the goal record. */
+export function createLearningPathService(options: LearningPathServiceOptions = {}): LearningPathService {
+  const { career } = createCatalogueCareer(options.goalRecord);
+  return {
+    list: () => buildLearningPathCatalogue(options.installed !== undefined ? options.installed() : []),
+    goal: () => {
+      const outcome = career.getGoal();
+      return outcome.status === 'ok' ? outcome.value : null;
+    },
+    setGoal: (input) => {
+      const outcome = career.setGoal(input);
+      if (outcome.status === 'refused') {
+        return {
+          ok: false,
+          reason: outcome.reason === 'invalid-input' ? 'invalid-input' : 'no-path',
+          detail: outcome.detail,
+        };
+      }
+      return { ok: true, goal: outcome.value };
+    },
+  };
 }

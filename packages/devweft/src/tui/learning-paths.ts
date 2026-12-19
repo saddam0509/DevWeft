@@ -54,3 +54,34 @@ export function learningPathLines(catalogue: LearningPathCatalogue, options: Lea
   lines.push('No pack is downloaded; packs stay optional. Selecting a path changes only your goal.');
   return lines;
 }
+
+export interface LearningPathOverlayOptions {
+  selectedPathId?: string | null;
+  cursorIndex?: number | null;
+  focused?: boolean;
+}
+
+/** Render the catalogue for the interactive Learn overlay: `*` marks the
+ *  saved goal, `▸` marks the focused path and the highlighted row expands. */
+export function learningPathOverlayLines(
+  catalogue: LearningPathCatalogue,
+  options: LearningPathOverlayOptions = {},
+): string[] {
+  const selected = options.selectedPathId ?? null;
+  const cursorIndex = options.cursorIndex ?? null;
+  const lines: string[] = ['learning paths (goal only; progress and evidence stay unchanged):'];
+  for (const [i, path] of catalogue.paths.entries()) {
+    const isCursor = options.focused === true && cursorIndex === i;
+    const marker = isCursor ? '▸' : path.pathId === selected ? '*' : ' ';
+    lines.push(`${marker} ${path.pathId} — ${path.title} [${PATH_LABELS[path.availability]}]`);
+    if (isCursor) {
+      lines.push(`    ${path.focus}`);
+      lines.push(`    packs: ${path.packs.map((pack) => `${pack.packId}@${pack.version} ${LABELS[pack.availability]}`).join('; ')}`);
+    }
+  }
+  const t = catalogue.totals;
+  lines.push(
+    `  paths: ${t.paths}  packs: ${t.packs} (installed ${t.installedPacks}, planned ${t.plannedPacks}, missing locally ${t.missingPacks})  shared packs: ${t.sharedPacks}`,
+  );
+  return lines;
+}

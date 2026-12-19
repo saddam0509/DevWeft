@@ -128,6 +128,7 @@ export type {
   InstallProfileRecord,
   UpsertInstallProfileInput,
   ProfileStateRecord,
+  StoredLearningPathGoal,
   RecordPackGrantInput,
   RecordPackQuarantineInput,
   StoredPackGrant,

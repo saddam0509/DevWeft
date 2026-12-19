@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody, runTuiMissionProgress, runTuiMissionEnrol, runTuiMissionChapterAction, learnSourceFrom, TUI_MISSION_ID } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody, runTuiMissionProgress, runTuiMissionEnrol, runTuiMissionChapterAction, runTuiLearningPaths, runTuiSetLearningGoal, learnSourceFrom, TUI_MISSION_ID } from './tui.ts';
+import { buildLearningPathCatalogue } from '../learning/index.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
@@ -570,7 +571,11 @@ test('learning-paths 5.2: --mission one-shot prints plain lines (non-TTY) and ex
       ],
       nextChapterId: 'product-planning',
     };
-    const client = commandClient(() => ({ ok: true, value: { snapshot } }));
+    const client = commandClient((_method, path) => {
+      if (path === '/v1/learning/paths') return { ok: true, value: buildLearningPathCatalogue() };
+      if (path === '/v1/learning/goal') return { ok: true, value: { goal: { pathId: 'data-and-sql' } } };
+      return { ok: true, value: { snapshot } };
+    });
     const { io, stdout, stderr } = captureIo();
     const code = await runTuiCommand({
       roots,
@@ -587,10 +592,41 @@ test('learning-paths 5.2: --mission one-shot prints plain lines (non-TTY) and ex
     assert.match(text, /Problem discovery — Completed/);
     assert.match(text, /Product planning — In progress/);
     assert.match(text, /Stakeholder interviews: not connected yet/);
+    assert.match(text, /Learning paths \(goal only; progress is never changed\):/);
+    assert.match(text, /\* data-and-sql — Data and SQL \[missing locally\]/);
+    assert.match(text, /No pack is downloaded/);
     assert.doesNotMatch(text, /\x1b\[/, 'non-TTY output carries no ANSI');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('learning-path-catalogue: TUI reads catalogue + goal and sets the goal only', async () => {
+  const cat = buildLearningPathCatalogue();
+  let goal: { pathId: string } | null = { pathId: 'web-foundations' };
+  const client = commandClient((method, path, body) => {
+    if (method === 'GET' && path === '/v1/learning/paths') return { ok: true, value: cat };
+    if (method === 'GET' && path === '/v1/learning/goal') return { ok: true, value: { goal } };
+    if (method === 'POST' && path === '/v1/learning/goal') {
+      const pathId = (body as { pathId?: string } | null)?.pathId ?? '';
+      if (!cat.paths.some((p) => p.pathId === pathId)) return { ok: false, exitCode: 404, message: 'no-path: refused' };
+      goal = { pathId };
+      return { ok: true, value: { goal } };
+    }
+    return { ok: false, exitCode: 404, message: 'not found' };
+  });
+  const read = await runTuiLearningPaths(client);
+  assert.equal(read.catalogue?.paths.length, 5);
+  assert.equal(read.goal, 'web-foundations');
+  const source = learnSourceFrom(client);
+  assert.equal((await source.getPaths?.())?.goal, 'web-foundations');
+  assert.deepEqual(await runTuiSetLearningGoal(client, 'data-and-sql'), { ok: true, goal: 'data-and-sql' });
+  assert.deepEqual(client.calls.at(-1), { method: 'POST', path: '/v1/learning/goal', body: { pathId: 'data-and-sql' } });
+  assert.deepEqual(await source.setGoal?.('nope'), { ok: false, message: 'no-path: refused' });
+  // Malformed catalogue answers stay honest.
+  const malformed = await runTuiLearningPaths(commandClient(() => ({ ok: true, value: { snapshot: {} } })));
+  assert.equal(malformed.catalogue, null);
+  assert.match(malformed.message ?? '', /without a learning-path catalogue/);
 });
 
 test('approver sends one local review-pass command, never approve-merge (m12-review-workflow)', async () => {

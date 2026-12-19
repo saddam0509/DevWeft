@@ -206,6 +206,12 @@ export interface TaskTemplatesSeam {
  */
 export interface LearningPathsSeam {
   list(): unknown;
+  /** The learner's current goal (goal-only career-paths record), or null. */
+  goal?(): { pathId: string } | null;
+  /** Set the learner goal only; refuses an unknown path. */
+  setGoal?(input: { pathId: string }):
+    | { ok: true; goal: { pathId: string } }
+    | { ok: false; reason: string; detail: string };
 }
 
 export interface PacksSeam {
@@ -604,7 +610,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal';
 }
 
 const ROUTES: readonly Route[] = [
@@ -777,6 +783,11 @@ const ROUTES: readonly Route[] = [
   // local-scope and delegates to the handler, which gates it with the
   // privileged-principal check and stores the labelled record as an event.
   { method: 'GET', segments: ['v1', 'learning', 'paths'], scope: 'read', kind: 'learning-paths' },
+  // Learner goal record (learning-path-catalogue): the goal-only career-paths
+  // selection record. The read is read-scope; the write is local-scope and
+  // changes nothing except that goal (never progress, evidence or packs).
+  { method: 'GET', segments: ['v1', 'learning', 'goal'], scope: 'read', kind: 'learning-goal' },
+  { method: 'POST', segments: ['v1', 'learning', 'goal'], scope: 'local', kind: 'learning-goal' },
   { method: 'GET', segments: ['v1', 'learning', 'project', ':projectId', 'aids'], scope: 'read', kind: 'learning-aids' },
   { method: 'GET', segments: ['v1', 'learning', 'explanations'], scope: 'read', kind: 'learning-explanations' },
   // Mission progress (learning-paths task 1.4, DW-026, QA-24; ADR-017/018/
@@ -3524,6 +3535,45 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             }
             try {
               writeJson(res, 200, internals.learningPaths.list(), redactor);
+            } catch {
+              writeEnvelope(res, 503, 'learning-paths-unavailable', 'learning paths unavailable', redactor);
+            }
+            return;
+          }
+          case 'learning-goal': {
+            // Goal-only learner selection record (learning-path-catalogue):
+            // read-scope GET returns { goal } (null when unset); local-scope
+            // POST { pathId } writes only the career-paths goal record.
+            if (!internals.learningPaths || internals.learningPaths.goal === undefined || internals.learningPaths.setGoal === undefined) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            if (method === 'GET') {
+              try {
+                writeJson(res, 200, { goal: internals.learningPaths.goal() }, redactor);
+              } catch {
+                writeEnvelope(res, 503, 'learning-paths-unavailable', 'learning paths unavailable', redactor);
+              }
+              return;
+            }
+            const body = await readJsonObjectBody(req);
+            if (!body.ok) {
+              writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+              return;
+            }
+            const pathId = typeof body.value.pathId === 'string' ? body.value.pathId : '';
+            if (pathId.trim() === '') {
+              writeEnvelope(res, 400, 'bad-request', 'pathId is required', redactor);
+              return;
+            }
+            try {
+              const outcome = internals.learningPaths.setGoal({ pathId });
+              if (!outcome.ok) {
+                const status = outcome.reason === 'no-path' ? 404 : 400;
+                writeEnvelope(res, status, outcome.reason, outcome.detail, redactor);
+                return;
+              }
+              writeJson(res, 200, { goal: outcome.goal }, redactor);
             } catch {
               writeEnvelope(res, 503, 'learning-paths-unavailable', 'learning paths unavailable', redactor);
             }

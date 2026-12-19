@@ -25,3 +25,26 @@ EDU-21, EDU-26; AC-21; ADR-013.)
 
 - **WHEN** a learner selects another path while enrolled in a mission
 - **THEN** only the learner goal changes and instances, evidence and progress stay intact
+
+### Requirement: Goal selection writes only the learner goal record
+
+Selecting a learning path SHALL write only the learner-owned goal record (the goal-only
+career-paths selection record, `GET/POST /v1/learning/goal`); it SHALL NOT change mission
+progress, evidence, instances, installer state or download packs. The TUI Learn view and
+the non-TTY `tui --mission` output SHALL list the catalogue with the saved goal marked
+and honest availability.
+
+#### Scenario: Selecting a path updates the durable goal
+
+- **WHEN** a learner selects a path in the Web Learn panel or the TUI Learn view
+- **THEN** the goal record stores that path id and a later read returns it, even after a restart
+
+#### Scenario: Switching goal keeps mission progress
+
+- **WHEN** mission chapters are completed under one path and the learner switches to another
+- **THEN** the mission snapshot, enrolment and evidence are unchanged and only the goal moved
+
+#### Scenario: TUI and non-TTY list the catalogue honestly
+
+- **WHEN** a learner opens the TUI Learn view or runs the non-TTY `tui --mission` output
+- **THEN** every path is listed with its availability label, the saved goal is marked, and an unavailable catalogue is named instead of invented

@@ -1932,7 +1932,12 @@ export type {
 
 // Built-in learning-path catalogue (learning-path-catalogue, 2026-12-19):
 // five named paths over shared packs/skills, honest local availability.
-export { buildLearningPathCatalogue, selectLearningPath, LEARNING_PATHS } from './path-catalogue.ts';
+export {
+  buildLearningPathCatalogue,
+  selectLearningPath,
+  createLearningPathService,
+  LEARNING_PATHS,
+} from './path-catalogue.ts';
 export type {
   LearningPathCatalogue,
   CataloguePath,
@@ -1940,4 +1945,9 @@ export type {
   PathAvailability,
   PathPackAvailability,
   InstalledPackFact,
+  LearningPathService,
+  LearningPathServiceOptions,
+  LearningPathSetGoalOutcome,
+  LearningPathGoalStore,
 } from './path-catalogue.ts';
+export type { CareerPathGoalRecord } from './career-paths.ts';

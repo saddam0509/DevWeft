@@ -1,33 +1,39 @@
 // Learning-path catalogue panel (learning-path-catalogue task 2.1): read-only
-// GET /v1/learning/paths, honest availability labels, local goal selection.
-// Selecting a path sets only a browser-local goal; it never writes progress,
-// installs or downloads a pack, and the panel says so.
+// GET /v1/learning/paths, honest availability labels, and goal selection
+// through the goal-only career-paths record (GET/POST /v1/learning/goal).
+// Selecting a path writes only that goal; it never writes progress, installs
+// or downloads a pack, and the panel says so.
 import { useCallback, useEffect, useState } from 'react';
 import {
   buildLearningPathsView,
   packAvailabilityLabel,
+  parseLearningGoal,
   pathAvailabilityLabel,
   type LearningPathPackView,
   type LearningPathView,
   type LearningPathsView,
 } from './learning-paths-view.ts';
 
-const GOAL_STORAGE_KEY = 'devweft.learning-path.goal';
-
-function readGoal(): string | null {
+async function fetchJson(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; payload: unknown }> {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    ...init,
+  });
+  let payload: unknown = null;
   try {
-    return window.localStorage.getItem(GOAL_STORAGE_KEY);
+    payload = (await res.json()) as unknown;
   } catch {
-    return null;
+    payload = null;
   }
+  return { ok: res.ok, status: res.status, payload };
 }
 
-function writeGoal(pathId: string): void {
-  try {
-    window.localStorage.setItem(GOAL_STORAGE_KEY, pathId);
-  } catch {
-    /* local goal is a convenience only */
-  }
+function errorDetail(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const error = (payload as Record<string, unknown>).error;
+  if (typeof error !== 'object' || error === null) return null;
+  const message = (error as Record<string, unknown>).message;
+  return typeof message === 'string' && message !== '' ? message : null;
 }
 
 function PackRow({ pack }: { pack: LearningPathPackView }) {
@@ -99,21 +105,31 @@ function PathCard({
 export function LearningPathsPanel() {
   const [view, setView] = useState<LearningPathsView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [goalError, setGoalError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<string | null>(() => readGoal());
+  const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/v1/learning/paths', {
-        credentials: 'same-origin',
-        headers: { accept: 'application/json' },
-      });
-      if (!res.ok) throw new Error(`request failed (${res.status})`);
-      const payload = (await res.json()) as unknown;
-      setView(buildLearningPathsView(payload));
+      const [pathsRes, goalRes] = await Promise.all([
+        fetchJson('/v1/learning/paths', { headers: { accept: 'application/json' } }),
+        fetchJson('/v1/learning/goal', { headers: { accept: 'application/json' } }),
+      ]);
+      if (!pathsRes.ok) throw new Error(`request failed (${pathsRes.status})`);
+      setView(buildLearningPathsView(pathsRes.payload));
+      if (goalRes.ok) {
+        setSelected(parseLearningGoal(goalRes.payload));
+        setGoalError(null);
+      } else {
+        setSelected(null);
+        setGoalError(
+          `Goal record unavailable (${goalRes.status}). ${errorDetail(goalRes.payload) ?? 'Selecting a path is disabled until the controller serves it.'}`,
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'learning paths unavailable');
     } finally {
@@ -125,10 +141,33 @@ export function LearningPathsPanel() {
     void load();
   }, [load]);
 
-  const select = (path: LearningPathView) => {
-    writeGoal(path.pathId);
-    setSelected(path.pathId);
-    setNotice(`Goal set to ${path.title}. Progress and evidence stay unchanged, and no pack was downloaded.`);
+  const select = async (path: LearningPathView) => {
+    if (saving !== null) return;
+    setSaving(path.pathId);
+    setGoalError(null);
+    setNotice(null);
+    try {
+      const res = await fetchJson('/v1/learning/goal', {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify({ pathId: path.pathId }),
+      });
+      if (!res.ok) {
+        setGoalError(`Could not set the goal: ${errorDetail(res.payload) ?? `request failed (${res.status})`}`);
+        return;
+      }
+      const goal = parseLearningGoal(res.payload);
+      if (goal === null) {
+        setGoalError('Could not set the goal: the controller answered without a goal.');
+        return;
+      }
+      setSelected(goal);
+      setNotice(`Goal set to ${path.title} in your learner goal record. Progress and evidence stay unchanged, and no pack was downloaded.`);
+    } catch (err) {
+      setGoalError(`Could not set the goal: ${err instanceof Error ? err.message : 'request failed'}`);
+    } finally {
+      setSaving(null);
+    }
   };
 
   return (
@@ -156,6 +195,11 @@ export function LearningPathsPanel() {
           </button>
         </div>
       )}
+      {goalError !== null && (
+        <p className="lp-banner lp-banner-error" role="alert">
+          {goalError}
+        </p>
+      )}
       {notice !== null && (
         <p className="lp-banner lp-banner-ok" role="status">
           {notice}
@@ -181,7 +225,7 @@ export function LearningPathsPanel() {
               key={path.pathId}
               path={path}
               selected={selected === path.pathId}
-              onSelect={() => select(path)}
+              onSelect={() => void select(path)}
             />
           ))}
         </ul>

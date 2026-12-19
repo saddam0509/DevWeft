@@ -1,8 +1,14 @@
 # DevWeft — project status
 
-Updated: 2026-12-18 | Stage: release-readiness fixes applied on top of the epoch-18 baseline; live source run at L0 reached awaiting-review/reviewed; owner gates unchanged
+Updated: 2026-12-19 | Stage: release-readiness fixes plus learning-path catalogue, TUI Learn wiring and durable goal record; live source run at L0 reached awaiting-review/reviewed; owner gates unchanged
 
-**Latest (2026-12-18 — sandbox verification, Web packs panel, website branch sync):**
+**Latest (2026-12-19 — TUI Learn wiring, durable goal record, Web browser check):**
+- **Goal record:** migration 29 adds single-row `learning_path_goal`; `createCareerPaths` accepts a durable `goalRecord`; `createLearningPathService` wraps catalogue + career goal; `GET/POST /v1/learning/goal` (read/local scope) bound in `serve.ts`. A switch writes only the goal record: no progress, evidence, events, installs or packs change.
+- **Surfaces:** Web `LearningPathsPanel` uses the API goal record (localStorage removed); TUI Learn overlay lists the catalogue with availability and goal marker, Tab switches focus, Enter sets the path goal; non-TTY `devweft tui --mission` prints the path lines and saved goal.
+- **Tests/checks:** path-catalogue integration test (completed mission progress + evidence survive a switch, goal persists after store reopen), API goal route tests, TUI model/CLI tests, Web view test; typecheck 0, lint 0, boundaries ok, web tests 787 pass / 0 fail, web build ok, targeted tests 69+12 pass, learning-path-catalogue strict valid.
+- **Browser check (real serve + built Web, sandbox Playwright Chromium with extracted libs/fonts):** 5 cards with honest labels, goal switch to Data and SQL marks Current goal + notice, GET `/v1/learning/goal` returns it, remount reads the server goal, 390px no horizontal overflow, reduced motion disables card animation, 0 console errors. Windows host still untested; screenshots are sandbox-only.
+
+**Earlier (2026-12-18 — sandbox verification, Web packs panel, website branch sync):**
 - **Owner request:** finish dev, verify in sandbox (Windows laptop not reachable from this Linux cloud sandbox), improve Web/TUI UX, complete learning paths, update website branch, commit/push per batch. Dev pushed to `docs/foundation`; website pushed to `website`.
 - **Web UI:** `PackStoragePanel` in the Learn area shows packs, totals, profiles, plan preview and confirm-after-preview apply with animated entrance, skeleton and hover motion (disabled under reduced motion). `web:build` ok, typecheck/lint ok, `packs-view.test.ts` fixed to node:test (2/2).
 - **TUI:** plain-text pack storage/profile-choice renderers and tests remain wired only as modules (interactive palette view still pending).

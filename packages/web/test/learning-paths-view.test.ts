@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLearningPathsView, packAvailabilityLabel, pathAvailabilityLabel } from '../src/learning-paths-view.ts';
+import { buildLearningPathsView, packAvailabilityLabel, parseLearningGoal, pathAvailabilityLabel } from '../src/learning-paths-view.ts';
 
 const payload = {
   paths: [
@@ -35,6 +35,15 @@ test('buildLearningPathsView projects paths, packs, shared packs and labels', ()
   assert.equal(packAvailabilityLabel('planned'), 'Planned');
   assert.equal(pathAvailabilityLabel('partial'), 'Partly installed');
   assert.equal(pathAvailabilityLabel('installed'), 'Installed');
+});
+
+test('parseLearningGoal reads the goal record answer and never invents a selection', () => {
+  assert.equal(parseLearningGoal({ goal: { pathId: 'data-and-sql' } }), 'data-and-sql');
+  assert.equal(parseLearningGoal({ goal: null }), null);
+  assert.equal(parseLearningGoal({ goal: { pathId: '' } }), null);
+  assert.equal(parseLearningGoal({}), null);
+  assert.equal(parseLearningGoal(null), null);
+  assert.equal(parseLearningGoal({ goal: 'data-and-sql' }), null);
 });
 
 test('buildLearningPathsView tolerates missing fields and keeps unknowns honest', () => {

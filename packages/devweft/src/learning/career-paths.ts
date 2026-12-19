@@ -62,11 +62,20 @@ export interface OpenedTopic {
   enrolled: false;
 }
 
+/** Durable learner-owned goal record (the selection record only; never
+ *  progress, evidence, instances or packs). Serve binds the store row. */
+export interface CareerPathGoalRecord {
+  load(): { pathId: string } | null;
+  save(goal: { pathId: string }): void;
+}
+
 export interface CareerPathsOptions {
   /** Instance seam (read-only here): goal changes never write instances. */
   instances: Pick<LearningInstances, 'getInstance'>;
   /** Pack registry port; the in-memory registry below is the default. */
   registry?: PackRegistry;
+  /** Optional durable goal record; absent keeps the goal in memory. */
+  goalRecord?: CareerPathGoalRecord;
 }
 
 /** The shared-pack registry: immutable (packId, version) → record. */
@@ -163,7 +172,7 @@ export function createCareerPaths(options: CareerPathsOptions): CareerPaths {
   void options.instances;
   const registry = options.registry ?? createMemoryPackRegistry();
   const paths = new Map<string, { pathId: string; title: string; references: PathReference[] }>();
-  let currentGoal: { pathId: string } | null = null;
+  let currentGoal: { pathId: string } | null = options.goalRecord?.load() ?? null;
 
   function resolvedView(pathId: string, title: string, references: readonly PathReference[]): ResolvedPath {
     const packs: ResolvedPath['packs'] = [];
@@ -263,6 +272,7 @@ export function createCareerPaths(options: CareerPathsOptions): CareerPaths {
     // The selection record only (design D6): instances, evidence and rubric
     // history are never touched by a goal change.
     currentGoal = { pathId: input.pathId };
+    options.goalRecord?.save({ ...currentGoal });
     return ok({ ...currentGoal });
   }
 

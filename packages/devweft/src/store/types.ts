@@ -1322,6 +1322,13 @@ export interface ProfileStateRecord {
   baselineLabel: string | null;
 }
 
+/** The single learner-owned learning-path goal row (learning-path-catalogue;
+ *  the goal-only career-paths selection record). */
+export interface StoredLearningPathGoal {
+  pathId: string;
+  updatedAt: number;
+}
+
 /** Input for `insertPackOperation`. */
 export interface InsertPackOperationInput {
   id: string;

@@ -27,6 +27,7 @@ import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
 import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep, TuiTaskRow, TuiLearnMissionReading, TuiLearnMissionSnapshot, TuiLearnChapterVerify } from '../tui/pure.ts';
+import type { LearningPathCatalogue } from '../learning/index.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
 import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines } from '../tui/pure.ts';
@@ -425,6 +426,62 @@ export async function runTuiMissionProgress(
  * line. Unavailable/not-enrolled still exit 0 with the honest lines —
  * the snapshot shape, not the exit code, carries the state.
  */
+export interface TuiLearningPathsReading {
+  catalogue: LearningPathCatalogue | null;
+  goal: string | null;
+  message?: string | undefined;
+}
+
+/**
+ * Learning-path catalogue + saved goal over the settled read routes
+ * (learning-path-catalogue): `GET /v1/learning/paths` and the goal-only
+ * record `GET /v1/learning/goal`. A malformed or refused read returns a
+ * null catalogue with the honest message — never fabricated paths.
+ */
+export async function runTuiLearningPaths(client: TuiApiClient): Promise<TuiLearningPathsReading> {
+  const [pathsRes, goalRes] = await Promise.all([
+    client.request<LearningPathCatalogue>('GET', '/v1/learning/paths'),
+    client.request<{ goal?: unknown }>('GET', '/v1/learning/goal'),
+  ]);
+  if (!pathsRes.ok) return { catalogue: null, goal: null, message: pathsRes.message };
+  const raw = pathsRes.value as unknown;
+  if (raw === null || typeof raw !== 'object' || !Array.isArray((raw as { paths?: unknown }).paths)) {
+    return { catalogue: null, goal: null, message: 'controller answered without a learning-path catalogue' };
+  }
+  let goal: string | null = null;
+  if (goalRes.ok) {
+    const root = goalRes.value as unknown;
+    const g = root !== null && typeof root === 'object' ? (root as { goal?: unknown }).goal : null;
+    if (g !== null && typeof g === 'object' && typeof (g as { pathId?: unknown }).pathId === 'string' && (g as { pathId: string }).pathId !== '') {
+      goal = (g as { pathId: string }).pathId;
+    }
+  }
+  return { catalogue: raw as LearningPathCatalogue, goal };
+}
+
+/** Set the learner goal only through the career-paths record (POST). */
+export async function runTuiSetLearningGoal(
+  client: TuiApiClient,
+  pathId: string,
+): Promise<{ ok: true; goal: string } | { ok: false; message: string }> {
+  if (pathId.trim() === '') return { ok: false, message: 'a path id is required to set a goal' };
+  const res = await client.request<{ goal?: { pathId?: unknown } }>('POST', '/v1/learning/goal', { pathId });
+  if (!res.ok) return { ok: false, message: res.message };
+  const value = res.value as unknown;
+  const g = value !== null && typeof value === 'object' ? (value as { goal?: unknown }).goal : null;
+  const saved =
+    g !== null && typeof g === 'object' && typeof (g as { pathId?: unknown }).pathId === 'string' && (g as { pathId: string }).pathId !== ''
+      ? (g as { pathId: string }).pathId
+      : pathId;
+  return { ok: true, goal: saved };
+}
+
+/**
+ * `--mission` one-shot (task 5.2 + learning-path-catalogue): print the
+ * non-TTY Learn lines (mission progress + learning paths) for one project
+ * and exit 0. `--json` prints one line carrying both readings. Unavailable
+ * states still exit 0 with the honest lines.
+ */
 export async function runMissionOnce(
   options: TuiCommandOptions & { projectId?: string | undefined },
   io: CliIo,
@@ -434,14 +491,26 @@ export async function runMissionOnce(
     ?? (options.args.find((a, i) => a === '--project' ? options.args[i + 1] : undefined)
       ?? (options.args.find((a) => a.startsWith('--project='))?.slice('--project='.length))
       ?? '');
-  const reading = projectId === ''
-    ? { kind: 'unavailable' as const, message: 'Select a project first.' }
-    : await runTuiMissionProgress(client, projectId);
+  const [reading, paths] = await Promise.all([
+    projectId === ''
+      ? Promise.resolve({ kind: 'unavailable' as const, message: 'Select a project first.' })
+      : runTuiMissionProgress(client, projectId),
+    runTuiLearningPaths(client),
+  ]);
   if (options.json) {
-    io.stdout(`${jsonLine({ reading })}\n`);
+    io.stdout(`${jsonLine({
+      reading,
+      learningPaths: paths.catalogue,
+      goal: paths.goal,
+      ...(paths.message !== undefined ? { learningPathsMessage: paths.message } : {}),
+    })}\n`);
     return EXIT_OK;
   }
-  for (const line of learnMissionPlainLines(reading)) io.stdout(`${sanitize(line)}\n`);
+  for (const line of learnMissionPlainLines(reading, null, {
+    catalogue: paths.catalogue,
+    goal: paths.goal,
+    ...(paths.message !== undefined ? { message: paths.message } : {}),
+  })) io.stdout(`${sanitize(line)}\n`);
   return EXIT_OK;
 }
 
@@ -522,6 +591,8 @@ export function learnSourceFrom(
     enrol: (projectId, missionId) => runTuiMissionEnrol(client, projectId, missionId),
     chapterAction: (projectId, missionId, chapterId, action) =>
       runTuiMissionChapterAction(client, projectId, missionId, chapterId, action),
+    getPaths: () => runTuiLearningPaths(client),
+    setGoal: (pathId) => runTuiSetLearningGoal(client, pathId),
   };
 }
 
@@ -546,7 +617,7 @@ const TUI_USAGE =
   'Usage: devweft tui [--project <id>] [--json] [--setup] [--mission]\n' +
   '  tui   Ink bounded live view over the event stream (loopback client; a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0)\n' +
   '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n' +
-  '        --mission  print the Learn mission progress for --project as plain lines and exit (non-TTY one-shot)\n';
+  '        --mission  print the Learn mission progress and learning paths for --project as plain lines and exit (non-TTY one-shot)\n';
 
 interface TaskRowBody {
   id: string;

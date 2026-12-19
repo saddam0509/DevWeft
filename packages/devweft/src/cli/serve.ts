@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
-import { buildLearningPathCatalogue } from '../learning/index.ts';
+import { createLearningPathService } from '../learning/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 import type { Store, StoredEvent } from '../store/index.ts';
@@ -6055,9 +6055,27 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // R-Q02/R-Q03 (DW-026; ADR-017/018): pack storage lifecycle through
       // the single-writer controller. Read verbs never write; mutations
       // require apply=true after a plan call.
-      learningPaths: {
-        list: () => buildLearningPathCatalogue(store.listPackInstallations()),
-      },
+      learningPaths: (() => {
+        // Goal-only career-paths record over the durable store row; the
+        // catalogue reads local pack installations and never downloads.
+        const service = createLearningPathService({
+          installed: () => store.listPackInstallations(),
+          goalRecord: {
+            load: () => {
+              const goal = store.getLearningPathGoal();
+              return goal ? { pathId: goal.pathId } : null;
+            },
+            save: (goal) => {
+              store.setLearningPathGoal(goal.pathId);
+            },
+          },
+        });
+        return {
+          list: () => service.list(),
+          goal: () => service.goal(),
+          setGoal: (input: { pathId: string }) => service.setGoal(input),
+        };
+      })(),
       packs: {
         list: () => {
           const installations = store.listPackInstallations();

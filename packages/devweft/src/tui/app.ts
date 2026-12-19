@@ -41,9 +41,15 @@ import {
   cancelLearnMission,
   chapterActionsFor,
   learnMissionChapterSelection,
+  learnPathSelection,
   moveLearnMissionSelection,
+  moveLearnPathsSelection,
   setLearnMissionFailure,
   setLearnMissionOpen,
+  setLearnPaths,
+  setLearnPathsFailure,
+  setLearnPathsGoal,
+  toggleLearnMissionFocus,
   setLearnMissionReading,
   setLearnMissionVerify,
   moveTaskSelection,
@@ -286,6 +292,14 @@ export interface TuiLearnSource {
     | { ok: true; chapterId: string; snapshot?: import('./model.ts').TuiLearnMissionSnapshot; verify?: import('./model.ts').TuiLearnChapterVerify }
     | { ok: false; message: string }
   >;
+  /** Learning-path catalogue + saved goal-only record (learning-path-catalogue). */
+  getPaths?(): Promise<{
+    catalogue: import('../learning/index.ts').LearningPathCatalogue | null;
+    goal: string | null;
+    message?: string | undefined;
+  }>;
+  /** Goal-only selection through the career-paths record (never progress). */
+  setGoal?(pathId: string): Promise<{ ok: true; goal: string } | { ok: false; message: string }>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -889,6 +903,15 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     return () => { live = false; };
   }, [props.projects]);
 
+  const loadLearnPaths = (): void => {
+    const learn = props.learn;
+    if (!learn || !learn.getPaths) return;
+    void learn.getPaths().then(
+      (paths) => setState((s) => (s.learnMissionOpen ? setLearnPaths(s, paths.catalogue, paths.goal, paths.message ?? null) : s)),
+      () => setState((s) => (s.learnMissionOpen ? setLearnPaths(s, null, null, 'learning paths unavailable — request failed') : s)),
+    );
+  };
+
   useInput((input, key) => {
     const current = stateRef.current;
     // learning-paths task 5.2 (R-P02ae): the Learn mission overlay owns
@@ -897,14 +920,36 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     // settled state machine offers for the highlighted chapter; the
     // server re-checks and its refusal renders under the overlay. After
     // a successful verb the reading reloads (the web precedent).
+    // learning-path-catalogue: Tab toggles to the learning-path list;
+    // Enter there sets the goal-only record (never progress or packs).
     if (current.learnMissionOpen) {
       if (key.escape === true) {
         setState((s) => cancelLearnMission(s));
+      } else if (key.tab === true) {
+        setState((s) => toggleLearnMissionFocus(s));
       } else if (key.upArrow === true || input === 'k') {
-        setState((s) => moveLearnMissionSelection(s, -1));
+        setState((s) => (s.learnMissionFocus === 'paths' ? moveLearnPathsSelection(s, -1) : moveLearnMissionSelection(s, -1)));
       } else if (key.downArrow === true || input === 'j') {
-        setState((s) => moveLearnMissionSelection(s, 1));
+        setState((s) => (s.learnMissionFocus === 'paths' ? moveLearnPathsSelection(s, 1) : moveLearnMissionSelection(s, 1)));
       } else if (key.return === true) {
+        if (current.learnMissionFocus === 'paths') {
+          const path = learnPathSelection(current);
+          const learn = props.learn;
+          if (path === null) return;
+          if (!learn || !learn.setGoal) {
+            setState((s) => setLearnPathsFailure(s, 'goal selection unavailable — no learning-path seam wired (start devweft serve, then reopen Learn)'));
+            return;
+          }
+          setState((s) => setLearnPathsFailure(s, null));
+          void learn.setGoal(path.pathId).then(
+            (result) => {
+              if (result.ok) setState((s) => setLearnPathsGoal(s, result.goal));
+              else setState((s) => setLearnPathsFailure(s, result.message));
+            },
+            () => setState((s) => setLearnPathsFailure(s, 'goal not saved — request failed')),
+          );
+          return;
+        }
         const learn = props.learn;
         const projectId = current.projectId ?? selectedTask(current)?.projectId;
         const reading = current.learnMissionReading;
@@ -1156,6 +1201,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // keeps its honest unwired line, never a silent close.
           const projectId = current.projectId ?? selectedTask(current)?.projectId;
           setState((s) => setLearnMissionOpen(setPaletteOpen(s, false), true));
+          loadLearnPaths();
           const learn = props.learn;
           if (learn && projectId) {
             void learn.getProgress(projectId, 'apartment-maintenance-001').then(
@@ -1518,11 +1564,32 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'learn-mission-open':
         setState((s) => setLearnMissionOpen(s, true));
+        loadLearnPaths();
+        break;
+      case 'learn-mission-focus':
+        setState((s) => toggleLearnMissionFocus(s));
         break;
       case 'learn-mission-move':
-        setState((s) => moveLearnMissionSelection(s, action.delta));
+        setState((s) => (s.learnMissionFocus === 'paths' ? moveLearnPathsSelection(s, action.delta) : moveLearnMissionSelection(s, action.delta)));
         break;
       case 'learn-mission-choose': {
+        if (current.learnMissionFocus === 'paths') {
+          const path = learnPathSelection(current);
+          const learn = props.learn;
+          if (path === null) break;
+          if (!learn || !learn.setGoal) {
+            setState((s) => setLearnPathsFailure(s, 'goal selection unavailable — no learning-path seam wired (start devweft serve, then reopen Learn)'));
+            break;
+          }
+          void learn.setGoal(path.pathId).then(
+            (result) => {
+              if (result.ok) setState((s) => setLearnPathsGoal(s, result.goal));
+              else setState((s) => setLearnPathsFailure(s, result.message));
+            },
+            () => setState((s) => setLearnPathsFailure(s, 'goal not saved — request failed')),
+          );
+          break;
+        }
         // Model path parity with the renderer's own Enter handler:
         // enrol when not enrolled, else the first verb for the state.
         const learn = props.learn;
@@ -1659,6 +1726,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // current project (never a silent close).
           const projectId = current.projectId ?? selectedTask(current)?.projectId;
           setState((s) => setLearnMissionOpen(s, true));
+          loadLearnPaths();
           const learn = props.learn;
           if (learn && projectId) {
             void learn.getProgress(projectId, 'apartment-maintenance-001').then(

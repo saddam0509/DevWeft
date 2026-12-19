@@ -15,6 +15,8 @@
 // tab/newline. Kept in step with render.ts by the model tests below.
 import { formatAgentLogLine } from './agent-log.ts';
 import { conversationLine, isTerminalStatus, oneLine, STEER_NOTE_MAX, type TuiConversationEntry } from './conversation.ts';
+import { learningPathLines, learningPathOverlayLines } from './learning-paths.ts';
+import type { LearningPathCatalogue } from '../learning/index.ts';
 
 function sanitize(text: string): string {
   let out = '';
@@ -628,6 +630,7 @@ export type TuiAction =
   | { type: 'learn-mission-open' }
   | { type: 'learn-mission-move'; delta: number }
   | { type: 'learn-mission-choose' }
+  | { type: 'learn-mission-focus' }
   | { type: 'learn-mission-cancel' }
   // design-companions task 4.2 (R-P01k): companions picker
   // open/move/choose/cancel (palette `companions`). Same split as the
@@ -947,6 +950,7 @@ export function tuiActionForKey(input: string, key: {
   // closes Help (and detail) instead of exiting; inside the palette
   // it stays ordinary query text (handled by the branch below).
   if (mc?.learnMissionOpen) {
+    if (key.tab === true) return { type: 'learn-mission-focus' };
     if (key.upArrow === true) return { type: 'learn-mission-move', delta: -1 };
     if (key.downArrow === true) return { type: 'learn-mission-move', delta: 1 };
     if (key.return === true) return { type: 'learn-mission-choose' };
@@ -1598,6 +1602,13 @@ export interface TuiModelState {
    * verbatim under the highlighted chapter (the web precedent). */
   learnMissionVerify: TuiLearnChapterVerify | null;
   learnMissionFailure: string | null;
+  /** learning-path-catalogue: Learn overlay focus, catalogue and the
+   *  goal-only selection read from GET /v1/learning/paths + goal. */
+  learnMissionFocus: 'chapters' | 'paths';
+  learnPaths: LearningPathCatalogue | null;
+  learnPathsGoal: string | null;
+  learnPathsIndex: number;
+  learnPathsFailure: string | null;
 }
 
 /** One design-companion row for the palette picker (task 4.2, R-P01k):
@@ -1725,6 +1736,11 @@ export function createTuiModel(): TuiModelState {
     learnMissionReading: null,
     learnMissionVerify: null,
     learnMissionFailure: null,
+    learnMissionFocus: 'chapters',
+    learnPaths: null,
+    learnPathsGoal: null,
+    learnPathsIndex: 0,
+    learnPathsFailure: null,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2729,8 +2745,82 @@ export function setLearnMissionReading(state: TuiModelState, reading: TuiLearnMi
  * opens even unwired — the overlay names the honest unavailable state
  * instead of silently swallowing the palette action. */
 export function setLearnMissionOpen(state: TuiModelState, open: boolean): TuiModelState {
-  if (!open) return state.learnMissionOpen ? { ...state, learnMissionOpen: false } : state;
+  if (!open) return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters' } : state;
   return { ...state, learnMissionOpen: true };
+}
+
+/** Seed the learning-path catalogue read from GET /v1/learning/paths plus
+ *  the goal-only career-paths record. A null catalogue keeps the honest
+ *  failure line; the cursor starts on the saved goal (or the first path). */
+export function setLearnPaths(
+  state: TuiModelState,
+  catalogue: LearningPathCatalogue | null,
+  goal: string | null,
+  message: string | null = null,
+): TuiModelState {
+  if (catalogue === null) {
+    return {
+      ...state,
+      learnPaths: null,
+      learnPathsGoal: goal,
+      learnPathsIndex: 0,
+      learnPathsFailure: message ? sanitize(message).slice(0, 400) : null,
+    };
+  }
+  const paths = Array.isArray(catalogue.paths) ? catalogue.paths : [];
+  const idx = goal !== null ? paths.findIndex((p) => p.pathId === goal) : -1;
+  return {
+    ...state,
+    learnPaths: catalogue,
+    learnPathsGoal: goal,
+    learnPathsIndex: idx >= 0 ? idx : 0,
+    learnPathsFailure: null,
+  };
+}
+
+/** Record the saved goal (after the goal-only record write succeeds). */
+export function setLearnPathsGoal(state: TuiModelState, goal: string | null): TuiModelState {
+  const idx = goal !== null && state.learnPaths !== null
+    ? state.learnPaths.paths.findIndex((p) => p.pathId === goal)
+    : -1;
+  return {
+    ...state,
+    learnPathsGoal: goal,
+    learnPathsIndex: idx >= 0 ? idx : state.learnPathsIndex,
+    learnPathsFailure: null,
+  };
+}
+
+/** Record a refused goal write / unavailable catalogue verbatim. */
+export function setLearnPathsFailure(state: TuiModelState, message: string | null): TuiModelState {
+  return message === null
+    ? (state.learnPathsFailure === null ? state : { ...state, learnPathsFailure: null })
+    : { ...state, learnPathsFailure: sanitize(message).slice(0, 400) };
+}
+
+/** Tab toggles between chapter and learning-path focus in the Learn view. */
+export function toggleLearnMissionFocus(state: TuiModelState): TuiModelState {
+  if (!state.learnMissionOpen) return state;
+  if (state.learnMissionFocus === 'chapters') {
+    if (state.learnPaths === null || state.learnPaths.paths.length === 0) return state;
+    return { ...state, learnMissionFocus: 'paths' };
+  }
+  return { ...state, learnMissionFocus: 'chapters' };
+}
+
+/** Move the learning-path highlight, clamped to the catalogue list. */
+export function moveLearnPathsSelection(state: TuiModelState, delta: number): TuiModelState {
+  if (!state.learnMissionOpen || state.learnMissionFocus !== 'paths' || state.learnPaths === null) return state;
+  const len = state.learnPaths.paths.length;
+  if (len === 0) return state;
+  const idx = Math.min(len - 1, Math.max(0, state.learnPathsIndex + delta));
+  return idx === state.learnPathsIndex ? state : { ...state, learnPathsIndex: idx };
+}
+
+/** The learning path the overlay currently highlights while focused. */
+export function learnPathSelection(state: TuiModelState): LearningPathCatalogue['paths'][number] | null {
+  if (!state.learnMissionOpen || state.learnMissionFocus !== 'paths' || state.learnPaths === null) return null;
+  return state.learnPaths.paths[state.learnPathsIndex] ?? null;
 }
 
 /** Move the mission-overlay highlight, clamped to the chapter list. */
@@ -2754,7 +2844,7 @@ export function learnMissionChapterSelection(state: TuiModelState): TuiLearnChap
 
 /** Cancel the Learn mission overlay (task 5.2): nothing is sent. */
 export function cancelLearnMission(state: TuiModelState): TuiModelState {
-  return state.learnMissionOpen ? { ...state, learnMissionOpen: false } : state;
+  return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters' } : state;
 }
 
 /** Record the latest verify render (task 5.2), sanitised + bounded. */
@@ -2789,9 +2879,16 @@ export function setLearnMissionFailure(state: TuiModelState, message: string | n
  * offered per state, and the honest unwired notes. No ANSI, no box
  * drawing; the `--mission` one-shot prints these and exits.
  */
+export interface TuiLearnPathsReading {
+  catalogue: LearningPathCatalogue | null;
+  goal?: string | null;
+  message?: string | null;
+}
+
 export function learnMissionPlainLines(
   reading: TuiLearnMissionReading | null,
   verify: TuiLearnChapterVerify | null = null,
+  paths: TuiLearnPathsReading | null = null,
 ): string[] {
   const out: string[] = ['learn missions:'];
   for (const entry of TUI_MISSION_CATALOGUE) {
@@ -2840,6 +2937,14 @@ export function learnMissionPlainLines(
   }
   for (const note of LEARN_UNWIRED_NOTES) {
     out.push(`${note.label}: not connected yet — ${note.note}`);
+  }
+  if (paths !== null) {
+    if (paths.catalogue === null) {
+      out.push('learning paths:', `learning paths unavailable — ${paths.message ?? 'no catalogue loaded'}`);
+      out.push('No pack is downloaded; packs stay optional. Selecting a path changes only your goal.');
+    } else {
+      out.push(...learningPathLines(paths.catalogue, { selectedPathId: paths.goal ?? null }));
+    }
   }
   return out.map((line) => sanitize(line).slice(0, 400));
 }
@@ -6688,10 +6793,27 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
         }
       });
     }
+    if (state.learnPaths === null) {
+      overlay.push('learning paths:');
+      overlay.push(
+        state.learnPathsFailure ?? 'learning paths unavailable — no catalogue loaded yet (start devweft serve, then reopen Learn)',
+      );
+    } else {
+      for (const line of learningPathOverlayLines(state.learnPaths, {
+        selectedPathId: state.learnPathsGoal,
+        cursorIndex: state.learnMissionFocus === 'paths' ? state.learnPathsIndex : null,
+        focused: state.learnMissionFocus === 'paths',
+      })) {
+        overlay.push(sanitize(line));
+      }
+      if (state.learnPathsFailure !== null) overlay.push(state.learnPathsFailure);
+    }
     for (const note of LEARN_UNWIRED_NOTES) {
       overlay.push(`${note.label}: not connected yet — ${note.note}`);
     }
-    overlay.push('↑↓ move · Enter acts on the highlighted chapter · Esc back');
+    overlay.push(state.learnMissionFocus === 'paths'
+      ? 'learning-path focus · ↑↓ move · Enter sets the goal · Tab returns to chapters · Esc back'
+      : 'Tab switches to learning paths · ↑↓ move · Enter acts on the highlighted chapter · Esc back');
   }
   // design-companions task 4.2 (R-P01k): palette companions picker —
   // catalogue licence + probe status per companion, PTY-safe plain text

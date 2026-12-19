@@ -87,6 +87,7 @@ import type {
   InstallProfileRecord,
   UpsertInstallProfileInput,
   ProfileStateRecord,
+  StoredLearningPathGoal,
   RecordPackGrantInput,
   RecordPackQuarantineInput,
   // --- R-U02b provider/agent registry (migration 18) ---
@@ -974,6 +975,18 @@ INSERT INTO install_profiles(id, name, description, pack_ids, requires_learning_
 INSERT INTO profile_state(id, applied_profile_id, applied_at, baseline_label) VALUES (1, 'essential', 0, NULL);
 `;
 
+/**
+ * Schema version 29 (learning-path-catalogue): the single learner-owned
+ * learning-path goal row (the goal-only career-paths selection record).
+ */
+const MIGRATION_29_SQL = `
+CREATE TABLE learning_path_goal (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  path_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -1023,6 +1036,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 27, sql: MIGRATION_27_SQL },
   // R-Q05 install profiles: definitions and applied pointer (migration 28).
   { version: 28, sql: MIGRATION_28_SQL },
+  // learning-path-catalogue: the single learner goal row (migration 29).
+  { version: 29, sql: MIGRATION_29_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1868,6 +1883,10 @@ export interface Store {
   getProfileState(): ProfileStateRecord;
   /** Set the applied-profile pointer; returns the new state. */
   setAppliedProfile(id: string): ProfileStateRecord;
+  /** The learner's current learning-path goal (goal-only record), or null. */
+  getLearningPathGoal(): StoredLearningPathGoal | null;
+  /** Replace the learner's learning-path goal; changes no progress or pack. */
+  setLearningPathGoal(pathId: string): StoredLearningPathGoal;
   /**
    * Atomically replace the whole `catalogue_snapshot` set (M2-01, migration 4):
    * all rows are deleted and re-inserted with `snapshotAt` in one transaction,
@@ -5700,6 +5719,27 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         ).run(id, ts, existing?.baseline_label ?? null);
         return this.getProfileState();
       });
+    },
+
+    getLearningPathGoal(): StoredLearningPathGoal | null {
+      assertOpen();
+      const row = db.prepare('SELECT path_id, updated_at FROM learning_path_goal WHERE id = 1').get() as
+        | { path_id: string; updated_at: number }
+        | undefined;
+      return row ? { pathId: row.path_id, updatedAt: row.updated_at } : null;
+    },
+
+    setLearningPathGoal(pathId: string): StoredLearningPathGoal {
+      assertOpen();
+      if (typeof pathId !== 'string' || pathId.trim() === '') {
+        throw new StoreError('setLearningPathGoal: pathId is required');
+      }
+      const ts = now();
+      db.prepare(
+        `INSERT INTO learning_path_goal(id, path_id, updated_at) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET path_id = excluded.path_id, updated_at = excluded.updated_at`,
+      ).run(pathId, ts);
+      return { pathId, updatedAt: ts };
     },
 
     close(): void {

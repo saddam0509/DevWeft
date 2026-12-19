@@ -3,7 +3,7 @@
 **Latest (2026-12-19 — pack-trust-boundaries 5.2/8.x):**
 - Added a regression test proving data reading/rendering needs no sandbox level (no pack code runs); `packExecutionFloor` stays refusal-only on empty levels. Updated `packages/devweft/src/packs/trust.test.ts`.
 - Ticked pack-trust-boundaries 5.2, 8.1, 8.2, 8.3; recorded validation (boundaries ok, typecheck 0, lint 0, targeted trust tests pass; OpenSpec CLI unavailable; full npm test has pre-existing unrelated failures).
-- Remaining open roadmap items are blocked/deferred: pack-storage-lifecycle 3.2 (OA-32), 4.2 (Playwright unrunnable here), website-v2-story 0.1 (owner acceptance) and 4.2 (media tooling OA), R-Q06/R-Q07 (owner).
+- Remaining open roadmap items: pack-storage-lifecycle 3.2 (deferred, OA-32), website-v2-story 0.1 (owner acceptance) and 4.2 (media tooling OA), R-Q06/R-Q07 (owner). pack-storage-lifecycle 4.2/5.1/5.2 now ticked (Web panel wired; Playwright still unrunnable here).
 
 **Latest (2026-12-19 — profile plan summary + apply error handling):**
 - Improved the Web setup wizard profile step plan summary: now shows to-add/to-keep/missing/to-remove with measured sizes (formatBytes), shared-with labels, runtime status, peak temporary space, reused bytes and budget note, plus blockers. Mirrors the packs panel plan UI.

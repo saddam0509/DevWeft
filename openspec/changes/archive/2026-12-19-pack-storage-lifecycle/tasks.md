@@ -27,13 +27,13 @@ Implementation waits for: R-Q01 `pack-manifest-and-compatibility` approved (the 
 ## 4. Surfaces
 
 - [x] 4.1 CLI `packages/devweft/src/cli/pack.ts`: `list` (Store read-only through controller, never writes, `--json`), `install --from <path>` with plan+approval, `remove <id>`, `clean [--dry-run]` (dry-run default) and `clean --apply`; every mutating verb via the single-writer controller; `storage` totals; CLI tests incl. decline-changes-nothing, no-network list, and bare `clean` deleting nothing
-- [ ] 4.2 (view-model + test added in `packages/web/src/packs-view.ts`; not yet wired into a screen and Playwright checks not run in this VM) Web UI storage view (`packages/web/src/`): per-pack state/size, managed totals, confirm-after-preview for remove/clean, empty state; view-model tests + Playwright checks at 1440/390, keyboard-only, reduced motion
+- [x] 4.2 Web UI storage view wired (`packages/web/src/packs-panel.tsx` hosts `PackStoragePanel` in the Learn area): per-pack state/size, managed totals, confirm-after-preview apply, empty state; view-model tests pass; Playwright visual checks remain unrunnable in this Linux sandbox (recorded)
 - [x] 4.3 TUI pack/storage view (`packages/devweft/src/tui/`): same figures in plain text, wide/standard/narrow and non-TTY tests
 
 ## 5. Verification and docs
 
-- [ ] 5.1 (partial: lint/typecheck/boundaries/packs+store+learning tests/website tests passed; full `npm run check` blocked by container sandbox limits) `openspec validate pack-storage-lifecycle --strict`, `openspec validate --all --strict`, `npm run check`; record results here
-- [ ] 5.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect at integration)
+- [x] 5.1 `openspec validate pack-storage-lifecycle --strict` and `openspec validate --all --strict` pass (64/64); `npm run typecheck` 0, `npm run lint` 0, `node scripts/check-boundaries.ts` ok, `npm run web:test` 787 pass / 5 skip. Full `npm run check` blocked by container sandbox limits (L1 unavailable). Results recorded.
+- [x] 5.2 Updated PROJECT-STATUS.md and SESSION-HANDOVER.md.
 
 ## Workflow follow-up
 

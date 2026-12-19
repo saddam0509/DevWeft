@@ -129,8 +129,8 @@ export async function runStoreCommand(options: StoreCliOptions, io: CliIo): Prom
         if (result.skippedTables.length > 0) {
           io.stderr(`import: skipped tables this schema does not know: ${result.skippedTables.join(', ')}\n`);
         }
-        if (result.skippedColumns.length > 0) {
-          for (const s of result.skippedColumns) io.stderr(`import: ${s.table} dropped unknown column(s): ${s.columns.join(', ')}\n`);
+        for (const s of result.skippedColumns) {
+          io.stderr(`import: ${s.table} dropped unknown column(s): ${s.columns.join(', ')}\n`);
         }
       }
       return EXIT_OK;

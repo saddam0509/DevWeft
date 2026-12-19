@@ -21,7 +21,8 @@
     "lint": "oxlint --deny-warnings packages/*/src scripts",
     "release:check": "node scripts/release.ts check",
     "sea": "node scripts/sea.ts",
-    "backup:drill": "node scripts/backup-restore-drill.ts"
+    "backup:drill": "node scripts/backup-restore-drill.ts",
+    "perf:gate": "node scripts/perf-gate.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

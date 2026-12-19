@@ -153,6 +153,7 @@ not claimed as complete.
 | OpenCode / existing free routing (owner-configured) | Supported via your configuration | DevWeft does not reconfigure your routes | ADR-038 |
 | Packaged SEA binary with embedded web UI | Supported, unsigned | `npm run sea` on Node 26; `v*` tags build unsigned binary + tarball + `SHA256SUMS` via the Release workflow (no published binary or npm package yet) | [SEA packaging](docs/operations/SEA-PACKAGING.md) |
 | Backup, verify, restore and event retention | Supported | Local CLI; `backup restore` needs the controller stopped; covers the store, not evidence files or keys | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
+| Store recovery and portability | Supported | Automatic snapshot before every upgrade, plus `backup snapshots\|prune\|rehearse\|recover`, `store check\|compact\|export\|import`; one controller per home; read-only recovery view in Web and TUI; restore needs the controller stopped | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
 | Learning missions, mentor hints, BYOP planning | Available (source build) / planned (Build, hosted pilot) | Local-first; no upload; provider-backed explanations need your eligible model; story text awaits owner approval | [Learning experience](#learning-experience), `PROJECT-STATUS.md` |
 | Optional design companions (e.g. OpenDesign) | Available (source build) | Catalogue, manual import, MCP specialist gate and TUI palette; no automatic install adapter | [Expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md) |
 

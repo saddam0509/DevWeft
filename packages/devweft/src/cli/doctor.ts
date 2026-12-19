@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
+import { checkStore } from '../store/index.ts';
 import type { DataRoots, OwnerOnlyDirCheck } from '../platform/index.ts';
 import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
 import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths, resolveAgentProtectedPaths, resolveTokenEconomizerBinds, suggestToolchainPaths } from '../execution/index.ts';
@@ -123,6 +124,41 @@ async function profileDoctorInfo(roots: DataRoots): Promise<DoctorProfileInfo> {
     // Fall through to the unavailable view below.
   }
   return { appliedProfileId: 'unknown', packs: 0, installedBytes: 0, downloads: 0, baseline: 'unverified', source: 'unavailable' };
+}
+
+interface DoctorRecoveryInfo {
+  status: 'ok' | 'warn' | 'fail';
+  detail: string;
+  snapshots: number;
+  newestVerified: string | null;
+}
+
+/**
+ * Store recovery view for doctor: read-only health and the pre-migration
+ * snapshots beside the store. A missing store is not a failure (doctor runs
+ * on a fresh install); a damaged store is. Never writes.
+ */
+function recoveryDoctorInfo(roots: DataRoots): DoctorRecoveryInfo {
+  const storeFile = join(roots.data, 'devweft.db');
+  if (!existsSync(storeFile)) {
+    return { status: 'warn', detail: 'no store yet (created on first run)', snapshots: 0, newestVerified: null };
+  }
+  try {
+    const report = checkStore(storeFile, { evidenceDir: join(roots.data, 'evidence') });
+    const newest = report.snapshots.find((s) => s.verified) ?? null;
+    const detail =
+      report.problems.length > 0
+        ? report.problems.join('; ')
+        : `schema v${report.schemaVersion}, ${report.snapshots.length} snapshot(s)`;
+    return {
+      status: report.ok ? 'ok' : 'fail',
+      detail,
+      snapshots: report.snapshots.length,
+      newestVerified: newest ? newest.file : null,
+    };
+  } catch (err) {
+    return { status: 'fail', detail: err instanceof Error ? err.message : String(err), snapshots: 0, newestVerified: null };
+  }
 }
 
 interface OverlayDoctorInfo {
@@ -308,7 +344,9 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
   const gatewayToken = gatewayTokenDoctorInfo(options.roots.config);
   const remoteAccess = await remoteDoctorInfo(options.roots, options.remoteHosts ?? []);
   const profileInfo = await profileDoctorInfo(options.roots);
-  const hasFail = report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail';
+  const recoveryInfo = recoveryDoctorInfo(options.roots);
+  const hasFail =
+    report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail' || recoveryInfo.status === 'fail';
   if (hasFail) exitCode = EXIT_FAILURE;
 
   if (options.json) {
@@ -343,6 +381,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
         source: remoteAccess.source,
       },
       installProfile: profileInfo,
+      recovery: recoveryInfo,
     }) + '\n');
   } else {
     io.stdout('devweft doctor\n');
@@ -360,6 +399,9 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     for (const check of report.checks) {
       io.stdout(`  ${check.id}: ${check.status} — ${sanitize(check.detail)}\n`);
     }
+    io.stdout('\nRecovery:\n');
+    io.stdout(`  store: ${recoveryInfo.status} — ${sanitize(recoveryInfo.detail)}\n`);
+    if (recoveryInfo.newestVerified !== null) io.stdout(`  newest verified snapshot: ${sanitize(recoveryInfo.newestVerified)}\n`);
     io.stdout('\nReviewed overlay:\n');
     io.stdout(`  reviewed-overlay: ${overlay.status} — ${sanitize(overlay.detail)}\n`);
     for (const line of overlay.entries ?? []) io.stdout(`  entry: ${sanitize(line)}\n`);

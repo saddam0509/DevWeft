@@ -27,6 +27,8 @@ jobs:
         run: npm run web:build
       - name: Web bundle size gate
         run: npm run web:size
+      - name: Store performance gate (report-only until a budget is set)
+        run: npm run perf:gate
       - name: Web UI tests
         run: npm run web:test
       - name: Website (marketing package) tests
@@ -70,6 +72,28 @@ jobs:
       - name: SEA smoke test (packaged serve start + UI handoff)
         run: node scripts/sea-smoke.mjs ./dist/devweft
 
+  # Recovery portability and isolation on a Linux host that really has
+  # bubblewrap: the sandbox suites and the store backup/recovery suites run
+  # here, so a missing-bwrap crutch can never pass silently.
+  isolation:
+    name: isolation (bubblewrap)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Sandbox backend tests (real isolation)
+        run: node --test --test-concurrency=1 "packages/devweft/src/sandbox/*.test.ts"
+      - name: Store backup, migration and recovery tests
+        run: node --test --test-concurrency=1 packages/devweft/src/store/backup.test.ts packages/devweft/src/store/migrations.test.ts packages/devweft/src/store/recovery.test.ts packages/devweft/src/cli/store-recovery.test.ts packages/devweft/src/cli/backup.test.ts
+      - name: Recovery drill
+        run: npm run backup:drill
+
   watchdog:
     name: watchdog
     runs-on: ubuntu-latest
@@ -99,3 +123,8 @@ jobs:
       - name: Windows owner-only ACL tests (real Windows guards run here)
         if: runner.os == 'Windows'
         run: node --test packages/devweft/src/platform/acl.test.ts packages/devweft/src/platform/roots.test.ts packages/devweft/src/cli/doctor.test.ts
+      # Store paths, the controller lock, snapshots and export/import are
+      # platform-sensitive (file modes, pid liveness, path rules). Run the
+      # real-OS suites so Windows and macOS are tested, not assumed.
+      - name: Store backup, recovery and portability tests (real OS)
+        run: node --test --test-concurrency=1 packages/devweft/src/store/backup.test.ts packages/devweft/src/store/recovery.test.ts packages/devweft/src/cli/store-recovery.test.ts packages/devweft/src/cli/backup.test.ts packages/devweft/src/api/recovery-route.test.ts

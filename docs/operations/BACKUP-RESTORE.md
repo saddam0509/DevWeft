@@ -94,6 +94,23 @@ When it is written:
 - One snapshot per version. A later open of the same version reuses the intact
   snapshot. A snapshot with a bad checksum is replaced.
 
+List, prune, rehearse and recover:
+
+```bash
+devweft backup snapshots                 # version, time, size, verified or damaged
+devweft backup prune --keep 2            # keep the newest two, delete the rest
+devweft backup rehearse                  # migrate a copy, check it, leave the live store alone
+devweft backup recover --yes             # newest verified snapshot; the damaged file is kept
+```
+
+- `rehearse` proves an upgrade before it happens. It copies the store, runs the
+  pending migrations on the copy, checks it and deletes the copy. The live
+  store is not changed.
+- `recover` is for a store that will not open. It copies the damaged file to
+  `<data>/devweft.db.damaged-<time>.db` first, then restores the newest
+  verified snapshot. Stop `devweft serve` before you run it.
+- `prune` never keeps fewer than one snapshot.
+
 Verify and restore a snapshot with the normal backup commands, after stopping
 `devweft serve`:
 
@@ -108,6 +125,34 @@ want to inspect the data before you replace the live store.
 The snapshot holds the store only, like any backup: not `evidence/`,
 `checkouts/` or `<config>/` (see "What a backup covers"). Delete old snapshots
 once an upgrade is proven good; each one is a full copy of the store.
+
+## Store health, compaction and portable export
+
+```bash
+devweft store check                       # schema, integrity, foreign keys, sizes, evidence gaps, snapshots
+devweft store compact                     # truncate the WAL and VACUUM (stop serve first)
+devweft store export /path/to/export-dir  # every table as JSON Lines + manifest.json
+devweft store import /path/to/export-dir  # rebuild a store from an export
+```
+
+- `store check` is read-only. It also names evidence rows with no file and
+  evidence files with no row, so a restore never hides a broken link.
+- `store compact` needs the controller stopped. It reports the size before and
+  after and keeps every row.
+- `store export` writes plain text: one JSON object per row in
+  `data/<table>.jsonl`, plus `manifest.json`. This is the open-format escape
+  from a single SQLite file. Blobs are `{ "$blob": "<base64>" }`.
+- `store import` builds the schema with the current migrations and inserts in
+  one transaction. It refuses an existing store unless `--force`, and a failed
+  import leaves no half-written store. Restore into a fresh home first if you
+  want to inspect the data.
+
+## One controller per home
+
+`devweft serve` writes `<data>/controller.lock` with its process id. A second
+`serve` on the same home is refused, naming the running process. A lock left
+by a crashed process is replaced on the next start. If a start is refused but
+no controller is running, delete the lock file and try again.
 
 ## Upgrade and rollback
 

@@ -170,6 +170,22 @@ escalation) — it is never relaunched in a loop. `main` in
 branch only, and protected-branch merges stay yours to do in Git
 (`dw task approve-merge` always refuses, exit 3).
 
+## Your data is protected (about 1 minute)
+
+DevWeft copies your store before every schema upgrade. You can also
+check it, rehearse an upgrade and recover:
+
+```bash
+dw store check                  # health, sizes, evidence files, snapshots
+dw backup snapshots             # the copies beside your store
+dw backup rehearse              # migrate a copy and check it, live data untouched
+dw backup recover --yes         # newest verified copy; keeps the damaged file
+```
+
+Restoring needs the controller stopped. The Web UI shows the same
+report under Settings, and the TUI has a `recovery` palette command.
+Details: [Backup and restore](BACKUP-RESTORE.md).
+
 ## Where to go next
 
 - Something looks wrong? Report it as a GitHub issue with the

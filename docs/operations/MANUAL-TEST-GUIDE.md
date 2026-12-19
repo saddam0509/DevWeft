@@ -33,6 +33,16 @@ You should see: `dw version` prints `devweft 0.1.0`.
 | `dw status` | Exit 4 with "no live controller … start one with: devweft serve". |
 | `dw config explain --all` | Every setting with its value and where it comes from (`default`, `user`, `project`). |
 | `dw about --licences` | Third-party notices. |
+| `dw store check` | Schema version, integrity `ok`, foreign keys `0`, sizes, evidence counts and the snapshot list. Exit 0 when healthy. |
+| `dw backup snapshots` | The pre-migration snapshots beside your store, each `verified` or `damaged` (none on a fresh home). |
+| `dw backup rehearse` | `rehearsal ok` with the schema transition and copy counts, then `the live store was not changed`. |
+
+Recovery checks are worth running once on each OS you use: start
+`devweft serve` twice and confirm the second start is refused with the
+holder's pid; then stop it, run `dw store export /tmp/dw-export` and
+`dw --home /tmp/dw-fresh store import /tmp/dw-export`, and confirm
+`dw --home /tmp/dw-fresh store check` reports the same task count.
+See [Backup and restore](BACKUP-RESTORE.md).
 
 ## 2. Start the controller
 

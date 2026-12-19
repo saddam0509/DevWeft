@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+## 2026-12-19 — store recovery, portability and platform CI
+- New modules `store/recovery.ts` (list/prune snapshots, rehearse a migration on a copy, recover from the newest verified snapshot, read-only `checkStore` with evidence gaps, `compactStore`), `store/portable.ts` (JSON Lines export + manifest, transactional import that builds the current schema and lets restored rows win over seed rows) and `store/controller-lock.ts` (pid lock, live holder refused, stale lock replaced).
+- CLI: `backup snapshots|prune --keep|rehearse|recover --yes`, `store check|compact|export|import`, `serve` takes the controller lock, `doctor` gains a Recovery section. Read-scope `GET /v1/recovery` plus a Web panel (Settings), a TUI `recovery` overlay and the `store check` text. Restoring is CLI-only with the controller stopped by design.
+- CI: Ubuntu isolation job installs bubblewrap and runs sandbox + store recovery suites + drill; macOS/Windows run the store backup/recovery/import suites. `npm run perf:gate` added (report-only until a budget is recorded).
+- Docs: BACKUP-RESTORE (rehearsal/recover/prune/check/compact/export/import/lock), FIRST-10-MINUTES (protection section), MANUAL-TEST-GUIDE (§1 rows + cross-OS checks), README row.
+- Checks: typecheck 0, lint 0/0 (754 files), store 167/167, targeted 25/25, TUI 275/275, Web 791 pass / 5 skip, `web:size` ok, OpenSpec 66/66 strict.
+- Open: owner Windows/macOS run; Web panel not visually checked here; item 11 (signing) owner; item 12 (pack archive import) blocked by OA-32/ADR-043.
+
 ## 2026-12-19 — pre-migration store snapshot
 - `openStore` now snapshots an existing file store before pending forward migrations, at `<store>.pre-migration-v<N>.db` with a `.sha256` sidecar (default home: `<data>/devweft.db.pre-migration-v25.db`). It reuses `createBackup` (`VACUUM INTO`, mode 0600, integrity check). A failed snapshot throws `StoreError` and no migration runs. One snapshot per source version: intact reused, damaged replaced. `:memory:` and fresh stores write none; `preMigrationSnapshot: false` opts out.
 - Files: `packages/devweft/src/store/{backup,store,types,index,migrations.test}.ts`. `inspectStoreFile` now reports zero rows for a counted table an old schema lacks, so old and partial schemas can be snapshotted.

@@ -9,6 +9,8 @@ Implemented in the same session as this proposal (chat branch, then
 - [x] 1.2 `packages/devweft/src/store/portable.ts`: `exportStore`, `importStore`, `readExportManifest` (JSON Lines + manifest; seed-row conflict handled); proof same test file (round trip, refusals)
 - [x] 1.3 `packages/devweft/src/store/controller-lock.ts`: `acquireControllerLock`, `readControllerLock`, `ControllerLockError`; proof same test file (live refused, stale replaced)
 - [x] 1.4 `packages/devweft/src/store/index.ts` exports all of the above
+- [x] 1.5 `openStoreWithRecovery`: a store that will not open falls back to the newest verified snapshot, keeps the damaged file, and reports both paths; `serve` prints them and `DEVWEFT_AUTO_RECOVER=0` disables it; proof `store/recovery.test.ts` (2 tests)
+- [x] 1.6 Snapshot ledger decision (design D9): no table; the files are verified and authoritative, so a table could only drift
 
 ## 2. CLI
 

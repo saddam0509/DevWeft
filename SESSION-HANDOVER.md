@@ -2,6 +2,7 @@
 
 ## 2026-12-19 — store recovery, portability and platform CI
 - New modules `store/recovery.ts` (list/prune snapshots, rehearse a migration on a copy, recover from the newest verified snapshot, read-only `checkStore` with evidence gaps, `compactStore`), `store/portable.ts` (JSON Lines export + manifest, transactional import that builds the current schema and lets restored rows win over seed rows) and `store/controller-lock.ts` (pid lock, live holder refused, stale lock replaced).
+- Start-up fallback: `serve` uses `openStoreWithRecovery`; a damaged store is replaced by the newest verified snapshot with the damaged file kept, unless `DEVWEFT_AUTO_RECOVER=0`. Snapshot ledger table rejected (design D9) — verified files are authoritative.
 - CLI: `backup snapshots|prune --keep|rehearse|recover --yes`, `store check|compact|export|import`, `serve` takes the controller lock, `doctor` gains a Recovery section. Read-scope `GET /v1/recovery` plus a Web panel (Settings), a TUI `recovery` overlay and the `store check` text. Restoring is CLI-only with the controller stopped by design.
 - CI: Ubuntu isolation job installs bubblewrap and runs sandbox + store recovery suites + drill; macOS/Windows run the store backup/recovery/import suites. `npm run perf:gate` added (report-only until a budget is recorded).
 - Docs: BACKUP-RESTORE (rehearsal/recover/prune/check/compact/export/import/lock), FIRST-10-MINUTES (protection section), MANUAL-TEST-GUIDE (§1 rows + cross-OS checks), README row.

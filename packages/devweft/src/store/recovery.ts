@@ -144,6 +144,46 @@ export function rehearseMigration(
   };
 }
 
+export interface OpenWithRecoveryResult {
+  store: ReturnType<typeof openStore>;
+  /** Set when the open failed and a snapshot restored the store. */
+  recovered: StoreRecoveryResult | null;
+}
+
+/**
+ * Open the store; if it cannot be opened and a verified pre-migration
+ * snapshot exists, restore it (keeping the damaged file) and open again.
+ * `autoRecover: false` disables the fallback. A missing store is created
+ * normally, and a failed open without a usable snapshot rethrows the original
+ * error, so nothing is hidden.
+ */
+export function openStoreWithRecovery(
+  storeFile: string,
+  options: { autoRecover?: boolean; migrations?: readonly Migration[]; now?: () => number } = {},
+): OpenWithRecoveryResult {
+  const open = (): ReturnType<typeof openStore> =>
+    openStore(storeFile, {
+      ...(options.migrations ? { migrations: options.migrations } : {}),
+      ...(options.now ? { now: options.now } : {}),
+    });
+  if (!existsSync(storeFile)) return { store: open(), recovered: null };
+  try {
+    return { store: open(), recovered: null };
+  } catch (err) {
+    if (options.autoRecover === false) throw err;
+    const verified = listPreMigrationSnapshots(storeFile).some((s) => s.verified);
+    if (!verified) throw err;
+    let recovered: StoreRecoveryResult;
+    try {
+      recovered = recoverStoreFromSnapshot(storeFile, options.now ? { now: options.now } : {});
+    } catch {
+      // Recovery itself failed: surface the original open error.
+      throw err;
+    }
+    return { store: open(), recovered };
+  }
+}
+
 export interface StoreRecoveryResult {
   usedSnapshot: string;
   preservedDamagedFile: string;
@@ -160,6 +200,8 @@ export function recoverStoreFromSnapshot(
   options: { now?: () => number } = {},
 ): StoreRecoveryResult {
   const candidates = listPreMigrationSnapshots(storeFile).filter((s) => s.verified);
+  // A damaged WAL beside a store can make the copy look fine while the file
+  // will not open; restore always clears the stale side files.
   const newest = candidates[0];
   if (!newest) {
     throw new Error(`no verified pre-migration snapshot found beside ${storeFile}`);

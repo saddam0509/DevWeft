@@ -38,6 +38,26 @@ With no verified snapshot it SHALL refuse and change nothing. (ADR-017; DW-009)
 - **WHEN** no snapshot verifies
 - **THEN** recovery refuses with an error and the store is untouched
 
+### Requirement: Start-up falls back to a verified snapshot
+
+When the controller cannot open an existing store and a verified snapshot
+sits beside it, start-up SHALL restore that snapshot (keeping the damaged
+file) and continue, printing both paths. With no verified snapshot the
+original open error SHALL be reported unchanged. `DEVWEFT_AUTO_RECOVER=0`
+SHALL disable the fallback. (ADR-017; DW-009)
+
+#### Scenario: A damaged store does not block start-up
+
+- **WHEN** the store will not open and one snapshot verifies
+- **THEN** start-up restores the snapshot, reports the snapshot and damaged
+  file paths, and serves the restored store
+
+#### Scenario: No fallback invents data
+
+- **WHEN** the store will not open and no snapshot verifies
+- **THEN** start-up fails with the original open error and no snapshot exists
+  afterwards
+
 ### Requirement: Snapshot inventory and bounded pruning
 
 The store SHALL list the pre-migration snapshots beside it with their version,
@@ -129,3 +149,4 @@ be replaced. (ADR-017; DW-010)
 
 - **WHEN** the recorded pid is no longer alive
 - **THEN** the new start replaces the lock and owns it
+

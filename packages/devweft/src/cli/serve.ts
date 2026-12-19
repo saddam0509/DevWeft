@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { acquireControllerLock, checkStore, openStore } from '../store/index.ts';
+import { acquireControllerLock, checkStore, openStoreWithRecovery } from '../store/index.ts';
 import type { ControllerLock, Store, StoredEvent } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
@@ -5581,7 +5581,25 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   // A clean exit removes the lock; a hard kill leaves it, and the next start
   // replaces it because the recorded pid is then dead.
   process.once('exit', () => controllerLock.release());
-  const store = openStore(join(roots.data, 'devweft.db'));
+  const storeFile = join(roots.data, 'devweft.db');
+  let opened;
+  try {
+    // A damaged store falls back to its newest verified pre-migration
+    // snapshot; the damaged file is kept beside the store. When no snapshot
+    // verifies, the original open error is reported unchanged.
+    opened = openStoreWithRecovery(storeFile, { autoRecover: process.env.DEVWEFT_AUTO_RECOVER !== '0' });
+  } catch (err) {
+    controllerLock.release();
+    io.stderr(`devweft serve: ${err instanceof Error ? err.message : String(err)}\n`);
+    return EXIT_FAILURE;
+  }
+  if (opened.recovered) {
+    io.stderr(
+      `devweft serve: the store could not be opened; restored ${opened.recovered.usedSnapshot}\n` +
+        `devweft serve: the damaged file is kept at ${opened.recovered.preservedDamagedFile}\n`,
+    );
+  }
+  const store = opened.store;
   // R-Q02 pack reconciliation is report-only: roll back incomplete journal
   // rows, clear the disposable staging subtree, and report missing or orphan
   // pack directories without ever deleting from <data>/packs.

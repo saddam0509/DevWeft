@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import {
   checkStore,
   compactStore,
   listPreMigrationSnapshots,
+  openStoreWithRecovery,
   prunePreMigrationSnapshots,
   recoverStoreFromSnapshot,
   rehearseMigration,
@@ -190,6 +191,37 @@ test('import refuses an existing target without force and rejects a non-export f
     assert.throws(() => readExportManifest(h.dir), /not a DevWeft export/);
     const forced = importStore(out, join(h.dir, 'forced.db'), { force: true });
     assert.ok(forced.totalRows > 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('openStoreWithRecovery restores a damaged store from the newest verified snapshot', () => {
+  const h = home();
+  try {
+    const store = join(h.dir, 'devweft.db');
+    seed(store);
+    createBackup(store, `${store}.pre-migration-v25.db`);
+    writeFileSync(store, 'not a database');
+    const opened = openStoreWithRecovery(store);
+    try {
+      assert.ok(opened.recovered);
+      assert.equal(opened.store.listProjects().length, 1);
+      assert.ok(existsSync(opened.recovered.preservedDamagedFile));
+    } finally {
+      opened.store.close();
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('openStoreWithRecovery without a usable snapshot rethrows the open error', () => {
+  const h = home();
+  try {
+    const store = join(h.dir, 'devweft.db');
+    writeFileSync(store, 'not a database');
+    assert.throws(() => openStoreWithRecovery(store));
   } finally {
     h.cleanup();
   }

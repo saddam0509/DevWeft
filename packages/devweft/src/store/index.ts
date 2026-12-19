@@ -30,6 +30,7 @@ export {
   compactStore,
   listPreMigrationSnapshots,
   prunePreMigrationSnapshots,
+  openStoreWithRecovery,
   rehearsalPath,
   recoverStoreFromSnapshot,
   rehearseMigration,
@@ -37,6 +38,7 @@ export {
 export type {
   EvidenceHealth,
   MigrationRehearsal,
+  OpenWithRecoveryResult,
   SnapshotEntry,
   StoreHealthReport,
   StoreRecoveryResult,

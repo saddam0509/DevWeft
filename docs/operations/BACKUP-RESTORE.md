@@ -93,6 +93,9 @@ When it is written:
   own backup.
 - One snapshot per version. A later open of the same version reuses the intact
   snapshot. A snapshot with a bad checksum is replaced.
+- If the store will not open, `devweft serve` restores the newest verified
+  snapshot automatically, keeps the damaged file and prints both paths. Set
+  `DEVWEFT_AUTO_RECOVER=0` to refuse and see the original error instead.
 
 List, prune, rehearse and recover:
 

@@ -1,12 +1,14 @@
 # DevWeft — project status
 
 **Latest (2026-12-19 — store recovery, portability and platform CI, OpenSpec `store-recovery-and-portability`):**
+- Start-up now falls back automatically: `serve` opens through `openStoreWithRecovery`, so a store that will not open is replaced by the newest verified snapshot (damaged file kept, both paths printed); `DEVWEFT_AUTO_RECOVER=0` opts out and keeps the original error.
 - Completed the recovery story around the pre-migration snapshot: `backup snapshots|prune --keep|rehearse|recover --yes`, `store check|compact|export|import`, an upgrade rehearsal on a throwaway copy, fallback recovery that keeps the damaged file at `<store>.damaged-<time>.db`, snapshot retention with a keep-at-least-one rule, read-only health with evidence gaps (rows without a file, files without a row), and a one-controller-per-home lock in `serve`.
 - Portable export/import: every table as JSON Lines plus `manifest.json` (open format, blobs as `$blob` base64); import builds the current schema, inserts in one transaction, lets restored rows win over migration seed rows, refuses an existing target without `--force`, and leaves no partial store.
 - Surfaces: read-scope `GET /v1/recovery` (501 unwired, 503 throwing, 401 no token), a Web recovery panel under Settings, a TUI `recovery` palette overlay, and a doctor Recovery section. Restoring stays a CLI action with the controller stopped; no surface mutates a live store.
 - Gates: CI gains an Ubuntu isolation job with real bubblewrap (sandbox + store recovery suites + drill) and runs the store backup/recovery/import suites on the macOS and Windows runners; `npm run perf:gate` measures store open, 2,000 event inserts, health check and snapshot listing, and enforces only owner-set budgets (none set — report only).
 - Docs: `BACKUP-RESTORE.md` (new sections), `FIRST-10-MINUTES.md`, `MANUAL-TEST-GUIDE.md`, README capability row.
 - Checks: typecheck 0; lint 0 warnings/0 errors on 754 files; store suite 167/167 pass; new targeted suites 25/25 pass (store recovery, CLI recovery, backup, recovery route, perf gate, CI workflow); TUI suite 275/275 pass; Web tests 791 pass / 5 skip / 0 fail; `web:size` ok; `openspec validate --all --strict` 66/66.
+- Snapshot ledger (idea 13) decided against in design D9: a table would drift from disk, so the verified file list stays the single answer.
 - Not done: item 11 (release signing, owner) skipped as instructed; item 12 (pack archive import) remains blocked by OA-32/ADR-043 (folder-only import frozen). Windows and macOS runs are for the owner; the new CI jobs run the same suites there. Browser visual check of the Web panel was not run in this sandbox.
 
 **Latest (2026-12-19 — pre-migration store snapshot, OpenSpec change `store-pre-migration-snapshot`):**

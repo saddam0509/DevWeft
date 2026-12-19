@@ -60,6 +60,15 @@ its shape. Each surface renders facts and uses `unknown` for a missing value.
 Measurements are recorded; no limit is invented. `comparePerf` enforces a
 metric only when a budget number is present.
 
+### D9. No snapshot ledger table; the files are the truth
+
+A `store_snapshots` table was considered and rejected. A snapshot can be
+copied away, deleted or restored over by hand, so a table would drift from the
+disk and need reconciliation in the exact moment a user needs certainty. The
+listing reads the files and verifies each one; that answer is always current
+and costs one directory scan plus a checksum per file. `checkStore` reports the
+same list.
+
 ### D8. Platform differences
 
 - Windows: `chmod` is skipped (existing rule); `VACUUM INTO` needs free space;

@@ -643,6 +643,7 @@ export type TuiAction =
   | { type: 'companion-pick-choose' }
   | { type: 'companion-pick-cancel' }
   | { type: 'packs-cancel' }
+  | { type: 'recovery-cancel' }
   | { type: 'packs-profile-move'; delta: number }
   | { type: 'packs-profile-apply' }
   // tui-mission-control-v2 (D6): `/` global search, `f` filter, `n`
@@ -681,6 +682,7 @@ export type PaletteActionName =
   | 'learn'
   | 'companions'
   | 'packs'
+  | 'recovery'
   | 'quit';
 
 /** Server `taskCounts`: per-status totals the KPI strip derives its
@@ -894,7 +896,7 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
     // learning-paths task 5.2 (R-P02ae): the Learn mission overlay
     // closes first (it opens from the palette, so it is the deepest).
@@ -902,6 +904,7 @@ export function tuiActionForKey(input: string, key: {
     // design-companions task 4.2: the companions picker closes first
     // (it opens from the palette, so it is the deepest overlay).
     if (mc?.companionsOpen) return { type: 'companion-pick-cancel' };
+    if (mc?.recoveryOpen) return { type: 'recovery-cancel' };
     if (mc?.packsOpen) return { type: 'packs-cancel' };
     // R-N11 (D-9): the project picker closes before anything else.
     if (mc?.projectPickerOpen) return { type: 'project-pick-cancel' };
@@ -969,6 +972,7 @@ export function tuiActionForKey(input: string, key: {
     if (key.return === true) return { type: 'companion-pick-choose' };
     return { type: 'none' };
   }
+  if (mc?.recoveryOpen) return { type: 'none' };
   if (mc?.packsOpen) {
     if (key.upArrow === true) return { type: 'packs-profile-move', delta: -1 };
     if (key.downArrow === true) return { type: 'packs-profile-move', delta: 1 };
@@ -1214,6 +1218,7 @@ export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutatin
     case 'learn': return { kind: 'local', label: 'Learn missions' };
     case 'companions': return { kind: 'local', label: 'Design companions' };
     case 'packs': return { kind: 'local', label: 'Packs & install profiles' };
+    case 'recovery': return { kind: 'local', label: 'Store recovery' };
     case 'quit': return { kind: 'local', label: 'Quit' };
     default: return { kind: 'unknown' };
   }
@@ -1627,6 +1632,11 @@ export interface TuiModelState {
   packsOpen: boolean;
   packsInput: TuiPackStorageInput | null;
   packsMessage: string | null;
+  /** Store recovery overlay: open flag, rendered lines (null until loaded)
+   *  and an honest message. Read-only — restoring is a CLI action. */
+  recoveryOpen: boolean;
+  recoveryLines: string[] | null;
+  recoveryMessage: string | null;
   /** Index of the highlighted profile in the packs overlay (interactive
    *  apply/switch). */
   packsProfileIndex: number;
@@ -1767,6 +1777,9 @@ export function createTuiModel(): TuiModelState {
     packsInput: null,
     packsMessage: null,
     packsProfileIndex: 0,
+    recoveryOpen: false,
+    recoveryLines: null,
+    recoveryMessage: null,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2357,7 +2370,7 @@ export function paneMarker(state: TuiModelState, pane: TuiPaneId): string {
 
 /** Palette actions with stable labels (M9-06; D6 adds search/settings). */
 export const PALETTE_ACTIONS: readonly PaletteActionName[] = [
-  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'packs', 'quit',
+  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'packs', 'recovery', 'quit',
 ];
 
 /** Mission-control themes in cycle order (M9-06). */
@@ -2792,6 +2805,24 @@ export function setPacksInput(
 
 export function cancelPacks(state: TuiModelState): TuiModelState {
   return state.packsOpen ? { ...state, packsOpen: false, packsProfileIndex: 0 } : state;
+}
+
+/** Store recovery overlay: open/close and seed the rendered lines. */
+export function setRecoveryOpen(state: TuiModelState, open: boolean): TuiModelState {
+  if (!open) return state.recoveryOpen ? { ...state, recoveryOpen: false } : state;
+  return { ...state, recoveryOpen: true };
+}
+
+export function setRecoveryContent(
+  state: TuiModelState,
+  lines: string[] | null,
+  message: string | null = null,
+): TuiModelState {
+  return { ...state, recoveryLines: lines, recoveryMessage: message };
+}
+
+export function cancelRecovery(state: TuiModelState): TuiModelState {
+  return state.recoveryOpen ? { ...state, recoveryOpen: false } : state;
 }
 
 export function movePacksProfile(state: TuiModelState, delta: number): TuiModelState {
@@ -6894,6 +6925,18 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       overlay.push(state.packsMessage);
     } else {
       overlay.push('loading packs…');
+    }
+    overlay.push('Esc back');
+  }
+
+  // Store recovery: read-only health and snapshots, then the restore command.
+  if (state.recoveryOpen) {
+    if (state.recoveryLines !== null) {
+      for (const line of state.recoveryLines) overlay.push(sanitize(line));
+    } else if (state.recoveryMessage !== null) {
+      overlay.push(state.recoveryMessage);
+    } else {
+      overlay.push('loading store recovery…');
     }
     overlay.push('Esc back');
   }

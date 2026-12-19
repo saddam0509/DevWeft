@@ -347,3 +347,5 @@ export type { TuiConversationEntry } from './conversation.ts';
 
 export { learningPathLines } from './learning-paths.ts';
 export type { LearningPathLinesOptions } from './learning-paths.ts';
+export { formatRecoveryBytes, recoveryLines } from './recovery.ts';
+export type { TuiRecoveryInput } from './recovery.ts';

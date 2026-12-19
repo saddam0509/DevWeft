@@ -35,9 +35,12 @@ import {
   movePalette,
   cancelCompanionsPicker,
   cancelPacks,
+  cancelRecovery,
   movePacksProfile,
   setPacksOpen,
   setPacksInput,
+  setRecoveryOpen,
+  setRecoveryContent,
   companionsSelection,
   moveCompanionsPicker,
   setCompanionRows,
@@ -313,6 +316,12 @@ export interface TuiPacksSource {
   applyProfile?(id: string): Promise<{ ok: boolean; message?: string }>;
 }
 
+/** Store recovery seam: read-only `GET /v1/recovery` rendered as plain
+ *  lines. Absent ⇒ the overlay reads its honest unwired line. */
+export interface TuiRecoverySource {
+  getRecovery(): Promise<{ lines: string[]; message?: string | undefined }>;
+}
+
 /** Approval mutation seam: exactly one request per confirmed approval. */
 export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
@@ -404,6 +413,8 @@ export interface TuiAppProps {
   /** R-Q05 packs seam: pack storage + profiles over the loopback client.
    * Absent ⇒ the overlay reads its honest unwired line. */
   packs?: TuiPacksSource | undefined;
+  /** Store recovery seam: read-only health and snapshots. */
+  recovery?: TuiRecoverySource | undefined;
   /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
   /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
@@ -1230,6 +1241,18 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // without a seam the bundled catalogue rows (status
           // `unknown`) are seeded there, so this never silently no-ops.
           setState((s) => setCompanionsOpen(setPaletteOpen(s, false), true));
+        } else if (name === 'recovery') {
+          // Store recovery: read-only health and snapshots, loaded on open.
+          setState((s) => setRecoveryOpen(setPaletteOpen(s, false), true));
+          const recovery = props.recovery;
+          if (recovery) {
+            void recovery.getRecovery().then(
+              (res) => setState((s) => (s.recoveryOpen ? setRecoveryContent(s, res.lines, res.message ?? null) : s)),
+              () => setState((s) => (s.recoveryOpen ? setRecoveryContent(s, null, 'recovery unavailable — request failed') : s)),
+            );
+          } else {
+            setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
+          }
         } else if (name === 'packs') {
           // R-Q05: open the packs storage overlay and load the data.
           setState((s) => setPacksOpen(setPaletteOpen(s, false), true));
@@ -1418,6 +1441,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       companionsOpen: current.companionsOpen,
       learnMissionOpen: current.learnMissionOpen,
       packsOpen: current.packsOpen,
+      recoveryOpen: current.recoveryOpen,
       searchOpen: current.searchOpen,
       searching: current.searching,
       newTaskOpen: current.newTaskOpen,
@@ -1591,6 +1615,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'packs-cancel':
         setState((s) => cancelPacks(s));
+        break;
+      case 'recovery-cancel':
+        setState((s) => cancelRecovery(s));
         break;
       case 'packs-profile-move':
         setState((s) => movePacksProfile(s, (action as { delta: number }).delta));
@@ -1808,6 +1835,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             );
           } else {
             setState((s) => setPacksInput(s, null, 'packs not wired — start devweft serve, then reopen'));
+          }
+        } else if (action.name === 'recovery') {
+          setState((s) => setRecoveryOpen(s, true));
+          const recovery = props.recovery;
+          if (recovery) {
+            void recovery.getRecovery().then(
+              (res) => setState((s) => (s.recoveryOpen ? setRecoveryContent(s, res.lines, res.message ?? null) : s)),
+              () => setState((s) => (s.recoveryOpen ? setRecoveryContent(s, null, 'recovery unavailable — request failed') : s)),
+            );
+          } else {
+            setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
           }
         } else if (intent.kind === 'mutating') {
           setState((s) => setPaletteOpen(s, false));

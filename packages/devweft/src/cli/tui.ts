@@ -31,6 +31,7 @@ import type { LearningPathCatalogue } from '../learning/index.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
 import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines } from '../tui/pure.ts';
+import { recoveryLines } from '../tui/recovery.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -1183,6 +1184,15 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // settled mission-progress routes (empty-body chapter verbs;
       // the server re-checks every transition).
       learn: learnSourceFrom(client),
+      // Store recovery: read-only health + snapshots rendered as plain
+      // lines; the restore command is named, never run from here.
+      recovery: {
+        getRecovery: async () => {
+          const res = await client.request<unknown>('GET', '/v1/recovery');
+          if (!res.ok) return { lines: [], message: `recovery unavailable — ${res.message}` };
+          return { lines: recoveryLines(res.value) };
+        },
+      },
       packs: {
         getPacks: async () => {
           const input = await runTuiPacks(client);

@@ -50,6 +50,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
   const [busy, setBusy] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanSummary | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -101,6 +102,13 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
   }, [plan, reload, onNotice]);
 
   const totals = view?.totals;
+  const q = query.trim().toLowerCase();
+  const filteredPacks = (view?.packs ?? []).filter((p) =>
+    !q || p.id.toLowerCase().includes(q) || p.state.toLowerCase().includes(q) || p.tier.toLowerCase().includes(q),
+  );
+  const filteredProfiles = (view?.profiles ?? []).filter((p) =>
+    !q || p.name.toLowerCase().includes(q) || p.packs.some((pk) => pk.id.toLowerCase().includes(q)),
+  );
 
   return (
     <section className="pk-panel" aria-labelledby="packs-panel-title">
@@ -111,6 +119,14 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
             Local-first packs stored in your data folder. Nothing is bundled or downloaded by default.
           </p>
         </div>
+        <input
+          type="search"
+          className="pk-search"
+          placeholder="Filter packs and profiles…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Filter packs and profiles"
+        />
         <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
           {loading ? 'Refreshing…' : 'Refresh'}
         </button>
@@ -142,7 +158,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
             </div>
           ) : (
             <ul className="pk-grid" aria-label="Installed packs">
-              {view.packs.map((p) => (
+              {filteredPacks.map((p) => (
                 <li key={`${p.id}@${p.version}`} className="pk-card">
                   <div className="pk-card-top">
                     <span className="pk-card-id">{p.id}</span>
@@ -161,7 +177,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
 
           <h3 className="pk-section-title">Install profiles</h3>
           <ul className="pk-profile-grid" aria-label="Install profiles">
-            {view.profiles.map((profile) => (
+            {filteredProfiles.map((profile) => (
               <li key={profile.id} className={`pk-profile${profile.applied ? ' pk-profile-applied' : ''}`}>
                 <div className="pk-profile-head">
                   <span className="pk-profile-name">{profile.name}</span>

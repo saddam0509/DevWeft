@@ -29,6 +29,7 @@ import {
 } from './setup-model.ts';
 import { wizardSteps, SETUP_PROFILES } from './setup-model.ts';
 import { btnClass } from './primitives-view.ts';
+import { formatBytes } from './packs-view.ts';
 
 export interface SetupWizardViewProps {
   step: SetupStepId;
@@ -71,12 +72,12 @@ export interface SetupWizardViewProps {
   profilePlan?: {
     profileId: string;
     profileName: string;
-    toAdd: Array<{ id: string; versions: string[]; measuredBytes: number | null }>;
+    toAdd: Array<{ id: string; versions: string[]; measuredBytes: number | null; sharedWith?: string[] }>;
     toKeep: Array<{ id: string; versions: string[]; sharedWith: string[]; measuredBytes: number | null }>;
     missing: Array<{ id: string; reason: string }>;
-    toRemove: Array<{ id: string; version: string; blockers: string[] }>;
+    toRemove: Array<{ id: string; version: string; measuredBytes?: number | null; blockers: string[]; pinned?: boolean }>;
     blockers: string[];
-    staging: { peakStagingBytes: number };
+    staging: { peakStagingBytes: number; reusedBytes?: number };
     runtime: { required: boolean; status: string; note: string };
     budget: { note: string };
   } | null;
@@ -804,15 +805,27 @@ function profileStep(props: SetupWizardViewProps): ReactElement {
     children.push(h('div', { key: 'planload' }, skeleton('Computing the profile plan…')));
   }
   if (plan) {
+    const planRows: ReactNode[] = [];
+    for (const p of plan.toAdd) {
+      planRows.push(h('li', { key: `add-${p.id}` }, `Add ${p.id} v${p.versions.join(', ')} — ${formatBytes(p.measuredBytes ?? null)}${p.sharedWith && p.sharedWith.length > 0 ? ` (shared with ${p.sharedWith.join(', ')})` : ''}`));
+    }
+    for (const p of plan.toKeep) {
+      planRows.push(h('li', { key: `keep-${p.id}` }, `Keep ${p.id} v${p.versions.join(', ')}${p.sharedWith.length > 0 ? ` (shared with ${p.sharedWith.join(', ')})` : ''} — ${formatBytes(p.measuredBytes)}`));
+    }
+    for (const m of plan.missing) {
+      planRows.push(h('li', { key: `miss-${m.id}` }, `Missing ${m.id}: ${m.reason}`));
+    }
+    for (const r of plan.toRemove) {
+      planRows.push(h('li', { key: `rm-${r.id}-${r.version}` }, `Remove ${r.id} v${r.version} — ${formatBytes(r.measuredBytes ?? null)}${r.blockers.length > 0 ? ` (blocked: ${r.blockers.join('; ')})` : ''}${r.pinned ? ' (pinned)' : ''}`));
+    }
     const planChildren: ReactNode[] = [
       h('h3', { key: 'h3' }, `Plan for ${plan.profileName}`),
-      h('ul', { key: 'changes', className: 'setup-plan-list', 'aria-label': 'Planned changes' },
-        plan.toAdd.map((p, i) => h('li', { key: `add-${i}` }, `Add ${p.id} v${p.versions.join(', ')} — ${p.measuredBytes === null ? 'unknown' : p.measuredBytes}`)),
-      ),
+      h('ul', { key: 'changes', className: 'setup-plan-list', 'aria-label': 'Planned changes' }, planRows),
     ];
-    if (plan.missing.length > 0) {
-      planChildren.push(h('ul', { key: 'missing', className: 'setup-plan-list' }, plan.missing.map((m, i) => h('li', { key: `miss-${i}` }, `Missing ${m.id}: ${m.reason}`))));
+    if (plan.runtime.required) {
+      planChildren.push(h('p', { key: 'runtime', className: 'note' }, `Runtime: ${plan.runtime.status} — ${plan.runtime.note}`));
     }
+    planChildren.push(h('p', { key: 'staging', className: 'note' }, `Peak temporary space: ${formatBytes(plan.staging.peakStagingBytes)}.${plan.staging.reusedBytes !== undefined ? ` Reused: ${formatBytes(plan.staging.reusedBytes)}.` : ''} ${plan.budget.note}`));
     if (plan.blockers.length > 0) {
       planChildren.push(h('div', { key: 'blockers', className: 'setup-failure', role: 'status' }, plan.blockers.join('; ')));
     }

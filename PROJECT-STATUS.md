@@ -1,5 +1,10 @@
 # DevWeft — project status
 
+**Latest (2026-12-19 — profile plan summary + apply error handling):**
+- Improved the Web setup wizard profile step plan summary: now shows to-add/to-keep/missing/to-remove with measured sizes (formatBytes), shared-with labels, runtime status, peak temporary space, reused bytes and budget note, plus blockers. Mirrors the packs panel plan UI.
+- Hardened apply error handling in setup-wizard.tsx: doApplyProfile now checks res.ok, parses controller error messages, sets applied id only on success, and reports added/removed/skipped counts; doPlanProfile uses safe JSON parsing.
+- Validation: boundaries ok, typecheck 0, lint 0, web:test 787 pass/5 skip. OpenSpec CLI not installed (cannot rerun validate); npm test (full) recorded 14 pre-existing failures in unrelated spec-manager/sandbox suites, none in web/setup. Windows host and Playwright visual checks untested in this Linux sandbox.
+
 **Latest (2026-12-19 — TUI interactive packs view):**
 - Wired the existing plain-text pack storage/profile renderers into an interactive TUI palette view: `packs` palette command opens a read-only overlay that fetches `GET /v1/packs` through a new `TuiPacksSource` seam, renders `packStorageLines`, closes on Esc. Added `packsOpen`/`packsInput`/`packsMessage` state and `setPacksOpen`/`setPacksInput`/`cancelPacks`; `TuiPacksSource`/`TuiPackStorageInput` exported. Web/TUI apply still goes through CLI/Web panel; overlay is read-only.
 - Checks: typecheck 0, lint 0, boundaries ok, targeted TUI tests pass (85). Windows host still untested.

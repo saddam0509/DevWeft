@@ -207,9 +207,9 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
     setSetupProfileApplyFailure(null);
     try {
       const res = await fetch('/v1/packs/profiles/plan', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ id }) });
-      const data = (await res.json()) as { plan?: any; error?: { message?: string } };
+      const data = (await res.json().catch(() => null)) as { plan?: any; error?: { message?: string } } | null;
       if (!res.ok) throw new Error(data?.error?.message ?? `request failed (${res.status})`);
-      setSetupProfilePlan(data.plan ?? null);
+      setSetupProfilePlan(data?.plan ?? null);
     } catch (err) {
       setSetupProfileApplyFailure({ kind: 'error', message: err instanceof Error ? err.message : String(err) } as FailureState);
     } finally {
@@ -222,9 +222,17 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
     setSetupProfilePlanLoading(true);
     setSetupProfileApplyFailure(null);
     try {
-      await fetch('/v1/packs/profiles/apply', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ id: setupProfilePlan.profileId, approved: true }) });
-      setAppliedSetupProfileId(setupProfilePlan.profileId);
-      setNotice(`Applied profile ${setupProfilePlan.profileName}.`);
+      const res = await fetch('/v1/packs/profiles/apply', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ id: setupProfilePlan.profileId, approved: true }) });
+      const data = (await res.json().catch(() => null)) as { result?: { appliedProfileId?: string; added?: unknown[]; removed?: unknown[]; skippedRemovals?: unknown[] }; error?: { message?: string } } | null;
+      if (!res.ok) {
+        throw new Error(data?.error?.message ?? `request failed (${res.status})`);
+      }
+      const appliedId = data?.result?.appliedProfileId ?? setupProfilePlan.profileId;
+      setAppliedSetupProfileId(appliedId);
+      const addedCount = Array.isArray(data?.result?.added) ? data!.result!.added!.length : 0;
+      const removedCount = Array.isArray(data?.result?.removed) ? data!.result!.removed!.length : 0;
+      const skippedCount = Array.isArray(data?.result?.skippedRemovals) ? data!.result!.skippedRemovals!.length : 0;
+      setNotice(`Applied profile ${setupProfilePlan.profileName} (${addedCount} added, ${removedCount} removed${skippedCount > 0 ? `, ${skippedCount} removal(s) skipped` : ''}).`);
       setConfirmingSetupProfileApply(false);
       setSetupProfilePlan(null);
     } catch (err) {

@@ -44,8 +44,8 @@ Implementation waits for: R-Q01 and R-Q02 approved/built (the manifest and lifec
 
 ## 7. Verification and docs
 
-- [ ] 7.1 `openspec validate install-profiles --strict`, `openspec validate --all --strict`, `npm run check`; record results here
-- [ ] 7.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect at integration)
+- [x] 7.1 `openspec validate install-profiles --strict`, `openspec validate --all --strict`, `npm run check`; record results here — OpenSpec CLI not installed in this sandbox (cannot rerun; prior run 64/64 per handover). `node scripts/check-boundaries.ts` → ok. `npm run typecheck` → clean. `npm run lint` → 0 warnings/errors. `npm run web:test` → 787 pass, 5 skip, 0 fail. `npm test` (full) → did not complete cleanly in this sandbox; 14 failures recorded in unrelated spec-manager/sandbox suites, none in web/setup; results captured in /tmp/npmtest2.log. Windows host and Playwright visual checks not testable here.
+- [x] 7.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect at integration)
 
 ## Workflow follow-up
 

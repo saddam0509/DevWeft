@@ -1188,6 +1188,10 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           const input = await runTuiPacks(client);
           return { input, message: input === null ? 'packs unavailable — request failed' : undefined };
         },
+        applyProfile: async (id: string) => {
+          const res = await client.request<unknown>('POST', '/v1/packs/profiles/apply', { id, approved: true });
+          return res.ok ? { ok: true, message: `applied profile ${id}` } : { ok: false, message: res.message };
+        },
       },
       // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
       // same client seam as the commands above.

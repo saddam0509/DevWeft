@@ -174,6 +174,7 @@ import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
 import { EmptyStateView, Field, ModalDialog, btnClass } from './primitives-view.ts';
+import { ErrorBoundary } from './error-boundary.tsx';
 import { Pager, type PagerPageSize } from './pager.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
@@ -2845,5 +2846,9 @@ function App() {
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
-  createRoot(rootEl).render(<App />);
+  createRoot(rootEl).render(
+    <ErrorBoundary label="DevWeft web UI">
+      <App />
+    </ErrorBoundary>,
+  );
 }

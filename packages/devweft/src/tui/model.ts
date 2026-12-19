@@ -643,6 +643,8 @@ export type TuiAction =
   | { type: 'companion-pick-choose' }
   | { type: 'companion-pick-cancel' }
   | { type: 'packs-cancel' }
+  | { type: 'packs-profile-move'; delta: number }
+  | { type: 'packs-profile-apply' }
   // tui-mission-control-v2 (D6): `/` global search, `f` filter, `n`
   // new-task change picker, Enter focus/steer step-back, and the
   // 120–159 right-pane / ≥160 tree `T` toggle.
@@ -968,8 +970,9 @@ export function tuiActionForKey(input: string, key: {
     return { type: 'none' };
   }
   if (mc?.packsOpen) {
-    // Read-only view: any key other than Esc/q closes nothing; Esc/q
-    // (handled above as packs-cancel) closes the overlay.
+    if (key.upArrow === true) return { type: 'packs-profile-move', delta: -1 };
+    if (key.downArrow === true) return { type: 'packs-profile-move', delta: 1 };
+    if (key.return === true) return { type: 'packs-profile-apply' };
     return { type: 'none' };
   }
   if (mc?.projectPickerOpen) {
@@ -1624,6 +1627,9 @@ export interface TuiModelState {
   packsOpen: boolean;
   packsInput: TuiPackStorageInput | null;
   packsMessage: string | null;
+  /** Index of the highlighted profile in the packs overlay (interactive
+   *  apply/switch). */
+  packsProfileIndex: number;
   learnPathsFailure: string | null;
 }
 
@@ -1760,6 +1766,7 @@ export function createTuiModel(): TuiModelState {
     packsOpen: false,
     packsInput: null,
     packsMessage: null,
+    packsProfileIndex: 0,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2770,8 +2777,8 @@ export function setLearnMissionOpen(state: TuiModelState, open: boolean): TuiMod
 
 /** R-Q05 TUI packs view: open/close the read-only pack storage overlay. */
 export function setPacksOpen(state: TuiModelState, open: boolean): TuiModelState {
-  if (!open) return state.packsOpen ? { ...state, packsOpen: false } : state;
-  return { ...state, packsOpen: true };
+  if (!open) return state.packsOpen ? { ...state, packsOpen: false, packsProfileIndex: 0 } : state;
+  return { ...state, packsOpen: true, packsProfileIndex: 0 };
 }
 
 /** Seed the pack storage input read from GET /v1/packs. */
@@ -2784,7 +2791,15 @@ export function setPacksInput(
 }
 
 export function cancelPacks(state: TuiModelState): TuiModelState {
-  return state.packsOpen ? { ...state, packsOpen: false } : state;
+  return state.packsOpen ? { ...state, packsOpen: false, packsProfileIndex: 0 } : state;
+}
+
+export function movePacksProfile(state: TuiModelState, delta: number): TuiModelState {
+  if (!state.packsOpen) return state;
+  const profiles = state.packsInput?.profileStorage?.profiles ?? [];
+  if (profiles.length === 0) return state;
+  const next = (state.packsProfileIndex + delta + profiles.length) % profiles.length;
+  return { ...state, packsProfileIndex: next };
 }
 
 /** Seed the learning-path catalogue read from GET /v1/learning/paths plus
@@ -6872,7 +6887,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
   // R-Q05 TUI packs view: read-only pack storage + profiles overlay.
   if (state.packsOpen) {
     if (state.packsInput !== null) {
-      for (const line of packStorageLines(state.packsInput)) {
+      for (const line of packStorageLines(state.packsInput, 80, state.packsProfileIndex)) {
         overlay.push(sanitize(line));
       }
     } else if (state.packsMessage !== null) {

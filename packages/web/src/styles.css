@@ -3995,3 +3995,13 @@ input, textarea {
   .lp-card, .lp-goal-btn, .lp-retry { transition: none !important; }
   .lp-card:hover, .lp-retry:hover, .lp-goal-btn:hover { transform: none; }
 }
+
+/* Error boundary fallback detail (release hardening) */
+.error-boundary-detail { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85em; }
+
+/* Accessibility: high-contrast preference strengthens focus affordances. */
+@media (prefers-contrast: more) {
+  :focus-visible { outline-width: 4px; outline-offset: 3px; }
+  .btn, .lp-retry, .lp-goal-btn { border-width: 2px; }
+}
+#main-content { scroll-margin-top: var(--space-4, 16px); }

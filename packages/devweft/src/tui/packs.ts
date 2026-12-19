@@ -32,7 +32,7 @@ function bytes(value: number | null | undefined): string {
 }
 
 /** Plain-text storage listing shared by the TUI storage view. */
-export function packStorageLines(input: TuiPackStorageInput, width = 80): string[] {
+export function packStorageLines(input: TuiPackStorageInput, width = 80, selectedProfileIndex?: number): string[] {
   const narrow = width < 60;
   const lines: string[] = [];
   if (input.packs.length === 0) {
@@ -49,10 +49,14 @@ export function packStorageLines(input: TuiPackStorageInput, width = 80): string
   lines.push(`totals: packs ${t.packs ?? input.packs.length}  installed ${bytes(t.installedBytes)}  staging ${bytes(t.stagingBytes)}  cache ${bytes(t.cacheBytes)}`);
   if (input.profileStorage) {
     lines.push(`applied profile: ${input.profileStorage.appliedProfileId}`);
-    for (const profile of input.profileStorage.profiles) {
+    for (let i = 0; i < input.profileStorage.profiles.length; i++) {
+      const profile = input.profileStorage.profiles[i];
+      if (!profile) continue;
       const packs = profile.packs.length === 0 ? 'none' : profile.packs.map((p) => `${p.id}${p.shared ? ` (shared with ${(p.sharedWith ?? []).join(', ')})` : ''} ${bytes(p.measuredBytes)}`).join('; ');
-      lines.push(`  ${profile.applied ? '*' : ' '} ${profile.id}: ${packs}`);
+      const marker = i === selectedProfileIndex ? '▸' : (profile.applied ? '*' : ' ');
+      lines.push(`  ${marker} ${profile.id}: ${packs}`);
     }
+    lines.push('↑↓ select profile · Enter apply · Esc back');
     lines.push(`user-owned data: ${bytes(input.profileStorage.totals?.userOwnedBytes)}  unknown sizes: ${input.profileStorage.totals?.unknownCount ?? 0}`);
   }
   return lines;

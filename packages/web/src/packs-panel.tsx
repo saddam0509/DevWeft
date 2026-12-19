@@ -48,6 +48,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
   const [error, setError] = useState<string | null>(null);
   const [canWrite, setCanWrite] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [capBusy, setCapBusy] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanSummary | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -99,6 +100,28 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
       setBusy(null);
     }
   }, [plan, reload, onNotice]);
+
+  const decideCapability = useCallback(async (prompt: { packId: string; version: string; digest: string; capability: string }, granted: boolean) => {
+    const key = `${prompt.packId}\0${prompt.capability}`;
+    setCapBusy(key);
+    setError(null);
+    try {
+      await postJson('/v1/packs/grant', {
+        id: prompt.packId,
+        version: prompt.version,
+        digest: prompt.digest,
+        capability: prompt.capability,
+        decision: granted ? 'granted' : 'denied',
+        decidedVia: granted ? 'web-prompt' : 'web-prompt-declined',
+      });
+      setMessage(`${granted ? 'Granted' : 'Denied'} ${prompt.capability} for ${prompt.packId}.`);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCapBusy(null);
+    }
+  }, [reload]);
 
   const totals = view?.totals;
 
@@ -154,6 +177,28 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
                     <span className="pk-chip pk-chip-tier">{p.tier}</span>
                   </div>
                   <code className="pk-digest">{p.digest.slice(0, 16)}</code>
+                  {p.capabilityPrompts.length > 0 && (
+                    <ul className="pk-prompts" aria-label={`Capability prompts for ${p.id}`}>
+                      {p.capabilityPrompts.map((prompt) => {
+                        const key = `${prompt.packId}\0${prompt.capability}`;
+                        const busyThis = capBusy === key;
+                        return (
+                          <li key={key} className="pk-prompt">
+                            <span className="pk-prompt-cap">{prompt.capability}</span>
+                            <span className="ov-muted pk-prompt-effect">{prompt.effect} ({prompt.via})</span>
+                            <div className="pk-prompt-actions">
+                              <button type="button" className={btnClass('primary')} disabled={!canWrite || busyThis} onClick={() => void decideCapability(prompt, true)}>
+                                {busyThis ? '…' : 'Grant'}
+                              </button>
+                              <button type="button" className={btnClass('secondary')} disabled={!canWrite || busyThis} onClick={() => void decideCapability(prompt, false)}>
+                                Deny
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>

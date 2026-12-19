@@ -35,6 +35,7 @@ import {
   movePalette,
   cancelCompanionsPicker,
   cancelPacks,
+  movePacksProfile,
   setPacksOpen,
   setPacksInput,
   companionsSelection,
@@ -309,6 +310,7 @@ export interface TuiLearnSource {
  *  client. Absent ⇒ the overlay reads its honest unwired line. */
 export interface TuiPacksSource {
   getPacks(): Promise<{ input: import('./model.ts').TuiPackStorageInput | null; message?: string | undefined }>;
+  applyProfile?(id: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -1590,6 +1592,36 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'packs-cancel':
         setState((s) => cancelPacks(s));
         break;
+      case 'packs-profile-move':
+        setState((s) => movePacksProfile(s, (action as { delta: number }).delta));
+        break;
+      case 'packs-profile-apply': {
+        const profiles = current.packsInput?.profileStorage?.profiles ?? [];
+        const selected = profiles[current.packsProfileIndex];
+        const packs = props.packs;
+        if (selected === undefined) {
+          setState((prev) => ({ ...prev, packsMessage: 'no profile selected' }));
+          break;
+        }
+        if (packs?.applyProfile) {
+          void packs.applyProfile(selected.id).then(
+            () => {
+              if (packs.getPacks) {
+                void packs.getPacks().then(
+                  (res) => setState((prev) => (prev.packsOpen ? setPacksInput(prev, res.input, res.message ?? `applied profile ${selected.id}`) : prev)),
+                  () => setState((prev) => (prev.packsOpen ? setPacksInput(prev, null, 'packs unavailable — request failed') : prev)),
+                );
+              } else {
+                setState((prev) => (prev.packsOpen ? { ...prev, packsMessage: `applied profile ${selected.id}` } : prev));
+              }
+            },
+            () => setState((prev) => (prev.packsOpen ? setPacksInput(prev, null, 'profile apply failed') : prev)),
+          );
+        } else {
+          setState((prev) => ({ ...prev, packsMessage: 'profile apply not wired — start devweft serve' }));
+        }
+        break;
+      }
       case 'learn-mission-open':
         setState((s) => setLearnMissionOpen(s, true));
         loadLearnPaths();

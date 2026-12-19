@@ -2,6 +2,15 @@
 // GET /v1/packs payload. Shared pack bytes count once in totals; unmeasured
 // sizes stay null and render as "unknown", never 0. Read-only: mutates nothing.
 
+export interface PackCapabilityPrompt {
+  packId: string;
+  version: string;
+  digest: string;
+  capability: string;
+  effect: string;
+  via: string;
+}
+
 export interface PackStorageViewPack {
   id: string;
   version: string;
@@ -9,6 +18,7 @@ export interface PackStorageViewPack {
   state: string;
   tier: string;
   measuredBytes: number | null;
+  capabilityPrompts: PackCapabilityPrompt[];
 }
 
 export interface PackStorageViewProfile {
@@ -43,6 +53,16 @@ export function buildPackStorageView(payload: unknown): PackStorageView {
       state: String(p.visibleState ?? p.state ?? 'unknown'),
       tier: String(p.tier ?? 'local'),
       measuredBytes: numOrNull(p.measuredBytes),
+      capabilityPrompts: (Array.isArray(p.capabilityPrompts) ? p.capabilityPrompts : [])
+        .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
+        .map((x) => ({
+          packId: String(x.packId ?? ''),
+          version: String(x.version ?? ''),
+          digest: String(x.digest ?? ''),
+          capability: String(x.capability ?? ''),
+          effect: String(x.effect ?? ''),
+          via: String(x.via ?? ''),
+        })),
     }));
   const totalsRaw = (typeof root.totals === 'object' && root.totals !== null ? root.totals : {}) as Record<string, unknown>;
   const storage = (typeof root.profileStorage === 'object' && root.profileStorage !== null ? root.profileStorage : {}) as Record<string, unknown>;

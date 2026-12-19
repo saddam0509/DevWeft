@@ -25,6 +25,8 @@ jobs:
         run: npm run lint
       - name: Build web UI (records the bundled-packages manifest for the licence gate)
         run: npm run web:build
+      - name: Web bundle size gate
+        run: npm run web:size
       - name: Web UI tests
         run: npm run web:test
       - name: Website (marketing package) tests

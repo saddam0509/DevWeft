@@ -12,12 +12,17 @@ function text(value: unknown, fallback = 'unknown'): string {
 
 function iso(ms: unknown): string | null {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return null;
-  return new Date(ms).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+  return new Date(ms).toISOString().replace('T', ' ').replace('Z', ' UTC');
 }
 
 function clip(line: string, width: number): string {
   const limit = Math.max(20, width | 0);
-  return line.length <= limit ? line : `${line.slice(0, limit - 1)}…`;
+  if (line.length <= limit) return line;
+  // Clip at a word boundary so a timestamp or word is not cut mid-token.
+  const available = limit - 1; // leave room for the ellipsis
+  const words = line.slice(0, available).split(/\s+/);
+  if (words.length <= 1) return `${line.slice(0, available)}…`;
+  return `${words.slice(0, -1).join(' ')}…`;
 }
 
 /** Render the plan as bounded lines; a malformed payload says so. */

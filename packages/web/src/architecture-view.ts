@@ -28,7 +28,7 @@ function str(value: unknown): string | null {
 
 function isoLabel(value: unknown): string | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  return new Date(value).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+  return new Date(value).toISOString().replace('T', ' ').replace('Z', ' UTC');
 }
 
 /** Build the plan view from the API payload, or throw a clear error. */

@@ -109,12 +109,13 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
     const syncStatus = typeof syncObj?.status === 'string' ? syncObj.status : '';
     const created = res.value.tasks?.created?.length ?? 0;
     const updated = res.value.tasks?.updated?.length ?? 0;
-    const taskNote = created > 0 || updated > 0
-      ? ` Created ${created} and updated ${updated} linked controller task(s).`
-      : '';
+    const createdNote = created > 0 ? `Created ${created} linked controller task${created === 1 ? '' : 's'}` : '';
+    const updatedNote = updated > 0 ? `${created > 0 ? ' and updated' : 'Updated'} ${updated} linked controller task${updated === 1 ? '' : 's'}` : '';
+    const taskNote = createdNote !== '' || updatedNote !== '' ? ` ${createdNote}${updatedNote}.` : '';
+    const syncLabel = syncStatus === '' ? 'done' : syncStatus === 'linked' ? 'linked (checkboxes already matched)' : syncStatus;
     setStatus(
       sync
-        ? `Validated ${res.value.change}.${taskNote} Task sync: ${syncStatus === '' ? 'done' : syncStatus}.${syncStatus === 'committed' ? ' Linked task checkboxes now match their status.' : syncStatus === 'linked' ? ' Tasks were linked; checkboxes already matched.' : ''}`
+        ? `Validated ${res.value.change}.${taskNote} Task sync: ${syncLabel}.${syncStatus === 'committed' ? ' Checkboxes now match task status.' : ''}`
         : `Drafted and validated ${res.value.change}. Use "Validate & Sync Tasks" to create linked tasks and sync their checkboxes.`,
     );
   };

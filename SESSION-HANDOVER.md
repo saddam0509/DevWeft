@@ -624,3 +624,4 @@ Production-pilot findings F3, F9 (unsigned tag release path), F10, F11 and F12 a
 
 - Validate & Sync Tasks now creates or links controller tasks for `tasks.md` items, updates linked task titles, and returns `tasks.created` / `tasks.updated`; `specSync` commits checkbox changes from task status. Focused test in `ideation.test.ts` covers all three steps.
 - Freshly linked changes with matching checkboxes now report `sync.status: "linked"` (not `noop`), with a message and counts; the focused test asserts this first result.
+- Live Chromium recheck confirmed the Web status line and 3 linked controller tasks; wording now omits zero updated counts and says checkboxes already matched.

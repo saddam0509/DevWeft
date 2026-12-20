@@ -141,6 +141,18 @@ On the first stop in an attempt, DevWeft:
 A stop without a reset time records the event and sets no pause. It never
 invents a time.
 
+## Where to see the plan
+
+- CLI: `devweft architect status [--weight <w>] [--json]`.
+- TUI: open the palette (`:`) and choose `Architect plan`. The overlay shows
+  the active architect, its model, the step and the hand-back time. Esc closes
+  it.
+- Web: Settings shows the **Architect plan** panel beside store recovery. It
+  reads the same plan from `GET /v1/architecture` and never writes.
+
+The API route and both surfaces are read-only. A failed read shows a message,
+never a guessed architect or time. (ADR-017/018)
+
 ## Check it yourself
 
 ```bash
@@ -169,7 +181,8 @@ refused import leaves no store behind.
 - The plan chooses the launch model for architecture and review tasks. It does
   not start a separate long-running architect process: the leased worker runs
   on the architect model.
-- The Web and TUI do not show the plan yet.
+- The Web and TUI show the standard-weight plan. A per-task weight is only in
+  dispatch and the CLI's `--weight`.
 - Weight classification is a heuristic. It never blocks work; add a `critical`
   label to raise a task by hand.
 - An unrecognised new provider message leaves today's stall supervision in

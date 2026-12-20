@@ -14,7 +14,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
-import { chooseArchitectModel, detectStopSignal, providerMatchesFamily } from '../architect/index.ts';
+import { chooseArchitectModel, detectStopSignal, planArchitecture, providerMatchesFamily } from '../architect/index.ts';
 import { pausesFromStore, readArchitectureFile } from './architecture.ts';
 import type { ArchitectureFile } from './architecture.ts';
 import { classifyWorkerOutput } from '../workers/index.ts';
@@ -6246,6 +6246,27 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       recovery: {
         report: () =>
           checkStore(join(roots.data, 'devweft.db'), { evidenceDir: join(roots.data, 'evidence') }),
+      },
+      // Architect plan (architect-tiers): read-only for the Web UI and the
+      // TUI. The same reader, listed keys and pauses as
+      // `architect status`; the plan is rebuilt per request, so a passed
+      // pause shows the primary again with no restart.
+      architecture: {
+        view: () => {
+          const file = readArchitectureFile(join(roots.config, 'architecture.json'));
+          const now = Date.now();
+          const runners = config.get('allowedRunners');
+          const availableModels = Array.isArray(runners)
+            ? runners.filter((key): key is string => typeof key === 'string')
+            : [];
+          const weight = 'standard' as const;
+          return {
+            source: file.source,
+            issues: file.issues,
+            weight,
+            plan: planArchitecture(file.config, weight, { now, availableModels, pauses: pausesFromStore(store, now) }),
+          };
+        },
       },
       // M9-04: read-scope roles view over the handler's resolved config
       // and live candidates; PUT delegates to the handler's human gate.

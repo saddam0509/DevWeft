@@ -98,10 +98,18 @@ and macOS runs are open.
 - [x] 11.4 A launch stays on the lease-owner/coder-chain path for every other role
 - [x] 11.5 Docs: `docs/operations/ARCHITECT-TIERS.md` "What the plan does to real work"; controller delta requirement and scenarios; README row
 
+## 12. Plan surfaces in the TUI and Web (2026-12-20)
+
+- [x] 12.1 Read-scope `GET /v1/architecture` over an injected seam: 501 unwired, 503 with `architecture-unavailable` when it throws, 401 without a token; proof `api/architecture-route.test.ts`
+- [x] 12.2 `serve` builds the view from the same `architecture.json` reader, `allowedRunners` keys and recorded pauses; the plan is rebuilt per request, so a passed pause shows the primary again
+- [x] 12.3 TUI: `tui/architecture.ts` formats the plan as bounded lines; palette action `architect` opens one read-only overlay, Esc closes it; proof `tui/architecture.test.ts` and the TUI suites
+- [x] 12.4 Web: `architecture-view.ts` builds the plan facts and `architecture-panel.tsx` shows them under Settings beside store recovery; proof `web/test/architecture-view.test.ts`
+- [x] 12.5 Honest absence: a failed or unwired read shows a message, never a guessed architect or time
+- [x] 12.6 Docs: ARCHITECT-TIERS "Where to see the plan"; client-api, tui and web-ui deltas; README row
+
 ## Open follow-ups (not required for this change to work)
 
 - Start a long-running architect process of its own (today the leased worker
   runs on the architect model; the controller remains the only launcher).
-- Add the same plan to the Web and TUI surfaces.
 - A per-provider reset cache instead of writing `limit_pauses` for every
   detected stop (the write is already once per attempt).

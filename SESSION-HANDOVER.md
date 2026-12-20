@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+## 2026-12-20 — architect plan in the TUI and Web
+- `GET /v1/architecture` (read scope): injected `ArchitectureSeam`, 501 unwired, 503 `architecture-unavailable` on throw, 401 without a token. Serve builds `{source, issues, weight, plan}` from `readArchitectureFile`, `config.allowedRunners` and `pausesFromStore`, fresh per request.
+- TUI: `tui/architecture.ts` formats the plan; palette action `architect` opens a read-only overlay (`architectureOpen`/`architectureLines`/`architectureMessage`), Esc closes it. Wired in `cli/tui.ts` over the route.
+- Web: `architecture-view.ts` + `architecture-panel.tsx` show the plan under Settings; mounted beside `RecoveryPanel` in `main.tsx`.
+- Proof: `api/architecture-route.test.ts` (3), `tui/architecture.test.ts` (3), `web/test/architecture-view.test.ts` (2), TUI model/tui 75/75.
+- OpenSpec: client-api/tui/web-ui deltas and tasks 12 added to `architect-tiers`; `--all --strict` 68/68.
+- Open: per-task weight is not exposed in these views (standard weight shown), the panel was not viewed in a browser, Windows/macOS not run. Not committed yet.
+
 ## 2026-12-20 — the architect plan drives real dispatch
 - `architect/failover.ts` gains pure `chooseArchitectModel(config, taskSignals, {now, availableModels, pauses})`: weight picks the ladder step, the active architect (primary, else first available backup) picks the tier, and null means no listed model.
 - New `cli/architecture.ts` holds `readArchitectureFile` and `pausesFromStore`; `cli/architect.ts` and serve dispatch both use it.

@@ -574,6 +574,17 @@ export interface DoctorSeam {
 }
 
 /**
+ * Injected architect-plan seam (architect-tiers; ADR-017/018): serve passes
+ * the read-only plan built from `architecture.json`, the listed model keys
+ * and the recorded pauses. The api module opens no store and runs no
+ * planner. Absent ⇒ the route answers 501; a throwing seam ⇒ 503. Read-scope
+ * only: the view never writes the config or the store.
+ */
+export interface ArchitectureSeam {
+  view(): unknown;
+}
+
+/**
  * Injected store-recovery seam (store recovery follow-ups; ADR-017/018):
  * serve passes a read-only `checkStore` report over the live store and its
  * pre-migration snapshots. The api module opens no store itself. Absent ⇒
@@ -648,7 +659,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'recovery' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal';
 }
 
 const ROUTES: readonly Route[] = [
@@ -789,6 +800,10 @@ const ROUTES: readonly Route[] = [
   // the injected controller seam. Read-only: listing snapshots and health
   // never restores, deletes or writes.
   { method: 'GET', segments: ['v1', 'recovery'], scope: 'read', kind: 'recovery' },
+  // Architect plan (architect-tiers): read scope, served from the injected
+  // seam. The same facts `devweft architect status` prints: active
+  // architect (primary or backup), the model step and the hand-back time.
+  { method: 'GET', segments: ['v1', 'architecture'], scope: 'read', kind: 'architecture' },
   // Agent plugin catalogue + consent-gated install (M10-01, ADR-042;
   // DW-005): the catalogue is read scope; the install is local scope and
   // additionally human-gated in the handler (scope admission alone never
@@ -1293,6 +1308,8 @@ interface ApiInternals {
   doctor?: DoctorSeam | undefined;
   /** Injected store-recovery seam (store recovery follow-ups); absent ⇒ 501. */
   recovery?: RecoverySeam | undefined;
+  /** Injected architect-plan seam (architect-tiers); absent ⇒ 501. */
+  architecture?: ArchitectureSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
   taskDiff?: TaskDiffSeam | undefined;
   /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
@@ -1664,6 +1681,8 @@ function serveUiAsset(
 export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined;   doctor?: DoctorSeam | undefined;
   /** Injected store-recovery seam; absent ⇒ route answers 501. */
   recovery?: RecoverySeam | undefined;
+  /** Injected architect-plan seam; absent ⇒ route answers 501. */
+  architecture?: ArchitectureSeam | undefined;
   taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
@@ -1700,6 +1719,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     specSync: options.specSync,
     doctor: options.doctor,
     recovery: options.recovery,
+    architecture: options.architecture,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
     companions: options.companions,
@@ -3130,6 +3150,20 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, internals.recovery.report(), redactor);
             } catch (err) {
               writeEnvelope(res, 503, 'recovery-unavailable', err instanceof Error ? err.message : String(err), redactor);
+            }
+            return;
+          }
+          case 'architecture': {
+            // Read-only architect plan (architect-tiers). The seam owns the
+            // config, candidate and pause reads; this route writes nothing.
+            if (!internals.architecture) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.architecture.view(), redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'architecture-unavailable', err instanceof Error ? err.message : String(err), redactor);
             }
             return;
           }

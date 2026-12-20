@@ -102,6 +102,7 @@ import { DesignCompanionsView } from './companions-view.ts';
 import { LearnView, MissionView } from './learn-view.ts';
 import { PackStoragePanel } from './packs-panel.tsx';
 import { RecoveryPanel } from './recovery-panel.tsx';
+import { ArchitecturePanel } from './architecture-panel.tsx';
 import { LearningPathsPanel } from './learning-paths-panel.tsx';
 import {
   FLAGSHIP_MISSION,
@@ -2737,6 +2738,7 @@ function App() {
       return (
         <>
           <SettingsView projectId={projectId} />
+          <ArchitecturePanel />
           <RecoveryPanel />
         </>
       );

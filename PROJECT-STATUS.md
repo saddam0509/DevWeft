@@ -1,6 +1,14 @@
 # DevWeft — project status
 
-**Latest (2026-12-20 — the architect plan drives dispatch, OpenSpec `architect-tiers`):**
+**Latest (2026-12-20 — the architect plan in the TUI and Web, OpenSpec `architect-tiers`):**
+- New read-scope `GET /v1/architecture` serves the plan from an injected seam: 501 unwired, 503 with `architecture-unavailable` when it throws, 401 without a token. Serve builds the view from the same `architecture.json` reader, `allowedRunners` keys and recorded pauses as the CLI, and rebuilds it per request.
+- TUI: palette action `Architect plan` opens one read-only overlay with the active architect, its model, the step and the hand-back time; Esc closes it. `tui/architecture.ts` formats bounded lines and never invents data.
+- Web: an **Architect plan** panel under Settings, beside store recovery. It names the active architect (primary or backup), the model step, the hand-back time and any config issues; a failed read shows an error, not a guessed plan.
+- Docs: ARCHITECT-TIERS "Where to see the plan"; client-api, tui and web-ui deltas; tasks 12; README row.
+- Checks (Linux): typecheck 0; lint 0/0 on 831 files; new route test 3/3; TUI formatter 3/3; Web view test 2/2; TUI model/tui suites 75/75; OpenSpec 68/68 strict; Web build passes.
+- Not done: per-task weight in the TUI/Web view (they show the standard weight), live serve/browser look at the new panel, owner Windows/macOS run.
+
+**Previous (2026-12-20 — the architect plan drives dispatch, OpenSpec `architect-tiers`):**
 - `serve` now rebuilds the architecture plan when it launches a task whose role is `architect` or `reviewer`. The launch uses the task weight's ladder step and the active architect (primary, or the first available backup during a limit pause), and records one `architect-launch` event with tier, model, weight, step, `onBackup` and `handbackAt`.
 - The hand-back is automatic: the plan reads the recorded pauses at every launch, so once the pause ends the next launch uses the primary again. No timer, no restart and no second state.
 - A launch is refused and named, never guessed: `architecture-config-invalid` for a bad `architecture.json` and `no-architect-model` when no ladder key is listed. Every other role keeps the lease-owner or coder-chain choice.

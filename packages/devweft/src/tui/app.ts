@@ -41,6 +41,9 @@ import {
   setPacksInput,
   setRecoveryOpen,
   setRecoveryContent,
+  setArchitectureOpen,
+  setArchitectureContent,
+  cancelArchitecture,
   companionsSelection,
   moveCompanionsPicker,
   setCompanionRows,
@@ -322,6 +325,12 @@ export interface TuiRecoverySource {
   getRecovery(): Promise<{ lines: string[]; message?: string | undefined }>;
 }
 
+/** Architect plan seam: read-only `GET /v1/architecture` rendered as plain
+ *  lines. Absent ⇒ the overlay reads its honest unwired line. */
+export interface TuiArchitectureSource {
+  getArchitecture(): Promise<{ lines: string[]; message?: string | undefined }>;
+}
+
 /** Approval mutation seam: exactly one request per confirmed approval. */
 export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
@@ -415,6 +424,8 @@ export interface TuiAppProps {
   packs?: TuiPacksSource | undefined;
   /** Store recovery seam: read-only health and snapshots. */
   recovery?: TuiRecoverySource | undefined;
+  /** Architect plan seam: read-only active architect and model step. */
+  architecture?: TuiArchitectureSource | undefined;
   /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
   /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
@@ -1253,6 +1264,18 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           } else {
             setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
           }
+        } else if (name === 'architect') {
+          // Architect plan: read-only, loaded on open.
+          setState((s) => setArchitectureOpen(setPaletteOpen(s, false), true));
+          const architecture = props.architecture;
+          if (architecture) {
+            void architecture.getArchitecture().then(
+              (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
+              () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
+            );
+          } else {
+            setState((s) => setArchitectureContent(s, null, 'architect plan not wired — start devweft serve, then reopen'));
+          }
         } else if (name === 'packs') {
           // R-Q05: open the packs storage overlay and load the data.
           setState((s) => setPacksOpen(setPaletteOpen(s, false), true));
@@ -1442,6 +1465,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       learnMissionOpen: current.learnMissionOpen,
       packsOpen: current.packsOpen,
       recoveryOpen: current.recoveryOpen,
+      architectureOpen: current.architectureOpen,
       searchOpen: current.searchOpen,
       searching: current.searching,
       newTaskOpen: current.newTaskOpen,
@@ -1618,6 +1642,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'recovery-cancel':
         setState((s) => cancelRecovery(s));
+        break;
+      case 'architecture-cancel':
+        setState((s) => cancelArchitecture(s));
         break;
       case 'packs-profile-move':
         setState((s) => movePacksProfile(s, (action as { delta: number }).delta));
@@ -1846,6 +1873,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             );
           } else {
             setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
+          }
+        } else if (action.name === 'architect') {
+          setState((s) => setArchitectureOpen(s, true));
+          const architecture = props.architecture;
+          if (architecture) {
+            void architecture.getArchitecture().then(
+              (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
+              () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
+            );
+          } else {
+            setState((s) => setArchitectureContent(s, null, 'architect plan not wired — start devweft serve, then reopen'));
           }
         } else if (intent.kind === 'mutating') {
           setState((s) => setPaletteOpen(s, false));

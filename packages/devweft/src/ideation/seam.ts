@@ -254,7 +254,12 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
             },
           };
         }
-        return { status: 200, body: { change: scaffold.relativePath, validation, sync, tasks: taskSync } };
+        // Creating or linking tasks is real work even when every checkbox
+        // already matches its task status; report it instead of a bare noop.
+        const reportedSync = sync.status === 'noop' && createdTasks.length + updatedTasks.length > 0
+          ? { ...sync, status: 'linked', message: `linked ${createdTasks.length} created and ${updatedTasks.length} updated task(s); checkbox state already matched` }
+          : sync;
+        return { status: 200, body: { change: scaffold.relativePath, validation, sync: reportedSync, tasks: taskSync } };
       } catch (err) {
         return errorOutcome(err);
       }

@@ -114,7 +114,7 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
       : '';
     setStatus(
       sync
-        ? `Validated ${res.value.change}.${taskNote} Checkbox sync: ${syncStatus === '' ? 'done' : syncStatus}.${syncStatus === 'committed' ? ' Linked task checkboxes now match their status.' : ''}`
+        ? `Validated ${res.value.change}.${taskNote} Task sync: ${syncStatus === '' ? 'done' : syncStatus}.${syncStatus === 'committed' ? ' Linked task checkboxes now match their status.' : syncStatus === 'linked' ? ' Tasks were linked; checkboxes already matched.' : ''}`
         : `Drafted and validated ${res.value.change}. Use "Validate & Sync Tasks" to create linked tasks and sync their checkboxes.`,
     );
   };

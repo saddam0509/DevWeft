@@ -1,6 +1,16 @@
 # DevWeft — project status
 
-**Latest (2026-12-19 — parallel worker guard, OpenSpec `parallel-worker-guard`):**
+**Latest (2026-12-20 — the architect plan drives dispatch, OpenSpec `architect-tiers`):**
+- `serve` now rebuilds the architecture plan when it launches a task whose role is `architect` or `reviewer`. The launch uses the task weight's ladder step and the active architect (primary, or the first available backup during a limit pause), and records one `architect-launch` event with tier, model, weight, step, `onBackup` and `handbackAt`.
+- The hand-back is automatic: the plan reads the recorded pauses at every launch, so once the pause ends the next launch uses the primary again. No timer, no restart and no second state.
+- A launch is refused and named, never guessed: `architecture-config-invalid` for a bad `architecture.json` and `no-architect-model` when no ladder key is listed. Every other role keeps the lease-owner or coder-chain choice.
+- `architecture.json` and the pause rows are read through one shared reader (`cli/architecture.ts`), used by both `architect status` and dispatch, so they judge the file the same way.
+- New CLI test proves the import conflict refusal and `--replace-conflicts` through `runCli` on a seeded install profile: refused text names the table, key and column, no store is left behind, and the opt-in replaces one row.
+- Docs: ARCHITECT-TIERS gains "What the plan does to real work", the controller delta gains the launch requirement and three scenarios, README row updated.
+- Checks (Linux): typecheck 0; lint 0/0 on 827 files; architect 9/9, CLI store recovery 3/3, serve dispatch 5/5; controller 132/132; serve/store suites 25/25; OpenSpec 68/68 strict.
+- Not done: a separate long-running architect process (the leased worker runs on the architect model; the controller stays the only launcher), Web/TUI plan view, owner Windows/macOS run, owner confirmation of the ladder keys.
+
+**Previous (2026-12-19 — parallel worker guard, OpenSpec `parallel-worker-guard`):**
 - New `src/workers/` port: `parseFileScope` reads declared files and globs from a task's in-scope text; `scopePathsOverlap`/`findScopeConflicts`/`admitScopeClaims` decide which ready tasks may run together; `classifyWorkerOutput` separates `working`, a real `needs-input` question and a `provider-stop` (a disguised limit is never a question).
 - The controller's leasing phase now checks the scope guard against the live holder row before any lease, so two tasks leased in the same tick cannot both claim one file. A wait stays `ready` and records one `scope-conflict {holderTaskId, path, holderPath}`; a task with no path in its scope behaves exactly as before.
 - `serve` records one `worker-needs-input` event per attempt for a real question; provider limits keep their own `provider-stop-detected` path.

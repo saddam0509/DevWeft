@@ -5,8 +5,8 @@
 // the role; the plan records when the primary is due back so the caller can
 // note it, and switches back as soon as the clock passes that time.
 import { familyForProvider } from './profiles.ts';
-import { pickModelForStep, stepForWeight, tierById } from './tiers.ts';
-import type { ArchitectureConfig, ModelStep, TaskWeight, TierDefinition } from './tiers.ts';
+import { classifyTaskWeight, pickModelForStep, stepForWeight, tierById } from './tiers.ts';
+import type { ArchitectureConfig, ModelStep, TaskSignals, TaskWeight, TierDefinition } from './tiers.ts';
 
 export interface PauseState {
   /** Account provider name, e.g. `anthropic`, or a provider family. */
@@ -193,5 +193,43 @@ export function planArchitecture(
     reviewer,
     statuses,
     note,
+  };
+}
+
+/** The launch decision for one architecture or review task. */
+export interface ArchitectChoice {
+  weight: TaskWeight;
+  step: ModelStep;
+  tierId: string;
+  /** The listed model key the task runs on. */
+  model: string;
+  onBackup: boolean;
+  /** Epoch ms when the primary architect is due back, or null. */
+  handbackAt: number | null;
+}
+
+/**
+ * Choose the model for one architecture or review task: the task weight picks
+ * the ladder step, and the active architect (primary, or a backup while the
+ * primary is limit-paused) supplies the tier. Returns null when no architect
+ * model is listed; the caller then refuses the launch instead of inventing a
+ * model. Pure: the caller passes the clock, the listed keys and the pauses.
+ */
+export function chooseArchitectModel(
+  config: ArchitectureConfig,
+  signals: TaskSignals,
+  input: ArchitectureInput,
+): ArchitectChoice | null {
+  const { weight } = classifyTaskWeight(signals);
+  const plan = planArchitecture(config, weight, input);
+  const active = plan.activeArchitect;
+  if (active === null || active.model === null) return null;
+  return {
+    weight,
+    step: plan.step,
+    tierId: active.tierId,
+    model: active.model,
+    onBackup: plan.onBackup,
+    handbackAt: plan.handbackAt,
   };
 }

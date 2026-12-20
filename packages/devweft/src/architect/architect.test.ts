@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  chooseArchitectModel,
   classifyTaskWeight,
   defaultArchitecture,
   detectStopSignal,
@@ -142,6 +143,46 @@ test('a limit-paused architect hands over to the backup, then comes back by itse
   assert.equal(returned.activeArchitect?.tierId, 'claude-code', 'the primary takes the role back');
   assert.equal(returned.handbackAt, null);
   assert.equal(returned.onBackup, false);
+});
+
+test('an architecture task takes the active architect and the weight step, with an automatic hand-back', () => {
+  const config = defaultArchitecture();
+  const available = config.tiers.flatMap((tier) => [tier.ladder.light, tier.ladder.standard, tier.ladder.deep]);
+  const pausedUntil = NOW + 60 * 60 * 1000;
+
+  const primary = chooseArchitectModel(config, { objective: 'Fix typo in README' }, {
+    now: NOW,
+    availableModels: available,
+  });
+  assert.equal(primary?.tierId, 'claude-code');
+  assert.equal(primary?.model, 'anthropic/claude-haiku-4-5', 'a typo uses the light step');
+  assert.equal(primary?.weight, 'trivial');
+  assert.equal(primary?.onBackup, false);
+  assert.equal(primary?.handbackAt, null);
+
+  const backup = chooseArchitectModel(config, { objective: 'Fix typo in README' }, {
+    now: NOW,
+    availableModels: available,
+    pauses: [{ provider: 'anthropic', pausedUntil }],
+  });
+  assert.equal(backup?.tierId, 'codex');
+  assert.equal(backup?.model, 'openai/gpt-5.5-mini');
+  assert.equal(backup?.onBackup, true);
+  assert.equal(backup?.handbackAt, pausedUntil);
+
+  const back = chooseArchitectModel(config, { objective: 'Fix typo in README' }, {
+    now: pausedUntil + 1,
+    availableModels: available,
+    pauses: [{ provider: 'anthropic', pausedUntil }],
+  });
+  assert.equal(back?.tierId, 'claude-code', 'the primary returns after the pause ends');
+  assert.equal(back?.handbackAt, null);
+
+  const none = chooseArchitectModel(config, { objective: 'Fix typo in README' }, {
+    now: NOW,
+    availableModels: [],
+  });
+  assert.equal(none, null, 'no listed architect model means no launch');
 });
 
 test('a model that is not listed is never chosen; the plan says so instead', () => {

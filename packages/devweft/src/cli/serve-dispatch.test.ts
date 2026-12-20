@@ -11,6 +11,8 @@ import { createSandboxBackend } from '../sandbox/index.ts';
 import { createLogger } from '../log/index.ts';
 import { createServeDispatcher, reconcileStartup } from './serve.ts';
 import type { ServeDispatcherOptions } from './serve.ts';
+import type { ArchitectureFile } from './architecture.ts';
+import { defaultArchitecture } from '../architect/index.ts';
 import type { Candidate } from '../models/index.ts';
 
 // M1-12 serve wiring: after startup reconciliation, serve dispatches eligible
@@ -42,6 +44,7 @@ process.exit(0);
 function setup(opts: {
   candidates?: Candidate[];
   repo?: string;
+  architecture?: () => ArchitectureFile;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dw-m112-serve-'));
   const store = openStore(join(dir, 'store.db'));
@@ -88,6 +91,7 @@ function setup(opts: {
     sandbox: createSandboxBackend(),
     checkoutProvider: createCheckoutProvider(),
     parentEnv: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8' },
+    ...(opts.architecture !== undefined ? { architecture: opts.architecture } : {}),
   };
   const dispatcher = createServeDispatcher(dispatcherOpts);
   return { dir, store, controller, repo, dispatcher, logger, fakeCli };
@@ -170,6 +174,79 @@ test('startup reconciliation runs before the first dispatch (gone worker frees t
     s.controller.tick();
     const results = await s.dispatcher.dispatchLeased();
     assert.equal(results.length, 1);
+    await s.dispatcher.shutdown();
+  } finally { closeAll(s); }
+});
+
+test('an architect task launches on the backup during a pause, then on the primary again', { skip: linuxOnly, timeout: 60000 }, async () => {
+  const claude = freeCandidate({
+    provider: 'anthropic', model: 'claude-haiku-4-5',
+    account: { id: 'acct-claude', signedIn: true },
+  });
+  const codex = freeCandidate({
+    provider: 'openai', model: 'gpt-5.5-mini',
+    account: { id: 'acct-codex', signedIn: true },
+  });
+  const s = setup({
+    candidates: [claude, codex],
+    architecture: () => ({ config: defaultArchitecture(), source: 'test', issues: [] }),
+  });
+  try {
+    s.store.upsertAccount({ id: 'acct-claude', provider: 'anthropic' });
+    s.store.upsertAccount({ id: 'acct-codex', provider: 'openai' });
+    const pausedUntil = Date.now() + 60 * 60 * 1000;
+    s.store.setLimitPause({ accountId: 'acct-claude', pausedUntil, resetSource: 'test' });
+
+    s.controller.createTask({ id: 'a1', projectId: 'p1', role: 'architect', objective: 'Fix typo in README', acceptanceCriteria: 'The typo is gone' });
+    s.controller.tick();
+    assert.ok(s.store.currentLease('a1'), 'the architect task is leased');
+    const first = await s.dispatcher.dispatchLeased();
+    assert.equal(first[0]?.outcome, 'launched');
+
+    const launches = () => s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'architect-launch');
+    const backupLaunch = launches().find((e) => e.taskId === 'a1');
+    assert.ok(backupLaunch, 'the architect launch is recorded');
+    const backupPayload = backupLaunch.payload as {
+      tier?: string; model?: string; step?: string; onBackup?: boolean; handbackAt?: number | null;
+    };
+    assert.equal(backupPayload.tier, 'codex');
+    assert.equal(backupPayload.model, 'openai/gpt-5.5-mini', 'a trivial task uses the light step');
+    assert.equal(backupPayload.step, 'light');
+    assert.equal(backupPayload.onBackup, true);
+    assert.equal(backupPayload.handbackAt, pausedUntil);
+
+    // The pause is gone (the clock passed it): the primary leads again.
+    s.store.clearLimitPause('acct-claude');
+    s.controller.createTask({ id: 'a2', projectId: 'p1', role: 'architect', objective: 'Fix typo in README', acceptanceCriteria: 'The typo is gone' });
+    s.controller.tick();
+    await s.dispatcher.dispatchLeased();
+    const primaryLaunch = launches().find((e) => e.taskId === 'a2');
+    assert.ok(primaryLaunch, 'the second architecture task is recorded');
+    const primaryPayload = primaryLaunch.payload as { tier?: string; onBackup?: boolean; handbackAt?: number | null };
+    assert.equal(primaryPayload.tier, 'claude-code');
+    assert.equal(primaryPayload.onBackup, false);
+    assert.equal(primaryPayload.handbackAt, null);
+    await s.dispatcher.shutdown();
+  } finally { closeAll(s); }
+});
+
+test('an architect task with no listed architect model is refused, never launched on a guess', { skip: linuxOnly, timeout: 60000 }, async () => {
+  const s = setup({
+    candidates: [freeCandidate({ provider: 'opencode', model: 'coding-free-fallback' })],
+    architecture: () => ({ config: defaultArchitecture(), source: 'test', issues: [] }),
+  });
+  try {
+    s.controller.createTask({ id: 'a1', projectId: 'p1', role: 'architect', objective: 'Design the schema', acceptanceCriteria: 'The schema is documented' });
+    s.controller.tick();
+    assert.ok(s.store.currentLease('a1'));
+    const results = await s.dispatcher.dispatchLeased();
+    assert.equal(results[0]?.outcome, 'refused');
+    assert.equal(results[0]?.reason, 'no-architect-model');
+    assert.equal(
+      s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'architect-launch').length,
+      0,
+      'no worker was started',
+    );
     await s.dispatcher.shutdown();
   } finally { closeAll(s); }
 });

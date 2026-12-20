@@ -28,8 +28,9 @@ export type {
   TaskWeightVerdict,
   TierDefinition,
 } from './tiers.ts';
-export { planArchitecture } from './failover.ts';
+export { chooseArchitectModel, planArchitecture } from './failover.ts';
 export type {
+  ArchitectChoice,
   ArchitectureInput,
   ArchitecturePlan,
   PauseState,

@@ -64,7 +64,7 @@ and macOS runs are open.
 - [x] 7.5 A refused import removes the fresh target, so nothing half-written remains
 - [x] 7.6 `cli/store.ts`: flag, clear refusal text, JSON `{error, conflicts}`; help updated
 - [x] 7.7 Proof: `store/recovery.test.ts` "import refuses a row that would replace existing data, and reports it"
-- [ ] 7.8 Proof: the same conflict through the CLI (`store-recovery.test.ts`) — follow-up; the CLI text path is exercised for the success case
+- [x] 7.8 Proof: the same conflict through the CLI, refused text and `--replace-conflicts`, in `cli/store-recovery.test.ts`
 
 ## 8. Real serve start restores a damaged store
 
@@ -84,16 +84,24 @@ and macOS runs are open.
 ## 10. Verification
 
 - [x] 10.1 `npm run typecheck` exit 0 after the change
-- [x] 10.2 `node --test` for `architect/architect.test.ts`, `store/recovery.test.ts`, `cli/store-recovery.test.ts`, `cli/serve-recovery-start.test.ts`
-- [x] 10.3 `openspec validate architect-tiers --strict` valid; `--all --strict` 67/67
-- [x] 10.4 Lint: `oxlint --deny-warnings packages/*/src scripts` 0 warnings, 0 errors on 821 files
+- [x] 10.2 `node --test` for `architect/architect.test.ts`, `store/recovery.test.ts`, `cli/store-recovery.test.ts`, `cli/serve-recovery-start.test.ts`, `cli/serve-dispatch.test.ts`
+- [x] 10.3 `openspec validate architect-tiers --strict` valid; `--all --strict` 68/68
+- [x] 10.4 Lint: `oxlint --deny-warnings packages/*/src scripts` 0 warnings, 0 errors on 826 files
 - [ ] 10.5 Windows and macOS run by the owner (no result yet)
 - [ ] 10.6 Owner confirms or edits the ladder model keys in `architecture.json`
 
+## 11. Dispatch uses the plan (follow-up, 2026-12-20)
+
+- [x] 11.1 Pure `chooseArchitectModel(config, signals, input)`: weight picks the step, the active architect (primary or backup) picks the tier, null when nothing is listed; proof `architect/architect.test.ts`
+- [x] 11.2 Read `architecture.json` and the current pauses through one shared reader (`cli/architecture.ts`), used by `architect status` and by serve dispatch
+- [x] 11.3 `serve` launch for `architect`/`reviewer` tasks uses the plan, records one `architect-launch` event (tier, model, weight, step, onBackup, handbackAt) and refuses an invalid file or an unlisted model (`architecture-config-invalid`, `no-architect-model`); proof `cli/serve-dispatch.test.ts` (backup launch, primary after the pause, no-model refusal)
+- [x] 11.4 A launch stays on the lease-owner/coder-chain path for every other role
+- [x] 11.5 Docs: `docs/operations/ARCHITECT-TIERS.md` "What the plan does to real work"; controller delta requirement and scenarios; README row
+
 ## Open follow-ups (not required for this change to work)
 
-- Launch a real architect agent per phase from the plan (today the plan and the
-  pause are wired; the architect role remains the lease holder's role).
+- Start a long-running architect process of its own (today the leased worker
+  runs on the architect model; the controller remains the only launcher).
 - Add the same plan to the Web and TUI surfaces.
 - A per-provider reset cache instead of writing `limit_pauses` for every
   detected stop (the write is already once per attempt).

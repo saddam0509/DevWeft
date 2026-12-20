@@ -14,7 +14,9 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
-import { detectStopSignal, providerMatchesFamily } from '../architect/index.ts';
+import { chooseArchitectModel, detectStopSignal, providerMatchesFamily } from '../architect/index.ts';
+import { pausesFromStore, readArchitectureFile } from './architecture.ts';
+import type { ArchitectureFile } from './architecture.ts';
 import { classifyWorkerOutput } from '../workers/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { acquireControllerLock, checkStore, openStoreWithRecovery } from '../store/index.ts';
@@ -311,6 +313,15 @@ export interface ServeDispatcherOptions {
    * today's lease-owner resolution, untouched.
    */
   roles?: (() => RolesConfig) | undefined;
+  /**
+   * Architect tiers (architect-tiers): read `architecture.json` and the
+   * recorded pauses at each dispatch. When supplied, a task whose role is
+   * `architect` or `reviewer` launches on the active architect's model for
+   * the task's weight; the hand-back to the primary follows the clock. An
+   * invalid file or no listed architect model refuses the launch and names
+   * the reason. Absent ⇒ today's lease-owner resolution, untouched.
+   */
+  architecture?: (() => ArchitectureFile) | undefined;
   /** Project repository paths. A leased task without one is not launched. */
   repositories: Record<string, string>;
   definitions?: AgentCliDefinition[];
@@ -780,11 +791,9 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // active coder model instead; a blocked chain refuses the launch
     // naming the role. The lease owner (fencing) is unchanged in every
     // case, and an empty chain keeps today's resolution exactly.
-    const ownerParts = lease.owner.split('/');
     const candidatesAtDispatch = candidatesNow();
-    let candidate = candidatesAtDispatch.find(
-      (c) => c.provider === ownerParts[0] && c.model === ownerParts[1],
-    ) ?? candidatesAtDispatch[0];
+    const byKey = new Map(candidatesAtDispatch.map((c) => [`${c.provider}/${c.model}`, c]));
+    let candidate: Candidate | undefined = byKey.get(lease.owner) ?? candidatesAtDispatch[0];
     if (options.roles) {
       const coder = assignmentFor(options.roles(), 'coder');
       if (coder.enabled && coder.chain.length > 0) {
@@ -807,12 +816,83 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           });
           return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-eligible-candidate' };
         }
-        const slash = key.indexOf('/');
-        const chosen = candidatesAtDispatch.find(
-          (c) => c.provider === key.slice(0, slash) && c.model === key.slice(slash + 1),
-        );
+        const chosen = byKey.get(key);
         if (chosen) candidate = chosen;
       }
+    }
+    // architect-tiers: architecture and review work run on the active
+    // architect (primary, or a backup while the primary is limit-paused)
+    // and on the ladder step for the task's weight. The plan is rebuilt
+    // at each dispatch from the recorded pauses, so the hand-back to the
+    // primary happens by itself once the pause ends — no timer, no second
+    // store of state.
+    const taskRole = row.role;
+    if ((taskRole === 'architect' || taskRole === 'reviewer') && options.architecture) {
+      const plan = options.architecture();
+      if (plan.issues.length > 0) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: {
+            token: lease.token,
+            attempt: row.attempt ?? 1,
+            reason: 'architecture-config-invalid',
+            role: taskRole,
+            detail: plan.issues.join('; '),
+          },
+        });
+        return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'architecture-config-invalid' };
+      }
+      const asStrings = (value: unknown): string[] =>
+        Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+      const at = now();
+      const choice = chooseArchitectModel(
+        plan.config,
+        {
+          objective: row.objective,
+          acceptanceCriteria: row.acceptanceCriteria,
+          selectedSkills: asStrings(row.selectedSkills),
+          dependencies: asStrings(row.dependencies),
+          attempt: row.attempt,
+        },
+        {
+          now: at,
+          availableModels: [...byKey.keys()],
+          pauses: pausesFromStore(store, at),
+        },
+      );
+      if (choice === null) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-architect-model', role: taskRole },
+        });
+        return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-architect-model' };
+      }
+      // The plan only returns a key it was given, so this lookup holds; a
+      // missing entry still falls to the shared no-candidate refusal below.
+      candidate = byKey.get(choice.model);
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId,
+        kind: 'architect-launch',
+        actor: 'scheduler',
+        payload: {
+          token: lease.token,
+          attempt: row.attempt ?? 1,
+          role: taskRole,
+          tier: choice.tierId,
+          model: choice.model,
+          weight: choice.weight,
+          step: choice.step,
+          onBackup: choice.onBackup,
+          handbackAt: choice.handbackAt,
+        },
+      });
     }
     if (!candidate) {
       store.appendEvent({
@@ -5963,6 +6043,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       candidates: () => activeHandler.currentCandidates(),
       // M9-04: the coder role chain chooses the launch model per attempt.
       roles: () => activeHandler.currentRoles(),
+      // architect-tiers: architecture and review tasks launch on the plan.
+      architecture: () => readArchitectureFile(join(roots.config, 'architecture.json')),
       repositories,
       definitions: injected.definitions ?? defaultDefinitions,
       ...(registryResolveAgents !== undefined

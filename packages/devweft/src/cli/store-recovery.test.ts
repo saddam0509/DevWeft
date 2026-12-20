@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBackup, openStore } from '../store/index.ts';
@@ -111,6 +111,53 @@ test('store check, compact, export and import work from the CLI', async () => {
     assert.equal((await runCli(['--home', freshHome, 'store', 'check', '--json'], checkFresh.io)).code, 0, checkFresh.err.join(''));
     const freshReport = JSON.parse(checkFresh.out.join('')) as { counts: { tasks: number } };
     assert.equal(freshReport.counts.tasks, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('store import refuses a conflicting row and replaces it only with --replace-conflicts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-cli-import-conflict-'));
+  try {
+    const sourceHome = join(dir, 'source');
+    const source = openStore(join(sourceHome, 'data', 'devweft.db'));
+    source.insertTask({ id: 't1', projectId: 'p1', status: 'ready' });
+    source.close();
+
+    const exportDir = join(dir, 'export');
+    const exportRun = io();
+    assert.equal((await runCli(['--home', sourceHome, 'store', 'export', exportDir], exportRun.io)).code, 0, exportRun.err.join(''));
+
+    // Migration 28 seeds the built-in install profiles. Change one exported
+    // profile so the import would replace the seeded row with other data.
+    const profiles = join(exportDir, 'data', 'install_profiles.jsonl');
+    const rows = readFileSync(profiles, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const essential = rows.find((row) => row.id === 'essential');
+    assert.ok(essential, 'the export holds the seeded essential profile');
+    essential.name = 'Essential (owner copy)';
+    writeFileSync(profiles, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+    // Default: the whole import is refused before any write.
+    const targetHome = join(dir, 'target');
+    const targetDb = join(targetHome, 'data', 'devweft.db');
+    const refused = io();
+    assert.equal((await runCli(['--home', targetHome, 'store', 'import', exportDir], refused.io)).code, 1);
+    assert.match(refused.err.join(''), /refused: \d+ row\(s\) would replace data already in the store/);
+    assert.match(refused.err.join(''), /install_profiles .*differs in: name/);
+    assert.match(refused.err.join(''), /pass --replace-conflicts to replace these rows/);
+    assert.equal(existsSync(targetDb), false, 'a refused import leaves no store behind');
+
+    // The explicit opt-in replaces the row and reports it.
+    const replaced = io();
+    const replacedRes = await runCli(['--home', targetHome, 'store', 'import', exportDir, '--replace-conflicts'], replaced.io);
+    assert.equal(replacedRes.code, 0, replaced.err.join(''));
+    assert.match(replaced.out.join(''), /replaced: 1 row\(s\) with --replace-conflicts/);
+    const reopened = openStore(targetDb);
+    assert.equal(reopened.getInstallProfile('essential')?.name, 'Essential (owner copy)');
+    reopened.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,5 +1,15 @@
 # DevWeft — session handover
 
+## 2026-12-20 — the architect plan drives real dispatch
+- `architect/failover.ts` gains pure `chooseArchitectModel(config, taskSignals, {now, availableModels, pauses})`: weight picks the ladder step, the active architect (primary, else first available backup) picks the tier, and null means no listed model.
+- New `cli/architecture.ts` holds `readArchitectureFile` and `pausesFromStore`; `cli/architect.ts` and serve dispatch both use it.
+- `ServeDispatcherOptions.architecture` is wired in `runServe` to read `<config>/architecture.json` per dispatch. An `architect`/`reviewer` task launches on the chosen model and records `architect-launch {tier, model, weight, step, onBackup, handbackAt}`. Refusals: `architecture-config-invalid` and `no-architect-model` (a missing candidate falls to the shared `no-candidate` refusal). Other roles unchanged.
+- Hand-back is automatic by construction: pauses are read at each launch, so a passed pause no longer hides the primary. No timer or extra state.
+- New proof: `architect/architect.test.ts` (choice, backup, return, no model), `cli/serve-dispatch.test.ts` (backup launch, primary after pause, no-model refusal), `cli/store-recovery.test.ts` (CLI import conflict refused then replaced with `--replace-conflicts`).
+- Docs: ARCHITECT-TIERS "What the plan does to real work" and updated gaps; controller spec delta requirement with three scenarios; tasks 7.8 and section 11; README; status.
+- Checks: typecheck 0; lint 0/0 on 827 files; architect 9/9; CLI store recovery 3/3; serve dispatch 5/5; controller 132/132; OpenSpec `--all --strict` 68/68.
+- Open: separate architect process, Web/TUI plan view, owner Windows/macOS run, owner confirmation of ladder keys.
+
 ## 2026-12-19 — parallel worker guard
 - New `src/workers/{scope,states,index}.ts`: declared file scope parsed from a task's in-scope text (paths, globs, Windows separators), overlap detection, deterministic admission, and worker-state classification where a provider limit beats a question.
 - `controller.ts` phase 4 checks the scope guard against the live holder row before leasing; a wait stays `ready` and records one `scope-conflict` event. No path in scope means no change from today.

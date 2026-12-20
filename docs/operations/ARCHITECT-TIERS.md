@@ -91,6 +91,26 @@ the deep model.
 A pause is stored in `limit_pauses` for the matching account, so a restart keeps
 it. `devweft quota` shows the same pause.
 
+## What the plan does to real work
+
+`serve` rebuilds the plan when it launches a task whose role is `architect` or
+`reviewer`. The launch uses:
+
+- the task's weight, from its stored objective, acceptance criteria, skills,
+  dependencies and attempt count, to pick the ladder step;
+- the active architect, primary or backup, as the model family;
+- the listed candidate for that model key, so an unlisted key is never started.
+
+Each such launch records one `architect-launch` event with the tier, model,
+weight, step, `onBackup` and `handbackAt`. The paused primary is read from
+`limit_pauses` at every launch, so once the reset passes the next launch uses the
+primary again with no timer and no restart. That is the automatic hand-back.
+
+A launch is refused, not guessed, when `architecture.json` is invalid
+(`architecture-config-invalid`) or no architect model is listed
+(`no-architect-model`). The task stays leased and the event names the reason.
+Other roles keep the lease-owner or coder-chain model choice.
+
 ## How a provider stop is recognised
 
 The detector reads worker output lines. It knows these published messages:
@@ -132,7 +152,9 @@ devweft architect status --json                # machine-readable plan
 
 After a real limit, `devweft quota` shows the paused account and
 `devweft events` shows one `provider-stop-detected` event with the evidence
-line.
+line. When architecture or review work launches, one `architect-launch` event
+names the tier (primary or backup), the model, the weight, the step and the
+hand-back time.
 
 ## Store import conflicts
 
@@ -144,8 +166,9 @@ refused import leaves no store behind.
 
 ## Limits and current gaps
 
-- The plan and the pause are wired. Launching a separate architect agent from
-  the plan is a later change; the architect role is still the lease holder's.
+- The plan chooses the launch model for architecture and review tasks. It does
+  not start a separate long-running architect process: the leased worker runs
+  on the architect model.
 - The Web and TUI do not show the plan yet.
 - Weight classification is a heuristic. It never blocks work; add a `critical`
   label to raise a task by hand.

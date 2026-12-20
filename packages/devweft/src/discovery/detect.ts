@@ -581,12 +581,16 @@ export function createLoopbackHttpProbe(): HttpProbe {
   };
 }
 
-function firstLinePath(stdout: string): string | null {
-  for (const line of stdout.split(/\r?\n/)) {
-    const t = line.trim();
-    if (t) return t;
+function firstLinePath(stdout: string, platform: NodeJS.Platform = process.platform): string | null {
+  const lines = stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return null;
+  if (platform === 'win32') {
+    // Prefer runnable Windows binaries/shims (.exe, .cmd, .bat) over
+    // extensionless POSIX npm wrappers returned first by where.exe (WIN-06).
+    const exe = lines.find((l) => /\.(exe|cmd|bat|com)$/i.test(l));
+    if (exe) return exe;
   }
-  return null;
+  return lines[0] ?? null;
 }
 
 /**

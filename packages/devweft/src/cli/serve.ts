@@ -5886,6 +5886,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   // custom endpoints (loopback only — unchanged).
   const dispatchOpts = options.dispatch;
   if (dispatchOpts !== null) {
+    // Refresh device profile BEFORE initial discovery scan so cached discovery
+    // never serves placeholder 0 cores / 0 GB on first boot (WIN-05).
+    await activeHandler.refreshDiscoveryDevice();
     const snapshot = activeHandler.discoveryService().cached() ?? (await activeHandler.discoveryService().scan(false));
     const opencodePath = resolveCliCommand('opencode');
     // Seed discovered agents at the level this host can actually run: L1

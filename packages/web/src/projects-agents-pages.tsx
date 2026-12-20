@@ -84,7 +84,7 @@ export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, o
     setProjects(res.projects);
     const entries = await Promise.all(res.projects.map(async (p) => {
       const t = await listTasks(p.id);
-      return [p.id, t.ok ? t.value : null] as const;
+      return [p.id, t.ok ? t.value.rows : null] as const;
     }));
     setLists(Object.fromEntries(entries));
   }, []);
@@ -182,6 +182,8 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
   const [files, setFiles] = useState<FilesTabState | null>(null);
   const filesLoadedFor = useRef<string | null>(null);
 
+  const toast = useCallback((text: string) => { onToast?.(text); }, [onToast]);
+
   const loadFiles = useCallback(async (after: string | null) => {
     setFiles((prev) => prev ?? {
       loading: true, entries: [], truncated: false, nextCursor: null, error: null,
@@ -275,7 +277,8 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
     onFileRequestSpent?.();
   }, [tab, initialFilePath, selectFile, onFileRequestSpent]);
 
-  const toast = useCallback((text: string) => { onToast?.(text); }, [onToast]);
+  // Toast callback is declared above loadFiles so openInEditor captures it cleanly.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const loadRemote = useCallback(async () => {
     setRemoteLoading(true);

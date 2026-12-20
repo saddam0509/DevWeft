@@ -1849,7 +1849,7 @@ function TasksView({
       if (next === null) {
         // Esc close (tasks-view.ts onKeyDown): refocus the ⋯ button.
         requestAnimationFrame(() => {
-          document.querySelector(`[data-lc-menu-for="${task.id}"]`)?.focus();
+          document.querySelector<HTMLElement>(`[data-lc-menu-for="${task.id}"]`)?.focus();
         });
       }
       return next;

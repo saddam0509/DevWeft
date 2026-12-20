@@ -32,11 +32,12 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 function defaultRunner(binary: string, args: string[], options?: ListingRunOptions): Promise<ListingRunResult> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  // On Windows the .cmd shim hangs when invoked by its full quoted path, so
-  // let cmd.exe resolve the bare name through PATHEXT instead.
-  const useShell = process.platform === 'win32';
+  // On Windows invoke cmd.exe explicitly with an argv array (shell: false) so
+  // PATHEXT resolves .cmd shims cleanly without triggering Node DEP0190 (WIN-06).
+  const file = process.platform === 'win32' ? 'cmd.exe' : binary;
+  const argv = process.platform === 'win32' ? ['/d', '/s', '/c', binary, ...args] : args;
   return new Promise((resolvePromise) => {
-    execFile(binary, args, { timeout: timeoutMs, windowsHide: true, shell: useShell }, (error, stdout, stderr) => {
+    execFile(file, argv, { timeout: timeoutMs, windowsHide: true, shell: false }, (error, stdout, stderr) => {
       if (error) {
         const err = error as NodeJS.ErrnoException & { killed?: boolean; signal?: string };
         const status = typeof err.code === 'number' ? err.code : err.killed ? 124 : 1;

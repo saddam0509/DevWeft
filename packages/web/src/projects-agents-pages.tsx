@@ -50,6 +50,7 @@ import { LeadershipView } from './leadership-view.ts';
 import type { PagerPageSize } from './pager.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
+import { ReleaseReadinessPanel } from './release-lifecycle.tsx';
 
 export interface ProjectsPageProps {
   projectId: string;
@@ -465,6 +466,7 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
       disconnectConfirm={disconnectConfirm}
       now={now}
       files={files ?? undefined}
+      readiness={<ReleaseReadinessPanel projectId={project.id} />}
       onFilesOpenTask={(taskId) => {
         if (onOpenTask) onOpenTask(taskId);
         else toast(`Open task ${taskId} from the Tasks view.`);

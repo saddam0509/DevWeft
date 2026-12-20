@@ -338,3 +338,31 @@ Priority-recovery review passed 131 watchdog tests, including isolated planner a
 - TUI palette confirm parses a trailing weight token (e.g. `architect heavy`); pressing `w` in the overlay cycles weight and refetches.
 - Web Architect plan panel has a weight selector that refetches with `?weight=`.
 - Tests: 5/5 architecture-route, 4/4 TUI architecture, 3/3 Web architecture-view pass; typecheck clean.
+
+### 2026-12-20 UX audit R&D batch (branch feat/ux-audit-rnd-ideation)
+
+- OpenSpec changes: `webui-live-bugfixes-and-dev-proxy` (tasks complete), `project-open-and-workspace-resume`, `guided-onboarding-and-plain-ux`, `tui-mouse-support`, `ai-requirements-chat-and-spec-pipeline`, `default-quality-stack-and-deploy-lifecycle`. `openspec validate --all --strict`: 76 passed, 0 failed.
+- Delivered: local-scope `GET /v1/fs/browse` + Web Register-project folder browser + TUI `Open project` overlay; `devweft start [--no-open] [--tui] [--project]` writing a fresh one-time UI URL; TUI SGR mouse support (`--no-mouse`, `DEVWEFT_TUI_MOUSE=0`) with hit-testing and overlay close; store migration 30 (`ideation_sessions`, `ideation_messages`); `packages/devweft/src/ideation/` (OpenAI/Anthropic/native-CLI adapters, free-only policy refusal, BRS export with traversal/overwrite guards, OpenSpec scaffold+strict validate, sync reuse) wired on `/v1/ideation/*`; Web **Idea & Spec** section (23 sections) and TUI `idea` overlay; read-only `GET /v1/projects/:id/readiness` + Release & Deploy Readiness panel; default quality stack (OpenSpec + Graphify when present + Ponytail + approved skills) composed into `buildTaskPrompt`.
+- Verified: `node scripts/typecheck.ts` EXIT 0; `packages/web` build EXIT 0; new unit/route tests 19 pass + browse 5 pass + TUI model/palette/mouse/app suites pass; Web sections/dashboard/palette/projects tests 19 pass. Live Windows check with `DEVWEFT_HOME` temp: `devweft start --no-open --json` spawned serve and printed URL, UI root 200 with session cookie, `GET /v1/fs/browse` 200, `POST /v1/projects` 201, readiness JSON correct (`autoDeploy:false`), ideation paid 403 `policy-refused`, free 201, BRS export 200, traversal slug 400, invalid draft 422 with zero syncs.
+- Not yet verified live: interactive TUI PTY (mouse, `idea` overlay, `Open project`), Chromium click-through of Idea & Spec / Register project / readiness / onboarding, and OpenSpec CLI validation + valid draft sync on this machine (`spawn openspec ENOENT`). Remaining unticked tasks: project-open 1.4, guided 1.4, tui-mouse 1.4, ideation 1.6, default 1.4.
+
+### 2026-12-20 live Windows E2E verification (interactive TUI + Web UI)
+
+- Fixed during live verification:
+  - `devweft start` cold-start wait raised from 15 s to 30 s (first-run seeding took ~12 s and the launcher reported failure while the controller was still starting).
+  - `validateOpenSpecDefault` now runs through the shell on Windows so npm's `openspec.cmd` shim resolves (`spawn openspec ENOENT` fixed); `openspec validate <slug> --strict` now passes live.
+  - Web Register/Open project modal moved outside the topbar `<header>`; its backdrop-filter created a containing block that anchored the fixed modal above the viewport.
+  - Dashboard "Start from an idea" now always opens Idea & Spec (previously redirected to Setup when no model was configured).
+  - Idea & Spec panel adds a provider/model catalogue picker, honest sync-status text, and a note that task sync refuses a dirty Git working tree.
+  - TUI Tasks empty view now shows quick-start hints; tree empty state shows the same hints.
+- Live verified on Windows with a disposable Git+OpenSpec repo and a loopback mock OpenAI endpoint:
+  - TUI in a real PTY (111x56): mouse click on the Tasks tab switched views; `Open project` palette action opened the folder browser with roots and repo markers; `Idea & Spec chat` listed sessions, opened a chat, sent a message and displayed the mock reply; `q` exited, cleaned up mouse mode and returned the shell prompt; Tasks empty view showed quick-start hints.
+  - Web UI in Chromium: fresh-home Overview showed Start here cards and setup banner; Start from an idea opened Idea & Spec; started a chat, sent a message and saw the mock reply; Save as BRS wrote `docs/requirements/web-idea.md`; Draft OpenSpec scaffolded and strict validation passed; Validate & Sync Tasks returned 200 (noop when no task status changed; dirty-tree refusal shown honestly before committing drafted files); Register project modal is centred in the viewport and browses roots (`D:\`); Project Detail shows Release & deploy readiness with real gates and `autoDeploy:false`; only console error was the expected 409 from the dirty-tree refusal.
+  - `devweft start --no-open --json` started a controller and printed a one-time UI URL on first run; `start` reused the running controller on second run.
+- Checks: typecheck clean; web build OK; openspec validate --all --strict clean; targeted devweft/web/TUI tests pass (one timing-sensitive app test `D-2` failed once under full-file run and passed alone). All six UX changes now have every task ticked; archive after review.
+
+### 2026-12-20 task sync links and updates created tasks
+
+- `POST /v1/ideation/sessions/:id/draft-openspec` with `sync: true` now reads dotted-decimal `tasks.md` items and creates or links one controller task per item (id `<slug>-<item-id>`, linked to the change and `specItemId`). Existing unlinked tasks with that id are linked; linked task titles update from `tasks.md`; checkbox state still commits through `specSync`.
+- Response carries `tasks.created` and `tasks.updated`; Web Idea & Spec shows created/updated counts and honest checkbox-sync status.
+- Focused test `packages/devweft/src/ideation/ideation.test.ts` covers task creation/linking, title update, and a committed checkbox update from task status.

@@ -35,6 +35,8 @@ export function DashboardView({
   onOpenTask,
   onViewTasksInState,
   onOpenSetupStep,
+  onOpenProject,
+  onStartIdea,
   setupBanner,
 }: {
   /** Selected project for the workstream table ('' = none). */
@@ -52,6 +54,10 @@ export function DashboardView({
    * (design D5 — applying the filter on load is a follow-up task).
    */
   onViewTasksInState?: (state: string) => void;
+  /** Open the folder-browsing Open / Register project modal (guided-onboarding-and-plain-ux). */
+  onOpenProject?: () => void;
+  /** Open the AI Requirements & Idea Chat panel (ai-requirements-chat-and-spec-pipeline). */
+  onStartIdea?: () => void;
   /**
    * First-run setup banner (M10-03): non-null only when discovery
    * reports no usable provider (pure decision in `setup-model.ts`,
@@ -182,13 +188,57 @@ export function DashboardView({
           <div className="setup-banner panel" role="status" aria-label="Finish setup">
             <p>
               <strong>No working model setup yet.</strong> Run the guided setup to connect a
-              free model on this machine — it takes a couple of minutes and needs no CLI.
+              free or paid AI provider on this machine — takes a couple of minutes.
             </p>
             <button type="button" className="btn btn-primary" onClick={setupBanner.onOpenSetup}>
               Start guided setup
             </button>
           </div>
         ) : null}
+        {(projectId === '' || setupBanner) ? (
+          <section className="panel" aria-label="Start here" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+            <h3 style={{ margin: '0 0 var(--space-2)' }}>Start here</h3>
+            <p className="note" style={{ margin: '0 0 var(--space-3)' }}>
+              DevWeft covers the full loop: Idea &amp; BRS → OpenSpec → Build → Test &amp; Review → Deploy. You can start at any step.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 'var(--space-3)' }}>
+              <div className="panel" style={{ padding: 'var(--space-3)' }}>
+                <strong>1. Discuss an idea</strong>
+                <p className="note" style={{ margin: '6px 0 10px' }}>Chat with any AI (free or paid), save a BRS/PRD doc, and draft an OpenSpec change.</p>
+                {onStartIdea ? (
+                  <button type="button" className="btn btn-primary" onClick={onStartIdea}>Start from an idea</button>
+                ) : null}
+              </div>
+              <div className="panel" style={{ padding: 'var(--space-3)' }}>
+                <strong>2. Open existing work</strong>
+                <p className="note" style={{ margin: '6px 0 10px' }}>Browse folders to resume any Git repository, OpenSpec change, or existing project.</p>
+                {onOpenProject ? (
+                  <button type="button" className="btn btn-secondary" onClick={onOpenProject}>Open existing project</button>
+                ) : null}
+              </div>
+              <div className="panel" style={{ padding: 'var(--space-3)' }}>
+                <strong>3. Connect an AI provider</strong>
+                <p className="note" style={{ margin: '6px 0 10px' }}>Use OmniRoute, OpenCode, Claude, Codex, Gemini, Ollama, or your own API key (free-only by default).</p>
+                {onOpenSetupStep ? (
+                  <button type="button" className="btn btn-secondary" onClick={() => onOpenSetupStep('detect')}>Set up AI provider</button>
+                ) : null}
+              </div>
+            </div>
+          </section>
+        ) : (
+          <nav className="panel" aria-label="Project lifecycle" style={{ padding: 'var(--space-3)', marginBottom: 'var(--space-3)', display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', alignItems: 'center' }}>
+            <strong style={{ fontSize: 'var(--text-sm)' }}>Lifecycle:</strong>
+            {onStartIdea ? <button type="button" className="btn btn-ghost" onClick={onStartIdea}>1. Idea &amp; BRS</button> : <span className="chip">1. Idea &amp; BRS</span>}
+            <span aria-hidden="true">→</span>
+            <span className="chip">2. OpenSpec</span>
+            <span aria-hidden="true">→</span>
+            {onViewTasksInState ? <button type="button" className="btn btn-ghost" onClick={() => onViewTasksInState('running')}>3. Build ({data.taskCounts.running ?? '—'})</button> : <span className="chip">3. Build</span>}
+            <span aria-hidden="true">→</span>
+            {onViewTasksInState ? <button type="button" className="btn btn-ghost" onClick={() => onViewTasksInState('awaiting-review')}>4. Review ({data.taskCounts['awaiting-review'] ?? '—'})</button> : <span className="chip">4. Review</span>}
+            <span aria-hidden="true">→</span>
+            <span className="chip">5. Deploy (human-approved)</span>
+          </nav>
+        )}
         {source === 'fixture' ? (
           <p className="fixture-banner" role="status">
             <FlaskConical size={16} aria-hidden="true" />

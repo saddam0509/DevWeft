@@ -35,6 +35,7 @@ const ACTION_LABELS: Record<PaletteActionId, string> = {
 export const SECTION_LABELS: Record<SectionId, string> = {
   dashboard: 'Overview',
   projects: 'Projects',
+  idea: 'Idea & Spec',
   agents: 'Agents',
   tasks: 'Tasks',
   providers: 'Providers',

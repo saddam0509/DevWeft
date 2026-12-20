@@ -44,6 +44,7 @@ import { runLearnCommand } from './learn.ts';
 import { runLearningPathsCommand } from './learning-paths.ts';
 import { runQuotaCommand } from './quota.ts';
 import { runTuiCommand } from './tui.ts';
+import { runStartCommand } from './start.ts';
 import { DEFAULT_MISSION_PACKS_DIR, ensureBundledMissionPacks } from './missions-install.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
 import { runSetupCommand, SETUP_USAGE } from './setup.ts';
@@ -107,6 +108,8 @@ Commands:
   pack list|storage|install --from <dir>|remove <id>|clean [--apply]|enable <id>|disable <id>  local pack lifecycle (R-Q02)
   profile list|show <id>|apply <id>|edit custom ...  install profiles: plan, apply and custom preview (R-Q05)
   learn paths                  list the five built-in learning paths with honest availability (read-only)
+  start [--tui] [--no-open] [--project <id>]
+                             one-command launch: reuse or start the controller, print a fresh Web UI URL
   tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
@@ -758,6 +761,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017/018; R-U02b): the same registry
       // routes the hub/TUI consume; never a direct store read.
       const code = await runAgentsCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'start': {
+      // guided-onboarding-and-plain-ux: one-command launch.
+      const code = await runStartCommand({ roots, args, json, host, port, signal: io.signal }, io);
       return { code };
     }
     case 'tui': {

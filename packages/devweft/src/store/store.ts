@@ -988,6 +988,34 @@ CREATE TABLE learning_path_goal (
 ) STRICT;
 `;
 
+/**
+ * Schema version 30 (ai-requirements-chat-and-spec-pipeline): persistent
+ * multi-turn requirements chat sessions and their messages.
+ */
+const MIGRATION_30_SQL = `
+CREATE TABLE ideation_sessions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT,
+  title TEXT NOT NULL,
+  adapter TEXT NOT NULL,
+  model TEXT NOT NULL,
+  base_url TEXT,
+  command TEXT,
+  cost_class TEXT NOT NULL,
+  policy TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE ideation_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES ideation_sessions(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX ideation_messages_session ON ideation_messages(session_id, id);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -1039,6 +1067,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 28, sql: MIGRATION_28_SQL },
   // learning-path-catalogue: the single learner goal row (migration 29).
   { version: 29, sql: MIGRATION_29_SQL },
+  // ai-requirements-chat-and-spec-pipeline: durable ideation sessions + messages (migration 30).
+  { version: 30, sql: MIGRATION_30_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1482,6 +1512,41 @@ interface SkillAgentPathDbRow {
 }
 
 /** The durable store port (ADR-017). Open with `openStore`. */
+/** Ideation chat session row (ai-requirements-chat-and-spec-pipeline, migration 30). */
+export interface IdeationSessionRow {
+  id: string;
+  projectId: string | null;
+  title: string;
+  adapter: string;
+  model: string;
+  baseUrl: string | null;
+  command: string | null;
+  costClass: string;
+  policy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateIdeationSessionInput {
+  id: string;
+  projectId?: string | null;
+  title?: string;
+  adapter: string;
+  model: string;
+  baseUrl?: string | null;
+  command?: string | null;
+  costClass: string;
+  policy: string;
+}
+
+export interface IdeationMessageRow {
+  id: number;
+  sessionId: string;
+  role: string;
+  content: string;
+  createdAt: number;
+}
+
 export interface Store {
   /** Recorded schema version (the `schema_version` table maximum). */
   schemaVersion(): number;
@@ -2106,6 +2171,12 @@ export interface Store {
   /** Every recorded agent skill path row. */
   listSkillAgentPaths(): StoredSkillAgentPath[];
   close(): void;
+  // --- Ideation chat persistence (ai-requirements-chat-and-spec-pipeline, migration 30) ---
+  createIdeationSession(input: CreateIdeationSessionInput): IdeationSessionRow;
+  getIdeationSession(id: string): IdeationSessionRow | null;
+  listIdeationSessions(): IdeationSessionRow[];
+  addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
+  listIdeationMessages(sessionId: string): IdeationMessageRow[];
 }
 
 function toLease(row: LeaseRow): Lease {
@@ -5755,6 +5826,87 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
          ON CONFLICT(id) DO UPDATE SET path_id = excluded.path_id, updated_at = excluded.updated_at`,
       ).run(pathId, ts);
       return { pathId, updatedAt: ts };
+    },
+
+    createIdeationSession(input: CreateIdeationSessionInput): IdeationSessionRow {
+      assertOpen();
+      if (!input.id || !input.adapter || !input.model) throw new StoreError('createIdeationSession: id, adapter and model are required');
+      const ts = now();
+      db.prepare(
+        `INSERT INTO ideation_sessions(id, project_id, title, adapter, model, base_url, command, cost_class, policy, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        input.id,
+        input.projectId ?? null,
+        input.title ?? '',
+        input.adapter,
+        input.model,
+        input.baseUrl ?? null,
+        input.command ?? null,
+        input.costClass,
+        input.policy,
+        ts,
+        ts,
+      );
+      return this.getIdeationSession(input.id) as IdeationSessionRow;
+    },
+
+    getIdeationSession(id: string): IdeationSessionRow | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM ideation_sessions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        projectId: row.project_id === null || row.project_id === undefined ? null : String(row.project_id),
+        title: String(row.title),
+        adapter: String(row.adapter),
+        model: String(row.model),
+        baseUrl: row.base_url === null || row.base_url === undefined ? null : String(row.base_url),
+        command: row.command === null || row.command === undefined ? null : String(row.command),
+        costClass: String(row.cost_class),
+        policy: String(row.policy),
+        createdAt: Number(row.created_at),
+        updatedAt: Number(row.updated_at),
+      };
+    },
+
+    listIdeationSessions(): IdeationSessionRow[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM ideation_sessions ORDER BY updated_at DESC, id').all() as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        id: String(row.id),
+        projectId: row.project_id === null || row.project_id === undefined ? null : String(row.project_id),
+        title: String(row.title),
+        adapter: String(row.adapter),
+        model: String(row.model),
+        baseUrl: row.base_url === null || row.base_url === undefined ? null : String(row.base_url),
+        command: row.command === null || row.command === undefined ? null : String(row.command),
+        costClass: String(row.cost_class),
+        policy: String(row.policy),
+        createdAt: Number(row.created_at),
+        updatedAt: Number(row.updated_at),
+      }));
+    },
+
+    addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow {
+      assertOpen();
+      if (!this.getIdeationSession(sessionId)) throw new StoreError(`unknown ideation session: ${sessionId}`);
+      const ts = now();
+      const info = db.prepare('INSERT INTO ideation_messages(session_id, role, content, created_at) VALUES (?, ?, ?, ?)').run(sessionId, role, content, ts);
+      db.prepare('UPDATE ideation_sessions SET updated_at = ? WHERE id = ?').run(ts, sessionId);
+      return { id: Number(info.lastInsertRowid), sessionId, role, content, createdAt: ts };
+    },
+
+    listIdeationMessages(sessionId: string): IdeationMessageRow[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM ideation_messages WHERE session_id = ? ORDER BY id').all(sessionId) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        id: Number(row.id),
+        sessionId: String(row.session_id),
+        role: String(row.role),
+        content: String(row.content),
+        createdAt: Number(row.created_at),
+      }));
     },
 
     close(): void {

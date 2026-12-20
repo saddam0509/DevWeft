@@ -24,3 +24,8 @@ The pipeline SHALL scaffold an OpenSpec change under `openspec/changes/<slug>/`,
 #### Scenario: Invalid generated change surfaces validation errors
 - **WHEN** a drafted OpenSpec change fails `openspec validate --strict`
 - **THEN** the response reports the validation issues and creates zero controller tasks
+
+#### Scenario: Validated task sync links controller tasks and updates both sides
+- **WHEN** a validated change is synced and its `tasks.md` has dotted-decimal items without controller tasks
+- **THEN** the controller creates or links one controller task per item and updates linked task titles from `tasks.md`
+- **AND** controller task status changes commit the matching checkbox update in `tasks.md` through specSync

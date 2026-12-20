@@ -24,6 +24,8 @@ import { hardenedGitArgs, hardenedGitEnv } from '../checkout/index.ts';
 import { SECRET_PATTERNS } from '../vault/index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Store } from '../store/index.ts';
+export { browseLocalDirectories, readDefaultBranch, suggestProjectId } from './browse.ts';
+export type { BrowseEntry, BrowseOptions, BrowseResult, BrowseRootShortcut } from './browse.ts';
 
 export const FILES_PAGE_SIZE = 200;
 export const FILES_MAX_DEPTH = 32;

@@ -9,7 +9,7 @@
 3. **Idea → BRS/PRD → OpenSpec pipeline:**
    - `Save as Doc / BRS`: writes the refined Markdown artifact cleanly inside the project's `docs/requirements/<slug>.md` (path-traversal safe, human-editable).
    - `Draft OpenSpec change`: scaffolds `openspec/changes/<slug>/{proposal.md,design.md,tasks.md,specs/<cap>/spec.md}` from the session/BRS using the default template rules (PRD/ADR/scenarios), runs `openspec validate <slug> --strict` locally, and surfaces exact validation feedback.
-   - `Create Tasks`: converts approved `tasks.md` items into controller tasks (reusing `specSync` so OpenSpec and DevWeft stay in sync).
+   - `Create Tasks`: converts approved `tasks.md` items into controller tasks through the controller create path (one linked task per dotted-decimal item, de-duplicated by change/spec id), updates linked titles from `tasks.md`, then reuses `specSync` so OpenSpec and DevWeft stay in sync.
 4. **Loopback API routes:**
    - `GET /v1/ideation/sessions?project=<id>` / `POST /v1/ideation/sessions`
    - `GET /v1/ideation/sessions/:id` / `POST /v1/ideation/sessions/:id/messages`

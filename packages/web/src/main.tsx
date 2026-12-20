@@ -154,6 +154,7 @@ import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.t
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
+import { IdeationPanel } from './ideation-panel.tsx';
 import { AgentsPage, ProjectsPage } from './projects-agents-pages.tsx';
 import { SettingsView } from './settings-view.tsx';
 import { SecurityView } from './security-view.tsx';
@@ -2662,10 +2663,13 @@ function App() {
           onOpenTask={openTask}
           onViewTasksInState={viewInTasksInState}
           onOpenSetupStep={openSetupStep}
+          onOpenProject={() => setRegistrationRequest((n) => n + 1)}
+          onStartIdea={() => setSection('idea')}
           setupBanner={showSetupBanner ? { onOpenSetup: () => setSection('setup') } : null}
         />
       );
     }
+    if (section === 'idea') return <IdeationPanel projectId={projectId} />;
     if (section === 'projects') {
       return (
         <ProjectsPage

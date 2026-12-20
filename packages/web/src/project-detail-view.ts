@@ -78,6 +78,8 @@ export interface ProjectDetailViewProps {
   now?: number;
   /** Files tab state (project-files-and-overview); absent renders the empty hint. */
   files?: FilesTabState | undefined;
+  /** Release & deploy readiness panel (default-quality-stack-and-deploy-lifecycle). */
+  readiness?: ReactNode;
   onOpenFileInEditor?: (path: string) => void;
   onSelectFile?: (path: string) => void;
   onLoadMoreFiles?: () => void;
@@ -238,6 +240,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
 
   children.push(panel('overview', [
     h('dl', { key: 'kv', className: 'prj-kv-list' }, overviewRows),
+    ...(props.readiness !== undefined ? [h('div', { key: 'rd' }, props.readiness)] : []),
     h('h3', { key: 'ah', className: 'prj-h' }, 'Recent activity'),
     h('div', { key: 'ab' }, activityBody),
   ]));

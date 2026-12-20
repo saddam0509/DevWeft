@@ -18,6 +18,9 @@ import type { ReadOnlyFileBind, SandboxBackend, SandboxLevel, SandboxHandle } fr
 import type { Logger, WorkerStream } from '../log/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { Platform } from '../platform/index.ts';
+import { buildQualityStack, type QualityStackInput } from './quality-stack.ts';
+export { buildQualityStack, qualityStackForProject, QUALITY_STACK_MAX_CHARS } from './quality-stack.ts';
+export type { QualityStackInput } from './quality-stack.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1086,7 +1089,11 @@ const OWNER_NOTES_MAX_CHARS = 8000;
  * was only "Work on task <id>", and no MCP tool returned the objective, so
  * real agents guessed the task from branch names and earlier commits.
  */
-export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray<string | { text: string; earlier?: boolean }> = []): string {
+export function buildTaskPrompt(
+  task: TaskPromptInput,
+  ownerNotes: ReadonlyArray<string | { text: string; earlier?: boolean }> = [],
+  quality?: QualityStackInput | null,
+): string {
   const sections: Array<[string, string | null | undefined]> = [
     ['Title', task.title],
     ['Objective', task.objective],
@@ -1110,6 +1117,10 @@ export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray
     if (from > 0) lines.push('(older notes omitted)');
     kept = kept.slice(from);
     kept.forEach((n, i) => lines.push(`${i + 1}. ${n.earlier ? '(earlier) ' : ''}${n.text}`));
+  }
+  if (quality) {
+    const stack = buildQualityStack(quality);
+    if (stack !== '') lines.push('', stack);
   }
   lines.push(
     '',

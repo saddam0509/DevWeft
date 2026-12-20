@@ -32,8 +32,11 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 function defaultRunner(binary: string, args: string[], options?: ListingRunOptions): Promise<ListingRunResult> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  // On Windows the .cmd shim hangs when invoked by its full quoted path, so
+  // let cmd.exe resolve the bare name through PATHEXT instead.
+  const useShell = process.platform === 'win32';
   return new Promise((resolvePromise) => {
-    execFile(binary, args, { timeout: timeoutMs, shell: false, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(binary, args, { timeout: timeoutMs, windowsHide: true, shell: useShell }, (error, stdout, stderr) => {
       if (error) {
         const err = error as NodeJS.ErrnoException & { killed?: boolean; signal?: string };
         const status = typeof err.code === 'number' ? err.code : err.killed ? 124 : 1;
@@ -92,16 +95,7 @@ export function createOpenCodeListing(options?: OpenCodeListingOptions): Listing
       result = await run(binary);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      // Windows: `opencode` may only exist as the `.cmd` shim (design, Platform differences).
-      if (process.platform === 'win32' && /ENOENT|not found|spawn/i.test(message)) {
-        try {
-          result = await run('opencode.cmd');
-        } catch (retryErr) {
-          return { error: `opencode listing failed: ${retryErr instanceof Error ? retryErr.message : String(retryErr)}` };
-        }
-      } else {
-        return { error: `opencode listing failed: ${message}` };
-      }
+      return { error: `opencode listing failed: ${message}` };
     }
     if (result.status !== 0) {
       return { error: `opencode listing failed (exit ${result.status})` };

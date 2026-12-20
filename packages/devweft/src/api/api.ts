@@ -581,7 +581,7 @@ export interface DoctorSeam {
  * only: the view never writes the config or the store.
  */
 export interface ArchitectureSeam {
-  view(): unknown;
+  view(weight?: string): unknown;
 }
 
 /**
@@ -3156,12 +3156,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'architecture': {
             // Read-only architect plan (architect-tiers). The seam owns the
             // config, candidate and pause reads; this route writes nothing.
+            // An optional `weight` query param selects the task weight to
+            // plan for (defaults to `standard`); an unknown weight is refused.
             if (!internals.architecture) {
               writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
               return;
             }
+            const weightParam = url.searchParams.get('weight');
+            if (weightParam !== null && !['trivial', 'small', 'standard', 'heavy', 'critical'].includes(weightParam)) {
+              writeEnvelope(res, 400, 'bad-request', 'unknown task weight', redactor);
+              return;
+            }
             try {
-              writeJson(res, 200, internals.architecture.view(), redactor);
+              writeJson(res, 200, internals.architecture.view(weightParam ?? undefined), redactor);
             } catch (err) {
               writeEnvelope(res, 503, 'architecture-unavailable', err instanceof Error ? err.message : String(err), redactor);
             }

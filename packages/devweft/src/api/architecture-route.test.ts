@@ -99,3 +99,25 @@ test('GET /v1/architecture with no seam answers 501 and a throwing seam answers 
     await broken.cleanup();
   }
 });
+
+test('GET /v1/architecture accepts a valid weight and passes it to the seam', async () => {
+  const seen: string[] = [];
+  const f = await setup({ view: (w?: string) => { seen.push(w ?? '<none>'); return VIEW; } });
+  try {
+    const res = await request(f.port, 'GET', '/v1/architecture?weight=heavy', f.token);
+    assert.equal(res.status, 200);
+    assert.deepEqual(seen, ['heavy']);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test('GET /v1/architecture refuses an unknown weight with 400', async () => {
+  const f = await setup({ view: () => VIEW });
+  try {
+    const res = await request(f.port, 'GET', '/v1/architecture?weight=foo', f.token);
+    assert.equal(res.status, 400);
+  } finally {
+    await f.cleanup();
+  }
+});

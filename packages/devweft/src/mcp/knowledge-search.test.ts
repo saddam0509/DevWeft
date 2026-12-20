@@ -329,7 +329,7 @@ async function forward(w: World, cap: string, name: string, args: Record<string,
   return JSON.parse(lines[0] as string) as Record<string, unknown>;
 }
 
-test('knowledge.search forwards over the attempt socket (scenario: Search via MCP returns project results)', { skip: process.platform === 'win32' }, async () => {
+test('knowledge.search forwards over the attempt socket (scenario: Search via MCP returns project results)', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listenSocket(w, cap);
@@ -344,7 +344,7 @@ test('knowledge.search forwards over the attempt socket (scenario: Search via MC
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('wrong capability refuses knowledge.search over the socket', { skip: process.platform === 'win32' }, async () => {
+test('wrong capability refuses knowledge.search over the socket', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listenSocket(w, cap);

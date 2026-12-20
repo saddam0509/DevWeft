@@ -6982,7 +6982,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     } else {
       overlay.push('loading architect plan…');
     }
-    overlay.push('Esc back');
+    overlay.push('w cycle task weight · Esc back');
   }
 
   // Fixed frame chrome (tui-mission-control-v2 D1/D2): header, view tabs

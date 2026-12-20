@@ -1125,7 +1125,7 @@ export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray
 // ---------------------------------------------------------------------------
 
 /** Fixed allowlist copied from the parent environment when present. */
-export const ENV_ALLOWLIST = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
+export const ENV_ALLOWLIST = ['PATH', 'PATHEXT', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
 
 export interface BuildWorkerEnvInput {
   parentEnv: Record<string, string | undefined>;
@@ -1334,7 +1334,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   async function probeVersion(def: AgentCliDefinition): Promise<string | null> {
     if (options.fakeVersion !== undefined) return options.fakeVersion;
     const handle = await sandbox.run(
-      { command: def.command, args: def.versionArgs, env: { PATH: parentEnv.PATH ?? '' }, cwd: undefined },
+      { command: def.command, args: def.versionArgs, env: { PATH: parentEnv.PATH ?? '', ...(process.platform === 'win32' ? { PATHEXT: parentEnv.PATHEXT ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC' } : {}) }, cwd: undefined },
       'L0',
     );
     let out = '';
@@ -1394,15 +1394,6 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   }
 
   async function start(startInput: StartInput): Promise<ExecutionHandle> {
-    // M1-12 (design): on Windows the per-attempt Unix socket cannot be
-    // proven inside the sandbox, so M1 refuses to launch rather than fall
-    // back to the loopback API with broader privileges. Windows named-pipe
-    // parity is deferred to M6.
-    if (process.platform === 'win32' && startInput.mcpServerPath !== undefined) {
-      throw new StartRefusedError(
-        'per-attempt socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6); refusing to launch',
-      );
-    }
     const def = definitionFor(startInput.definitionId);
 
     // R-U02b review item 5: the effective sandbox level is the STRONGER of
@@ -1626,7 +1617,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       ? resolveTokenEconomizerBinds({ home: homeDir, env: parentEnv })
       : { readOnlyPaths: [], writablePaths: [] };
     const readOnlyPaths = dedupe([
-      ...(input.attemptSocketPath ? [input.attemptSocketPath] : []),
+      ...(input.attemptSocketPath && !input.attemptSocketPath.startsWith('\\\\.\\pipe\\') ? [input.attemptSocketPath] : []),
       ...input.checkout.readOnlyPaths,
       ...teBinds.readOnlyPaths,
       ...toolchainPaths,

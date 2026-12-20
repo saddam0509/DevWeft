@@ -202,7 +202,7 @@ export function validateCheckoutGitDir(checkoutPath: string, repositoryPath: str
       throw new Error(`checkout .git directory at ${gitEntry} does not look like a DevWeft shared clone; refusing host git`);
     }
     const target = readFileSync(alternates, 'utf8').trim();
-    const resolved = isAbsolute(target) ? target : resolve(join(gitEntry, 'objects', 'info'), target);
+    const resolved = resolve(isAbsolute(target) ? target : join(gitEntry, 'objects', 'info'), target);
     const expected = objectsPathFor(repo);
     if (resolved !== expected) {
       throw new Error(`checkout alternates point at ${resolved}, expected the main object store ${expected}; refusing host git`);
@@ -386,9 +386,7 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
       throw new Error(`shared clone at ${path} has no alternates file; expected it to borrow ${objectsPath}`);
     }
     const alternatesTarget = readFileSync(alternatesPath, 'utf8').trim();
-    const resolved = isAbsolute(alternatesTarget)
-      ? alternatesTarget
-      : resolve(join(path, '.git', 'objects', 'info'), alternatesTarget);
+    const resolved = resolve(isAbsolute(alternatesTarget) ? alternatesTarget : join(path, '.git', 'objects', 'info'), alternatesTarget);
     if (resolved !== objectsPath) {
       rmSync(path, { recursive: true, force: true });
       throw new Error(`shared clone alternates point at ${resolved}, expected the main object store ${objectsPath}`);

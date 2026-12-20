@@ -11,27 +11,32 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+const WEIGHTS = ['trivial', 'small', 'standard', 'heavy', 'critical'] as const;
+
+type Weight = typeof WEIGHTS[number];
+
 export function ArchitecturePanel() {
+  const [weight, setWeight] = useState<Weight>('standard');
   const [view, setView] = useState<ArchitecturePlanView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (w: Weight = weight) => {
     setLoading(true);
     setError(null);
     try {
-      const payload = await getJson<unknown>('/v1/architecture');
+      const payload = await getJson<unknown>(`/v1/architecture?weight=${encodeURIComponent(w)}`);
       setView(buildArchitectureView(payload));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [weight]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void reload(weight);
+  }, [reload, weight]);
 
   return (
     <section className="pk-panel" aria-labelledby="architecture-panel-title">
@@ -42,6 +47,10 @@ export function ArchitecturePanel() {
             Who plans, which model step it uses, and when a backup hands the role back. Read-only.
           </p>
         </div>
+        <label className="ov-muted" htmlFor="arch-weight">Task weight</label>
+        <select id="arch-weight" value={weight} onChange={(e) => setWeight(e.target.value as Weight)} disabled={loading}>
+          {WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
+        </select>
         <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
           {loading ? 'Checking…' : 'Check again'}
         </button>

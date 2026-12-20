@@ -32,6 +32,12 @@ test('buildArchitectureView names the backup, the step and the hand-back time', 
   assert.deepEqual(view.problems, []);
 });
 
+test('a non-standard per-task weight is shown', () => {
+  const view = buildArchitectureView({ ...PAYLOAD, weight: 'heavy', plan: { ...PAYLOAD.plan, step: 'deep' } });
+  assert.equal(view.weightLabel, 'heavy task');
+  assert.equal(view.stepLabel, 'deep step');
+});
+
 test('a primary plan and a missing architect stay honest', () => {
   const primary = buildArchitectureView({ ...PAYLOAD, plan: { ...PAYLOAD.plan, onBackup: false, handbackAt: null } });
   assert.equal(primary.stateLabel, 'primary');

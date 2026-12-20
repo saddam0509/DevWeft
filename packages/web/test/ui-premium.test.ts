@@ -138,7 +138,7 @@ test('no horizontal page overflow: border-box everywhere, shrinkable main track,
   // wide children could force the 1fr track past the viewport. The
   // runtime check (Playwright probe) asserts scrollWidth <= innerWidth
   // at 1440/1024/390; this pins the three CSS rules that guarantee it.
-  const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(styles, /\*,\s*\*::before,\s*\*::after\s*\{\s*box-sizing:\s*border-box/);
   assert.match(styles, /grid-template-columns:\s*224px minmax\(0,\s*1fr\)/);
   // The base page-column rule (R-H16 block): the one that places it.

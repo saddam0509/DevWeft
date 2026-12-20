@@ -330,3 +330,11 @@ Priority-recovery review passed 131 watchdog tests, including isolated planner a
 - Added `profile` step to the Web setup wizard (`packages/web/src/setup-model.ts`, `setup-view.ts`, `setup-wizard.tsx`): five profiles (Essential, Student, Professional, Educator, Custom) with plan summaries, Essential default, skippable/resumable like existing steps, approval required before any mutation.
 - View-model + render tests pass (787 pass, 5 skip); typecheck and lint clean.
 - Playwright visual checks remain unrunnable in this Linux sandbox.
+
+### 2026-12-20 architect-plan per-task weight (change: architect-plan-per-task-weight)
+
+- API `GET /v1/architecture` accepts an optional validated `weight` query param (400 on unknown).
+- Serve seam builds the plan for the requested weight (default `standard`); TUI seam passes it through.
+- TUI palette confirm parses a trailing weight token (e.g. `architect heavy`); pressing `w` in the overlay cycles weight and refetches.
+- Web Architect plan panel has a weight selector that refetches with `?weight=`.
+- Tests: 5/5 architecture-route, 4/4 TUI architecture, 3/3 Web architecture-view pass; typecheck clean.

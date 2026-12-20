@@ -600,3 +600,11 @@ Production-pilot findings F3, F9 (unsigned tag release path), F10, F11 and F12 a
 - Implemented Web setup wizard profile step (five profiles, Essential default, skippable/resumable, approval before mutation).
 - Checks: typecheck clean, lint clean, web tests 787 pass / 5 skip.
 - Remaining: Playwright visual checks unrunnable in sandbox; install-profiles 7.1/7.2 validation + docs finalisation.
+
+### 2026-12-20 architect-plan per-task weight (change: architect-plan-per-task-weight)
+
+- OpenSpec change created and valid: `architect-plan-per-task-weight`.
+- API validates `?weight=` (400 on unknown); serve seam builds for requested weight; TUI seam passes it through.
+- TUI: palette token selection plus interactive `w` cycling in the overlay; Web panel has a weight selector.
+- Checks: devweft typecheck clean; 5/5 architecture-route, 4/4 TUI architecture, 3/3 Web architecture-view pass.
+- Remaining: archive the change after review; run `openspec validate --all --strict`.

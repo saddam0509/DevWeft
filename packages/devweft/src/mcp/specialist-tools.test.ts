@@ -519,7 +519,7 @@ function makeForwarder(w: World, cap: string) {
   return { fwd, send };
 }
 
-test('specialist tools list and call over the attempt socket (scenario: Leased task worker can call the tool)', { skip: process.platform === 'win32' }, async () => {
+test('specialist tools list and call over the attempt socket (scenario: Leased task worker can call the tool)', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listenSocket(w, cap);
@@ -542,7 +542,7 @@ test('specialist tools list and call over the attempt socket (scenario: Leased t
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('tools disappear from the socket listing after deactivation (scenario: Lease end removes tools)', { skip: process.platform === 'win32' }, async () => {
+test('tools disappear from the socket listing after deactivation (scenario: Lease end removes tools)', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listenSocket(w, cap);
@@ -569,7 +569,7 @@ test('tools disappear from the socket listing after deactivation (scenario: Leas
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('wrong capability receives no specialist tools over the socket', { skip: process.platform === 'win32' }, async () => {
+test('wrong capability receives no specialist tools over the socket', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listenSocket(w, cap);
@@ -589,7 +589,7 @@ test('wrong capability receives no specialist tools over the socket', { skip: pr
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('another task over the socket neither lists nor calls (scenario: Another task cannot call the tool)', { skip: process.platform === 'win32' }, async () => {
+test('another task over the socket neither lists nor calls (scenario: Another task cannot call the tool)', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listenSocket(w, cap, 't2');

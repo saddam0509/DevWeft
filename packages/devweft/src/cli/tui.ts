@@ -1196,8 +1196,9 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       },
       // Architect plan: read-only active architect, model step and hand-back.
       architecture: {
-        getArchitecture: async () => {
-          const res = await client.request<unknown>('GET', '/v1/architecture');
+        getArchitecture: async (weight?: string) => {
+          const path = weight === undefined ? '/v1/architecture' : `/v1/architecture?weight=${encodeURIComponent(weight)}`;
+          const res = await client.request<unknown>('GET', path);
           if (!res.ok) return { lines: [], message: `architect plan unavailable — ${res.message}` };
           return { lines: architectureLines(res.value) };
         },

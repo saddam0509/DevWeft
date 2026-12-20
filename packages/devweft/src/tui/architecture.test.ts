@@ -29,6 +29,11 @@ test('architectureLines shows the active backup, the step and the hand-back time
   assert.match(text, /note: Architect moved to backup/);
 });
 
+test('architectureLines shows a non-standard per-task weight', () => {
+  const heavy = architectureLines({ ...PAYLOAD, weight: 'heavy', plan: { ...PAYLOAD.plan, step: 'deep' } }, 300).join('\n');
+  assert.match(heavy, /\(heavy task, deep step\)/);
+});
+
 test('architectureLines shows the primary and names missing plan data honestly', () => {
   const primary = architectureLines({ ...PAYLOAD, plan: { ...PAYLOAD.plan, onBackup: false, handbackAt: null } });
   assert.match(primary.join('\n'), /state: primary/);

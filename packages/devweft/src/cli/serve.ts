@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
 import { chooseArchitectModel, detectStopSignal, planArchitecture, providerMatchesFamily } from '../architect/index.ts';
+import type { TaskWeight } from '../architect/index.ts';
+import { WEIGHT_ORDER } from '../architect/index.ts';
 import { pausesFromStore, readArchitectureFile } from './architecture.ts';
 import type { ArchitectureFile } from './architecture.ts';
 import { classifyWorkerOutput } from '../workers/index.ts';
@@ -1051,7 +1053,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     const capability = randomBytes(32).toString('hex');
     const socketPath = attemptSocketPath(options.runtimeRoot, attemptId);
     let socketServer: AttemptSocketServerHandle | undefined;
-    if (process.platform !== 'win32') {
+    {
       // --- M3-09 (design 1): a checkpoint or MCP tool call is activity.
       // The socket server applies calls through the controller's fenced
       // methods; wrap them so a successful checkpoint refreshes this
@@ -1149,9 +1151,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         prompt: buildTaskPrompt(row, ownerNotes.notes),
         ...(launchDefinitionId !== undefined ? { definitionId: launchDefinitionId } : {}),
         mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
-        ...(process.platform !== 'win32'
-          ? { attemptSocketPath: socketPath, capability }
-          : {}),
+        attemptSocketPath: socketPath,
+        capability,
       });
     } catch (err) {
       if (socketServer) await socketServer.close();
@@ -6252,19 +6253,21 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // `architect status`; the plan is rebuilt per request, so a passed
       // pause shows the primary again with no restart.
       architecture: {
-        view: () => {
+        view: (weight?: string) => {
           const file = readArchitectureFile(join(roots.config, 'architecture.json'));
           const now = Date.now();
           const runners = config.get('allowedRunners');
           const availableModels = Array.isArray(runners)
             ? runners.filter((key): key is string => typeof key === 'string')
             : [];
-          const weight = 'standard' as const;
+          const chosenWeight = (WEIGHT_ORDER as readonly string[]).includes(weight ?? '')
+            ? (weight as TaskWeight)
+            : 'standard';
           return {
             source: file.source,
             issues: file.issues,
-            weight,
-            plan: planArchitecture(file.config, weight, { now, availableModels, pauses: pausesFromStore(store, now) }),
+            weight: chosenWeight,
+            plan: planArchitecture(file.config, chosenWeight, { now, availableModels, pauses: pausesFromStore(store, now) }),
           };
         },
       },

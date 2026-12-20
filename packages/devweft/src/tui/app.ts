@@ -328,7 +328,7 @@ export interface TuiRecoverySource {
 /** Architect plan seam: read-only `GET /v1/architecture` rendered as plain
  *  lines. Absent ⇒ the overlay reads its honest unwired line. */
 export interface TuiArchitectureSource {
-  getArchitecture(): Promise<{ lines: string[]; message?: string | undefined }>;
+  getArchitecture(weight?: string): Promise<{ lines: string[]; message?: string | undefined }>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -576,6 +576,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   // R-U03b task 4.2: new-task text-entry mode (renderer-only; the model
   // holds the draft text). `T` types the title, `L` the line id.
   const newTaskMode = useRef<'title' | 'line' | null>(null);
+  // Architect plan: currently selected task weight for interactive cycling.
+  const archWeightRef = useRef<string>('standard');
   // R-I06: SSE burst coalescing (see onEvents below).
   const pendingBatch = useRef<readonly Record<string, unknown>[] | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1265,11 +1267,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
           }
         } else if (name === 'architect') {
-          // Architect plan: read-only, loaded on open.
+          // Architect plan: read-only, loaded on open. An optional weight
+          // token in the palette text (e.g. "architect heavy") selects the
+          // task weight to plan for; otherwise it defaults to `standard`.
+          const tokens = (current.paletteText ?? '').trim().split(/\s+/);
+          const last = tokens[tokens.length - 1] ?? '';
+          const weight = ['trivial', 'small', 'standard', 'heavy', 'critical'].includes(last) ? last : 'standard';
+          archWeightRef.current = weight;
           setState((s) => setArchitectureOpen(setPaletteOpen(s, false), true));
           const architecture = props.architecture;
           if (architecture) {
-            void architecture.getArchitecture().then(
+            void architecture.getArchitecture(weight).then(
               (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
               () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
             );
@@ -1446,6 +1454,22 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       } else {
         // Not focused: focus the selected task first
         setState((s) => enterFocus(s));
+      }
+      return;
+    }
+    // Architect plan: `w` cycles the task weight and refetches the plan.
+    if (current.architectureOpen && (input === 'w' || input === 'W')) {
+      const weights = ['trivial', 'small', 'standard', 'heavy', 'critical'];
+      const cur = archWeightRef.current;
+      const idx = weights.indexOf(cur);
+      const next = weights[(idx + 1) % weights.length] ?? 'standard';
+      archWeightRef.current = next;
+      const architecture = props.architecture;
+      if (architecture) {
+        void architecture.getArchitecture(next).then(
+          (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
+          () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
+        );
       }
       return;
     }
@@ -1875,10 +1899,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
           }
         } else if (action.name === 'architect') {
+          const tokens = (current.paletteText ?? '').trim().split(/\s+/);
+          const last = tokens[tokens.length - 1] ?? '';
+          const weight = ['trivial', 'small', 'standard', 'heavy', 'critical'].includes(last) ? last : 'standard';
           setState((s) => setArchitectureOpen(s, true));
           const architecture = props.architecture;
           if (architecture) {
-            void architecture.getArchitecture().then(
+            void architecture.getArchitecture(weight).then(
               (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
               () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
             );

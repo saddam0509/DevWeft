@@ -23,7 +23,7 @@ test('F2: every section has an AREA / PAGE eyebrow from its area (R-H16)', () =>
   assert.equal(sectionEyebrow('local'), 'Settings / Local models');
   assert.equal(sectionEyebrow('agents'), 'Agents / Workers');
   assert.equal(sectionEyebrow('providers'), 'Providers / Connections');
-  assert.equal(sectionEyebrow('projects'), 'Workspace / Projects');
+  assert.equal(sectionEyebrow('projects'), 'Projects / All projects');
   assert.equal(sectionEyebrow('logs'), 'Activity / Logs');
   assert.equal(sectionEyebrow('about'), 'Settings / About');
   assert.equal(sectionEyebrow('dashboard'), 'Project / Overview');

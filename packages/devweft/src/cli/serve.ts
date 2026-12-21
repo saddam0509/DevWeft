@@ -89,7 +89,7 @@ import {
   setPackTrustTier,
 } from '../packs/index.ts';
 import { browseLocalDirectories, createProjectFiles } from '../projectfiles/index.ts';
-import { createIdeationSeam } from '../ideation/seam.ts';
+import { createIdeationSeam } from '../ideation/index.ts';
 import { buildReadiness } from '../readiness/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';

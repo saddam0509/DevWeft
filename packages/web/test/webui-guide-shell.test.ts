@@ -26,7 +26,7 @@ test('nine areas in DESIGN §06 order and labels (Learn after Knowledge, ADR-041
 test('every legacy section id resolves to its (area, tab)', () => {
   const expected: Record<SectionId, [string, string]> = {
     dashboard: ['Overview', 'Overview'],
-    projects: ['Projects', 'Projects'],
+    projects: ['Projects', 'All projects'],
     idea: ['Projects', 'Idea & Spec'],
     tasks: ['Tasks & reviews', 'Tasks'],
     approvals: ['Tasks & reviews', 'Approvals'],
@@ -53,9 +53,7 @@ test('every legacy section id resolves to its (area, tab)', () => {
   assert.deepEqual(AREAS.find((a) => a.id === 'knowledge')!.sections, ['knowledge', 'skills', 'plugins', 'recipes']);
   assert.deepEqual(AREAS.find((a) => a.id === 'providers')!.sections, ['providers', 'accounts', 'models', 'vault']);
   // R-H19: no tab repeats its area's name.
-  // Projects is the known exception since 'idea' joined it: its first tab keeps the area name
-  // so the eyebrow reads "Workspace / Projects" (see audit 2026-12-21, finding on R-H19).
-  for (const area of AREAS) if (area.sections.length > 1 && area.id !== 'projects') for (const id of area.sections) assert.notEqual(tabLabel(id), area.label, id);
+  for (const area of AREAS) if (area.sections.length > 1) for (const id of area.sections) assert.notEqual(tabLabel(id), area.label, id);
 });
 
 test('palette lists every legacy section and names its area / tab', () => {
@@ -94,7 +92,7 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   const tabs = (current: SectionId) => render(React.createElement(AreaTabs, { current, onSelect: () => undefined }));
   for (const single of ['dashboard', 'logs'] as const) assert.equal(await tabs(single), '');
   const projectTabs = await tabs('projects');
-  assert.deepEqual([...projectTabs.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]!.replace('&amp;', '&')), ['Projects', 'Idea & Spec']);
+  assert.deepEqual([...projectTabs.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]!.replace('&amp;', '&')), ['All projects', 'Idea & Spec']);
   const html = await tabs('vault');
   assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Accounts', 'Models', 'Keys']);
   assert.match(html, /aria-current="page" tabindex="0">Keys</);

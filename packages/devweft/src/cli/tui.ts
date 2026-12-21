@@ -30,11 +30,8 @@ import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep,
 import type { LearningPathCatalogue } from '../learning/index.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
-import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines } from '../tui/pure.ts';
-import { recoveryLines } from '../tui/recovery.ts';
-import { architectureLines } from '../tui/architecture.ts';
-import { enableMouseMode, installMouseInputFilter } from '../tui/mouse-mode.ts';
-import type { TuiMouseEvent } from '../tui/mouse.ts';
+import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
+import type { TuiMouseEvent } from '../tui/pure.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -408,7 +405,7 @@ export async function runTuiBrowse(
   client: TuiApiClient,
   path: string | null,
 ): Promise<
-  | { ok: true; value: import('../tui/model.ts').TuiBrowseResult }
+  | { ok: true; value: import('../tui/pure.ts').TuiBrowseResult }
   | { ok: false; message: string }
 > {
   const qs = path !== null && path.trim() !== '' ? `?path=${encodeURIComponent(path)}` : '';
@@ -416,7 +413,7 @@ export async function runTuiBrowse(
   if (!res.ok) return { ok: false, message: res.message };
   const v = res.value ?? {};
   const str = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
-  const entries: import('../tui/model.ts').TuiBrowseEntry[] = [];
+  const entries: import('../tui/pure.ts').TuiBrowseEntry[] = [];
   if (Array.isArray(v.entries)) {
     for (const raw of v.entries as unknown[]) {
       if (raw === null || typeof raw !== 'object') continue;

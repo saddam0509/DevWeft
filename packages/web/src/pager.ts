@@ -39,6 +39,13 @@ export function pagerPageLabel(state: PagerState): string {
   return `Page ${current} of ${pages}`;
 }
 
+/** "25 of 87 items" when the page holds part of the list, "14 items" when it holds all of it. */
+export function pagerTotalLabel(state: PagerState): string {
+  const noun = state.total === 1 ? 'item' : 'items';
+  const onPage = Math.max(0, Math.min(state.pageSize, state.total - state.page * state.pageSize));
+  return onPage > 0 && onPage < state.total ? `${onPage} of ${state.total} ${noun}` : `${state.total} ${noun}`;
+}
+
 export function Pager({
   total, page, pageSize, onPageChange, onPageSizeChange, busy,
 }: PagerProps): ReactElement {
@@ -54,7 +61,7 @@ export function Pager({
   return h(
     'nav',
     { className: 'pager', 'aria-label': 'Pagination' },
-    h('span', { className: 'pager-total' }, `${total} ${total === 1 ? 'item' : 'items'}`),
+    h('span', { className: 'pager-total' }, pagerTotalLabel({ total, page, pageSize })),
     h('span', { className: 'pager-indicator', 'aria-current': 'page' }, pagerPageLabel({ total, page, pageSize })),
     h(
       'label',

@@ -5,13 +5,13 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { IdeationSeam, SeamOutcome } from '../api/api.ts';
+import type { IdeationSeam, SeamOutcome } from '../api/index.ts';
 import type { SyncResult } from '../specsync/index.ts';
 import type {
   CreateIdeationSessionInput,
   IdeationMessageRow,
   IdeationSessionRow,
-} from '../store/store.ts';
+} from '../store/index.ts';
 import {
   IdeationError,
   exportBrsToProject,

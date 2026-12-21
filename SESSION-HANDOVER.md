@@ -1,5 +1,10 @@
 # DevWeft — session handover
 
+## 2026-12-21 — owner answers: boundaries, pager label, Projects tab
+- Change `openspec/changes/module-boundary-and-paging-labels/`. Boundary check now passes. Pager says "N of TOTAL items". First Projects tab is "All projects".
+- Open: `logs -f resumes after controller restart` (cli.test.ts) fails on the unchanged baseline (not investigated). Ideation task-sync tests need a git identity in the sandbox.
+- Still open for the owner: walkthrough caption read (task 3.3), website-v2-story 0.1. Video tour 4.2 skipped.
+
 ## 2026-12-21 — solution audit and website walkthrough
 - Owner asked for a full audit, real images and clear animated flows on the `website` branch. Report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md`.
 - Built `GuidedWalkthrough` (data in `walkthrough-data.ts`, tests in `test/guided-walkthrough.test.ts`). If the Web UI layout changes, re-measure the ring rectangles and recapture the screenshots with `media/record/seed-demo.mjs`.

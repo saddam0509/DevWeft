@@ -1,5 +1,11 @@
 # DevWeft — project status
 
+**Latest (2026-12-21 — owner answers to the audit, OpenSpec `module-boundary-and-paging-labels`):**
+- Module boundaries fixed: `node scripts/check-boundaries.ts` now exits 0 (was 10 violations). CLI uses `tui/pure.ts`; `ideation/index.ts` re-exports the seam; the ideation test no longer imports the controller harness.
+- Web UI: the pager reads "25 of 42 items" on a partial page; the first Projects tab is now "All projects" (R-H19 holds with no test exception).
+- Checks (Linux): typecheck 0; lint 0/0; web tests 795 pass / 0 fail; devweft ideation/cli/tui/controller tests pass with a git identity set; one unrelated CLI test (`logs -f resumes after controller restart`) fails on the unchanged baseline too.
+- Not done: Graphify refresh (`graphify` not installed here); cross-project total in the Tasks header; recorded video tour (skipped, no recording tool); owner read of walkthrough captions (task 3.3).
+
 **Latest (2026-12-21 — solution audit, real screenshots and guided walkthrough, OpenSpec `website-guided-walkthroughs`):**
 - Audit report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md` (13 findings, 5 owner questions). Biggest open item: `npm run check` fails on 10 module-boundary violations (F1).
 - Website: 8 of 9 screenshots recaptured on a seeded 42-task demo (synthetic, labelled so); alt text and captions corrected; new in-browser guided walkthrough (3 tours, ring + cursor + caption, reduced-motion safe, no new dependency) on the home page and Product tour.

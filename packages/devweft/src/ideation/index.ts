@@ -345,3 +345,8 @@ export function readProjectFile(projectRoot: string, relativePath: string): stri
 }
 
 void dirname;
+
+// Seam binder for the API (kept in its own file; it imports this barrel, which is safe
+// because it only uses these exports inside functions, never at load time).
+export { createIdeationSeam } from './seam.ts';
+export type { IdeationTaskLink, IdeationStorePort, IdeationSeamDeps } from './seam.ts';

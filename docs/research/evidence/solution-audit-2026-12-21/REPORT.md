@@ -11,7 +11,7 @@ Scope: product behaviour in the live Web UI (seeded demo, 42 tasks), the `websit
 | `npm run web:test` | 799 tests, 4 fail | 794 pass, 0 fail, 5 skipped |
 | `npm run website:test` | 193 pass | 200 pass, 0 fail, 2 skipped |
 | `npm run website:build` | ok | ok, JS 102.4 kB gzip |
-| `node scripts/check-boundaries.ts` | 10 violations | **still 10** (see F1) |
+| `node scripts/check-boundaries.ts` | 10 violations | 10 at first audit; **0 after change `module-boundary-and-paging-labels`** (F1) |
 | `openspec validate --all --strict` | not run | 71 passed, 0 failed |
 | `node scripts/secret-scan.ts` | not run | ok |
 | `graphify update .` | not run | **not run**: `graphify` is not installed here |
@@ -20,8 +20,8 @@ Scope: product behaviour in the live Web UI (seeded demo, 42 tasks), the `websit
 
 ### High
 
-- **F1. CI gate `npm run check` fails.** `check-boundaries.ts` reports 10 imports that skip a module's `index.ts` (ADR-029): `cli/serve.ts` → `ideation/seam.ts`; `cli/tui.ts` → `tui/{recovery,architecture,mouse-mode,mouse,model}.ts`; `ideation/seam.ts` → `api/api.ts`, `store/store.ts`; `ideation/ideation.test.ts` → `controller/harness.ts`. Fix: export the needed symbols from each module `index.ts` (or `pure.ts`) and import from there. Not changed here because it touches runtime wiring across five modules and needs its own OpenSpec change. **Owner question Q1.**
-- **F2. The seeded demo contradicts itself in the Web UI.** Overview says 42 tasks (10 verified), Tasks shows "All 14" and 14 rows; Approvals shows 1 awaiting review while Overview says 5. Either the lists are paged/limited without saying so, or the counters and the lists read different sources. Needs a reproduction on a real project before it is called a product bug (seed data is synthetic). **Q2.**
+- **F1. CI gate `npm run check` fails. RESOLVED (owner Q1: yes).** `check-boundaries.ts` reports 10 imports that skip a module's `index.ts` (ADR-029): `cli/serve.ts` → `ideation/seam.ts`; `cli/tui.ts` → `tui/{recovery,architecture,mouse-mode,mouse,model}.ts`; `ideation/seam.ts` → `api/api.ts`, `store/store.ts`; `ideation/ideation.test.ts` → `controller/harness.ts`. Fix: export the needed symbols from each module `index.ts` (or `pure.ts`) and import from there. Not changed here because it touches runtime wiring across five modules and needs its own OpenSpec change. **Owner question Q1.**
+- **F2. The seeded demo contradicts itself in the Web UI. PARTLY RESOLVED (owner Q2: pages must say "14 of 42").** The pager now reads "N of TOTAL items" when a page holds part of a list. The Tasks list counts one project and Overview counts all projects; that gap stays and is a follow-up (a cross-project total in the Tasks header). Overview says 42 tasks (10 verified), Tasks shows "All 14" and 14 rows; Approvals shows 1 awaiting review while Overview says 5. Either the lists are paged/limited without saying so, or the counters and the lists read different sources. Needs a reproduction on a real project before it is called a product bug (seed data is synthetic). **Q2.**
 - **F3. Providers page contradicts itself.** All four gateways read "Not reachable" while Overview lists demo-free, demo-quota and demo-standby as "signed in", and the same page says "No providers or agents are registered yet". Overview also says "No working model setup yet" on a project with signed-in providers. Likely a seed artefact (no network in the capture sandbox) but the wording gives a user no way to tell. Suggest one status model shared by both pages.
 
 ### Medium
@@ -65,3 +65,11 @@ Test coverage added: `packages/website/test/guided-walkthrough.test.ts` (7 tests
 3. **Q3.** Rename the Projects tab (e.g. "All projects") so R-H19 holds without an exception?
 4. **Q4.** Read the walkthrough captions in a real browser and say which wording to change (task 3.3 of the change).
 5. **Q5.** Do you want the recorded video tour (4.2) later, and who approves the encoding tool?
+
+## Owner answers (2026-12-21) and what was done
+
+1. **Q1 Boundaries: yes.** Done in change `module-boundary-and-paging-labels`. `check-boundaries.ts` exits 0.
+2. **Q2 Paging: say "14 of 42".** Pager label now "25 of 42 items" on a partial page. Not done: a cross-project total in the Tasks header.
+3. **Q3 Rename the Projects tab: yes.** The first tab is now "All projects". The R-H19 test exception is removed.
+4. **Q4 Captions: keep as they are.** Task 3.3 of `website-guided-walkthroughs` stays open until the owner reads them in a browser.
+5. **Q5 Video tour: skip for now.** No recording tool is available. website-v2-story 4.2 stays skipped.

@@ -614,6 +614,13 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
               // whose trust checks fail at start (changed since registration).
               onExecutableUntrusted: ({ taskId, agentId, reason }) => {
                 const row = store.getTask(taskId);
+                const lease = store.currentLease(taskId);
+                // The start is retried every serve pass under the same lease:
+                // record the refusal once per lease, not once per pass.
+                if (row && lease) {
+                  recordRefusalOnce(row, taskId, lease, { reason: 'agent-executable-untrusted', detail: reason, agentId });
+                  return;
+                }
                 store.appendEvent({
                   projectId: row?.projectId ?? null,
                   taskId,
@@ -1074,13 +1081,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       } catch (err) {
         socketServer = undefined;
         const reason = err instanceof Error ? err.message : String(err);
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: { token: lease.token, attempt: attemptNo, reason: `socket-bind-failed: ${reason}` },
-        });
+        recordRefusalOnce(row, taskId, lease, { reason: `socket-bind-failed: ${reason}` });
         return { taskId, token: lease.token, attempt: attemptNo, outcome: 'failed', reason: `socket-bind-failed: ${reason}` };
       }
     }
@@ -1143,17 +1144,13 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       if (socketServer) await socketServer.close();
       const reason = err instanceof Error ? err.message : String(err);
       const isAgentDisabled = reason.startsWith('agent-disabled');
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        // The event names the exact reason token (design §2); the full
-        // refusal message rides as `detail` for humans.
-        payload: isAgentDisabled
-          ? { token: lease.token, attempt: attemptNo, reason: 'agent-disabled', detail: reason }
-          : { token: lease.token, attempt: attemptNo, reason },
-      });
+      // The event names the exact reason token (design §2); the full
+      // refusal message rides as `detail` for humans. A start that keeps
+      // failing is retried every serve pass: record it once per lease.
+      recordRefusalOnce(
+        row, taskId, lease,
+        isAgentDisabled ? { reason: 'agent-disabled', detail: reason } : { reason },
+      );
       if (isAgentDisabled) {
         store.releaseLease(taskId, lease.owner, lease.token);
         options.controller.transition(taskId, 'ready', { actor: 'scheduler', reason: 'agent-disabled' });
@@ -1420,13 +1417,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
             const lease = store.currentLease(taskId);
             if (row && lease) {
               try {
-                store.appendEvent({
-                  projectId: row.projectId,
-                  taskId,
-                  kind: 'attempt-refused',
-                  actor: 'scheduler',
-                  payload: { token: lease.token, attempt: row.attempt ?? 1, reason },
-                });
+                recordRefusalOnce(row, taskId, lease, { reason });
               } catch { /* store closing: the loop still continues */ }
             }
             logger.log('warn', 'serve', 'dispatch failed for task; continuing pass', { task: taskId, reason });

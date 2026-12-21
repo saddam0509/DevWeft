@@ -552,3 +552,50 @@ test('M1-14: merged overlay candidate is eligible for a fake runner under free-o
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// Idle-redraw audit: a launch that keeps failing under the same lease is
+// retried by every 1 s serve-loop pass. It must record one refusal, not one
+// per pass (each event repaints every event-stream client).
+test('serve dispatch: a launch that keeps throwing records one refusal across repeated passes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-repeat-'));
+  const store = openStore(join(dir, 'store.db'));
+  const candidates = [fakeCandidate('m1')];
+  const controller = createController(store, { candidates, projects: [{ id: 'p1', trainingConsent: true }] });
+  const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
+  let starts = 0;
+  const backend: ExecutionBackend = {
+    async start() { starts += 1; throw new Error('sandbox exploded'); },
+    async stop() { /* nothing started */ },
+    async versionCheck() { return { definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' }; },
+    definitions() {
+      return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: (o) => (/(\d+\.\d+\.\d+)/.exec(o)?.[1] ?? null), testedRange: '>=2.4.0 <2.5.0' }];
+    },
+  };
+  const dispatcher = createServeDispatcher({
+    store, controller, logger,
+    checkoutsRoot: join(dir, 'checkouts'),
+    runtimeRoot: join(dir, 'runtime'),
+    candidates,
+    repositories: { p1: join(dir, 'repo') },
+    backend,
+    checkoutProvider: {
+      async create(input) {
+        return { path: join(input.checkoutsRoot, input.projectId, input.taskId), branch: `task/${input.taskId}-x`, repositoryPath: input.repositoryPath, objectsPath: '', writablePaths: [], readOnlyPaths: [] };
+      },
+      async remove() { /* no-op */ },
+    },
+  });
+  try {
+    controller.createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.tick();
+    assert.ok(store.currentLease('t1'));
+    for (let pass = 0; pass < 5; pass += 1) await dispatcher.dispatchLeased();
+    assert.ok(starts >= 1, 'the launch was tried');
+    const refused = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 't1');
+    assert.equal(refused.length, 1, `one refusal for the same lease, attempt and reason (starts=${starts})`);
+  } finally {
+    await dispatcher.shutdown().catch(() => undefined);
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

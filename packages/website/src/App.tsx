@@ -25,7 +25,7 @@ const ROUTES: readonly RouteDef[] = [
   { id: 'for-students', path: '/for-students', label: 'For students', title: 'DevWeft — For students', component: ForStudents },
   { id: 'for-professionals', path: '/for-professionals', label: 'For professionals', title: 'DevWeft — For professionals', component: ForProfessionals },
   { id: 'learn', path: '/learn', label: 'Learn', title: 'DevWeft — Learn by solving', component: Learn },
-  { id: 'security-and-honesty', path: '/security-and-honesty', label: 'Security &amp; honesty', title: 'DevWeft — Security & honesty', component: SecurityAndHonesty },
+  { id: 'security-and-honesty', path: '/security-and-honesty', label: 'Security & honesty', title: 'DevWeft — Security & honesty', component: SecurityAndHonesty },
   { id: 'get-started', path: '/get-started', label: 'Get started', title: 'DevWeft — Get started', component: GetStarted },
   { id: 'open-source', path: '/open-source', label: 'Open source', title: 'DevWeft — Open source', component: OpenSource },
 ];

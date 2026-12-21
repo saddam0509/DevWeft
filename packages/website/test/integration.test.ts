@@ -41,7 +41,7 @@ const ROUTES = [
   ['how-it-works', '/how-it-works', 'How it works', 'src/pages/HowItWorks.tsx'],
   ['for-students', '/for-students', 'For students', 'src/pages/ForStudents.tsx'],
   ['for-professionals', '/for-professionals', 'For professionals', 'src/pages/ForProfessionals.tsx'],
-  ['security-and-honesty', '/security-and-honesty', 'Security &amp; honesty', 'src/pages/SecurityAndHonesty.tsx'],
+  ['security-and-honesty', '/security-and-honesty', 'Security & honesty', 'src/pages/SecurityAndHonesty.tsx'],
   ['get-started', '/get-started', 'Get started', 'src/pages/GetStarted.tsx'],
   ['open-source', '/open-source', 'Open source', 'src/pages/OpenSource.tsx'],
 ] as const;

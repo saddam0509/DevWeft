@@ -16,7 +16,9 @@ interface RelayBeat {
   fill: readonly [number, number, number];
   /** Lane states: label text shown at the right of each lane. */
   state: readonly [string, string, string];
-  /** Checkpoint marker x position in SVG user units. */
+  /** Lane (0-2) that holds the checkpoint in this beat. */
+  checkpointLane: 0 | 1 | 2;
+  /** Checkpoint marker x in SVG units: the right end of that lane's fill. */
   checkpointX: number;
 }
 
@@ -26,13 +28,15 @@ const BEATS: readonly RelayBeat[] = [
     caption: 'Provider A runs the task from its checkpoint.',
     fill: [62, 0, 0],
     state: ['running', 'standby', 'standby'],
-    checkpointX: 300,
+    checkpointLane: 0,
+    checkpointX: 343,
   },
   {
     id: 'a-limit',
     caption: 'Provider A hits its limit — limit reached · resets 15:00. The checkpoint is saved, nothing is lost.',
     fill: [100, 0, 0],
     state: ['limit reached · resets 15:00', 'standby', 'standby'],
+    checkpointLane: 0,
     checkpointX: 472,
   },
   {
@@ -40,14 +44,16 @@ const BEATS: readonly RelayBeat[] = [
     caption: 'The checkpoint moves to Provider B and the same work continues there.',
     fill: [100, 48, 0],
     state: ['limit reached · resets 15:00', 'running', 'standby'],
-    checkpointX: 252,
+    checkpointLane: 1,
+    checkpointX: 295,
   },
   {
     id: 'a-standby',
     caption: 'At the reset, Provider A resumes standby, ready for the next handover.',
-    fill: [100, 72, 0],
+    fill: [0, 72, 0],
     state: ['standby — reset complete', 'running', 'standby'],
-    checkpointX: 352,
+    checkpointLane: 1,
+    checkpointX: 377,
   },
 ];
 
@@ -194,10 +200,10 @@ export function QuotaRelay() {
         <g
           className="quota-checkpoint"
           data-quota-checkpoint="true"
-          style={{ transform: `translateX(${active.checkpointX - TRACK_X}px) translateY(14px)` }}
+          style={{ transform: `translateX(${active.checkpointX - TRACK_X}px) translateY(${LANES[active.checkpointLane]!.y + 14}px)` }}
         >
           <circle className="quota-checkpoint-dot" cx={TRACK_X} cy="0" r="7" />
-          <text className="quota-checkpoint-label" x={TRACK_X} y="-30" textAnchor="middle">
+          <text className="quota-checkpoint-label" x={TRACK_X} y="-24" textAnchor="middle">
             checkpoint
           </text>
         </g>

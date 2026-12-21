@@ -2,10 +2,42 @@
    locked in docs/DESIGN.md). Projection of the canonical source at
    repo-root `brand.tokens.json` (supplied DESIGN.md §03–04): dark
    Midnight canvas/surface, Electric primary action. Radius 6/10/16.
-   Geist named first in the stacks but not bundled (OFL-1.1 verified;
-   self-hosting is a separate licence-reviewed follow-on) — runtime
-   resolves to Inter/system-ui today. No Google Fonts, no analytics
-   (ADR-028/035). */
+   Geist and Geist Mono are self-hosted from /fonts (variable woff2,
+   latin + latin-ext, OFL-1.1, licence text in /fonts/OFL-Geist.txt) so
+   every browser draws the same face. The stacks keep their fallbacks.
+   No Google Fonts, no CDN, no analytics (ADR-028/035). */
+@font-face {
+  font-family: Geist;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/geist-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: Geist;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/geist-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/geist-mono-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/geist-mono-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 :root {
   --p-bg: #090e1c;
   --p-surface: #111a2c;
@@ -20,7 +52,7 @@
   --p-ready: #67e8f9;
   --font-display: Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-body: Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: Geist Mono, JetBrains Mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-mono: "Geist Mono", JetBrains Mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
@@ -104,6 +136,23 @@ body {
   font-family: var(--font-body);
   font-size: 1.0625rem;
   line-height: 1.6;
+}
+
+/* Form controls and bare <code> do not inherit the page font by default:
+   buttons fall back to Arial and <code> to the generic monospace. One rule
+   keeps every glyph on the site in Geist or Geist Mono. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
 }
 
 ::selection {
@@ -527,6 +576,36 @@ button:focus-visible {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* Shared title bar. Several frames style their own copy (scoped rules below
+   keep winning); frames on For students, Product tour and For professionals
+   had none, so the title and the status ran together unstyled. */
+.app-frame-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--p-line);
+  background: var(--p-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+}
+
+.app-frame-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.app-frame-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-frame figcaption {
@@ -2618,6 +2697,7 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
 
 .flow small {
   display: block;
+  font-size: 0.8125rem;
   color: var(--p-muted);
 }
 
@@ -2764,6 +2844,9 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
 
 .story-see-it {
   display: grid;
+  /* minmax(0, 1fr): without it the widest child (a table or terminal) sets
+     the column and the whole stack overflows narrow screens. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -3346,7 +3429,8 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
 
 .subscriptions-composer .composer-body {
   display: grid;
-  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+  grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-3);
   padding: var(--space-2);
 }
@@ -3362,8 +3446,13 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
 .subscriptions-composer .composer-fieldset legend {
   padding: 0 0.375rem;
   font-family: var(--font-mono);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--p-ink);
+  max-width: 100%;
+}
+
+.subscriptions-composer .composer-tool-text {
+  min-width: 0;
 }
 
 .subscriptions-composer .composer-tools {
@@ -3489,5 +3578,20 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
 
   .steering-chat .steering-btn {
     transition: none !important;
+  }
+}
+
+/* Narrow phones: title bars and status labels wrap instead of pushing the
+   frame wider than the screen (they were no-wrap at 320-390px). */
+@media (max-width: 30rem) {
+  .app-frame-bar,
+  .terminal-stage .terminal-bar {
+    flex-wrap: wrap;
+  }
+
+  .app-frame-status,
+  .terminal-stage .terminal-status-strip,
+  .apartment-demo-swatch {
+    white-space: normal;
   }
 }

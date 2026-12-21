@@ -6,6 +6,16 @@
 - Later: Projects Tasks cell fixed at 760 px; fixed-sleep races fixed (cli, crash, tui app tests; ~70 `tick()` in `tui/app.test.ts` not audited). `devweft tui` in a real pty opened ~3000 sockets and took 15 s to quit; `createRefreshCoalescer` in `cli/tui.ts` fixed it. Idle redraw fixed: refusal events deduplicated in `serve.ts` and Ink `incrementalRendering` in the TUI (about 470 B/s idle; was 15-29 KB/s). Exit 4 came from the same storm. Not yet seen: TUI on a real terminal emulator, help frame. Same defect class closed for failing launches (start throws, socket bind fails, untrusted executable): one `attempt-refused` per lease, not one per second.
 - Still open for the owner: walkthrough caption read (task 3.3), website-v2-story 0.1. Video tour 4.2 skipped.
 
+## 2026-12-21 — website visual review
+- Owner: fonts differ, items odd, padding, uneven divs, charts odd and inaccurate, screenshot text unreadable. OpenSpec `website-visual-review`.
+- Root cause of the flat charts: `useMotionGate` observed the whole page wrapper at threshold 0.1; the pause CSS then forced `transform: none !important`. Threshold is now 0. Check this first if a chart looks flat again.
+- Fonts: Geist and Geist Mono in `packages/website/public/fonts` (OFL-1.1). Buttons, inputs and code inherit.
+- Charts: quota relay data in `QuotaRelay.tsx` (checkpoint x = 132 + fill × 3.4); graph geometry in `OrchestrationGraph.tsx`. Both pinned by `modules-m1m2.test.ts`.
+- Web UI Projects table: cards from 721 to 1099 px (`packages/web/src/styles.css`).
+- Controller: refusal dedupe also covers `checkout-failed`; tests in `serve.test.ts` and `serve-dispatch-untrusted-repeat.test.ts`.
+- Local screenshots need Chromium with libs in `/tmp/libs`; not part of the repo.
+- Open: Graphify not installed here; owner view on real devices.
+
 ## 2026-12-21 — solution audit and website walkthrough
 - Owner asked for a full audit, real images and clear animated flows on the `website` branch. Report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md`.
 - Built `GuidedWalkthrough` (data in `walkthrough-data.ts`, tests in `test/guided-walkthrough.test.ts`). If the Web UI layout changes, re-measure the ring rectangles and recapture the screenshots with `media/record/seed-demo.mjs`.

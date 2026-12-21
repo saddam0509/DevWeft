@@ -14,3 +14,4 @@
 - [x] 3.1 `npm run website:test`, `npm run website:build`, `npm run typecheck`.
 - [x] 3.2 Browser check of the walkthrough at desktop and 390px (ring aligned, controls 44px, no horizontal scroll).
 - [ ] 3.3 Owner views the walkthrough in a real browser and confirms the captions read well (needs the owner).
+- Visual review of the site (fonts, charts, layout) is in `website-visual-review`.

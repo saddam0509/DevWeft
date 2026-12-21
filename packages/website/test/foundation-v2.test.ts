@@ -263,6 +263,15 @@ test('1.3 reduced motion: every duration resolves to 0 and CSS kill-switch zeroe
   assert.match(css, /\[data-motion-gate="reduced"\] \* \{[^}]*animation-play-state:\s*paused/);
 });
 
+test('1.3 the page-wide gate observes with threshold 0 (Home is taller than 10 viewports)', () => {
+  // The gate watches the whole .site wrapper. With a ratio threshold above 0
+  // it never fires on a long page, stays "paused", and the pause CSS
+  // (transform: none !important) flattens every chart bar and node.
+  const src = read('src/motion.ts');
+  assert.match(src, /\{\s*threshold:\s*0\s*\}/);
+  assert.doesNotMatch(src, /threshold:\s*0\.\d/);
+});
+
 test('1.3 in-view pause: hidden or off-screen motion pauses, visible resumes', () => {
   assert.equal(motionMod.shouldAnimate({ reducedMotion: false, inView: true, documentHidden: false }), true);
   assert.equal(motionMod.shouldAnimate({ reducedMotion: false, inView: false, documentHidden: false }), false);

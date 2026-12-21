@@ -907,13 +907,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: `checkout-failed: ${reason}` },
-      });
+      recordRefusalOnce(row, taskId, lease, { reason: `checkout-failed: ${reason}` });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'failed', reason: `checkout-failed: ${reason}` };
     }
 

@@ -217,3 +217,36 @@ test('M1+M2: CSS reuses brand tokens and sharp-radius controls', () => {
   // No layout-shift traps: module frames reserve their box via padding/border.
   assert.match(css, /\.module-frame/);
 });
+
+test('M1: quota chart data is honest — checkpoint sits at the end of its lane fill, standby lanes are empty', () => {
+  const src = read(QUOTA);
+  const beats = [...src.matchAll(/fill:\s*\[(\d+),\s*(\d+),\s*(\d+)\],\s*state:\s*\[([^\]]*)\],\s*checkpointLane:\s*(\d),\s*checkpointX:\s*(\d+)/g)];
+  assert.equal(beats.length, 4, 'four beats with fill, state, checkpointLane, checkpointX');
+  for (const m of beats) {
+    const fills = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const states = [...m[4]!.matchAll(/'([^']*)'/g)].map((s) => s[1]!);
+    const lane = Number(m[5]);
+    const x = Number(m[6]);
+    // Track starts at x=132 and is 340 units wide: 1% of fill = 3.4 units.
+    assert.ok(Math.abs(x - (132 + fills[lane]! * 3.4)) <= 1, `checkpoint x ${x} matches lane ${lane} fill ${fills[lane]}`);
+    states.forEach((state, i) => {
+      if (state.startsWith('standby')) assert.equal(fills[i], 0, `${state} lane ${i} has an empty bar`);
+    });
+  }
+});
+
+test('M2: orchestration graph is one even row with the worker chips in one column under Workers', () => {
+  const src = read(GRAPH);
+  const box = (id: string) => new RegExp(`${id}:\\s*\\[(\\d+),\\s*(\\d+),\\s*(\\d+),\\s*(\\d+)\\]`).exec(src)!;
+  const ids = ['goal', 'architect', 'workers', 'review', 'verified'];
+  const rows = ids.map((id) => box(id).slice(1).map(Number));
+  assert.equal(new Set(rows.map((r) => r[1])).size, 1, 'all nodes share one y');
+  assert.equal(new Set(rows.map((r) => r[2])).size, 1, 'all nodes share one width');
+  const gaps = rows.slice(1).map((r, i) => r[0]! - (rows[i]![0]! + rows[i]![2]!));
+  assert.equal(new Set(gaps).size, 1, `gaps are even: ${gaps.join(',')}`);
+  const chips = [...src.matchAll(/id:\s*'w\d',\s*label:\s*'worker \d',\s*x:\s*(\d+)/g)].map((m) => Number(m[1]));
+  assert.equal(chips.length, 3);
+  assert.equal(new Set(chips).size, 1, 'chips share one x');
+  const workers = rows[2]!;
+  assert.equal(chips[0], workers[0]! + (workers[2]! - 84) / 2, 'chips are centred under Workers');
+});

@@ -32,7 +32,7 @@ export function ScreenshotGallery() {
         <h2 id="shot-gallery-title">Screenshots from the current build</h2>
         <p className="page-copy">
           Real captures at 1920×1080 from a local loopback run over a disposable demo
-          project. Dark theme is shown; all data is synthetic.
+          project. Dark theme is shown; all data is synthetic. Select a capture to open it at full size.
         </p>
       </header>
       <ul className="shot-grid">
@@ -45,12 +45,22 @@ export function ScreenshotGallery() {
                   <span className="shot-bar-title">DevWeft — {shot.title}</span>
                   <span className="shot-bar-tag">local · loopback</span>
                 </div>
-                <img
-                  src={PRODUCT_ASSETS[shot.key]}
-                  alt={`DevWeft ${shot.title}: ${shot.caption}`}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <a
+                  className="shot-open"
+                  href={PRODUCT_ASSETS[shot.key]}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={`Open the ${shot.title} capture at full size (1920 by 1080), new tab`}
+                >
+                  <img
+                    src={PRODUCT_ASSETS[shot.key]}
+                    alt={`DevWeft ${shot.title}: ${shot.caption}`}
+                    width={1920}
+                    height={1080}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </a>
               </div>
               <figcaption>
                 <span className="shot-title">{shot.title}</span>

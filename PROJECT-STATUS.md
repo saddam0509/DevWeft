@@ -6,6 +6,13 @@
 - Checks (Linux): typecheck 0; lint 0/0; web tests 795 pass / 0 fail; devweft ideation/cli/tui/controller tests pass with a git identity set; `logs -f resumes after controller restart` was load-sensitive (fixed 1.2 s sleep); it now waits for the first event and passes under 6 busy loops on 2 cores. Browser review also fixed a doubled `!` on the On hold chip and a squeezed Tasks title column at 760 px. Later pass: Projects Tasks cell made readable at 760 px (Registered column still clips; table scrolls sideways). Fixed-sleep races fixed in cli/crash/tui-app tests. Real-pty run of `devweft tui` found a request storm (about 3000 sockets, 15 s quit) from replayed events; fixed with a 150 ms refresh coalescer (quit 0.2 s).
 - Not done: Graphify refresh (`graphify` not installed here); cross-project total in the Tasks header; recorded video tour (skipped, no recording tool); owner read of walkthrough captions (task 3.3).
 
+**Latest (2026-12-21 — website visual review, refusal tests, Projects 760 px; OpenSpec `website-visual-review`):**
+- Website: the motion gate was stuck on "paused" on long pages, so charts drew flat (quota bars all 100%, checkpoint off its lane). Fixed (`threshold: 0`). Quota relay data corrected; orchestration graph is one even row; Geist and Geist Mono self-hosted for all text, buttons and code; app-frame bars, student storyboard, composer labels, gallery (30 rem columns, full-size links) and the planned terminal slot fixed. Nav label shows `&`.
+- Web UI: Projects table shows cards from 721 to 1099 px; Registered column visible at 760 px (seen in a browser).
+- Controller: refusal tests for socket-bind, untrusted executable, outer catch and `checkout-failed`; the last one also repeated each second and now dedupes (behaviour change: one event per lease, attempt and reason).
+- Checks (Linux): website tests 206 pass / 0 fail; website build ok; browser audit at 320/390/760/1280/1440 px in both themes: no overflow at 760 px or wider (320/390: only the student swipe track, by design).
+- Not done: Graphify refresh (not installed here); real phone and real desktop browser view (owner); walkthrough caption read (task 3.3); video tour 4.2.
+
 **Latest (2026-12-21 — solution audit, real screenshots and guided walkthrough, OpenSpec `website-guided-walkthroughs`):**
 - Audit report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md` (13 findings, 5 owner questions). Biggest open item: `npm run check` fails on 10 module-boundary violations (F1).
 - Website: 8 of 9 screenshots recaptured on a seeded 42-task demo (synthetic, labelled so); alt text and captions corrected; new in-browser guided walkthrough (3 tours, ring + cursor + caption, reduced-motion safe, no new dependency) on the home page and Product tour.

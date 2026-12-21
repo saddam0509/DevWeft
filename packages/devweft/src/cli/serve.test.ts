@@ -553,29 +553,38 @@ test('M1-14: merged overlay candidate is eligible for a fake runner under free-o
   }
 });
 
-// Idle-redraw audit: a launch that keeps failing under the same lease is
-// retried by every 1 s serve-loop pass. It must record one refusal, not one
-// per pass (each event repaints every event-stream client).
-test('serve dispatch: a launch that keeps throwing records one refusal across repeated passes', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-repeat-'));
+// A refused launch keeps its lease and is retried by every 1 s serve-loop
+// pass. Each refusal path must record one `attempt-refused` event per lease,
+// attempt and reason, not one per pass (each event repaints every
+// event-stream client). Real store + controller + dispatcher; fake backend.
+function repeatWorld(prefix: string, overrides: Partial<ServeDispatcherOptions> = {}, backendStart?: () => Promise<ExecutionHandle>) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
   const store = openStore(join(dir, 'store.db'));
-  const candidates = [fakeCandidate('m1')];
+  const fixed = [fakeCandidate('m1')];
+  const state = { starts: 0, broken: false };
+  const candidates = fixed;
   const controller = createController(store, { candidates, projects: [{ id: 'p1', trainingConsent: true }] });
   const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
-  let starts = 0;
   const backend: ExecutionBackend = {
-    async start() { starts += 1; throw new Error('sandbox exploded'); },
+    async start() {
+      state.starts += 1;
+      if (backendStart) return backendStart();
+      throw new Error('sandbox exploded');
+    },
     async stop() { /* nothing started */ },
     async versionCheck() { return { definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' }; },
     definitions() {
-      return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: (o) => (/(\d+\.\d+\.\d+)/.exec(o)?.[1] ?? null), testedRange: '>=2.4.0 <2.5.0' }];
+      return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: (o: string) => (/(\d+\.\d+\.\d+)/.exec(o)?.[1] ?? null), testedRange: '>=2.4.0 <2.5.0' }];
     },
   };
   const dispatcher = createServeDispatcher({
     store, controller, logger,
     checkoutsRoot: join(dir, 'checkouts'),
     runtimeRoot: join(dir, 'runtime'),
-    candidates,
+    candidates: () => {
+      if (state.broken) throw new Error('candidate source exploded');
+      return fixed;
+    },
     repositories: { p1: join(dir, 'repo') },
     backend,
     checkoutProvider: {
@@ -584,18 +593,85 @@ test('serve dispatch: a launch that keeps throwing records one refusal across re
       },
       async remove() { /* no-op */ },
     },
+    ...overrides,
   });
-  try {
+  const refusals = () => store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 't1');
+  const lease = () => {
     controller.createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
     controller.tick();
-    assert.ok(store.currentLease('t1'));
-    for (let pass = 0; pass < 5; pass += 1) await dispatcher.dispatchLeased();
-    assert.ok(starts >= 1, 'the launch was tried');
-    const refused = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 't1');
-    assert.equal(refused.length, 1, `one refusal for the same lease, attempt and reason (starts=${starts})`);
-  } finally {
+    assert.ok(store.currentLease('t1'), 'task leased');
+  };
+  const close = async () => {
     await dispatcher.shutdown().catch(() => undefined);
     store.close();
     rmSync(dir, { recursive: true, force: true });
+  };
+  return { dir, store, dispatcher, state, refusals, lease, close };
+}
+
+test('serve dispatch: a launch that keeps throwing records one refusal across repeated passes', async () => {
+  const w = repeatWorld('dw-dispatch-repeat-');
+  try {
+    w.lease();
+    for (let pass = 0; pass < 5; pass += 1) await w.dispatcher.dispatchLeased();
+    assert.ok(w.state.starts >= 1, 'the launch was tried');
+    assert.equal(w.refusals().length, 1, `one refusal for the same lease, attempt and reason (starts=${w.state.starts})`);
+  } finally {
+    await w.close();
+  }
+});
+
+test('serve dispatch: a failing socket bind records one refusal across repeated passes', async () => {
+  const w = repeatWorld('dw-dispatch-bind-');
+  try {
+    w.lease();
+    // `runtime/attempts` is a file, so creating the socket directory fails.
+    mkdirSync(join(w.dir, 'runtime'), { recursive: true });
+    writeFileSync(join(w.dir, 'runtime', 'attempts'), 'not a directory', 'utf8');
+    for (let pass = 0; pass < 5; pass += 1) await w.dispatcher.dispatchLeased();
+    assert.equal(w.state.starts, 0, 'the bind failed before any launch');
+    const refused = w.refusals();
+    assert.equal(refused.length, 1, `one socket-bind refusal across 5 passes, got ${refused.length}`);
+    assert.match(String((refused[0]?.payload as { reason?: unknown } | null)?.reason), /^socket-bind-failed:/);
+  } finally {
+    await w.close();
+  }
+});
+
+test('serve dispatch: a failing checkout records one refusal across repeated passes', async () => {
+  let creates = 0;
+  const w = repeatWorld('dw-dispatch-checkout-', {
+    checkoutProvider: {
+      async create() { creates += 1; throw new Error('disk full'); },
+      async remove() { /* no-op */ },
+    },
+  });
+  try {
+    w.lease();
+    for (let pass = 0; pass < 5; pass += 1) await w.dispatcher.dispatchLeased();
+    assert.ok(creates >= 2, `the checkout was retried on later passes (creates=${creates})`);
+    const refused = w.refusals();
+    assert.equal(refused.length, 1, `one checkout refusal across 5 passes, got ${refused.length}`);
+    assert.equal((refused[0]?.payload as { reason?: unknown } | null)?.reason, 'checkout-failed: disk full');
+  } finally {
+    await w.close();
+  }
+});
+
+test('serve dispatch: a throwing dispatch path records one refusal across repeated passes', async () => {
+  const w = repeatWorld('dw-dispatch-outer-');
+  try {
+    w.lease();
+    w.state.broken = true; // dispatchOne now throws outside its launch try/catch
+    for (let pass = 0; pass < 5; pass += 1) {
+      const results = await w.dispatcher.dispatchLeased();
+      assert.equal(results[0]?.outcome, 'refused', 'the pass reports the refusal');
+    }
+    assert.equal(w.state.starts, 0, 'dispatch threw before any launch');
+    const refused = w.refusals();
+    assert.equal(refused.length, 1, `one refusal across 5 passes, got ${refused.length}`);
+    assert.equal((refused[0]?.payload as { reason?: unknown } | null)?.reason, 'candidate source exploded');
+  } finally {
+    await w.close();
   }
 });

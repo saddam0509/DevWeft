@@ -110,6 +110,33 @@
   scrollbar-width: thin;
 }
 
+/* From 600px up all six steps fit, so show an even grid (2 columns, then 3) with equal-height
+   cards instead of a swipe track that cuts a card in half. Narrow screens keep
+   the scroll-snap track. Every card is in the DOM either way. */
+@media (min-width: 600px) {
+  .student-story-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+  .student-story-card { flex: none; min-width: 0; }
+}
+
+@media (min-width: 900px) {
+  .student-story-track {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+  .student-story-card { flex: none; min-width: 0; }
+}
+
+.student-story-illustration { display: block; width: 100%; height: auto; }
+
 .student-story-track:focus-visible {
   outline: 2px solid var(--p-accent);
   outline-offset: 2px;
@@ -986,6 +1013,12 @@
   justify-content: flex-start;
   gap: var(--space-1);
   padding: var(--space-2);
+}
+
+/* The Planned terminal slot holds only a short notice, so it must not
+   reserve a 16:9 box (it showed ~600px of blank space below the capture). */
+.tui-recording-slot {
+  aspect-ratio: auto;
 }
 
 .tour-slot-label,

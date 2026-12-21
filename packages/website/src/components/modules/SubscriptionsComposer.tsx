@@ -77,9 +77,11 @@ export function SubscriptionsComposer() {
                     type="checkbox"
                     checked={selected.has(tool.id)}
                     onChange={() => toggle(tool.id)}
-                  />{' '}
-                  {tool.name}
-                  <span className="composer-kind"> · {tool.kind}</span>
+                  />
+                  <span className="composer-tool-text">
+                    {tool.name}
+                    <span className="composer-kind"> · {tool.kind}</span>
+                  </span>
                 </label>
               </li>
             ))}

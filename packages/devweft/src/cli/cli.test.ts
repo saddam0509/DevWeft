@@ -757,9 +757,14 @@ test('logs: controller history, task filter, missing-task error, follow, control
     });
     let followOut = '';
     follow.stdout?.on('data', (c: Buffer) => { followOut += c.toString('utf8'); });
-    await new Promise((r) => setTimeout(r, 800));
+    // Wait until the follower printed the history, so the appended line is
+    // really a live append (not just part of the first read).
+    const historyDeadline = Date.now() + 15000;
+    while (!followOut.includes('evil') && Date.now() < historyDeadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
     writeFileSync(join(taskDir, '1.log'), workerLine + '\n' + JSON.stringify({ ts: '2026-01-01T00:00:02Z', stream: 'stdout', text: 'followed-line' }) + '\n');
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + 15000;
     while (!followOut.includes('followed-line') && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -897,7 +902,13 @@ test('logs --events without -f prints stored events and exits 0 (scenario: logs 
     });
     let followed = '';
     follower.stdout?.on('data', (c: Buffer) => { followed += c.toString('utf8'); });
-    await new Promise((r) => setTimeout(r, 1500));
+    // Wait for the first stored event with a deadline, not a fixed sleep:
+    // a slow node start under load must not fail this test.
+    const followDeadline = Date.now() + 15000;
+    while (followed.length === 0 && Date.now() < followDeadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await new Promise((r) => setTimeout(r, 300)); // a one-shot would have exited by now
     assert.equal(follower.exitCode, null, 'follow mode must still be running (not one-shot)');
     assert.ok(followed.length > 0, 'follow mode delivered stored events');
     follower.kill('SIGINT');

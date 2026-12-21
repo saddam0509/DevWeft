@@ -24,7 +24,9 @@ test('projects table lists rows, marks active, Switch only on others', SKIP, asy
   assert.doesNotMatch(html, /overview-eyebrow/); // eyebrow now rendered once by the shell (R-H12)
   assert.match(html, /Repository path/);
   assert.match(html, /Active/);
-  assert.match(html, /3 running · 2 awaiting review/);
+  // The Tasks cell: total on its own line, then one unbreakable unit per state.
+  assert.match(html, /<strong class="project-tasks-total">5<\/strong>/);
+  assert.match(html, /<span class="project-tasks-unit">3 running ·<\/span> <span class="project-tasks-unit">2 awaiting review<\/span>/);
   assert.match(html, /aria-haspopup="menu"/, 'Switch lives in the row kebab (3.6)');
   const openHtml = await render('../src/projects-view.ts', 'ProjectsView', { rows: [row('alpha', true), row('beta', false)], failure: null, openMenuId: 'beta', onToggleMenu: () => undefined });
   assert.equal((openHtml.match(/Switch to project/g) ?? []).length, 1);

@@ -75,6 +75,25 @@ async function waitForOutput(output: () => string, pattern: RegExp, label: strin
   return last;
 }
 
+/** The terminal shows the LAST frame: the harness keeps every redraw. */
+function lastFrame(h: Harness): string {
+  const out = stripAnsi(h.output());
+  const at = out.lastIndexOf('◆ DevWeft');
+  return at >= 0 ? out.slice(at) : out;
+}
+
+/** Like waitForOutput, but the pattern must hold in the last frame (R-B07). */
+async function waitForFrame(h: Harness, pattern: RegExp, label: string, timeoutMs = 10_000): Promise<string> {
+  const deadline = performance.now() + timeoutMs;
+  let frame = lastFrame(h);
+  while (!pattern.test(frame) && performance.now() < deadline) {
+    await tick(10);
+    frame = lastFrame(h);
+  }
+  assert.match(frame, pattern, `timed out waiting for ${label}`);
+  return frame;
+}
+
 function fakeSource(): {
   follow: (h: { onStatus: (s: TuiConnection) => void; onEvents: (e: readonly Record<string, unknown>[]) => void }) => () => void;
   emit: (batch: readonly Record<string, unknown>[]) => void;
@@ -134,12 +153,16 @@ test('quit by keyboard unmounts and stops the source (scenario: Quit and navigat
     scopes: ['local'],
     onExit: () => { exited = true; },
   }, { stdout: h.stdout, stdin: h.stdin });
-  await tick(150);
+  // Wait for the first frame (input handler mounted) before the key press,
+  // then for the exit callback: both can be slow under CPU load.
+  await waitForOutput(h.output, /connected/, 'initial connected frame');
   h.write('q');
-  await tick(200);
+  const exitDeadline = performance.now() + 10_000;
+  while (!exited && performance.now() < exitDeadline) await tick(10);
   assert.equal(exited, true);
   inst.unmount();
-  await tick(50);
+  const stopDeadline = performance.now() + 10_000;
+  while (!source.stopped() && performance.now() < stopDeadline) await tick(10);
   assert.equal(source.stopped(), true);
 });
 
@@ -154,15 +177,14 @@ test('pane switching shows the focused pane marker (scenario: Pane switching by 
     scopes: ['local'],
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
-    await tick(200);
+    // The task list loads asynchronously: wait for it, then switch view.
+    await waitForOutput(() => stripAnsi(h.output()), /2 Tasks 1/, 'task list loaded');
     // D6: 2 switches to the Tasks view (the tree board marker moves).
     h.write('2');
-    await tick(200);
-    const out = stripAnsi(h.output());
+    const out = await waitForOutput(() => stripAnsi(h.output()), /ready/, 'Tasks view showing the ready task');
     assert.match(out, /2 Tasks 1/);
     assert.match(out, /t1/);
     // Focus is textual only with the addendum (statusLine kept for tests).
-    assert.match(out, /2 Tasks 1/);
     assert.match(out, /ready/);
   } finally {
     inst.unmount();
@@ -694,12 +716,10 @@ test('all projects: both groups and needs-you lane from both (CORRECTION 2 item 
     scopes: ['local'],
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
-    await tick(350);
-    const out = stripAnsi(h.output());
     // The harness accumulates every redrawn frame back-to-back; the LAST
-    // frame (from the last header) is what the terminal shows.
-    const headerAt = out.lastIndexOf('◆ DevWeft');
-    const frame = headerAt >= 0 ? out.slice(headerAt) : out;
+    // frame (from the last header) is what the terminal shows. Both project
+    // task lists load asynchronously: wait for the last one to land.
+    const frame = await waitForFrame(h, /◆ needs you \(2\)[\s\S]*b2/, 'both projects loaded');
     assert.match(frame, /all projects/);
     // Framed panes (review B): project group headers ride inside `│ … │`.
     assert.match(frame, /│\s*alpha/);
@@ -744,9 +764,7 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
     pollMs: 120,
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
-    await tick(300);
-    let out = stripAnsi(h.output());
-    let frame = out.slice(out.lastIndexOf('◆ DevWeft'));
+    let frame = await waitForFrame(h, /connected[\s\S]*t1/, 'connected frame with t1');
     assert.match(frame, /connected/, 'stream-open shows connected with no event delivered');
     assert.match(frame, /received 0/, 'received N counts events only');
     assert.match(frame, /t1/);
@@ -757,9 +775,8 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
     // row would hide behind the collapsed summary and could not prove the
     // poll surfaced it.
     live = [...live, { id: 'late-task', status: 'running', projectId: 'demo', branch: 'feat/late', attempt: 1, title: 'Planned elsewhere' }];
-    await tick(500); // > one poll interval (120 ms), well under 5 s
-    out = stripAnsi(h.output());
-    frame = out.slice(out.lastIndexOf('◆ DevWeft'));
+    // The next poll (120 ms) surfaces it; the deadline only bites under load.
+    frame = await waitForFrame(h, /late-task/, 'next poll surfaces late-task');
     assert.match(frame, /late-task/, 'the next poll surfaces the externally-planned task');
     assert.match(frame, /▾ > Workers \(1\)/, 'selection stays on t1 by id (Workers now lists the running late-task)');
   } finally {
@@ -892,11 +909,11 @@ test('D-1/D-3: review view n/p move hunks; unrelated key while confirming shows 
     scopes: ['local'],
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
-    await tick(350);
+    // Wait for the task list (tab count) before the key, then for the diff:
+    // both load asynchronously and are slow under CPU load.
+    await waitForOutput(() => stripAnsi(h.output()), /5 Review 1/, 'task list loaded');
     h.write('5');
-    await tick(300);
-    let out = stripAnsi(h.output());
-    assert.match(out, /src\/a\.ts/, 'review diff fetched');
+    let out = await waitForOutput(() => stripAnsi(h.output()), /src\/a\.ts/, 'review diff fetched');
     const hunkAt = (): number => stripAnsi(h.output()).lastIndexOf('hunk 1/');
     const first = hunkAt();
     assert.ok(first > 0, 'hunk cursor shown');
@@ -908,8 +925,7 @@ test('D-1/D-3: review view n/p move hunks; unrelated key while confirming shows 
     await waitForOutput(() => stripAnsi(h.output()), /src\/b\.ts/, 'file 2 after ]');
     // Arm a review confirmation (r), then press R: one hint line, no send.
     h.write('r');
-    await tick(300);
-    out = stripAnsi(h.output());
+    out = await waitForOutput(() => stripAnsi(h.output()), /p pass · f fail/, 'verdicts offered in armed footer');
     assert.match(out, /p pass · f fail/, 'verdicts offered in armed footer');
     h.write('R');
     await waitForOutput(() => stripAnsi(h.output()), /finish or cancel the confirmation first/, 'D-3 hint');

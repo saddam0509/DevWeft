@@ -3,6 +3,7 @@
 ## 2026-12-21 — owner answers: boundaries, pager label, Projects tab
 - Change `openspec/changes/module-boundary-and-paging-labels/`. Boundary check now passes. Pager says "N of TOTAL items". First Projects tab is "All projects".
 - Fixed: `logs -f resumes after controller restart` failed because the test slept a fixed 1.2 s before reading; now it waits up to 15 s for the first event. Open: ideation task-sync tests need a git identity in the sandbox.
+- Later: Projects Tasks cell fixed at 760 px; fixed-sleep races fixed (cli, crash, tui app tests; ~70 `tick()` in `tui/app.test.ts` not audited). `devweft tui` in a real pty opened ~3000 sockets and took 15 s to quit; `createRefreshCoalescer` in `cli/tui.ts` fixed it. Not yet seen: TUI on a real terminal emulator, help frame.
 - Still open for the owner: walkthrough caption read (task 3.3), website-v2-story 0.1. Video tour 4.2 skipped.
 
 ## 2026-12-21 — solution audit and website walkthrough

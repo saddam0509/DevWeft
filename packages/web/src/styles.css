@@ -2453,6 +2453,17 @@ td .state-chip[class] {
 .gb-table .task-id, .gb-table .gp-path, .gp-path { font: 12px/1.6 var(--font-mono); }
 .gp-path { color: var(--text-muted); overflow-wrap: anywhere; }
 
+/* Projects: the Tasks cell is the total, then one unbreakable unit per state. */
+.projects-table th, .projects-table td { padding: 10px 6px; }
+.projects-table .project-tasks { min-width: 9.5rem; }
+@media (min-width: 1100px) {
+  .projects-table th, .projects-table td { padding: 10px; }
+  .projects-table .project-tasks { min-width: 13rem; }
+}
+.project-tasks-total { display: block; }
+.project-tasks-units { display: block; line-height: 1.6; }
+.project-tasks-unit { white-space: nowrap; }
+
 .gb-empty { font-size: 13px; margin: var(--space-2) 0; }
 .gb-empty p { margin: 0 0 2px; }
 /* Workers */

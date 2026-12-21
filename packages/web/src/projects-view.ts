@@ -50,6 +50,23 @@ function registered(value: string | null): ReactNode {
   return h('time', { dateTime: new Date(value as string).toISOString(), title: abs }, relativeTime(value));
 }
 
+/**
+ * Tasks cell: the total on its own line, then one unit per state. A unit
+ * never breaks inside ("2 awaiting review"), so a narrow column wraps
+ * between states instead of between words.
+ */
+function taskCounts(tasks: ProjectRow['tasks']): ReactNode {
+  if (tasks === null) return '—';
+  const units = tasks.summary === '' ? [] : tasks.summary.split(' · ');
+  const children: ReactNode[] = [h('strong', { key: 'total', className: 'project-tasks-total' }, String(tasks.total))];
+  if (units.length > 0) {
+    children.push(h('span', { key: 'units', className: 'project-tasks-units ov-muted' },
+      // The dot belongs to the unit before it, so no line starts with "·".
+      units.flatMap((u, i) => [i > 0 ? ' ' : '', h('span', { key: u, className: 'project-tasks-unit' }, i < units.length - 1 ? `${u} ·` : u)])));
+  }
+  return children;
+}
+
 export function ProjectsView(props: ProjectsViewProps): ReactElement {
   const { rows, failure, onRetry, onSwitch, onOpen } = props;
   const children: ReactNode[] = head(props);
@@ -74,8 +91,7 @@ export function ProjectsView(props: ProjectsViewProps): ReactElement {
       h('td', { 'data-label': 'Status', className: r.active ? 'ok' : 'ov-muted' }, r.active ? 'Active' : '—'),
       h('td', { 'data-label': 'Repository', className: 'project-path gp-path', title: r.repositoryPath }, tildePath(r.repositoryPath)),
       h('td', { 'data-label': 'Target branch' }, r.targetBranch),
-      h('td', { 'data-label': 'Tasks' },
-        r.tasks === null ? '—' : [String(r.tasks.total), r.tasks.summary ? h('span', { key: 's', className: 'ov-muted' }, ` · ${r.tasks.summary}`) : '']),
+      h('td', { 'data-label': 'Tasks', className: 'project-tasks' }, taskCounts(r.tasks)),
       h('td', { 'data-label': 'Registered' }, registered(r.createdAt)),
       h('td', { 'data-label': 'Action' },
         r.active

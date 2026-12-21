@@ -1,5 +1,12 @@
 # DevWeft — session handover
 
+## 2026-12-21 — CLI test for `architect status`
+- Branch `docs/foundation` was at `657ce3a1` with a clean tree. Remaining active OpenSpec changes and their open tasks were listed (see PROJECT-STATUS).
+- Picked the one open task needing no owner and no new behaviour: `architect-tiers` 6.5. Added `cli/architect.test.ts` (text, JSON, unknown weight/argument, invalid config) and ticked 6.5.
+- Proof: new test 2/2, typecheck 0, oxlint clean on the file, `openspec validate --all --strict` 70/70.
+- Next eligible: `offline-model-integration` is a bare proposal (3 unticked tasks, no checked behaviour list); it needs its spec/design reviewed before code. `web-tui-ux-polish` 3.2 needs Playwright. Others wait on the owner.
+- Open: Graphify not refreshed (not installed here), no full suite run, Windows/macOS not run.
+
 ## 2026-12-20 — architect plan in the TUI and Web
 - `GET /v1/architecture` (read scope): injected `ArchitectureSeam`, 501 unwired, 503 `architecture-unavailable` on throw, 401 without a token. Serve builds `{source, issues, weight, plan}` from `readArchitectureFile`, `config.allowedRunners` and `pausesFromStore`, fresh per request.
 - TUI: `tui/architecture.ts` formats the plan; palette action `architect` opens a read-only overlay (`architectureOpen`/`architectureLines`/`architectureMessage`), Esc closes it. Wired in `cli/tui.ts` over the route.

@@ -1,5 +1,10 @@
 # DevWeft — project status
 
+**Latest (2026-12-21 — CLI proof for `architect status`, OpenSpec `architect-tiers` 6.5):**
+- Added `packages/devweft/src/cli/architect.test.ts` (2 tests) that run `devweft architect status` through `runCli` on a fresh home: text output (source, weight/step, note, models "not listed" until `allowedRunners` names them), `--json` shape, unknown weight and unknown argument (exit 2), and an invalid `architecture.json` (exit 1, issue message, no plan printed). No product code changed; task 6.5 ticked.
+- Checks (Linux): new test 2/2; typecheck 0; oxlint 0 warnings / 0 errors on the new file; `openspec validate --all --strict` 70/70.
+- Not run: full test suite, Graphify refresh (`graphify` is not installed in this sandbox), Windows/macOS. Remaining open tasks: architect-tiers 10.5/10.6 (owner), parallel-worker-guard 6.6 and store-recovery 6.3 (owner Windows/macOS), web-tui-ux-polish 3.2 (Playwright visual check), website-v2-story 0.1/4.2 (owner/media tooling), offline-model-integration 1-3 (proposal only, no delta spec for the preset change; needs a proper proposal before work).
+
 **Latest (2026-12-20 — the architect plan in the TUI and Web, OpenSpec `architect-tiers`):**
 - New read-scope `GET /v1/architecture` serves the plan from an injected seam: 501 unwired, 503 with `architecture-unavailable` when it throws, 401 without a token. Serve builds the view from the same `architecture.json` reader, `allowedRunners` keys and recorded pauses as the CLI, and rebuilds it per request.
 - TUI: palette action `Architect plan` opens one read-only overlay with the active architect, its model, the step and the hand-back time; Esc closes it. `tui/architecture.ts` formats bounded lines and never invents data.

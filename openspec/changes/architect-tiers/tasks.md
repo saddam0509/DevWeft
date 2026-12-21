@@ -53,7 +53,7 @@ and macOS runs are open.
 - [x] 6.2 Read `architecture.json` from the config root; absent means the built-in starting point; invalid means issues plus exit failure
 - [x] 6.3 Read-only pause query over `limit_pauses` joined to `accounts`
 - [x] 6.4 `cli/index.ts`: dispatch, `COMMAND_USAGE`, global help line
-- [ ] 6.5 Proof: a CLI test for `architect status` text and JSON output (follow-up; the planner is covered directly)
+- [x] 6.5 Proof: `cli/architect.test.ts` runs `architect status` through `runCli` (text, JSON, unknown weight, unknown argument, invalid config refusal)
 
 ## 7. Import conflict refusal (owner request; `src/store/portable.ts`)
 

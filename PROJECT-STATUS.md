@@ -3,7 +3,7 @@
 **Latest (2026-12-21 — owner answers to the audit, OpenSpec `module-boundary-and-paging-labels`):**
 - Module boundaries fixed: `node scripts/check-boundaries.ts` now exits 0 (was 10 violations). CLI uses `tui/pure.ts`; `ideation/index.ts` re-exports the seam; the ideation test no longer imports the controller harness.
 - Web UI: the pager reads "25 of 42 items" on a partial page; the first Projects tab is now "All projects" (R-H19 holds with no test exception).
-- Checks (Linux): typecheck 0; lint 0/0; web tests 795 pass / 0 fail; devweft ideation/cli/tui/controller tests pass with a git identity set; one unrelated CLI test (`logs -f resumes after controller restart`) fails on the unchanged baseline too.
+- Checks (Linux): typecheck 0; lint 0/0; web tests 795 pass / 0 fail; devweft ideation/cli/tui/controller tests pass with a git identity set; `logs -f resumes after controller restart` was load-sensitive (fixed 1.2 s sleep); it now waits for the first event and passes under 6 busy loops on 2 cores. Browser review also fixed a doubled `!` on the On hold chip and a squeezed Tasks title column at 760 px.
 - Not done: Graphify refresh (`graphify` not installed here); cross-project total in the Tasks header; recorded video tour (skipped, no recording tool); owner read of walkthrough captions (task 3.3).
 
 **Latest (2026-12-21 — solution audit, real screenshots and guided walkthrough, OpenSpec `website-guided-walkthroughs`):**

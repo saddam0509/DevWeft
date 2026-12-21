@@ -82,8 +82,8 @@ test('taskActions labels and destructive/confirm affordances', async () => {
 
 test('blockedLabel: owner-hold reads "On hold", others Blocked', async () => {
   const { blockedLabel } = await dashboard();
-  assert.equal(blockedLabel('owner-hold: later'), '! On hold');
-  assert.equal(blockedLabel('owner-hold'), '! On hold');
+  assert.equal(blockedLabel('owner-hold: later'), 'On hold');
+  assert.equal(blockedLabel('owner-hold'), 'On hold');
   assert.equal(blockedLabel('dependency cancelled: t1'), 'Blocked');
   assert.equal(blockedLabel(null), 'Blocked');
   assert.equal(blockedLabel(undefined), 'Blocked');
@@ -174,6 +174,7 @@ test('rendered tasks: row menu button + items, cancelled chip, on-hold label', {
   assert.match(html, /Cancelled/);
   assert.match(html, /state-neutral/);
   assert.match(html, /On hold/);
+  assert.doesNotMatch(html, /! On hold/, 'the chip symbol is the only "!"');
 });
 
 test('rendered menu items follow taskActions and Esc wiring exists at source level', { skip: available ? false : SKIP_MSG }, async () => {

@@ -1853,13 +1853,14 @@ button.stat-tile-button {
 .tasks-table .task-title {
   width: 100%;
   max-width: 0; /* lets the ellipsis cell shrink inside a fixed-layout-free table */
+  min-width: 12rem; /* beats max-width: the title never collapses to "Wi…" on a narrow window */
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tasks-table .task-attempt { font-variant-numeric: tabular-nums; text-align: right; }
 @media (max-width: 720px) {
   .tasks-table td { white-space: normal; }
-  .tasks-table .task-title { width: 100%; max-width: none; overflow: visible; text-overflow: clip; }
+  .tasks-table .task-title { width: 100%; max-width: none; min-width: 0; overflow: visible; text-overflow: clip; }
   .tasks-table .task-attempt { text-align: left; }
 }
 

@@ -796,7 +796,12 @@ test('logs -f resumes after controller restart with no gap or duplicate (--event
     });
     let out = '';
     follower.stdout?.on('data', (c: Buffer) => { out += c.toString('utf8'); });
-    await new Promise((r) => setTimeout(r, 1200));
+    // Wait for the first event with a deadline, not a fixed sleep: on a
+    // loaded machine the child needs longer than 1.2 s to start and connect.
+    const firstDeadline = Date.now() + 15000;
+    while (out.trim() === '' && Date.now() < firstDeadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
     const idsBefore = out.trim().split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { id: number }).id);
     assert.ok(idsBefore.length >= 1, `no events received: ${out}`);
 

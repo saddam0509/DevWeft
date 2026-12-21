@@ -14,10 +14,10 @@ interface Shot {
 }
 
 const SHOTS: readonly Shot[] = [
-  { key: 'dashboardDark', title: 'Overview', caption: 'Orchestration flow, review queue and workstream in one workspace.' },
-  { key: 'tasksDark', title: 'Tasks', caption: 'Plan, ready and blocked tasks with their branch and attempt.' },
+  { key: 'dashboardDark', title: 'Overview', caption: 'Verified, running and awaiting-review counts for a seeded 42-task demo project.' },
+  { key: 'tasksDark', title: 'Tasks', caption: 'Tasks in every state (approved, integrated, failed, cancelled, on hold, ready) in the seeded demo.' },
   { key: 'taskDetailDark', title: 'Task detail', caption: 'Objective, acceptance, evidence and review controls for one task.' },
-  { key: 'learnDark', title: 'Learn', caption: 'Missions and the flagship learning path, local and offline first.' },
+  { key: 'learnDark', title: 'Learn', caption: 'Missions and the flagship learning path. Shown before enrolling, so every pack reads missing locally.' },
   { key: 'missionProgressDark', title: 'Mission progress', caption: 'Chapter states and evidence on the learner\'s own project.' },
   { key: 'setupDetectDark', title: 'Setup detect', caption: 'Guided setup shows detected agents, editors and local models.' },
   { key: 'providersDark', title: 'Providers', caption: 'Providers and free-only eligibility, with models listed honestly.' },

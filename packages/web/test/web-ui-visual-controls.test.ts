@@ -367,7 +367,7 @@ test('projects: Register is the header primary; Switch is a kebab item (3.6)', S
   };
   const closed = await renderEl('../src/projects-view.ts', 'ProjectsView', base);
   assert.match(closed, /class="page-header"/);
-  assert.match(closed, /btn btn-primary[^>]*>Register project</);
+  assert.match(closed, /btn btn-primary[^>]*>Open \/ register project</);
   assert.match(closed, /aria-haspopup="menu"/);
   assert.match(closed, /aria-label="Open project alpha"/);
   const open = await renderEl('../src/projects-view.ts', 'ProjectsView', {

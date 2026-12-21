@@ -1,5 +1,12 @@
 # DevWeft — project status
 
+**Latest (2026-12-21 — solution audit, real screenshots and guided walkthrough, OpenSpec `website-guided-walkthroughs`):**
+- Audit report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md` (13 findings, 5 owner questions). Biggest open item: `npm run check` fails on 10 module-boundary violations (F1).
+- Website: 8 of 9 screenshots recaptured on a seeded 42-task demo (synthetic, labelled so); alt text and captions corrected; new in-browser guided walkthrough (3 tours, ring + cursor + caption, reduced-motion safe, no new dependency) on the home page and Product tour.
+- Fixed: lint error and a Linux-only test in `projectfiles/browse.test.ts`; 4 stale Web UI tests.
+- Checks (Linux): typecheck 0; lint 0/0; web tests 794 pass / 0 fail; website tests 200 pass / 0 fail; website build ok; `openspec validate --all --strict` 71/71; secret scan ok.
+- Not run: Graphify refresh (`graphify` is not installed here), Windows/macOS, full `packages/devweft` suite, every walkthrough step viewed by a person.
+
 **Latest (2026-12-21 — CLI proof for `architect status`, OpenSpec `architect-tiers` 6.5):**
 - Added `packages/devweft/src/cli/architect.test.ts` (2 tests) that run `devweft architect status` through `runCli` on a fresh home: text output (source, weight/step, note, models "not listed" until `allowedRunners` names them), `--json` shape, unknown weight and unknown argument (exit 2), and an invalid `architecture.json` (exit 1, issue message, no plan printed). No product code changed; task 6.5 ticked.
 - Checks (Linux): new test 2/2; typecheck 0; oxlint 0 warnings / 0 errors on the new file; `openspec validate --all --strict` 70/70.

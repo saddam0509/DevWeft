@@ -8,6 +8,7 @@
 import { PRODUCT_ASSETS } from '../assets.ts';
 import { ProductTourTabs } from '../components/modules/ProductTour.tsx';
 import { TuiRecording } from '../components/modules/TuiRecording.tsx';
+import { GuidedWalkthrough } from '../components/GuidedWalkthrough.tsx';
 import { ScreenshotGallery } from '../components/ScreenshotGallery.tsx';
 
 export function ProductTour() {
@@ -25,6 +26,7 @@ export function ProductTour() {
 
       <ProductTourTabs />
 
+      <GuidedWalkthrough headingId="tour-walkthrough-title" />
       <ScreenshotGallery />
 
       <h2 id="product-tour-terminal-title">The terminal, recorded</h2>
@@ -42,12 +44,12 @@ export function ProductTour() {
         </div>
         <img
           src={PRODUCT_ASSETS.dashboardDark}
-          alt="DevWeft Overview with the orchestration flow and a workstream of agent-run tasks, some reviewed and some awaiting review"
+          alt="DevWeft Overview with the orchestration flow and a seeded demo project: 10 of 42 tasks verified, 4 running, 5 awaiting review"
         />
         <figcaption>
           Overview — the orchestration flow and the review queue in one workspace.
-          Captured from the current build on a local test project whose tasks real
-          agents ran.
+          Captured from the current build on a seeded demo project (synthetic
+          tasks, no real agent runs).
         </figcaption>
       </figure>
 

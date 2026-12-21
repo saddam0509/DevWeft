@@ -8,7 +8,8 @@ import { browseLocalDirectories, readDefaultBranch, suggestProjectId } from './b
 
 test('suggestProjectId normalizes folder names safely', () => {
   assert.equal(suggestProjectId('/home/u/My Cool App!'), 'my-cool-app');
-  assert.equal(suggestProjectId('C:\\repos\\devweft_v2'), 'devweft_v2');
+  // basename() follows the host OS, so a Windows path is only meaningful on Windows.
+  if (process.platform === 'win32') assert.equal(suggestProjectId('C:\\repos\\devweft_v2'), 'devweft_v2');
 });
 
 test('browseLocalDirectories detects Git, OpenSpec, branch, and registered repos', () => {
@@ -74,7 +75,7 @@ test('browseLocalDirectories refuses a symlinked target and skips symlinked chil
 test('browseLocalDirectories exposes platform-appropriate roots', () => {
   const posix = browseLocalDirectories(tmpdir(), { platform: 'linux', home: '/home/tester' });
   assert.deepEqual(posix.roots, [{ label: 'Home', path: '/home/tester' }, { label: '/', path: '/' }]);
-  const win = browseLocalDirectories(tmpdir(), { platform: 'win32', home: 'C:\Users\tester' });
+  const win = browseLocalDirectories(tmpdir(), { platform: 'win32', home: 'C:\\Users\\tester' });
   assert.equal(win.roots[0]?.label, 'Home');
   assert.ok(win.roots.length >= 1);
 });

@@ -1,5 +1,11 @@
 # DevWeft — session handover
 
+## 2026-12-21 — solution audit and website walkthrough
+- Owner asked for a full audit, real images and clear animated flows on the `website` branch. Report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md`.
+- Built `GuidedWalkthrough` (data in `walkthrough-data.ts`, tests in `test/guided-walkthrough.test.ts`). If the Web UI layout changes, re-measure the ring rectangles and recapture the screenshots with `media/record/seed-demo.mjs`.
+- Next: owner answers Q1–Q5 in the report; then fix the boundary violations (needs its own OpenSpec change).
+- Open: Graphify not refreshed; task 3.3 of the change (owner reads captions); `mission-progress` still the 2026-12-16 capture.
+
 ## 2026-12-21 — CLI test for `architect status`
 - Branch `docs/foundation` was at `657ce3a1` with a clean tree. Remaining active OpenSpec changes and their open tasks were listed (see PROJECT-STATUS).
 - Picked the one open task needing no owner and no new behaviour: `architect-tiers` 6.5. Added `cli/architect.test.ts` (text, JSON, unknown weight/argument, invalid config) and ticked 6.5.

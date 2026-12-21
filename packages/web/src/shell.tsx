@@ -358,6 +358,12 @@ export interface AppShellProps {
    * existing form; no duplicate implementation on the page).
    */
   registrationRequest?: number;
+  /**
+   * Called after a project is successfully registered, so views that
+   * keep their own project list (e.g. the Projects page) can reload
+   * instead of showing a stale "No projects yet" state.
+   */
+  onProjectRegistered?: () => void;
   connection: ConnectionState;
   onOpenPalette: () => void;
   /** Theme state lifted to App so the palette's toggle shares one path. */
@@ -455,6 +461,7 @@ export function MoreSheet({
 
 export function AppShell({
   section, onSelectSection, projectId, onSelectProject, projectRegistrationDisabledReason, registrationRequest = 0,
+  onProjectRegistered,
   connection, onOpenPalette, theme: themeProp, onToggleTheme: onToggleThemeProp,
   children,
 }: AppShellProps) {
@@ -577,11 +584,12 @@ export function AppShell({
       setRegisterError(null);
       setRegistrationInput({ id: '', repositoryPath: '', targetBranch: '' });
       onSelectProject(confirmed.id);
+      onProjectRegistered?.();
     } finally {
       registeringRef.current = false;
       setRegistering(false);
     }
-  }, [onSelectProject]);
+  }, [onSelectProject, onProjectRegistered]);
 
   return (
     <>

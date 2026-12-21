@@ -2417,6 +2417,7 @@ function App() {
   // for that state; consumed by TasksView as its initial filter below.
   const [tasksStateRequest, setTasksStateRequest] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [projectsNonce, setProjectsNonce] = useState(0);
   // M11-04: the New-task dialog is App-owned so the command palette
   // can open it; it renders inside the Tasks view (which owns the
   // list reload after a create).
@@ -2669,7 +2670,7 @@ function App() {
     if (section === 'projects') {
       return (
         <ProjectsPage
-          key={`projects-${reloadNonce}`}
+          key={`projects-${reloadNonce}-${projectsNonce}`}
           projectId={projectId}
           onSelectProject={selectProject}
           onOpenRegistration={() => setRegistrationRequest((n) => n + 1)}
@@ -2810,6 +2811,7 @@ function App() {
         onSelectProject={selectProject}
         projectRegistrationDisabledReason={projectRegistrationDisabledReason}
         registrationRequest={registrationRequest}
+        onProjectRegistered={() => setProjectsNonce((n) => n + 1)}
         connection={connection}
         onOpenPalette={() => { setPaletteMode('search'); setPaletteOpen(true); }}
         theme={theme}

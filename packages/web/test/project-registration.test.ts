@@ -60,6 +60,23 @@ test('success merges the canonical row and selects only the returned id (scenari
   assert.doesNotMatch(shell, /onSubmitNewProject/);
 });
 
+test('registration success reloads the Projects page list (scenario: First web project is registered)', () => {
+  const shell = src('shell.tsx');
+  // The success path must notify the shell that a project was added, so
+  // views that keep their own project list (the Projects page) reload
+  // instead of staying on a stale "No projects yet" state.
+  const selectAt = shell.indexOf('onSelectProject(confirmed.id)');
+  const notifyAt = shell.indexOf('onProjectRegistered?.()');
+  assert.ok(selectAt >= 0 && notifyAt > selectAt, 'notify must follow the confirmed selection');
+  assert.match(shell, /onProjectRegistered\?: \(\) => void;/);
+  // The callback must be a dependency of the register callback.
+  assert.match(shell, /\[onSelectProject, onProjectRegistered\]/);
+  const main = src('main.tsx');
+  assert.match(main, /onProjectRegistered=\{\(\) => setProjectsNonce\(\(n\) => n \+ 1\)\}/);
+  // The Projects page remounts on that nonce, re-running its loader.
+  assert.match(main, /key=\{`projects-\$\{reloadNonce\}-\$\{projectsNonce\}`\}/);
+});
+
 test('registration is single-flight and scope-gated before any POST (m12 task 1.1)', () => {
   const shell = src('shell.tsx');
   assert.match(shell, /if \(registeringRef\.current\) return;/);

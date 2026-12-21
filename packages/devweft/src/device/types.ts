@@ -147,3 +147,11 @@ export interface ClampOverrideOutput {
   workers: number;
   reasons: string[];
 }
+
+/** Recommended model suggestion for the device. */
+export interface ModelRecommendation {
+  suggestedProvider: 'local' | 'cloud-fallback';
+  reason: string;
+  recommendedModels: string[];
+}
+

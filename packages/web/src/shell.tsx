@@ -17,6 +17,7 @@ import { BottomBar } from './bottom-bar.ts';
 import { AreaTabs, Sidebar } from './nav.ts';
 import { ProjectSwitcher } from './project-switcher.ts';
 import { registerProject } from './api.ts';
+import { ProjectFolderPicker } from './project-open-modal.tsx';
 import {
   loadProjects,
   readStoredProject,
@@ -168,6 +169,7 @@ export function TopBar({
 }) {
   const registrationDisabled = projectRegistrationDisabledReason !== null || registering;
   return (
+    <>
     <header className="topbar br-glass-bar">
       <div className="topbar-crumb">
         <h1 className="br-brand-lockup"><BrandIcon size={28} /><Wordmark /></h1>
@@ -180,53 +182,6 @@ export function TopBar({
           onAddProject={onAddProject}
         />
       </div>
-      {showAddProjectForm ? (
-        <ModalDialog
-          labelledBy="project-register-heading"
-          title="Register project"
-          onClose={onCloseAddProjectForm}
-          onSubmit={() => {
-            if (!registrationDisabled) onRegisterProject(registrationInput);
-          }}
-        >
-          <Field
-            id="project-register-id"
-            label="Project id"
-            value={registrationInput.id}
-            placeholder="project id"
-            disabled={registering}
-            onChange={(value) => onRegistrationChange({ ...registrationInput, id: value })}
-          />
-          <Field
-            id="project-register-path"
-            label="Repository path"
-            value={registrationInput.repositoryPath}
-            placeholder="/absolute/path/to/repo"
-            disabled={registering}
-            onChange={(value) => onRegistrationChange({ ...registrationInput, repositoryPath: value })}
-          />
-          <Field
-            id="project-register-branch"
-            label="Target branch"
-            value={registrationInput.targetBranch}
-            placeholder="main"
-            disabled={registering}
-            onChange={(value) => onRegistrationChange({ ...registrationInput, targetBranch: value })}
-          />
-          <div className="modal-actions">
-            <button type="submit" className="btn btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
-              {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={onCloseAddProjectForm}>Cancel</button>
-          </div>
-          {projectRegistrationDisabledReason ? (
-            <p id="project-register-scope-note" role="note">{projectRegistrationDisabledReason}</p>
-          ) : null}
-          {registerError ? (
-            <p id="project-register-error" role="alert">{registerError}</p>
-          ) : null}
-        </ModalDialog>
-      ) : null}
       <ConnectionPill state={connection} />
       <div className="topbar-actions">
         <button type="button" className="palette-trigger" onClick={onOpenPalette} aria-label="Search everything (slash) or open command palette (Control K)">
@@ -243,6 +198,60 @@ export function TopBar({
         onOpenPalette={onOpenPalette}
       />
     </header>
+    {/* Rendered outside <header>: its backdrop-filter creates a containing
+        block that would anchor the fixed modal above the viewport. */}
+    {showAddProjectForm ? (
+      <ModalDialog
+        labelledBy="project-register-heading"
+        title="Open / register project"
+        onClose={onCloseAddProjectForm}
+        onSubmit={() => {
+          if (!registrationDisabled) onRegisterProject(registrationInput);
+        }}
+      >
+        <ProjectFolderPicker
+          disabled={registering}
+          onSelectRepo={(picked) => onRegistrationChange(picked)}
+        />
+        <Field
+          id="project-register-id"
+          label="Project id"
+          value={registrationInput.id}
+          placeholder="project id"
+          disabled={registering}
+          onChange={(value) => onRegistrationChange({ ...registrationInput, id: value })}
+        />
+        <Field
+          id="project-register-path"
+          label="Repository path"
+          value={registrationInput.repositoryPath}
+          placeholder="/absolute/path/to/repo"
+          disabled={registering}
+          onChange={(value) => onRegistrationChange({ ...registrationInput, repositoryPath: value })}
+        />
+        <Field
+          id="project-register-branch"
+          label="Target branch"
+          value={registrationInput.targetBranch}
+          placeholder="main"
+          disabled={registering}
+          onChange={(value) => onRegistrationChange({ ...registrationInput, targetBranch: value })}
+        />
+        <div className="modal-actions">
+          <button type="submit" className="btn btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
+            {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onCloseAddProjectForm}>Cancel</button>
+        </div>
+        {projectRegistrationDisabledReason ? (
+          <p id="project-register-scope-note" role="note">{projectRegistrationDisabledReason}</p>
+        ) : null}
+        {registerError ? (
+          <p id="project-register-error" role="alert">{registerError}</p>
+        ) : null}
+      </ModalDialog>
+    ) : null}
+    </>
   );
 }
 

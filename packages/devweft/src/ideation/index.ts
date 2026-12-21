@@ -1,0 +1,347 @@
+// Ideation port (ai-requirements-chat-and-spec-pipeline; DW-003, DW-005,
+// DW-011, DW-015, DW-022, DW-023; ADR-015, ADR-018, ADR-021, ADR-036):
+// provider-neutral multi-turn requirements chat with dual adapters
+// (OpenAI/Anthropic-compatible HTTP + native CLI), a free-only cost policy,
+// a safe BRS Markdown exporter and an OpenSpec change scaffolder.
+// Pure helpers plus injectable adapters; zero new dependencies; no global
+// config mutation; never stores credentials (API keys come from env only).
+
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
+
+export class IdeationError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = 'IdeationError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export type IdeationAdapterKind = 'http-openai' | 'http-anthropic' | 'native-cli';
+export type IdeationCostClass = 'free' | 'paid' | 'unknown';
+export type IdeationPolicy = 'free-only' | 'any';
+
+export interface IdeationConfig {
+  adapter: IdeationAdapterKind;
+  model: string;
+  baseUrl: string | null;
+  command: string | null;
+  costClass: IdeationCostClass;
+  policy: IdeationPolicy;
+  projectId: string | null;
+  title: string;
+}
+
+export interface IdeationTurn {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface IdeationReply {
+  ok: true;
+  content: string;
+}
+
+export interface IdeationFailure {
+  ok: false;
+  code: 'policy-refused' | 'invalid-config' | 'upstream-error';
+  message: string;
+  status: number;
+}
+
+const ADAPTERS: readonly IdeationAdapterKind[] = ['http-openai', 'http-anthropic', 'native-cli'];
+const COST_CLASSES: readonly IdeationCostClass[] = ['free', 'paid', 'unknown'];
+const POLICIES: readonly IdeationPolicy[] = ['free-only', 'any'];
+
+/** Validate untrusted request input into an IdeationConfig. */
+export function parseIdeationConfig(raw: unknown): IdeationConfig {
+  const v = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const adapter = typeof v.adapter === 'string' && (ADAPTERS as readonly string[]).includes(v.adapter) ? (v.adapter as IdeationAdapterKind) : null;
+  if (adapter === null) throw new IdeationError('adapter must be one of http-openai, http-anthropic, native-cli', 400, 'bad-request');
+  const model = typeof v.model === 'string' ? v.model.trim() : '';
+  if (model === '' || model.length > 200) throw new IdeationError('model is required (1-200 chars)', 400, 'bad-request');
+  const baseUrlRaw = typeof v.baseUrl === 'string' ? v.baseUrl.trim() : '';
+  let baseUrl: string | null = null;
+  if (adapter !== 'native-cli') {
+    if (baseUrlRaw === '') throw new IdeationError('baseUrl is required for HTTP adapters (e.g. http://127.0.0.1:8080/v1)', 400, 'bad-request');
+    let parsed: URL;
+    try {
+      parsed = new URL(baseUrlRaw);
+    } catch {
+      throw new IdeationError(`baseUrl is not a valid URL: ${baseUrlRaw}`, 400, 'bad-request');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new IdeationError('baseUrl must use http or https', 400, 'bad-request');
+    baseUrl = parsed.toString().replace(/\/$/, '');
+  }
+  const command = typeof v.command === 'string' ? v.command.trim() : '';
+  if (adapter === 'native-cli' && command === '') throw new IdeationError('command is required for native-cli adapter (e.g. "opencode run")', 400, 'bad-request');
+  const costClass = typeof v.costClass === 'string' && (COST_CLASSES as readonly string[]).includes(v.costClass) ? (v.costClass as IdeationCostClass) : 'unknown';
+  const policy = typeof v.policy === 'string' && (POLICIES as readonly string[]).includes(v.policy) ? (v.policy as IdeationPolicy) : 'free-only';
+  const projectId = typeof v.projectId === 'string' && v.projectId.trim() !== '' ? v.projectId.trim() : null;
+  const title = typeof v.title === 'string' && v.title.trim() !== '' ? v.title.trim().slice(0, 120) : `${model} requirements chat`;
+  return { adapter, model, baseUrl, command: command === '' ? null : command, costClass, policy, projectId, title };
+}
+
+/**
+ * Free-only policy gate (DW-011): a session may call an upstream route only
+ * when its cost class is explicitly `free`. Paid and unknown-price routes are
+ * refused before any network call. `policy: 'any'` opts out explicitly.
+ */
+export function policyRefusal(config: IdeationConfig): string | null {
+  if (config.policy !== 'free-only') return null;
+  if (config.costClass === 'free') return null;
+  const why = config.costClass === 'unknown' ? 'its price is unknown' : `it is a ${config.costClass} route`;
+  return `free-only policy refuses ${config.adapter}/${config.model}: ${why}. Choose a free route (cost class "free") or set policy to "any".`;
+}
+
+export interface IdeationDeps {
+  fetchImpl?: typeof fetch;
+  runCli?: (argv: string[], prompt: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string }>;
+}
+
+function runCliDefault(argv: string[], prompt: string): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
+  return new Promise((resolvePromise) => {
+    if (argv.length === 0) {
+      resolvePromise({ ok: false, message: 'empty native CLI command' });
+      return;
+    }
+    execFile(argv[0] as string, [...argv.slice(1), prompt], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
+      if (err) {
+        resolvePromise({ ok: false, message: `${argv[0]}: ${String(stderr || err.message).trim().slice(0, 400)}` });
+        return;
+      }
+      resolvePromise({ ok: true, stdout: String(stdout) });
+    });
+  });
+}
+
+function buildTranscript(messages: readonly IdeationTurn[]): string {
+  return messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
+}
+
+const SYSTEM_PROMPT =
+  'You are a requirements analyst helping a user turn an idea into a clear Business Requirements Specification (BRS). ' +
+  'Ask clarifying questions when needed. Keep answers concise, structured and honest about assumptions. ' +
+  'When the user is ready, summarise: problem, users, goals, scope in/out, requirements and acceptance criteria.';
+
+/** One provider-neutral completion call through the configured adapter. */
+export async function requestIdeationReply(
+  config: IdeationConfig,
+  messages: readonly IdeationTurn[],
+  deps: IdeationDeps = {},
+): Promise<IdeationReply | IdeationFailure> {
+  const refusal = policyRefusal(config);
+  if (refusal !== null) return { ok: false, code: 'policy-refused', status: 403, message: refusal };
+
+  if (config.adapter === 'native-cli') {
+    const runCli = deps.runCli ?? runCliDefault;
+    const argv = (config.command ?? '').split(/\s+/).filter((s) => s !== '');
+    const prompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${buildTranscript(messages)}\n\nRespond as the requirements analyst to the last USER message.`;
+    const res = await runCli(argv, prompt);
+    if (!res.ok) return { ok: false, code: 'upstream-error', status: 502, message: res.message };
+    const content = res.stdout.trim();
+    if (content === '') return { ok: false, code: 'upstream-error', status: 502, message: 'native CLI returned an empty reply' };
+    return { ok: true, content };
+  }
+
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const apiKey = process.env.DEVWEFT_IDEATION_API_KEY ?? '';
+  const turns: IdeationTurn[] = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  let url: string;
+  let headers: Record<string, string> = { 'content-type': 'application/json' };
+  let body: string;
+  if (config.adapter === 'http-openai') {
+    url = `${config.baseUrl}/chat/completions`;
+    if (apiKey !== '') headers.authorization = `Bearer ${apiKey}`;
+    body = JSON.stringify({ model: config.model, messages: turns, stream: false });
+  } else {
+    url = `${config.baseUrl}/messages`;
+    if (apiKey !== '') headers['x-api-key'] = apiKey;
+    headers['anthropic-version'] = '2023-06-01';
+    body = JSON.stringify({
+      model: config.model,
+      max_tokens: 2048,
+      system: SYSTEM_PROMPT,
+      messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
+    });
+  }
+  try {
+    const res = await fetchImpl(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(120_000) });
+    const text = await res.text();
+    if (!res.ok) return { ok: false, code: 'upstream-error', status: 502, message: `upstream ${res.status}: ${text.slice(0, 300)}` };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return { ok: false, code: 'upstream-error', status: 502, message: 'upstream returned non-JSON' };
+    }
+    const content = extractAssistantText(parsed, config.adapter);
+    if (content === null) return { ok: false, code: 'upstream-error', status: 502, message: 'upstream response carried no assistant text' };
+    return { ok: true, content };
+  } catch (err) {
+    return { ok: false, code: 'upstream-error', status: 502, message: `upstream request failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+function extractAssistantText(parsed: unknown, adapter: 'http-openai' | 'http-anthropic'): string | null {
+  const root = (parsed !== null && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>;
+  if (adapter === 'http-openai') {
+    const choices = Array.isArray(root.choices) ? (root.choices as Array<Record<string, unknown>>) : [];
+    const message = choices[0]?.message as Record<string, unknown> | undefined;
+    return typeof message?.content === 'string' && message.content.trim() !== '' ? message.content : null;
+  }
+  const blocks = Array.isArray(root.content) ? (root.content as Array<Record<string, unknown>>) : [];
+  const text = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string).join('').trim();
+  return text === '' ? null : text;
+}
+
+// --- BRS Markdown export ----------------------------------------------------
+
+const SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/** Validate an export/draft slug: lowercase slug chars only, no traversal. */
+export function validateSlug(slug: string): string {
+  if (typeof slug !== 'string' || !SLUG_RE.test(slug) || slug.includes('..')) {
+    throw new IdeationError(`invalid slug ${JSON.stringify(slug)}: use lowercase letters, digits, dot, dash or underscore (max 64, no "..")`, 400, 'bad-request');
+  }
+  return slug;
+}
+
+/** Render a BRS/PRD Markdown document from the session transcript. */
+export function renderBrsMarkdown(title: string, messages: readonly IdeationTurn[]): string {
+  const lines: string[] = [`# Business Requirements Specification — ${title}`, ''];
+  lines.push('> Drafted from a DevWeft Idea & Spec chat. Review every requirement before approving.');
+  for (const m of messages) {
+    if (m.role === 'system') continue;
+    lines.push('', m.role === 'user' ? '## User' : '## Analyst', '', m.content.trim());
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+export interface ExportBrsResult {
+  path: string;
+  relativePath: string;
+}
+
+/**
+ * Write the BRS to `<projectRoot>/docs/requirements/<slug>.md`. Refuses path
+ * escapes and existing files unless `overwrite` is true. Returns the real path.
+ */
+export function exportBrsToProject(
+  projectRoot: string,
+  slug: string,
+  markdown: string,
+  options: { overwrite?: boolean } = {},
+): ExportBrsResult {
+  validateSlug(slug);
+  if (!existsSync(projectRoot)) throw new IdeationError(`project root not found: ${projectRoot}`, 404, 'not-found');
+  const rootReal = realpathSync(resolve(projectRoot));
+  const dir = join(rootReal, 'docs', 'requirements');
+  mkdirSync(dir, { recursive: true });
+  const dirReal = realpathSync(dir);
+  if (!(dirReal === rootReal || dirReal.startsWith(rootReal + sep))) {
+    throw new IdeationError('export directory escapes the project root', 400, 'bad-request');
+  }
+  const target = join(dirReal, `${slug}.md`);
+  if (!target.startsWith(dirReal + sep)) throw new IdeationError('export path escapes docs/requirements', 400, 'bad-request');
+  if (existsSync(target)) {
+    if (options.overwrite !== true) throw new IdeationError(`file already exists: docs/requirements/${slug}.md (pass overwrite: true to replace it)`, 409, 'conflict');
+    if (statSync(target).isSymbolicLink()) throw new IdeationError('refusing to overwrite a symlink', 400, 'bad-request');
+  }
+  writeFileSync(target, markdown, { encoding: 'utf8', flag: options.overwrite === true ? 'w' : 'wx' });
+  return { path: target, relativePath: `docs/requirements/${slug}.md` };
+}
+
+// --- OpenSpec change scaffolder --------------------------------------------
+
+export interface OpenSpecDraftInput {
+  projectRoot: string;
+  slug: string;
+  title: string;
+  summary: string;
+}
+
+/** Create `openspec/changes/<slug>/` with a strict-valid delta scaffold. */
+export function scaffoldOpenSpecChange(input: OpenSpecDraftInput): { dir: string; relativePath: string; files: string[] } {
+  const slug = input.slug;
+  validateSlug(slug);
+  if (!existsSync(input.projectRoot)) throw new IdeationError(`project root not found: ${input.projectRoot}`, 404, 'not-found');
+  const rootReal = realpathSync(resolve(input.projectRoot));
+  const changesDir = join(rootReal, 'openspec', 'changes');
+  const dir = join(changesDir, slug);
+  if (existsSync(dir)) throw new IdeationError(`OpenSpec change already exists: openspec/changes/${slug}`, 409, 'conflict');
+  const title = input.title.trim() === '' ? slug : input.title.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const summary = input.summary.trim() === '' ? `Requirements for ${title}.` : input.summary.trim().slice(0, 4000);
+  mkdirSync(join(dir, 'specs', 'requirements'), { recursive: true });
+  const files: Record<string, string> = {
+    'proposal.md': `# Proposal: ${slug}\n\n## Problem\n${summary}\n\n## Traceability\n- **PRD:** drafted from the Idea & Spec chat; confirm PRD ids during review.\n- **ADRs:** ADR-036\n- **GitHub issue:** none yet\n- **EXECUTION.md scenarios:** drafted from requirements\n\n## Out of scope\n- Anything not listed in the summary above.\n\n## Owner approval required\n- None (drafted by the Ideation pipeline; review before implementation).\n`,
+    'design.md': `# Design: ${slug}\n\n## Architecture\n${summary}\n\n## Platform notes\n- Windows/macOS/Linux: same behaviour everywhere.\n`,
+    'tasks.md': `# Tasks: ${slug}\n\n- [ ] 1.1 Review the drafted requirements and confirm scope.\n- [ ] 1.2 Implement the change with targeted tests.\n- [ ] 1.3 Run \`openspec validate ${slug} --strict\` and update status.\n`,
+    'specs/requirements/spec.md': `## ADDED Requirements\n\n### Requirement: ${title} (drafted)\nThe system SHALL implement the requirements agreed in the Idea & Spec chat for this change.\n\n#### Scenario: Drafted requirement is implemented and verified\n- **WHEN** the drafted change is implemented\n- **THEN** the behaviour matches the agreed requirements and its tests pass\n`,
+  };
+  for (const [rel, content] of Object.entries(files)) {
+    writeFileSync(join(dir, rel), content, { encoding: 'utf8', flag: 'wx' });
+  }
+  return { dir, relativePath: `openspec/changes/${slug}`, files: Object.keys(files) };
+}
+
+export interface OpenSpecValidationResult {
+  ok: boolean;
+  output: string;
+}
+
+/** Default strict validator: runs `openspec validate <slug> --strict` in the project root. */
+export function validateOpenSpecDefault(projectRoot: string, slug: string): Promise<OpenSpecValidationResult> {
+  return new Promise((resolvePromise) => {
+    // Windows resolves npm's openspec.cmd shim only through the shell. The
+    // arguments here are fixed words plus an already validated slug.
+    execFile('openspec', ['validate', slug, '--strict'], { cwd: projectRoot, timeout: 60_000, maxBuffer: 1024 * 1024, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' }, (err, stdout, stderr) => {
+      if (err) {
+        resolvePromise({ ok: false, output: String(stderr || stdout || err.message).trim().slice(0, 2000) });
+        return;
+      }
+      resolvePromise({ ok: true, output: String(stdout).trim().slice(0, 2000) });
+    });
+  });
+}
+
+export interface OpenSpecTaskItem {
+  id: string;
+  title: string;
+  ticked: boolean;
+}
+
+/** Read dotted-decimal checkbox items from a change's `tasks.md` (bounded). */
+export function readOpenSpecTaskItems(projectRoot: string, slug: string): OpenSpecTaskItem[] {
+  const text = readProjectFile(projectRoot, `openspec/changes/${slug}/tasks.md`) ?? '';
+  const items: OpenSpecTaskItem[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*-\s+\[([ xX])\]\s+(\S+)\s+(.*)$/.exec(line);
+    if (!match) continue;
+    const id = match[2] as string;
+    // Controller task links accept dotted decimal ids only.
+    if (!/^[0-9]+(\.[0-9]+)*$/.test(id)) continue;
+    const title = (match[3] as string).replace(/\s*<!--[^>]*-->\s*$/, '').trim() || id;
+    items.push({ id, title, ticked: match[1] !== ' ' });
+  }
+  return items;
+}
+
+/** Read a file inside the project root safely (used for resume/preview). */
+export function readProjectFile(projectRoot: string, relativePath: string): string | null {
+  const rootReal = realpathSync(resolve(projectRoot));
+  const target = resolve(rootReal, relativePath);
+  if (!(target === rootReal || target.startsWith(rootReal + sep))) return null;
+  try {
+    return readFileSync(target, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+void dirname;

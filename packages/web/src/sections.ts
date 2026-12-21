@@ -12,6 +12,7 @@
 export type SectionId =
   | 'dashboard'
   | 'projects'
+  | 'idea'
   | 'tasks'
   | 'agents'
   | 'providers'
@@ -36,6 +37,7 @@ export type SectionId =
 export const SECTION_IDS: readonly SectionId[] = [
   'dashboard',
   'projects',
+  'idea',
   'tasks',
   'agents',
   'providers',
@@ -87,7 +89,7 @@ export interface Area {
 
 export const AREAS: readonly Area[] = [
   { id: 'overview', label: 'Overview', sections: ['dashboard'] },
-  { id: 'projects', label: 'Projects', sections: ['projects'] },
+  { id: 'projects', label: 'Projects', sections: ['projects', 'idea'] },
   { id: 'tasks-reviews', label: 'Tasks & reviews', sections: ['tasks', 'approvals'] },
   { id: 'agents', label: 'Agents', sections: ['agents', 'roles'] },
   { id: 'providers', label: 'Providers', sections: ['providers', 'accounts', 'models', 'vault'] },
@@ -132,6 +134,7 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'vault',
   'settings',
   'projects',
+  'idea',
   'agents',
   'security',
   'device',

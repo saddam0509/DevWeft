@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
 import { chooseArchitectModel, detectStopSignal, planArchitecture, providerMatchesFamily } from '../architect/index.ts';
+import type { TaskWeight } from '../architect/index.ts';
+import { WEIGHT_ORDER } from '../architect/index.ts';
 import { pausesFromStore, readArchitectureFile } from './architecture.ts';
 import type { ArchitectureFile } from './architecture.ts';
 import { classifyWorkerOutput } from '../workers/index.ts';
@@ -38,7 +40,7 @@ import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity
 import { createCheckoutProvider, integrateTaskBranch } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
+import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -86,7 +88,9 @@ import {
   recordPackGrant,
   setPackTrustTier,
 } from '../packs/index.ts';
-import { createProjectFiles } from '../projectfiles/index.ts';
+import { browseLocalDirectories, createProjectFiles } from '../projectfiles/index.ts';
+import { createIdeationSeam } from '../ideation/seam.ts';
+import { buildReadiness } from '../readiness/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
 import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
@@ -1051,7 +1055,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     const capability = randomBytes(32).toString('hex');
     const socketPath = attemptSocketPath(options.runtimeRoot, attemptId);
     let socketServer: AttemptSocketServerHandle | undefined;
-    if (process.platform !== 'win32') {
+    {
       // --- M3-09 (design 1): a checkpoint or MCP tool call is activity.
       // The socket server applies calls through the controller's fenced
       // methods; wrap them so a successful checkpoint refreshes this
@@ -1145,13 +1149,16 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         // Names pass on only after successful activation (M3-08 decision 3).
         skills: selectedSkills,
         level,
-        // R-C02: the agent must be told its task contract.
-        prompt: buildTaskPrompt(row, ownerNotes.notes),
+        // R-C02 + default-quality-stack: the agent is told its task contract
+        // and the project's real quality stack (missing capabilities omitted).
+        prompt: buildTaskPrompt(row, ownerNotes.notes, {
+          ...qualityStackForProject(checkout.path),
+          approvedSkills: selectedSkills,
+        }),
         ...(launchDefinitionId !== undefined ? { definitionId: launchDefinitionId } : {}),
         mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
-        ...(process.platform !== 'win32'
-          ? { attemptSocketPath: socketPath, capability }
-          : {}),
+        attemptSocketPath: socketPath,
+        capability,
       });
     } catch (err) {
       if (socketServer) await socketServer.close();
@@ -5885,6 +5892,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   // custom endpoints (loopback only — unchanged).
   const dispatchOpts = options.dispatch;
   if (dispatchOpts !== null) {
+    // Refresh device profile BEFORE initial discovery scan so cached discovery
+    // never serves placeholder 0 cores / 0 GB on first boot (WIN-05).
+    await activeHandler.refreshDiscoveryDevice();
     const snapshot = activeHandler.discoveryService().cached() ?? (await activeHandler.discoveryService().scan(false));
     const opencodePath = resolveCliCommand('opencode');
     // Seed discovered agents at the level this host can actually run: L1
@@ -6247,24 +6257,63 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         report: () =>
           checkStore(join(roots.data, 'devweft.db'), { evidenceDir: join(roots.data, 'evidence') }),
       },
+      // Local-scope directory browser for opening existing projects.
+      fsBrowse: {
+        browse: (path: string | null) => {
+          const registered = new Set(store.listProjects().map((p) => p.repositoryPath));
+          return browseLocalDirectories(path, { registeredPaths: registered });
+        },
+      },
+      // Ideation chat + BRS/OpenSpec pipeline (ai-requirements-chat-and-spec-pipeline).
+      ideation: createIdeationSeam({
+        store,
+        projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? null,
+        syncSpecs: (projectId, changeName, actor) => activeHandler.specSyncSeam().sync(projectId, changeName, actor),
+        createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
+      }),
+      // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).
+      readiness: {
+        get: (projectId: string) => {
+          const project = store.getProject(projectId);
+          if (!project) return { status: 404, body: { error: { code: 'not-found', message: `unknown project: ${projectId}` } } };
+          let openspecChanges: Array<{ name: string; ticked: number; total: number; archived: boolean }> = [];
+          try {
+            openspecChanges = activeHandler.specSyncSeam().listChanges(projectId);
+          } catch {
+            openspecChanges = [];
+          }
+          const tasks = store.listTasks(projectId);
+          return {
+            status: 200,
+            body: buildReadiness({
+              projectId,
+              repositoryPath: project.repositoryPath,
+              tasks: tasks.map((t) => ({ id: t.id, status: t.status })),
+              openspecChanges,
+            }),
+          };
+        },
+      },
       // Architect plan (architect-tiers): read-only for the Web UI and the
       // TUI. The same reader, listed keys and pauses as
       // `architect status`; the plan is rebuilt per request, so a passed
       // pause shows the primary again with no restart.
       architecture: {
-        view: () => {
+        view: (weight?: string) => {
           const file = readArchitectureFile(join(roots.config, 'architecture.json'));
           const now = Date.now();
           const runners = config.get('allowedRunners');
           const availableModels = Array.isArray(runners)
             ? runners.filter((key): key is string => typeof key === 'string')
             : [];
-          const weight = 'standard' as const;
+          const chosenWeight = (WEIGHT_ORDER as readonly string[]).includes(weight ?? '')
+            ? (weight as TaskWeight)
+            : 'standard';
           return {
             source: file.source,
             issues: file.issues,
-            weight,
-            plan: planArchitecture(file.config, weight, { now, availableModels, pauses: pausesFromStore(store, now) }),
+            weight: chosenWeight,
+            plan: planArchitecture(file.config, chosenWeight, { now, availableModels, pauses: pausesFromStore(store, now) }),
           };
         },
       },

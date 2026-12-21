@@ -73,6 +73,17 @@ function bundledPackages(): import('vite').Plugin {
 export default defineConfig({
   plugins: [react(), bundledPackages()],
   base: '/',
+  server: process.env.DEVWEFT_CONTROLLER_URL
+    ? {
+        proxy: {
+          '/v1': {
+            target: process.env.DEVWEFT_CONTROLLER_URL,
+            changeOrigin: false,
+            ws: true,
+          },
+        },
+      }
+    : undefined,
   build: {
     outDir: 'dist',
     assetsInlineLimit: 0,

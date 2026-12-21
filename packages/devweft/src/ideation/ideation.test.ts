@@ -1,0 +1,238 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../store/index.ts';
+import type { Store } from '../store/index.ts';
+import {
+  IdeationError,
+  exportBrsToProject,
+  parseIdeationConfig,
+  policyRefusal,
+  requestIdeationReply,
+  scaffoldOpenSpecChange,
+  validateSlug,
+} from './index.ts';
+import { createIdeationSeam } from './seam.ts';
+import { harness } from '../controller/harness.ts';
+
+function cfg(overrides: Record<string, unknown> = {}) {
+  return parseIdeationConfig({
+    adapter: 'http-openai',
+    model: 'free-model',
+    baseUrl: 'http://127.0.0.1:9999/v1',
+    costClass: 'free',
+    policy: 'free-only',
+    ...overrides,
+  });
+}
+
+test('free-only policy refuses paid and unknown-price routes and allows free', () => {
+  assert.equal(policyRefusal(cfg()), null);
+  assert.match(policyRefusal(cfg({ costClass: 'paid' })) ?? '', /free-only policy refuses/);
+  assert.match(policyRefusal(cfg({ costClass: 'unknown' })) ?? '', /price is unknown/);
+  assert.equal(policyRefusal(cfg({ costClass: 'paid', policy: 'any' })), null);
+});
+
+test('HTTP OpenAI adapter parses assistant text and refuses policy before any upstream call', async () => {
+  let calls = 0;
+  const fakeFetch = (async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'Hello requirements' } }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const ok = await requestIdeationReply(cfg(), [{ role: 'user', content: 'Build billing export' }], { fetchImpl: fakeFetch });
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.content, 'Hello requirements');
+  assert.equal(calls, 1);
+
+  const refused = await requestIdeationReply(cfg({ costClass: 'paid' }), [{ role: 'user', content: 'x' }], { fetchImpl: fakeFetch });
+  assert.equal(refused.ok, false);
+  if (!refused.ok) assert.equal(refused.code, 'policy-refused');
+  assert.equal(calls, 1, 'refusal makes zero upstream calls');
+});
+
+test('HTTP Anthropic adapter parses text blocks; native CLI uses the injected runner', async () => {
+  const fakeFetch = (async () => new Response(JSON.stringify({ content: [{ type: 'text', text: 'Anthropic reply' }] }), { status: 200 })) as unknown as typeof fetch;
+  const a = await requestIdeationReply(cfg({ adapter: 'http-anthropic' }), [{ role: 'user', content: 'hi' }], { fetchImpl: fakeFetch });
+  assert.equal(a.ok, true);
+  if (a.ok) assert.equal(a.content, 'Anthropic reply');
+
+  const cli = await requestIdeationReply(cfg({ adapter: 'native-cli', command: 'opencode run', baseUrl: undefined }), [{ role: 'user', content: 'hi' }], {
+    runCli: async (argv, prompt) => ({ ok: true, stdout: `ran ${argv.join(' ')} :: ${prompt.includes('hi') ? 'prompt-ok' : 'bad'}` }),
+  });
+  assert.equal(cli.ok, true);
+  if (cli.ok) assert.match(cli.content, /ran opencode run :: prompt-ok/);
+});
+
+test('ideation sessions and messages persist in the store and survive reopening', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-store-'));
+  const file = join(dir, 'devweft.db');
+  try {
+    const store: Store = openStore(file);
+    const s = store.createIdeationSession({ id: 'ide_1', title: 'Idea', adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:1/v1', costClass: 'free', policy: 'free-only' });
+    assert.equal(s.id, 'ide_1');
+    store.addIdeationMessage('ide_1', 'user', 'hello');
+    store.addIdeationMessage('ide_1', 'assistant', 'world');
+    store.close();
+
+    const reopened = openStore(file);
+    const messages = reopened.listIdeationMessages('ide_1');
+    assert.deepEqual(messages.map((m) => `${m.role}:${m.content}`), ['user:hello', 'assistant:world']);
+    assert.equal(reopened.listIdeationSessions().length, 1);
+    reopened.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('seam sendMessage persists both turns via a fake reply and refuses paid under free-only', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-seam-'));
+  try {
+    const projectRoot = join(dir, 'repo');
+    mkdirSync(join(projectRoot, 'openspec', 'changes'), { recursive: true });
+    const store = openStore(join(dir, 'devweft.db'));
+    store.addProject({ id: 'p1', repositoryPath: projectRoot, targetBranch: 'main' });
+    const seam = createIdeationSeam({
+      store,
+      projectRoot: (id) => (id === 'p1' ? projectRoot : null),
+      syncSpecs: () => ({ status: 'noop', changes: [], conflicts: [], orphaned: [] }),
+      requestReply: async () => ({ ok: true, content: 'assistant answer' }),
+    });
+    const created = seam.createSession({ adapter: 'http-openai', model: 'free-model', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'p1' });
+    assert.equal(created.status, 201);
+    const id = ((created.body as { session: { id: string } }).session).id;
+    const sent = await seam.sendMessage(id, 'user idea');
+    assert.equal(sent.status, 200);
+    const messages = (sent.body as { messages: Array<{ role: string; content: string }> }).messages;
+    assert.deepEqual(messages.map((m) => `${m.role}:${m.content}`), ['user:user idea', 'assistant:assistant answer']);
+
+    const refused = seam.createSession({ adapter: 'http-openai', model: 'paid-model', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'paid', policy: 'free-only' });
+    assert.equal(refused.status, 403);
+    assert.equal((refused.body as { error: { code: string } }).error.code, 'policy-refused');
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('exportBrs rejects traversal slugs, writes inside docs/requirements, and refuses overwrite by default', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-ideation-export-'));
+  try {
+    assert.throws(() => validateSlug('../../outside'), IdeationError);
+    assert.throws(() => exportBrsToProject(root, '../../outside', 'x'), IdeationError);
+    assert.equal(existsSync(join(root, 'docs')), false);
+
+    const out = exportBrsToProject(root, 'billing-idea', '# BRS\ncontent\n');
+    assert.equal(out.relativePath, 'docs/requirements/billing-idea.md');
+    assert.match(readFileSync(out.path, 'utf8'), /# BRS/);
+    assert.throws(() => exportBrsToProject(root, 'billing-idea', 'changed'), /already exists/);
+    exportBrsToProject(root, 'billing-idea', 'changed', { overwrite: true });
+    assert.match(readFileSync(out.path, 'utf8'), /changed/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('draftOpenSpec reports validation issues with zero syncs, and syncs once when valid', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-draft-'));
+  try {
+    for (const name of ['bad', 'good']) mkdirSync(join(dir, name, 'openspec', 'changes'), { recursive: true });
+    const store = openStore(join(dir, 'devweft.db'));
+    store.addProject({ id: 'bad', repositoryPath: join(dir, 'bad'), targetBranch: 'main' });
+    store.addProject({ id: 'good', repositoryPath: join(dir, 'good'), targetBranch: 'main' });
+
+    let syncCalls = 0;
+    const make = (valid: boolean) => createIdeationSeam({
+      store,
+      projectRoot: (id) => join(dir, id),
+      syncSpecs: () => { syncCalls += 1; return { status: 'committed', changes: [], conflicts: [], orphaned: [] }; },
+      validateOpenSpec: async () => (valid ? { ok: true, output: 'valid' } : { ok: false, output: 'scenario missing' }),
+    });
+
+    const bad = make(false);
+    const badSession = bad.createSession({ adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'bad' });
+    const badId = (badSession.body as { session: { id: string } }).session.id;
+    const badDraft = await bad.draftOpenSpec(badId, 'new-change', true);
+    assert.equal(badDraft.status, 422);
+    assert.equal(syncCalls, 0, 'invalid change creates zero tasks / zero syncs');
+    assert.match((badDraft.body as { error: { issues: string } }).error.issues, /scenario missing/);
+
+    const good = make(true);
+    const goodSession = good.createSession({ adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'good' });
+    const goodId = (goodSession.body as { session: { id: string } }).session.id;
+    const goodDraft = await good.draftOpenSpec(goodId, 'new-change', true);
+    assert.equal(goodDraft.status, 200);
+    assert.equal(syncCalls, 1);
+
+    const scaffold = scaffoldOpenSpecChange({ projectRoot: join(dir, 'good'), slug: 'another-change', title: 'Another', summary: 'Do X' });
+    assert.ok(existsSync(join(scaffold.dir, 'proposal.md')));
+    assert.ok(existsSync(join(scaffold.dir, 'specs', 'requirements', 'spec.md')));
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('task sync links created tasks to tasks.md and updates both sides instead of a bare noop', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-tasksync-'));
+  const root = join(dir, 'repo');
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const h = harness({ projects: [{ id: 'p1', trainingConsent: true }] });
+  try {
+    mkdirSync(root, { recursive: true });
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(root, 'README.md'), 'hi\n');
+    scaffoldOpenSpecChange({ projectRoot: root, slug: 'idea-change', title: 'Idea change', summary: 'Do X' });
+    git('add', '.');
+    git('commit', '-q', '-m', 'scaffold', '--author=Test <test@localhost>');
+    h.store.addProject({ id: 'p1', repositoryPath: root, targetBranch: 'main' });
+    const seam = createIdeationSeam({
+      store: h.store,
+      projectRoot: (id) => (id === 'p1' ? root : null),
+      syncSpecs: (pid, change, actor) => h.controller.syncSpecs(pid, change, actor),
+      createTask: (input) => h.controller.createTask(input),
+      validateOpenSpec: async () => ({ ok: true, output: 'valid' }),
+    });
+    const session = seam.createSession({ adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'p1' });
+    const sessionId = (session.body as { session: { id: string } }).session.id;
+
+    const first = await seam.draftOpenSpec(sessionId, 'idea-change', true);
+    assert.equal(first.status, 200);
+    const firstBody = first.body as {
+      sync: { status: string; message?: string };
+      tasks: { created: Array<{ id: string; specItemId: string }> };
+    };
+    assert.equal(firstBody.sync.status, 'linked');
+    assert.match(firstBody.sync.message ?? '', /linked 3 created and 0 updated task\(s\)/);
+    const created = firstBody.tasks.created;
+    assert.deepEqual(created.map((t) => t.specItemId), ['1.1', '1.2', '1.3']);
+    const linked = h.store.getTask('idea-change-1-1');
+    assert.equal(linked?.changeName, 'idea-change');
+    assert.equal(linked?.specItemId, '1.1');
+    assert.equal(linked?.title, 'Review the drafted requirements and confirm scope.');
+
+    // A title change in tasks.md updates the linked task on the next sync.
+    const tasksPath = join(root, 'openspec', 'changes', 'idea-change', 'tasks.md');
+    writeFileSync(tasksPath, readFileSync(tasksPath, 'utf8').replace('Review the drafted requirements and confirm scope.', 'Review and approve scope.'), 'utf8');
+    git('add', '.');
+    git('commit', '-q', '-m', 'rename task', '--author=Test <test@localhost>');
+    const second = await seam.draftOpenSpec(sessionId, 'idea-change', true);
+    assert.equal(second.status, 200);
+    assert.deepEqual((second.body as { tasks: { updated: Array<{ id: string }> } }).tasks.updated.map((t) => t.id), ['idea-change-1-1']);
+    assert.equal(h.store.getTask('idea-change-1-1')?.title, 'Review and approve scope.');
+
+    // A linked task status change commits the matching checkbox update.
+    h.store.updateTaskStatus('idea-change-1-1', 'integrated');
+    const third = await seam.draftOpenSpec(sessionId, 'idea-change', true);
+    assert.equal(third.status, 200);
+    const sync = (third.body as { sync: { status: string } }).sync;
+    assert.equal(sync.status, 'committed');
+    assert.match(git('show', 'ai/integration:openspec/changes/idea-change/tasks.md'), /^- \[x\] 1\.1 Review and approve scope\.$/m);
+  } finally {
+    h.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

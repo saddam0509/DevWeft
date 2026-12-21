@@ -1,0 +1,268 @@
+// Ideation seam binder (ai-requirements-chat-and-spec-pipeline): adapts the
+// pure ideation port to the store, project registry and spec-sync contract.
+// Injected into createApiServer as `ideation`; absent seams answer 501.
+
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { IdeationSeam, SeamOutcome } from '../api/api.ts';
+import type { SyncResult } from '../specsync/index.ts';
+import type {
+  CreateIdeationSessionInput,
+  IdeationMessageRow,
+  IdeationSessionRow,
+} from '../store/store.ts';
+import {
+  IdeationError,
+  exportBrsToProject,
+  parseIdeationConfig,
+  policyRefusal,
+  readOpenSpecTaskItems,
+  renderBrsMarkdown,
+  requestIdeationReply,
+  scaffoldOpenSpecChange,
+  validateOpenSpecDefault,
+  validateSlug,
+  type IdeationConfig,
+  type IdeationDeps,
+  type IdeationTurn,
+  type OpenSpecValidationResult,
+} from './index.ts';
+
+export interface IdeationTaskLink {
+  id: string;
+  title: string;
+  changeName: string;
+  specItemId: string;
+}
+
+export interface IdeationStorePort {
+  listIdeationSessions(): IdeationSessionRow[];
+  createIdeationSession(input: CreateIdeationSessionInput): IdeationSessionRow;
+  getIdeationSession(id: string): IdeationSessionRow | null;
+  addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
+  listIdeationMessages(sessionId: string): IdeationMessageRow[];
+  listTasks(projectId: string): Array<{ id: string; title?: string | null; changeName?: string | null; specItemId?: string | null; status: string }>;
+  updateTaskFields(id: string, fields: { title?: string; changeName?: string; specItemId?: string }): void;
+}
+
+export interface IdeationSeamDeps {
+  store: IdeationStorePort;
+  /** Registered project root, or null when the project/session has none. */
+  projectRoot(projectId: string): string | null;
+  /** Existing specSync contract (`controller.syncSpecs`). */
+  syncSpecs(projectId: string, changeName: string, actor: string): SyncResult;
+  /** Controller task create; absent in pure seam tests. */
+  createTask?: (input: IdeationTaskLink & { projectId: string }) => unknown;
+  requestReply?: typeof requestIdeationReply;
+  validateOpenSpec?: (projectRoot: string, slug: string) => Promise<OpenSpecValidationResult>;
+  ideationDeps?: IdeationDeps;
+}
+
+function errorOutcome(err: unknown): SeamOutcome {
+  if (err instanceof IdeationError) {
+    return { status: err.status, body: { error: { code: err.code, message: err.message } } };
+  }
+  throw err;
+}
+
+function configFromRow(row: IdeationSessionRow): IdeationConfig {
+  return {
+    adapter: row.adapter as IdeationConfig['adapter'],
+    model: row.model,
+    baseUrl: row.baseUrl,
+    command: row.command,
+    costClass: row.costClass as IdeationConfig['costClass'],
+    policy: row.policy as IdeationConfig['policy'],
+    projectId: row.projectId,
+    title: row.title,
+  };
+}
+
+function turnsFrom(messages: IdeationMessageRow[]): IdeationTurn[] {
+  return messages.map((m) => ({
+    role: m.role === 'assistant' ? 'assistant' : m.role === 'system' ? 'system' : 'user',
+    content: m.content,
+  }));
+}
+
+/** Build the API ideation seam over the real store and project registry. */
+export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
+  const reply = deps.requestReply ?? requestIdeationReply;
+  const validate = deps.validateOpenSpec ?? validateOpenSpecDefault;
+
+  const requireSession = (id: string): IdeationSessionRow => {
+    const session = deps.store.getIdeationSession(id);
+    if (!session) throw new IdeationError(`unknown ideation session: ${id}`, 404, 'not-found');
+    return session;
+  };
+  const requireRoot = (session: IdeationSessionRow): string => {
+    if (session.projectId === null) {
+      throw new IdeationError('session has no projectId: create the session with a registered project to export or draft', 400, 'bad-request');
+    }
+    const root = deps.projectRoot(session.projectId);
+    if (root === null) throw new IdeationError(`no repository path registered for project ${session.projectId}`, 404, 'not-found');
+    return root;
+  };
+
+  return {
+    listSessions: () => ({ sessions: deps.store.listIdeationSessions() }),
+
+    createSession(body): SeamOutcome {
+      try {
+        const config = parseIdeationConfig(body);
+        const refusal = policyRefusal(config);
+        if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
+        if (config.projectId !== null && deps.projectRoot(config.projectId) === null) {
+          return { status: 404, body: { error: { code: 'not-found', message: `unknown project: ${config.projectId}` } } };
+        }
+        const id = `ide_${randomBytes(6).toString('hex')}`;
+        const session = deps.store.createIdeationSession({
+          id,
+          projectId: config.projectId,
+          title: config.title,
+          adapter: config.adapter,
+          model: config.model,
+          baseUrl: config.baseUrl,
+          command: config.command,
+          costClass: config.costClass,
+          policy: config.policy,
+        });
+        return { status: 201, body: { session, messages: [] } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+
+    getSession(id): SeamOutcome {
+      try {
+        const session = requireSession(id);
+        return { status: 200, body: { session, messages: deps.store.listIdeationMessages(id) } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+
+    async sendMessage(id, content): Promise<SeamOutcome> {
+      try {
+        const session = requireSession(id);
+        const config = configFromRow(session);
+        const refusal = policyRefusal(config);
+        if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
+        deps.store.addIdeationMessage(id, 'user', content);
+        const turns = turnsFrom(deps.store.listIdeationMessages(id));
+        const result = await reply(config, turns, deps.ideationDeps);
+        if (!result.ok) {
+          return { status: result.status, body: { error: { code: result.code, message: result.message }, messages: deps.store.listIdeationMessages(id) } };
+        }
+        deps.store.addIdeationMessage(id, 'assistant', result.content);
+        const next = deps.store.getIdeationSession(id) as IdeationSessionRow;
+        return { status: 200, body: { session: next, messages: deps.store.listIdeationMessages(id) } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+
+    exportBrs(id, slug, overwrite): SeamOutcome {
+      try {
+        validateSlug(slug);
+        const session = requireSession(id);
+        const root = requireRoot(session);
+        const markdown = renderBrsMarkdown(session.title, turnsFrom(deps.store.listIdeationMessages(id)));
+        const out = exportBrsToProject(root, slug, markdown, { overwrite });
+        return { status: 200, body: { path: out.relativePath, absolutePath: out.path } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+
+    async draftOpenSpec(id, slug, syncRequested = true): Promise<SeamOutcome> {
+      try {
+        validateSlug(slug);
+        const session = requireSession(id);
+        const root = requireRoot(session);
+        const messages = deps.store.listIdeationMessages(id);
+        const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.content ?? '';
+        const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+        const summary = (lastAssistant !== '' ? lastAssistant : lastUser).trim();
+        const existing = existsSync(join(root, 'openspec', 'changes', slug));
+        if (existing && !syncRequested) {
+          return { status: 409, body: { error: { code: 'conflict', message: `OpenSpec change already exists: openspec/changes/${slug}` } } };
+        }
+        const scaffold = existing
+          ? { dir: join(root, 'openspec', 'changes', slug), relativePath: `openspec/changes/${slug}`, files: [] }
+          : scaffoldOpenSpecChange({ projectRoot: root, slug, title: session.title, summary });
+        const validation = await validate(root, slug);
+        if (!validation.ok) {
+          return {
+            status: 422,
+            body: {
+              error: { code: 'validation-failed', message: 'openspec strict validation failed', issues: validation.output },
+              change: scaffold.relativePath,
+              validation,
+            },
+          };
+        }
+        if (!syncRequested) {
+          return { status: 200, body: { change: scaffold.relativePath, validation, synced: false } };
+        }
+        const projectId = session.projectId as string;
+        // Link controller tasks to the change's dotted-decimal tasks.md items
+        // (reusing an existing unlinked task id, or creating a linked task).
+        const createdTasks: Array<{ id: string; specItemId: string; title: string }> = [];
+        const updatedTasks: Array<{ id: string; specItemId: string; title: string }> = [];
+        const tasks = [...deps.store.listTasks(projectId)];
+        for (const item of readOpenSpecTaskItems(root, slug)) {
+          const linked = tasks.find((t) => t.changeName === slug && t.specItemId === item.id);
+          if (linked) {
+            if ((linked.title ?? '') !== item.title) {
+              deps.store.updateTaskFields(linked.id, { title: item.title });
+              linked.title = item.title;
+              updatedTasks.push({ id: linked.id, specItemId: item.id, title: item.title });
+            }
+            continue;
+          }
+          const baseId = `${slug}-${item.id.replace(/\./g, '-')}`;
+          const unlinked = tasks.find((t) => t.id === baseId && !t.changeName);
+          if (unlinked) {
+            deps.store.updateTaskFields(unlinked.id, { title: item.title, changeName: slug, specItemId: item.id });
+            unlinked.title = item.title;
+            unlinked.changeName = slug;
+            unlinked.specItemId = item.id;
+            updatedTasks.push({ id: unlinked.id, specItemId: item.id, title: item.title });
+            continue;
+          }
+          let taskId = baseId;
+          let suffix = 2;
+          while (tasks.some((t) => t.id === taskId)) taskId = `${baseId}-${suffix++}`;
+          if (!deps.createTask) continue;
+          deps.createTask({ id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id });
+          tasks.push({ id: taskId, title: item.title, changeName: slug, specItemId: item.id, status: 'draft' });
+          createdTasks.push({ id: taskId, specItemId: item.id, title: item.title });
+        }
+        const taskSync = { created: createdTasks, updated: updatedTasks };
+        const sync = deps.syncSpecs(projectId, slug, 'ideation');
+        if (sync.status === 'refused') {
+          return {
+            status: 409,
+            body: {
+              error: { code: 'sync-refused', message: sync.message ?? 'spec sync refused' },
+              change: scaffold.relativePath,
+              validation,
+              sync,
+              tasks: taskSync,
+            },
+          };
+        }
+        // Creating or linking tasks is real work even when every checkbox
+        // already matches its task status; report it instead of a bare noop.
+        const reportedSync = sync.status === 'noop' && createdTasks.length + updatedTasks.length > 0
+          ? { ...sync, status: 'linked', message: `linked ${createdTasks.length} created and ${updatedTasks.length} updated task(s); checkbox state already matched` }
+          : sync;
+        return { status: 200, body: { change: scaffold.relativePath, validation, sync: reportedSync, tasks: taskSync } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+  };
+}

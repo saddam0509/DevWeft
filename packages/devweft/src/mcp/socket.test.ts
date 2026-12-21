@@ -89,12 +89,16 @@ async function forward(w: World, cap: string, method: string, params?: unknown):
   return JSON.parse(lines[0] as string) as Record<string, unknown>;
 }
 
-test('socket path is <runtime>/attempts/<attempt-id>.sock with 0700 dir and 0600 socket', { skip: process.platform === 'win32' }, async () => {
+test('socket path is <runtime>/attempts/<attempt-id>.sock with 0700 dir and 0600 socket', async () => {
   const w = makeWorld();
   try {
     const server = await listen(w, capability());
     const path = attemptSocketPath(w.dir, 't1-1');
-    assert.equal(path, join(w.dir, 'attempts', 't1-1.sock'));
+    if (process.platform === 'win32') {
+      assert.ok(path.startsWith('\\\\.\\pipe\\devweft-'), path);
+    } else {
+      assert.equal(path, join(w.dir, 'attempts', 't1-1.sock'));
+    }
     assert.ok(existsSync(path));
     if (process.platform !== 'win32') {
       assert.equal(statSync(join(w.dir, 'attempts')).mode & 0o777, 0o700);
@@ -105,7 +109,7 @@ test('socket path is <runtime>/attempts/<attempt-id>.sock with 0700 dir and 0600
   } finally { w.cleanup(); }
 });
 
-test('valid checkpoint over the socket is recorded by the controller; worker env has no DB path', { skip: process.platform === 'win32' }, async () => {
+test('valid checkpoint over the socket is recorded by the controller; worker env has no DB path', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listen(w, cap);
@@ -131,7 +135,7 @@ test('valid checkpoint over the socket is recorded by the controller; worker env
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('wrong capability is refused and records nothing', { skip: process.platform === 'win32' }, async () => {
+test('wrong capability is refused and records nothing', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listen(w, cap);
@@ -146,7 +150,7 @@ test('wrong capability is refused and records nothing', { skip: process.platform
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('only checkpoint, task_complete and knowledge.search are accepted on the attempt socket', { skip: process.platform === 'win32' }, async () => {
+test('only checkpoint, task_complete and knowledge.search are accepted on the attempt socket', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listen(w, cap);
@@ -157,7 +161,7 @@ test('only checkpoint, task_complete and knowledge.search are accepted on the at
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('stale attempt after re-lease is refused and counted', { skip: process.platform === 'win32' }, async () => {
+test('stale attempt after re-lease is refused and counted', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listen(w, cap); // bound to the (owner, token) of attempt 1
@@ -182,7 +186,7 @@ test('stale attempt after re-lease is refused and counted', { skip: process.plat
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('task_complete over the socket queues review through the controller', { skip: process.platform === 'win32' }, async () => {
+test('task_complete over the socket queues review through the controller', async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listen(w, cap);

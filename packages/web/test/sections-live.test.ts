@@ -66,7 +66,7 @@ test('areas partition SECTION_IDS exactly once (R-H16)', async () => {
   assert.equal(new Set(all).size, SECTION_IDS.length);
   assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'projects', 'tasks-reviews', 'agents']);
   assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'learn', 'activity', 'settings']);
-  assert.equal(SECTION_IDS.length, 22);
+  assert.equal(SECTION_IDS.length, 23);
   // ADR-041 amendment 1: Learn is its own area after Knowledge.
   assert.deepEqual(AREAS.find((a) => a.id === 'learn')!.sections, ['learn']);
   // R-N05: Security, Device and Local models are real Settings-area

@@ -645,6 +645,8 @@ export type TuiAction =
   | { type: 'packs-cancel' }
   | { type: 'recovery-cancel' }
   | { type: 'architecture-cancel' }
+  | { type: 'open-project-cancel' }
+  | { type: 'idea-cancel' }
   | { type: 'packs-profile-move'; delta: number }
   | { type: 'packs-profile-apply' }
   // tui-mission-control-v2 (D6): `/` global search, `f` filter, `n`
@@ -685,6 +687,8 @@ export type PaletteActionName =
   | 'packs'
   | 'recovery'
   | 'architect'
+  | 'open-project'
+  | 'idea'
   | 'quit';
 
 /** Server `taskCounts`: per-status totals the KPI strip derives its
@@ -898,7 +902,7 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; architectureOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; architectureOpen?: boolean | undefined; openProjectOpen?: boolean | undefined; ideaOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
     // learning-paths task 5.2 (R-P02ae): the Learn mission overlay
     // closes first (it opens from the palette, so it is the deepest).
@@ -908,6 +912,8 @@ export function tuiActionForKey(input: string, key: {
     if (mc?.companionsOpen) return { type: 'companion-pick-cancel' };
     if (mc?.recoveryOpen) return { type: 'recovery-cancel' };
     if (mc?.architectureOpen) return { type: 'architecture-cancel' };
+    if (mc?.openProjectOpen) return { type: 'open-project-cancel' };
+    if (mc?.ideaOpen) return { type: 'idea-cancel' };
     if (mc?.packsOpen) return { type: 'packs-cancel' };
     // R-N11 (D-9): the project picker closes before anything else.
     if (mc?.projectPickerOpen) return { type: 'project-pick-cancel' };
@@ -977,6 +983,8 @@ export function tuiActionForKey(input: string, key: {
   }
   if (mc?.recoveryOpen) return { type: 'none' };
   if (mc?.architectureOpen) return { type: 'none' };
+  if (mc?.openProjectOpen) return { type: 'none' };
+  if (mc?.ideaOpen) return { type: 'none' };
   if (mc?.packsOpen) {
     if (key.upArrow === true) return { type: 'packs-profile-move', delta: -1 };
     if (key.downArrow === true) return { type: 'packs-profile-move', delta: 1 };
@@ -1224,6 +1232,8 @@ export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutatin
     case 'packs': return { kind: 'local', label: 'Packs & install profiles' };
     case 'recovery': return { kind: 'local', label: 'Store recovery' };
     case 'architect': return { kind: 'local', label: 'Architect plan' };
+    case 'open-project': return { kind: 'local', label: 'Open project' };
+    case 'idea': return { kind: 'local', label: 'Idea & Spec chat' };
     case 'quit': return { kind: 'local', label: 'Quit' };
     default: return { kind: 'unknown' };
   }
@@ -1408,6 +1418,40 @@ export const LEARNING_EXPLANATIONS_CAP = 5;
 
 /** One global-search group row (inert text from `GET /v1/search`). */
 
+
+/** Idea & Spec chat rows for the TUI overlay (ai-requirements-chat-and-spec-pipeline). */
+export interface TuiIdeationSession {
+  id: string;
+  title: string;
+  model: string;
+  adapter: string;
+}
+
+export interface TuiIdeationMessage {
+  role: string;
+  content: string;
+}
+
+/** One browsable folder row from GET /v1/fs/browse (project-open-and-workspace-resume). */
+export interface TuiBrowseEntry {
+  name: string;
+  path: string;
+  hasGit: boolean;
+  hasOpenSpec: boolean;
+  hasPackageJson: boolean;
+  hasDocs: boolean;
+  suggestedId: string | null;
+  defaultBranch: string | null;
+  alreadyRegistered: boolean;
+}
+
+export interface TuiBrowseResult {
+  path: string | null;
+  parent: string | null;
+  roots: ReadonlyArray<{ label: string; path: string }>;
+  entries: readonly TuiBrowseEntry[];
+  truncated: boolean;
+}
 
 export interface TuiModelState {
   connection: TuiConnection;
@@ -1647,6 +1691,21 @@ export interface TuiModelState {
   architectureOpen: boolean;
   architectureLines: string[] | null;
   architectureMessage: string | null;
+  /** Open-project folder browser overlay (palette `open-project`). */
+  openProjectOpen: boolean;
+  openProjectPath: string | null;
+  openProjectParent: string | null;
+  openProjectRoots: ReadonlyArray<{ label: string; path: string }>;
+  openProjectEntries: readonly TuiBrowseEntry[];
+  openProjectIndex: number;
+  openProjectMessage: string | null;
+  /** Idea & Spec chat overlay (palette `idea`). */
+  ideaOpen: boolean;
+  ideaSessions: readonly TuiIdeationSession[] | null;
+  ideaActiveId: string | null;
+  ideaMessages: readonly TuiIdeationMessage[];
+  ideaInput: string;
+  ideaMessage: string | null;
   /** Index of the highlighted profile in the packs overlay (interactive
    *  apply/switch). */
   packsProfileIndex: number;
@@ -1793,6 +1852,19 @@ export function createTuiModel(): TuiModelState {
     architectureOpen: false,
     architectureLines: null,
     architectureMessage: null,
+    openProjectOpen: false,
+    openProjectPath: null,
+    openProjectParent: null,
+    openProjectRoots: [],
+    openProjectEntries: [],
+    openProjectIndex: 0,
+    openProjectMessage: null,
+    ideaOpen: false,
+    ideaSessions: null,
+    ideaActiveId: null,
+    ideaMessages: [],
+    ideaInput: '',
+    ideaMessage: null,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2383,7 +2455,7 @@ export function paneMarker(state: TuiModelState, pane: TuiPaneId): string {
 
 /** Palette actions with stable labels (M9-06; D6 adds search/settings). */
 export const PALETTE_ACTIONS: readonly PaletteActionName[] = [
-  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'packs', 'recovery', 'architect', 'quit',
+  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'open-project', 'idea', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'packs', 'recovery', 'architect', 'quit',
 ];
 
 /** Mission-control themes in cycle order (M9-06). */
@@ -2854,6 +2926,75 @@ export function setArchitectureContent(
 
 export function cancelArchitecture(state: TuiModelState): TuiModelState {
   return state.architectureOpen ? { ...state, architectureOpen: false } : state;
+}
+
+/** Open-project folder browser overlay: open/close and seed a browse page. */
+export function setOpenProjectOpen(state: TuiModelState, open: boolean): TuiModelState {
+  if (!open) return state.openProjectOpen ? { ...state, openProjectOpen: false, openProjectEntries: [], openProjectIndex: 0 } : state;
+  return { ...state, openProjectOpen: true, openProjectEntries: [], openProjectIndex: 0, openProjectMessage: null };
+}
+
+export function setOpenProjectContent(state: TuiModelState, result: TuiBrowseResult | null, message: string | null = null): TuiModelState {
+  if (result === null) return { ...state, openProjectEntries: [], openProjectPath: null, openProjectParent: null, openProjectRoots: [], openProjectMessage: message };
+  return {
+    ...state,
+    openProjectPath: result.path,
+    openProjectParent: result.parent,
+    openProjectRoots: result.roots,
+    openProjectEntries: result.entries,
+    openProjectIndex: 0,
+    openProjectMessage: message,
+  };
+}
+
+export function moveOpenProjectSelection(state: TuiModelState, delta: number): TuiModelState {
+  if (!state.openProjectOpen || state.openProjectEntries.length === 0) return state;
+  const idx = Math.min(state.openProjectEntries.length - 1, Math.max(0, state.openProjectIndex + delta));
+  return idx === state.openProjectIndex ? state : { ...state, openProjectIndex: idx };
+}
+
+export function openProjectSelection(state: TuiModelState): TuiBrowseEntry | null {
+  if (!state.openProjectOpen) return null;
+  return state.openProjectEntries[state.openProjectIndex] ?? null;
+}
+
+export function cancelOpenProject(state: TuiModelState): TuiModelState {
+  return setOpenProjectOpen(state, false);
+}
+
+/** Idea & Spec chat overlay helpers (palette `idea`). */
+export function setIdeaOpen(state: TuiModelState, open: boolean): TuiModelState {
+  if (!open) return state.ideaOpen ? { ...state, ideaOpen: false, ideaInput: '', ideaMessage: null } : state;
+  return { ...state, ideaOpen: true, ideaSessions: [], ideaActiveId: null, ideaMessages: [], ideaInput: '', ideaMessage: null };
+}
+
+export function setIdeaSessions(state: TuiModelState, sessions: readonly TuiIdeationSession[], message: string | null = null): TuiModelState {
+  return { ...state, ideaSessions: sessions, ideaMessage: message };
+}
+
+export function setIdeaActive(state: TuiModelState, sessionId: string, messages: readonly TuiIdeationMessage[], message: string | null = null): TuiModelState {
+  return { ...state, ideaActiveId: sessionId, ideaMessages: messages, ideaMessage: message };
+}
+
+export function setIdeaMessages(state: TuiModelState, messages: readonly TuiIdeationMessage[], message: string | null = null): TuiModelState {
+  return { ...state, ideaMessages: messages, ideaMessage: message };
+}
+
+export function setIdeaInput(state: TuiModelState, text: string): TuiModelState {
+  return { ...state, ideaInput: sanitize(text.slice(0, 2000)) };
+}
+
+export function setIdeaMessage(state: TuiModelState, message: string | null): TuiModelState {
+  return { ...state, ideaMessage: message };
+}
+
+export function cancelIdea(state: TuiModelState): TuiModelState {
+  return setIdeaOpen(state, false);
+}
+
+export function ideaActiveSession(state: TuiModelState): TuiIdeationSession | null {
+  if (!state.ideaOpen || state.ideaSessions === null || state.ideaActiveId === null) return null;
+  return state.ideaSessions.find((s) => s.id === state.ideaActiveId) ?? null;
 }
 
 export function movePacksProfile(state: TuiModelState, delta: number): TuiModelState {
@@ -5672,6 +5813,9 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
   const out: TuiRow[] = [];
   if (tasks.length === 0) {
     out.push({ segs: [{ text: '(no tasks)', tone: 'dim' }] });
+    // guided-onboarding-and-plain-ux: an empty task view names the first steps.
+    out.push({ segs: [{ text: 'Start here — open a repo: press : then "Open project"', tone: 'dim' }] });
+    out.push({ segs: [{ text: 'Or discuss an idea: press : then "Idea & Spec chat"', tone: 'dim' }] });
     return out;
   }
   const need = needsYouTasks(tasks);
@@ -6499,6 +6643,16 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
   // shows the selected task's card while unfocused (D1 centre pane).
   const showSession = state.view === 'overview' || state.focusedTaskId !== null;
   if (state.view === 'overview') {
+    // guided-onboarding-and-plain-ux: an empty landing view names the first steps
+    // (only when there are no tasks and no event tail to show yet).
+    if (state.tasks.length === 0 && state.lines.length === 0 && state.totalReceived === 0) {
+      title('Start here');
+      dim('1. Open an existing repo: press : then choose "Open project" (or run: devweft start)');
+      dim('2. Start from an idea: press : then choose "Idea & Spec" (Web UI: Idea & Spec)');
+      dim('3. Connect a free or paid AI provider in the Web UI Setup wizard, then press n for a task');
+      while (out.length < b) out.push({ segs: [] });
+      return out.slice(0, b);
+    }
     // R-U05b review F: architect-session header (mockup `Architect session
     // · task UI-042` + attached meta), then the last two conversation
     // entries as framed message cards.
@@ -6610,7 +6764,13 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
     title('Tasks');
     dim(boardSummaryLine(state));
     const groups = groupedTasks(state);
-    if (groups.length === 0) dim('(no tasks)');
+    if (groups.length === 0) {
+      dim('(no tasks)');
+      // guided-onboarding-and-plain-ux: an empty task view names the first steps.
+      dim('Start here — open a repo: press : then choose "Open project"');
+      dim('Or discuss an idea: press : then choose "Idea & Spec chat"');
+      dim('Or connect an AI provider in the Web UI Setup wizard, then press n for a task');
+    }
     for (const g of groups) {
       if (out.length >= b) break;
       line([{ text: `${g.label} (${g.tasks.length})`, tone: 'name', bold: true }]);
@@ -6982,7 +7142,51 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     } else {
       overlay.push('loading architect plan…');
     }
-    overlay.push('Esc back');
+    overlay.push('w cycle task weight · Esc back');
+  }
+
+  // Open-project folder browser (project-open-and-workspace-resume).
+  if (state.openProjectOpen) {
+    overlay.push(`Open project — ${state.openProjectPath ?? 'choose a folder'}`);
+    if (state.openProjectRoots.length > 0) {
+      overlay.push(`roots: ${state.openProjectRoots.map((r) => `${sanitize(r.label)} (${sanitize(r.path)})`).join(' · ')}`);
+    }
+    if (state.openProjectEntries.length === 0) {
+      overlay.push(state.openProjectMessage ?? 'loading folders…');
+    } else {
+      state.openProjectEntries.forEach((entry, i) => {
+        const marks = [entry.hasGit ? 'Git' : '', entry.hasOpenSpec ? 'OpenSpec' : '', entry.alreadyRegistered ? 'Opened' : ''].filter((m) => m !== '').join(' ');
+        overlay.push(`${i === state.openProjectIndex ? '▸' : ' '} ${sanitize(entry.name)}/${marks === '' ? '' : `  [${marks}]`}`);
+      });
+      if (state.openProjectMessage !== null) overlay.push(state.openProjectMessage);
+    }
+    overlay.push('↑↓ move · Enter open repo or enter folder · u up · Esc back');
+  }
+
+  // Idea & Spec chat overlay (ai-requirements-chat-and-spec-pipeline).
+  if (state.ideaOpen) {
+    overlay.push('Idea & Spec chat');
+    if (state.ideaMessage !== null) overlay.push(state.ideaMessage);
+    const sessions = state.ideaSessions;
+    if (sessions === null) {
+      overlay.push('loading chats…');
+    } else if (sessions.length === 0) {
+      overlay.push('No chats yet — press n to start one (uses DEVWEFT_IDEATION_* settings) or use the Web UI Idea & Spec panel.');
+    } else {
+      overlay.push(`Chats: ${sessions.map((s) => `${s.id === state.ideaActiveId ? '▸' : ' '}${sanitize(s.title || s.id)} (${sanitize(s.model)})`).join(' · ')}`);
+      if (state.ideaActiveId === null) {
+        overlay.push('Tab next chat · Enter opens the highlighted chat · n new chat · Esc back'.replace('Esc', '[Esc]'));
+      }
+    }
+    if (state.ideaActiveId !== null) {
+      const recent = state.ideaMessages.slice(-10);
+      if (recent.length === 0) overlay.push('(no messages yet — type below and press Enter)');
+      for (const m of recent) {
+        overlay.push(`${m.role === 'user' ? 'You' : 'AI'}: ${sanitize(m.content).replace(/\s+/g, ' ').slice(0, 200)}`);
+      }
+      overlay.push(`› ${state.ideaInput}`);
+    }
+    overlay.push('type message · Enter send · Tab next chat · n new chat · [Esc] close');
   }
 
   // Fixed frame chrome (tui-mission-control-v2 D1/D2): header, view tabs
@@ -7754,4 +7958,99 @@ export function learnAiEngineeringPlainLines(
   }
   out.push('note: fixture evidence never reads as real provider evidence');
   return out.map((line) => sanitize(line).slice(0, 400));
+}
+
+// ---------------------------------------------------------------------------
+// Mouse interaction (tui-mouse-support): pure hit-testing over the rendered
+// frame so clicks and wheel events map to the same state changes as keys.
+// ---------------------------------------------------------------------------
+
+export type TuiMouseAction =
+  | { type: 'switch-view'; view: TuiViewId }
+  | { type: 'select-task'; taskId: string }
+  | { type: 'scroll'; delta: number }
+  | { type: 'focus-pane'; pane: TuiPaneId }
+  | { type: 'overlay-close' }
+  | { type: 'none' };
+
+export interface TuiMouseHitInput {
+  cols: number;
+  rows: number;
+  nowMs?: number | undefined;
+}
+
+/** Close the deepest open overlay (shared by mouse Esc-hint clicks). */
+export function closeDeepestOverlay(state: TuiModelState): TuiModelState {
+  if (state.learnMissionOpen) return cancelLearnMission(state);
+  if (state.companionsOpen) return cancelCompanionsPicker(state);
+  if (state.recoveryOpen) return cancelRecovery(state);
+  if (state.architectureOpen) return cancelArchitecture(state);
+  if (state.openProjectOpen) return cancelOpenProject(state);
+  if (state.packsOpen) return cancelPacks(state);
+  if (state.projectPickerOpen) return setProjectPickerOpen(state, false);
+  if (state.paletteOpen) return setPaletteOpen(state, false);
+  if (state.helpOpen) return setHelpOpen(state, false);
+  if (state.detailOpen) return closeDetail(state);
+  if (state.searching || state.searchOpen) return setSearchOpen(state, false);
+  if (state.filtering) return setFiltering(state, false);
+  if (state.newTaskOpen) return setNewTaskOpen(state, false);
+  return state;
+}
+
+/**
+ * Map one SGR mouse event to a TUI action using the rendered frame:
+ * - click a view tab (row 2) → switch view, identical to its number key;
+ * - click a task row (row containing a known task id) → select the task;
+ * - click an overlay's Esc hint → close the deepest overlay;
+ * - wheel → bounded scroll (±3 lines); click elsewhere → pane focus.
+ */
+export function mouseActionForEvent(
+  state: TuiModelState,
+  event: import('./mouse.ts').TuiMouseEvent,
+  input: TuiMouseHitInput,
+): TuiMouseAction {
+  const cols = Math.max(1, input.cols | 0);
+  const rows = Math.max(1, input.rows | 0);
+  const r = event.row - 1;
+  const c = event.col - 1;
+  if (r < 0 || r >= rows || c < 0 || c >= cols) return { type: 'none' };
+  if (event.kind === 'wheel-up') return { type: 'scroll', delta: -3 };
+  if (event.kind === 'wheel-down') return { type: 'scroll', delta: 3 };
+  if (event.kind !== 'press' || event.button !== 'left') return { type: 'none' };
+  const frame = frameRows(state, cols, rows, input.nowMs ?? Date.now());
+  const rowText = (i: number): string => frame[i]?.segs.map((s) => s.text).join('') ?? '';
+  const anyOverlay = state.helpOpen || state.paletteOpen || state.filtering || state.searching || state.searchOpen
+    || state.detailOpen || state.projectPickerOpen || state.companionsOpen || state.learnMissionOpen
+    || state.packsOpen || state.recoveryOpen || state.architectureOpen || state.openProjectOpen || state.newTaskOpen;
+  if (anyOverlay) {
+    const text = rowText(r);
+    if (text.includes('Esc')) return { type: 'overlay-close' };
+    return { type: 'none' };
+  }
+  if (r === 1) {
+    const tabText = rowText(1);
+    for (let i = 0; i < TUI_VIEW_ORDER.length; i += 1) {
+      const view = TUI_VIEW_ORDER[i] as TuiViewId;
+      const label = `${i + 1} ${TUI_VIEW_LABELS[view]}`;
+      const at = tabText.indexOf(label);
+      if (at >= 0 && c >= at && c < at + label.length) return { type: 'switch-view', view };
+    }
+    return { type: 'none' };
+  }
+  const text = rowText(r);
+  const byLength = [...state.tasks].sort((a, b) => b.id.length - a.id.length);
+  for (const task of byLength) {
+    if (task.id === '') continue;
+    const at = text.indexOf(task.id);
+    if (at < 0) continue;
+    const before = text[at - 1] ?? ' ';
+    const after = text[at + task.id.length] ?? ' ';
+    if (/[\s│|▸]/.test(before) && /[\s│|,·]/.test(after)) return { type: 'select-task', taskId: task.id };
+  }
+  const layout = layoutColumnsFor(cols, state.view, state.focusMode, state.treeOverlayOpen, state.rightPaneOpen, state.activePane);
+  const inTree = layout.treeVisible && c < layout.treeW;
+  const inInspector = layout.inspectorVisible && c >= cols - layout.inspectorW;
+  if (inTree) return { type: 'focus-pane', pane: 'tasks' };
+  if (inInspector) return { type: 'focus-pane', pane: 'events' };
+  return { type: 'none' };
 }

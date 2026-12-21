@@ -1,5 +1,12 @@
 # DevWeft — session handover
 
+## 2026-12-21 — CLI test for `architect status`
+- Branch `docs/foundation` was at `657ce3a1` with a clean tree. Remaining active OpenSpec changes and their open tasks were listed (see PROJECT-STATUS).
+- Picked the one open task needing no owner and no new behaviour: `architect-tiers` 6.5. Added `cli/architect.test.ts` (text, JSON, unknown weight/argument, invalid config) and ticked 6.5.
+- Proof: new test 2/2, typecheck 0, oxlint clean on the file, `openspec validate --all --strict` 70/70.
+- Next eligible: `offline-model-integration` is a bare proposal (3 unticked tasks, no checked behaviour list); it needs its spec/design reviewed before code. `web-tui-ux-polish` 3.2 needs Playwright. Others wait on the owner.
+- Open: Graphify not refreshed (not installed here), no full suite run, Windows/macOS not run.
+
 ## 2026-12-20 — architect plan in the TUI and Web
 - `GET /v1/architecture` (read scope): injected `ArchitectureSeam`, 501 unwired, 503 `architecture-unavailable` on throw, 401 without a token. Serve builds `{source, issues, weight, plan}` from `readArchitectureFile`, `config.allowedRunners` and `pausesFromStore`, fresh per request.
 - TUI: `tui/architecture.ts` formats the plan; palette action `architect` opens a read-only overlay (`architectureOpen`/`architectureLines`/`architectureMessage`), Esc closes it. Wired in `cli/tui.ts` over the route.
@@ -600,3 +607,28 @@ Production-pilot findings F3, F9 (unsigned tag release path), F10, F11 and F12 a
 - Implemented Web setup wizard profile step (five profiles, Essential default, skippable/resumable, approval before mutation).
 - Checks: typecheck clean, lint clean, web tests 787 pass / 5 skip.
 - Remaining: Playwright visual checks unrunnable in sandbox; install-profiles 7.1/7.2 validation + docs finalisation.
+
+### 2026-12-20 architect-plan per-task weight (change: architect-plan-per-task-weight)
+
+- OpenSpec change created and valid: `architect-plan-per-task-weight`.
+- API validates `?weight=` (400 on unknown); serve seam builds for requested weight; TUI seam passes it through.
+- TUI: palette token selection plus interactive `w` cycling in the overlay; Web panel has a weight selector.
+- Checks: devweft typecheck clean; 5/5 architecture-route, 4/4 TUI architecture, 3/3 Web architecture-view pass.
+- Remaining: archive the change after review; run `openspec validate --all --strict`.
+
+### 2026-12-20 UX audit R&D batch (branch feat/ux-audit-rnd-ideation)
+
+- Continued Gemini's 9-todo plan: todos 6-8 implemented (project open, onboarding/`devweft start`, TUI mouse, AI idea chat -> BRS -> OpenSpec, quality stack/readiness), todo 9 partially verified live on Windows via API.
+- Checks: typecheck, web build, `openspec validate --all --strict` (76/76), targeted tests pass (see PROJECT-STATUS.md).
+- Next: run interactive PTY + Chromium checks on Windows and install OpenSpec CLI to verify draft validation + sync; tick remaining tasks (project-open 1.4, guided 1.4, tui-mouse 1.4, ideation 1.6, default 1.4), then archive the six changes after review.
+
+### 2026-12-20 live Windows E2E verification
+
+- Interactive TUI (PTY) and Web UI flows verified live with disposable repo + mock loopback model; fixes: start wait 30 s, Windows openspec.cmd shell resolution, register modal portal out of topbar, Start from an idea opens Idea & Spec, catalogue model picker, honest sync status and commit hint, TUI empty-task quick-start hints.
+- Remaining for review: commit the uncommitted UX worktree changes, review, then archive the six OpenSpec changes and run `openspec validate --all --strict`.
+
+### 2026-12-20 task sync fix
+
+- Validate & Sync Tasks now creates or links controller tasks for `tasks.md` items, updates linked task titles, and returns `tasks.created` / `tasks.updated`; `specSync` commits checkbox changes from task status. Focused test in `ideation.test.ts` covers all three steps.
+- Freshly linked changes with matching checkboxes now report `sync.status: "linked"` (not `noop`), with a message and counts; the focused test asserts this first result.
+- Live Chromium recheck confirmed the Web status line and 3 linked controller tasks; wording now omits zero updated counts and says checkboxes already matched.

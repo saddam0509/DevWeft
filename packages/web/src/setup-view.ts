@@ -176,7 +176,6 @@ function stepNav(props: SetupWizardViewProps): ReactElement {
           s.state === 'done' ? '✓' : s.state === 'skipped' ? '→' : s.state === 'current' ? '●' : '○'),
         ' ',
         s.label,
-        !reachable ? h('span', { key: 'reason', className: 'setup-step-locked' }, ` — ${reason}`) : null,
       ),
     );
   });

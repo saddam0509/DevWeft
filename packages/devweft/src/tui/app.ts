@@ -44,6 +44,21 @@ import {
   setArchitectureOpen,
   setArchitectureContent,
   cancelArchitecture,
+  setOpenProjectOpen,
+  setOpenProjectContent,
+  cancelOpenProject,
+  moveOpenProjectSelection,
+  openProjectSelection,
+  selectTask,
+  mouseActionForEvent,
+  closeDeepestOverlay,
+  setIdeaOpen,
+  setIdeaSessions,
+  setIdeaActive,
+  setIdeaMessages,
+  setIdeaInput,
+  setIdeaMessage,
+  cancelIdea,
   companionsSelection,
   moveCompanionsPicker,
   setCompanionRows,
@@ -328,7 +343,7 @@ export interface TuiRecoverySource {
 /** Architect plan seam: read-only `GET /v1/architecture` rendered as plain
  *  lines. Absent ⇒ the overlay reads its honest unwired line. */
 export interface TuiArchitectureSource {
-  getArchitecture(): Promise<{ lines: string[]; message?: string | undefined }>;
+  getArchitecture(weight?: string): Promise<{ lines: string[]; message?: string | undefined }>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -426,6 +441,12 @@ export interface TuiAppProps {
   recovery?: TuiRecoverySource | undefined;
   /** Architect plan seam: read-only active architect and model step. */
   architecture?: TuiArchitectureSource | undefined;
+  /** Open-project seam: folder browser + registration (project-open-and-workspace-resume). */
+  openProject?: TuiOpenProjectSource | undefined;
+  /** Mouse event source (tui-mouse-support); absent ⇒ keyboard only. */
+  mouseEvents?: { subscribe(callback: (event: import('./mouse.ts').TuiMouseEvent) => void): () => void } | undefined;
+  /** Idea & Spec chat seam (ai-requirements-chat-and-spec-pipeline). */
+  ideation?: TuiIdeationSource | undefined;
   /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
   /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
@@ -470,6 +491,21 @@ export function companionRowsFromCatalogue(): readonly import('./model.ts').TuiC
     })),
     { id: BUILT_IN_MERMAID.id, name: BUILT_IN_MERMAID.name, licence: BUILT_IN_MERMAID.licence, label: companionLabel(BUILT_IN_MERMAID), isDefault: false, builtIn: true, status: 'found' as const },
   ];
+}
+
+export interface TuiOpenProjectSource {
+  browse(path: string | null): Promise<
+    | { ok: true; value: import('./model.ts').TuiBrowseResult }
+    | { ok: false; message: string }
+  >;
+  register(input: { id: string; repositoryPath: string; targetBranch: string }): Promise<{ ok: boolean; message?: string }>;
+}
+
+export interface TuiIdeationSource {
+  listSessions(): Promise<readonly import('./model.ts').TuiIdeationSession[]>;
+  getSession(id: string): Promise<{ ok: boolean; message?: string; messages: readonly import('./model.ts').TuiIdeationMessage[] }>;
+  sendMessage(id: string, content: string): Promise<{ ok: boolean; message?: string; messages: readonly import('./model.ts').TuiIdeationMessage[] }>;
+  createSession(projectId: string | null): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
 }
 
 export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[]; overview: TuiOverview | null; taskCounts: import('./model.ts').TuiTaskCounts | null } | null {
@@ -576,6 +612,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   // R-U03b task 4.2: new-task text-entry mode (renderer-only; the model
   // holds the draft text). `T` types the title, `L` the line id.
   const newTaskMode = useRef<'title' | 'line' | null>(null);
+  // Architect plan: currently selected task weight for interactive cycling.
+  const archWeightRef = useRef<string>('standard');
   // R-I06: SSE burst coalescing (see onEvents below).
   const pendingBatch = useRef<readonly Record<string, unknown>[] | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -903,6 +941,26 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     setState((s) => insertPaste(s, text));
   });
 
+  // tui-mouse-support: clicks and wheel events hit-test the rendered frame and
+  // drive the same state transitions as the keyboard bindings.
+  useEffect(() => {
+    const source = props.mouseEvents;
+    if (!source) return;
+    return source.subscribe((event) => {
+      const current = stateRef.current;
+      const action = mouseActionForEvent(current, event, {
+        cols: Math.max(1, columns | 0),
+        rows: Math.max(1, rows | 0),
+        nowMs: nowFn(),
+      });
+      if (action.type === 'switch-view') setState((s) => setActiveView(s, action.view));
+      else if (action.type === 'select-task') setState((s) => selectTask(s, action.taskId));
+      else if (action.type === 'scroll') setState((s) => scrollBy(s, action.delta));
+      else if (action.type === 'focus-pane') setState((s) => focusPane(s, action.pane));
+      else if (action.type === 'overlay-close') setState((s) => closeDeepestOverlay(s));
+    });
+  }, [props.mouseEvents, columns, rows]);
+
   // design-companions task 4.2 (R-P01k): seed the companions rows the
   // palette picker lists. With a seam, the rows are the catalogue +
   // probe verdicts it returns; without one (or on failure) the bundled
@@ -948,8 +1006,135 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     );
   };
 
+  const loadOpenProject = (path: string | null): void => {
+    const seam = props.openProject;
+    if (!seam) {
+      setState((s) => setOpenProjectContent(s, null, 'folder browser not wired — start devweft serve, then reopen'));
+      return;
+    }
+    void seam.browse(path).then(
+      (res) => setState((s) => (s.openProjectOpen ? (res.ok ? setOpenProjectContent(s, res.value, null) : setOpenProjectContent(s, null, res.message)) : s)),
+      () => setState((s) => (s.openProjectOpen ? setOpenProjectContent(s, null, 'folder browser unavailable — request failed') : s)),
+    );
+  };
+
+  const loadIdeationSessions = (): void => {
+    const seam = props.ideation;
+    if (!seam) {
+      setState((s) => setIdeaSessions(s, [], 'ideation not wired — start devweft serve'));
+      return;
+    }
+    void seam.listSessions().then(
+      (sessions) => setState((s) => (s.ideaOpen ? setIdeaSessions(s, sessions, null) : s)),
+      () => setState((s) => (s.ideaOpen ? setIdeaSessions(s, [], 'ideation unavailable — request failed') : s)),
+    );
+  };
+
+  const openIdeationSession = (id: string): void => {
+    const seam = props.ideation;
+    if (!seam) return;
+    void seam.getSession(id).then(
+      (res) => setState((s) => (s.ideaOpen ? setIdeaActive(s, id, res.messages, res.ok ? null : (res.message ?? 'chat unavailable')) : s)),
+      () => setState((s) => (s.ideaOpen ? setIdeaActive(s, id, [], 'chat unavailable — request failed') : s)),
+    );
+  };
+
   useInput((input, key) => {
     const current = stateRef.current;
+    // Idea & Spec chat overlay owns the keyboard while open.
+    if (current.ideaOpen) {
+      const sessions = current.ideaSessions ?? [];
+      const activeId = current.ideaActiveId;
+      if (key.escape === true) {
+        setState((s) => cancelIdea(s));
+      } else if (key.tab === true) {
+        if (sessions.length > 0) {
+          const at = sessions.findIndex((s) => s.id === activeId);
+          const next = sessions[(at + 1) % sessions.length];
+          if (next) openIdeationSession(next.id);
+        }
+      } else if (activeId === null && input === 'n' && key.ctrl !== true && key.meta !== true) {
+        const seam = props.ideation;
+        if (!seam) {
+          setState((s) => setIdeaMessage(s, 'ideation not wired — start devweft serve'));
+          return;
+        }
+        setState((s) => setIdeaMessage(s, 'creating chat…'));
+        void seam.createSession(current.projectId).then(
+          (res) => {
+            if (!res.ok || res.sessionId === undefined) {
+              setState((s) => setIdeaMessage(s, res.message ?? 'chat could not start'));
+              return;
+            }
+            openIdeationSession(res.sessionId);
+            loadIdeationSessions();
+          },
+          () => setState((s) => setIdeaMessage(s, 'chat could not start — request failed')),
+        );
+      } else if (key.return === true) {
+        if (activeId === null) {
+          if (sessions.length > 0) openIdeationSession(sessions[0]!.id);
+          return;
+        }
+        const content = current.ideaInput.trim();
+        if (content === '') return;
+        const seam = props.ideation;
+        if (!seam) {
+          setState((s) => setIdeaMessage(s, 'ideation not wired — start devweft serve'));
+          return;
+        }
+        setState((s) => setIdeaMessage(s, 'sending…'));
+        void seam.sendMessage(activeId, content).then(
+          (res) => setState((s) => (s.ideaOpen ? (res.ok ? setIdeaMessages(s, res.messages, null) : setIdeaMessages(s, res.messages ?? s.ideaMessages, res.message ?? 'message refused')) : s)),
+          () => setState((s) => setIdeaMessage(s, 'message failed — request failed')),
+        );
+        setState((s) => setIdeaInput(s, ''));
+      } else if (key.backspace === true || key.delete === true) {
+        setState((s) => setIdeaInput(s, [...s.ideaInput].slice(0, -1).join('')));
+      } else if (key.ctrl !== true && key.meta !== true && key.upArrow !== true && key.downArrow !== true && input !== '') {
+        setState((s) => setIdeaInput(s, s.ideaInput + input));
+      }
+      return;
+    }
+    // Open-project folder browser overlay owns the keyboard while open.
+    if (current.openProjectOpen) {
+      const entry = openProjectSelection(current);
+      if (key.escape === true) {
+        setState((s) => cancelOpenProject(s));
+      } else if (key.upArrow === true || input === 'k') {
+        setState((s) => moveOpenProjectSelection(s, -1));
+      } else if (key.downArrow === true || input === 'j') {
+        setState((s) => moveOpenProjectSelection(s, 1));
+      } else if (input === 'u' || key.backspace === true || key.delete === true) {
+        if (current.openProjectParent) loadOpenProject(current.openProjectParent);
+      } else if (key.return === true && entry !== null) {
+        if (entry.suggestedId === null) {
+          loadOpenProject(entry.path);
+          return;
+        }
+        const seam = props.openProject;
+        if (!seam) {
+          setState((s) => setOpenProjectContent(s, null, 'project registration not wired — start devweft serve'));
+          return;
+        }
+        const snapshot = { path: current.openProjectPath, parent: current.openProjectParent, roots: current.openProjectRoots, entries: current.openProjectEntries, truncated: false };
+        setState((s) => setOpenProjectContent(s, snapshot, `opening ${entry.name}…`));
+        void seam.register({ id: entry.suggestedId, repositoryPath: entry.path, targetBranch: entry.defaultBranch ?? 'main' }).then(
+          (res) => {
+            if (res.ok) {
+              setState((s) => recordApprovalOutcome(cancelOpenProject(s), `opened project ${entry.suggestedId}`));
+              refreshTasks.current();
+              const projects = props.projects;
+              if (projects) void projects.listProjects().then((rows) => setState((s) => setProjectChoices(s, rows.map((p) => p.id))), () => {});
+            } else {
+              setState((s) => (s.openProjectOpen ? setOpenProjectContent(s, snapshot, res.message ?? 'registration refused') : s));
+            }
+          },
+          () => setState((s) => (s.openProjectOpen ? setOpenProjectContent(s, snapshot, 'registration unavailable — request failed') : s)),
+        );
+      }
+      return;
+    }
     // learning-paths task 5.2 (R-P02ae): the Learn mission overlay owns
     // the keyboard while open (deepest overlay, opened from the palette).
     // Enter enrols when not enrolled, else sends the first verb the
@@ -1226,6 +1411,14 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
               (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'setup walk refused')),
             );
           }
+        } else if (name === 'open-project') {
+          // project-open-and-workspace-resume: browse local folders and open a repo.
+          setState((s) => setOpenProjectOpen(setPaletteOpen(s, false), true));
+          loadOpenProject(null);
+        } else if (name === 'idea') {
+          // ai-requirements-chat-and-spec-pipeline: chat with AI and draft a BRS/OpenSpec.
+          setState((s) => setIdeaOpen(setPaletteOpen(s, false), true));
+          loadIdeationSessions();
         } else if (name === 'switch-project') {
           // R-N11 (D-9): open the project picker (listed only when ≥2
           // projects are known); never a silent close.
@@ -1265,11 +1458,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
           }
         } else if (name === 'architect') {
-          // Architect plan: read-only, loaded on open.
+          // Architect plan: read-only, loaded on open. An optional weight
+          // token in the palette text (e.g. "architect heavy") selects the
+          // task weight to plan for; otherwise it defaults to `standard`.
+          const tokens = (current.paletteText ?? '').trim().split(/\s+/);
+          const last = tokens[tokens.length - 1] ?? '';
+          const weight = ['trivial', 'small', 'standard', 'heavy', 'critical'].includes(last) ? last : 'standard';
+          archWeightRef.current = weight;
           setState((s) => setArchitectureOpen(setPaletteOpen(s, false), true));
           const architecture = props.architecture;
           if (architecture) {
-            void architecture.getArchitecture().then(
+            void architecture.getArchitecture(weight).then(
               (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
               () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
             );
@@ -1449,6 +1648,22 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       }
       return;
     }
+    // Architect plan: `w` cycles the task weight and refetches the plan.
+    if (current.architectureOpen && (input === 'w' || input === 'W')) {
+      const weights = ['trivial', 'small', 'standard', 'heavy', 'critical'];
+      const cur = archWeightRef.current;
+      const idx = weights.indexOf(cur);
+      const next = weights[(idx + 1) % weights.length] ?? 'standard';
+      archWeightRef.current = next;
+      const architecture = props.architecture;
+      if (architecture) {
+        void architecture.getArchitecture(next).then(
+          (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
+          () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
+        );
+      }
+      return;
+    }
     const action = tuiActionForKey(input, key, current.focus, current.confirming !== null, {
       paletteOpen: current.paletteOpen,
       filtering: current.filtering,
@@ -1466,6 +1681,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       packsOpen: current.packsOpen,
       recoveryOpen: current.recoveryOpen,
       architectureOpen: current.architectureOpen,
+      openProjectOpen: current.openProjectOpen,
+      ideaOpen: current.ideaOpen,
       searchOpen: current.searchOpen,
       searching: current.searching,
       newTaskOpen: current.newTaskOpen,
@@ -1645,6 +1862,12 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'architecture-cancel':
         setState((s) => cancelArchitecture(s));
+        break;
+      case 'open-project-cancel':
+        setState((s) => cancelOpenProject(s));
+        break;
+      case 'idea-cancel':
+        setState((s) => cancelIdea(s));
         break;
       case 'packs-profile-move':
         setState((s) => movePacksProfile(s, (action as { delta: number }).delta));
@@ -1875,10 +2098,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             setState((s) => setRecoveryContent(s, null, 'recovery not wired — start devweft serve, then reopen'));
           }
         } else if (action.name === 'architect') {
+          const tokens = (current.paletteText ?? '').trim().split(/\s+/);
+          const last = tokens[tokens.length - 1] ?? '';
+          const weight = ['trivial', 'small', 'standard', 'heavy', 'critical'].includes(last) ? last : 'standard';
           setState((s) => setArchitectureOpen(s, true));
           const architecture = props.architecture;
           if (architecture) {
-            void architecture.getArchitecture().then(
+            void architecture.getArchitecture(weight).then(
               (res) => setState((s) => (s.architectureOpen ? setArchitectureContent(s, res.lines, res.message ?? null) : s)),
               () => setState((s) => (s.architectureOpen ? setArchitectureContent(s, null, 'architect plan unavailable — request failed') : s)),
             );

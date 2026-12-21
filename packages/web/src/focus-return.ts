@@ -3,18 +3,18 @@
 // Pure DOM-shape functions so node --test can drive them with fakes —
 // no React, no imports beyond erasable types.
 
-type FocusableEl = {
+export type FocusableEl = {
   isConnected?: boolean;
-  focus: () => void;
+  focus?: () => void;
   getAttribute?: (name: string) => string | null;
   setAttribute?: (name: string, value: string) => void;
   querySelector?: (sel: string) => FocusableEl | null;
 };
 
-type FocusDoc = { activeElement?: FocusableEl | null };
+type FocusDoc<T extends FocusableEl = FocusableEl> = { activeElement?: T | null };
 
 /** Capture the invoking control before a dialog/confirm replaces it. */
-export function captureReturnFocus(doc: FocusDoc): FocusableEl | null {
+export function captureReturnFocus<T extends FocusableEl = FocusableEl>(doc: FocusDoc<T>): T | null {
   const el = doc.activeElement;
   return el ?? null;
 }
@@ -36,19 +36,19 @@ export function restoreReturnFocus(
   root?: FocusRoot,
 ): void {
   if (target && target.isConnected !== false) {
-    target.focus();
+    target.focus?.();
     return;
   }
   const label = (target as FocusTextEl | null)?.textContent?.trim();
   if (label && root?.querySelectorAll) {
     for (const el of root.querySelectorAll('button, a[href], [role="button"]')) {
       if (el.isConnected !== false && el.textContent?.trim() === label) {
-        el.focus();
+        el.focus?.();
         return;
       }
     }
   }
-  if (fallback && fallback.isConnected !== false) fallback.focus();
+  if (fallback && fallback.isConnected !== false) fallback.focus?.();
 }
 
 /**
@@ -76,8 +76,8 @@ export function focusViewHeading(main: FocusableEl & { querySelector: (sel: stri
   const heading = main.querySelector('h1, h2, h3');
   if (heading) {
     if (heading.getAttribute?.('tabindex') == null) heading.setAttribute?.('tabindex', '-1');
-    heading.focus();
+    heading.focus?.();
     return;
   }
-  main.focus();
+  main.focus?.();
 }

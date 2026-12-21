@@ -18,6 +18,9 @@ import type { ReadOnlyFileBind, SandboxBackend, SandboxLevel, SandboxHandle } fr
 import type { Logger, WorkerStream } from '../log/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { Platform } from '../platform/index.ts';
+import { buildQualityStack, type QualityStackInput } from './quality-stack.ts';
+export { buildQualityStack, qualityStackForProject, QUALITY_STACK_MAX_CHARS } from './quality-stack.ts';
+export type { QualityStackInput } from './quality-stack.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1086,7 +1089,11 @@ const OWNER_NOTES_MAX_CHARS = 8000;
  * was only "Work on task <id>", and no MCP tool returned the objective, so
  * real agents guessed the task from branch names and earlier commits.
  */
-export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray<string | { text: string; earlier?: boolean }> = []): string {
+export function buildTaskPrompt(
+  task: TaskPromptInput,
+  ownerNotes: ReadonlyArray<string | { text: string; earlier?: boolean }> = [],
+  quality?: QualityStackInput | null,
+): string {
   const sections: Array<[string, string | null | undefined]> = [
     ['Title', task.title],
     ['Objective', task.objective],
@@ -1111,6 +1118,10 @@ export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray
     kept = kept.slice(from);
     kept.forEach((n, i) => lines.push(`${i + 1}. ${n.earlier ? '(earlier) ' : ''}${n.text}`));
   }
+  if (quality) {
+    const stack = buildQualityStack(quality);
+    if (stack !== '') lines.push('', stack);
+  }
   lines.push(
     '',
     'The owner may add notes while you work: call task.notes after each major step and before task_complete.',
@@ -1125,7 +1136,7 @@ export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray
 // ---------------------------------------------------------------------------
 
 /** Fixed allowlist copied from the parent environment when present. */
-export const ENV_ALLOWLIST = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
+export const ENV_ALLOWLIST = ['PATH', 'PATHEXT', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
 
 export interface BuildWorkerEnvInput {
   parentEnv: Record<string, string | undefined>;
@@ -1334,7 +1345,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   async function probeVersion(def: AgentCliDefinition): Promise<string | null> {
     if (options.fakeVersion !== undefined) return options.fakeVersion;
     const handle = await sandbox.run(
-      { command: def.command, args: def.versionArgs, env: { PATH: parentEnv.PATH ?? '' }, cwd: undefined },
+      { command: def.command, args: def.versionArgs, env: { PATH: parentEnv.PATH ?? '', ...(process.platform === 'win32' ? { PATHEXT: parentEnv.PATHEXT ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC' } : {}) }, cwd: undefined },
       'L0',
     );
     let out = '';
@@ -1394,15 +1405,6 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   }
 
   async function start(startInput: StartInput): Promise<ExecutionHandle> {
-    // M1-12 (design): on Windows the per-attempt Unix socket cannot be
-    // proven inside the sandbox, so M1 refuses to launch rather than fall
-    // back to the loopback API with broader privileges. Windows named-pipe
-    // parity is deferred to M6.
-    if (process.platform === 'win32' && startInput.mcpServerPath !== undefined) {
-      throw new StartRefusedError(
-        'per-attempt socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6); refusing to launch',
-      );
-    }
     const def = definitionFor(startInput.definitionId);
 
     // R-U02b review item 5: the effective sandbox level is the STRONGER of
@@ -1626,7 +1628,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       ? resolveTokenEconomizerBinds({ home: homeDir, env: parentEnv })
       : { readOnlyPaths: [], writablePaths: [] };
     const readOnlyPaths = dedupe([
-      ...(input.attemptSocketPath ? [input.attemptSocketPath] : []),
+      ...(input.attemptSocketPath && !input.attemptSocketPath.startsWith('\\\\.\\pipe\\') ? [input.attemptSocketPath] : []),
       ...input.checkout.readOnlyPaths,
       ...teBinds.readOnlyPaths,
       ...toolchainPaths,

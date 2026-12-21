@@ -72,7 +72,7 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
     setRegisteredProviders(providersResult.value);
     setRegistryFailure(null);
     if (keysResult.ok) {
-      setKeyFingerprints(Object.fromEntries(keysResult.value.map((k) => [k.id, k.fingerprint])));
+      setKeyFingerprints(Object.fromEntries(keysResult.value.rows.map((k) => [k.id, k.fingerprint])));
     }
   }, []);
 

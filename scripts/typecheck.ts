@@ -30,9 +30,25 @@ export function runTypecheck(root: string): TypecheckResult {
     cwd: root,
     encoding: 'utf8',
   });
-  const output = `${res.stdout ?? ''}${res.stderr ?? ''}`;
+  let output = `${res.stdout ?? ''}${res.stderr ?? ''}`;
   if (res.error) {
     return { code: 2, skipped: false, output: `${output}typecheck: failed to run tsc: ${res.error.message}\n` };
+  }
+  if ((res.status ?? 2) !== 0) {
+    return { code: res.status ?? 2, skipped: false, output };
+  }
+  // Also typecheck packages/web so UI API-shape mismatches fail the gate (WIN-04).
+  const webConfig = join(root, 'packages', 'web', 'tsconfig.json');
+  if (existsSync(webConfig)) {
+    const webRes = spawnSync(process.execPath, [tsc, '--noEmit', '-p', webConfig], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    output += `${webRes.stdout ?? ''}${webRes.stderr ?? ''}`;
+    if (webRes.error) {
+      return { code: 2, skipped: false, output: `${output}typecheck: failed to run web tsc: ${webRes.error.message}\n` };
+    }
+    return { code: webRes.status ?? 2, skipped: false, output };
   }
   return { code: res.status ?? 2, skipped: false, output };
 }

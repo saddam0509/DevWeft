@@ -33,6 +33,8 @@ import type { CompanionDetection, CompanionView } from '../companions/index.ts';
 import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines } from '../tui/pure.ts';
 import { recoveryLines } from '../tui/recovery.ts';
 import { architectureLines } from '../tui/architecture.ts';
+import { enableMouseMode, installMouseInputFilter } from '../tui/mouse-mode.ts';
+import type { TuiMouseEvent } from '../tui/mouse.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -397,6 +399,75 @@ export async function runTuiCompanions(client: TuiApiClient): Promise<readonly T
 /** learning-paths task 5.2 (R-P02ae; DW-026): the flagship mission id
  *  the TUI Learn view reads — the one known pack (design D3); the
  *  server stays the authority (unknown id ⇒ its honest 404). */
+/**
+ * Open-project folder browser (project-open-and-workspace-resume):
+ * `GET /v1/fs/browse` through the loopback client, normalised to the
+ * overlay's typed rows. Refusals carry the controller message verbatim.
+ */
+export async function runTuiBrowse(
+  client: TuiApiClient,
+  path: string | null,
+): Promise<
+  | { ok: true; value: import('../tui/model.ts').TuiBrowseResult }
+  | { ok: false; message: string }
+> {
+  const qs = path !== null && path.trim() !== '' ? `?path=${encodeURIComponent(path)}` : '';
+  const res = await client.request<Record<string, unknown>>('GET', `/v1/fs/browse${qs}`);
+  if (!res.ok) return { ok: false, message: res.message };
+  const v = res.value ?? {};
+  const str = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
+  const entries: import('../tui/model.ts').TuiBrowseEntry[] = [];
+  if (Array.isArray(v.entries)) {
+    for (const raw of v.entries as unknown[]) {
+      if (raw === null || typeof raw !== 'object') continue;
+      const e = raw as Record<string, unknown>;
+      if (typeof e.name !== 'string' || typeof e.path !== 'string') continue;
+      entries.push({
+        name: e.name,
+        path: e.path,
+        hasGit: e.hasGit === true,
+        hasOpenSpec: e.hasOpenSpec === true,
+        hasPackageJson: e.hasPackageJson === true,
+        hasDocs: e.hasDocs === true,
+        suggestedId: str(e.suggestedId),
+        defaultBranch: str(e.defaultBranch),
+        alreadyRegistered: e.alreadyRegistered === true,
+      });
+    }
+  }
+  const roots: Array<{ label: string; path: string }> = [];
+  if (Array.isArray(v.roots)) {
+    for (const raw of v.roots as unknown[]) {
+      if (raw === null || typeof raw !== 'object') continue;
+      const r = raw as Record<string, unknown>;
+      if (typeof r.label === 'string' && typeof r.path === 'string') roots.push({ label: r.label, path: r.path });
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      path: str(v.path),
+      parent: str(v.parent),
+      roots,
+      entries,
+      truncated: v.truncated === true,
+    },
+  };
+}
+
+/** Normalise ideation messages from an API payload into overlay rows. */
+function parseIdeationMessages(raw: unknown): Array<{ role: string; content: string }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ role: string; content: string }> = [];
+  for (const item of raw as unknown[]) {
+    if (item === null || typeof item !== 'object') continue;
+    const m = item as Record<string, unknown>;
+    if (typeof m.content !== 'string') continue;
+    out.push({ role: typeof m.role === 'string' ? m.role : 'assistant', content: m.content });
+  }
+  return out;
+}
+
 export const TUI_MISSION_ID = 'apartment-maintenance-001';
 
 function missionBase(projectId: string, missionId: string): string {
@@ -995,6 +1066,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         setup: { type: 'boolean' },
         mission: { type: 'boolean' },
         'no-color': { type: 'boolean' },
+        'no-mouse': { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -1064,6 +1136,15 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
   // new ephemeral port is picked up with no gap or duplicate).
   const controller = new AbortController();
   const signal = options.signal ?? controller.signal;
+  // tui-mouse-support: enable SGR mouse tracking only on interactive TTYs and
+  // filter mouse reports out of stdin before Ink's keyboard parser sees them.
+  const mouseListeners = new Set<(event: TuiMouseEvent) => void>();
+  const mouseMode = enableMouseMode({ stdout: process.stdout, enabled: values['no-mouse'] !== true });
+  const removeMouseInput = mouseMode.active
+    ? installMouseInputFilter(process.stdin, (event) => { for (const listener of mouseListeners) listener(event); })
+    : () => {};
+  const disableMouseOnExit = (): void => { mouseMode.disable(); };
+  if (mouseMode.active) process.once('exit', disableMouseOnExit);
   try {
     // Lazy Ink load: the degraded path (and every other command) must not
     // pay for — or fail on — the Ink/React import graph. A missing or
@@ -1108,6 +1189,77 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       },
       projects: {
         listProjects: async () => (await listProjectIds(client)).map((id) => ({ id })),
+      },
+      ...(mouseMode.active
+        ? {
+            mouseEvents: {
+              subscribe: (callback: (event: TuiMouseEvent) => void) => {
+                mouseListeners.add(callback);
+                return () => { mouseListeners.delete(callback); };
+              },
+            },
+          }
+        : {}),
+      ideation: {
+        listSessions: async () => {
+          const res = await client.request<{ sessions?: unknown[] }>('GET', '/v1/ideation/sessions');
+          if (!res.ok || !Array.isArray(res.value?.sessions)) return [];
+          const out: Array<{ id: string; title: string; model: string; adapter: string }> = [];
+          for (const raw of res.value.sessions as unknown[]) {
+            if (raw === null || typeof raw !== 'object') continue;
+            const s = raw as Record<string, unknown>;
+            if (typeof s.id !== 'string') continue;
+            out.push({
+              id: s.id,
+              title: typeof s.title === 'string' && s.title !== '' ? s.title : s.id,
+              model: typeof s.model === 'string' ? s.model : '',
+              adapter: typeof s.adapter === 'string' ? s.adapter : '',
+            });
+          }
+          return out;
+        },
+        getSession: async (id) => {
+          const res = await client.request<{ messages?: unknown[] }>('GET', `/v1/ideation/sessions/${encodeURIComponent(id)}`);
+          if (!res.ok) return { ok: false, message: res.message, messages: [] };
+          return { ok: true, messages: parseIdeationMessages(res.value?.messages) };
+        },
+        sendMessage: async (id, content) => {
+          const res = await client.request<{ messages?: unknown[] }>('POST', `/v1/ideation/sessions/${encodeURIComponent(id)}/messages`, { content });
+          if (!res.ok) return { ok: false, message: res.message, messages: [] };
+          return { ok: true, messages: parseIdeationMessages(res.value?.messages) };
+        },
+        createSession: async (projectId) => {
+          const adapter = process.env.DEVWEFT_IDEATION_ADAPTER ?? 'http-openai';
+          const model = process.env.DEVWEFT_IDEATION_MODEL ?? '';
+          if (model === '') {
+            return { ok: false, message: 'set DEVWEFT_IDEATION_MODEL (plus DEVWEFT_IDEATION_ADAPTER / DEVWEFT_IDEATION_BASE_URL) or create a chat in the Web UI Idea & Spec panel' };
+          }
+          const body: Record<string, unknown> = {
+            adapter,
+            model,
+            costClass: process.env.DEVWEFT_IDEATION_COST ?? 'free',
+            policy: process.env.DEVWEFT_IDEATION_POLICY ?? 'free-only',
+          };
+          if (projectId !== null && projectId !== undefined && projectId !== '') body.projectId = projectId;
+          if (adapter === 'native-cli') body.command = process.env.DEVWEFT_IDEATION_COMMAND ?? 'opencode run';
+          else body.baseUrl = process.env.DEVWEFT_IDEATION_BASE_URL ?? 'http://127.0.0.1:8080/v1';
+          const res = await client.request<{ session?: { id?: unknown } }>('POST', '/v1/ideation/sessions', body);
+          if (!res.ok) return { ok: false, message: res.message };
+          const id = typeof res.value?.session?.id === 'string' ? res.value.session.id : undefined;
+          return id === undefined ? { ok: false, message: 'controller returned no session id' } : { ok: true, sessionId: id };
+        },
+      },
+      openProject: {
+        browse: (path) => runTuiBrowse(client, path),
+        register: async (input) => {
+          const targetBranch = input.targetBranch.trim();
+          const res = await client.request('POST', '/v1/projects', {
+            id: input.id.trim(),
+            repositoryPath: input.repositoryPath.trim(),
+            ...(targetBranch === '' ? {} : { targetBranch }),
+          });
+          return res.ok ? { ok: true } : { ok: false, message: res.message };
+        },
       },
       tasks: {
         listTasks: async (pid) => {
@@ -1196,8 +1348,9 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       },
       // Architect plan: read-only active architect, model step and hand-back.
       architecture: {
-        getArchitecture: async () => {
-          const res = await client.request<unknown>('GET', '/v1/architecture');
+        getArchitecture: async (weight?: string) => {
+          const path = weight === undefined ? '/v1/architecture' : `/v1/architecture?weight=${encodeURIComponent(weight)}`;
+          const res = await client.request<unknown>('GET', path);
           if (!res.ok) return { lines: [], message: `architect plan unavailable — ${res.message}` };
           return { lines: architectureLines(res.value) };
         },
@@ -1257,6 +1410,9 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
     return runDegraded(options, io, client);
   } finally {
     controller.abort();
+    removeMouseInput();
+    mouseMode.disable();
+    process.removeListener('exit', disableMouseOnExit);
   }
 }
 

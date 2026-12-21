@@ -2301,7 +2301,7 @@ td .state-chip[class] {
   .ov-workspace { padding: 0 0 14px; }
   .ov-stats { gap: 6px; }
   .ov-stat { padding: 8px; }
-  .ov-stat strong { font-size: 21px; }
+  .ov-stat strong { font-size: 19px; }
   .ov-node { min-width: 70px; padding: 8px; }
   .ov-rail { grid-template-columns: minmax(0, 1fr); }
   .ov-table th:nth-child(1) { width: 44%; }

@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { contrastRatio, blendOver } from '../src/tokens-contrast.ts';
 
-const srcDir = new URL('../src', import.meta.url).pathname;
+const srcDir = fileURLToPath(new URL('../src', import.meta.url));
 const read = (rel: string): string => readFileSync(join(srcDir, rel), 'utf8');
 const tokensCss = read('tokens.css');
 const stylesCss = read('styles.css');
@@ -104,7 +105,7 @@ test('glass fallbacks cover no-backdrop-filter, reduced transparency and forced 
 });
 
 test('brand icon exports exist, are square PNGs with transparent corners', () => {
-  const brandDir = new URL('../public/brand', import.meta.url).pathname;
+  const brandDir = fileURLToPath(new URL('../public/brand', import.meta.url));
   for (const name of [
     'devweft-icon-512.png', 'devweft-icon-256.png', 'devweft-icon-128.png',
     'devweft-icon-64.png', 'devweft-icon-32.png', 'favicon-32.png', 'favicon-16.png',

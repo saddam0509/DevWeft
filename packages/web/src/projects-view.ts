@@ -30,7 +30,7 @@ function head(props: ProjectsViewProps): ReactNode[] {
       title: 'Projects',
       primary: props.onRegisterProject
         ? {
-            label: 'Register project',
+            label: 'Open / register project',
             onClick: () => props.onRegisterProject?.(),
             disabled: props.registerDisabledReason != null,
             title: props.registerDisabledReason ?? undefined,
@@ -63,7 +63,7 @@ export function ProjectsView(props: ProjectsViewProps): ReactElement {
     children.push(h(EmptyStateView, {
       key: 'n',
       message: 'No projects yet',
-      hint: 'Register one with "Add project…" in the project switcher, or devweft project add <name> <path>.',
+      hint: 'Click "Open / register project" above to browse local folders for an existing Git or OpenSpec repo.',
     }));
   } else {
     // Row click selects the project too (the Switch button stays the keyboard path);

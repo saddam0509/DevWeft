@@ -645,6 +645,65 @@ function scopeProps(limits: SandboxLimits): string[] {
   return props;
 }
 
+/**
+ * Windows-only command resolution for the L0 sandbox: turn a possibly bare
+ * command name into a spawnable file + argv. Bare names are resolved against
+ * PATH using PATHEXT (so `opencode` finds `opencode.cmd`); script shims
+ * (.cmd/.bat/.ps1) are wrapped in their interpreter because CreateProcess
+ * cannot start them with shell:false. Returns the original command when no
+ * candidate is found, letting spawn report ENOENT normally.
+ */
+function resolveWindowsSpawn(
+  command: string,
+  args: readonly string[],
+  env: Record<string, string>,
+): { file: string; args: string[] } {
+  const pathEnv = env.PATH ?? env.Path ?? process.env.PATH ?? '';
+  const pathext = env.PATHEXT ?? env.Pathtext ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC';
+  const exts = pathext.split(';').map((e) => e.trim()).filter(Boolean);
+  let resolved: string | null = null;
+  const hasSeparator = /[\\/]/.test(command);
+  if (hasSeparator) {
+    const lower = command.toLowerCase();
+    const alreadyHasExt = exts.some((e) => lower.endsWith(e.toLowerCase()));
+    if (!alreadyHasExt) {
+      for (const ext of exts) {
+        const cand = command + ext;
+        if (existsSync(cand)) { resolved = cand; break; }
+      }
+    }
+    if (!resolved && existsSync(command)) resolved = command;
+  } else {
+    for (const dir of pathEnv.split(';')) {
+      if (!dir) continue;
+      const lower = command.toLowerCase();
+      const alreadyHasExt = exts.some((e) => lower.endsWith(e.toLowerCase()));
+      if (!alreadyHasExt) {
+        // Prefer a PATHEXT shim (.cmd/.exe/...) over a bare extensionless file,
+        // matching Windows command resolution for npm-style shims.
+        for (const ext of exts) {
+          const cand = join(dir, command + ext);
+          if (existsSync(cand)) { resolved = cand; break; }
+        }
+      }
+      if (!resolved) {
+        const direct = join(dir, command);
+        if (existsSync(direct)) resolved = direct;
+      }
+      if (resolved) break;
+    }
+  }
+  const target = resolved ?? command;
+  const lower = target.toLowerCase();
+  if (lower.endsWith('.cmd') || lower.endsWith('.bat')) {
+    return { file: 'cmd.exe', args: ['/c', target, ...args] };
+  }
+  if (lower.endsWith('.ps1')) {
+    return { file: 'powershell.exe', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', target, ...args] };
+  }
+  return { file: target, args: [...args] };
+}
+
 export function createSandboxBackend(options: SandboxFactoryOptions = {}): SandboxBackend {
   const platform = options.platform ?? process.platform;
   const release = options.release ?? hostRelease();
@@ -806,7 +865,12 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       if (level !== 'L0') {
         return unavailableHandle(level, info.label, info.reason ?? 'native Windows offers L0 only (reduced isolation)');
       }
-      const child = spawn(spec.command, spec.args ?? [], {
+      // Windows L0 (ADR-022): resolve bare command names through PATH +
+      // PATHEXT so extensionless shims (npm-installed .cmd CLIs) start,
+      // and run script shims (.cmd/.bat/.ps1) through their interpreter
+      // since CreateProcess cannot spawn them directly with shell:false.
+      const resolved = resolveWindowsSpawn(spec.command, spec.args ?? [], env);
+      const child = spawn(resolved.file, resolved.args, {
         cwd: spec.cwd,
         env,
         detached: false,

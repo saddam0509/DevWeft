@@ -124,7 +124,7 @@ export function RegistryDialogs({ dialog, providers, onClose, onChanged }: Regis
     let cancelled = false;
     void (async () => {
       const keys = await listVaultKeys();
-      if (!cancelled && keys.ok) setVaultKeys(keys.value);
+      if (!cancelled && keys.ok) setVaultKeys(keys.value.rows);
     })();
     return () => { cancelled = true; };
   }, [dialog]);

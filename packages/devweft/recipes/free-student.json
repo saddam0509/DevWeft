@@ -1,11 +1,11 @@
 {
   "id": "free-student",
   "name": "Free student",
-  "tagline": "Free models first, on a student machine",
-  "description": "Spends nothing by default: free-only policy with learning mode on, one worker at a time, and the models already installed on this machine (OpenCode listing) approved through the reviewed overlay. No API key is required; add one later from the provider catalogue if you want a free tier.",
+  "tagline": "Free cloud models first, offline fallback on student machines",
+  "description": "Spends nothing by default: free-only policy with learning mode on, prioritizing lightweight free cloud endpoints (OpenCode, OmniRoute, free-tier APIs) and falling back to Ollama or LM Studio only when offline or explicitly configured.",
   "audience": "student",
   "costClass": "free",
-  "evidenceDate": "2026-12-11",
+  "evidenceDate": "2026-12-20",
   "requires": [
     { "kind": "agent", "id": "opencode", "optional": false }
   ],
@@ -13,7 +13,8 @@
     "spendPolicy": "free-only",
     "learning": true,
     "maxWorkers": 1,
-    "preset": "student"
+    "preset": "student",
+    "providerPriority": ["opencode", "omniroute", "dsh", "freeai", "ollama", "lmstudio"]
   },
   "roles": {
     "version": 1,

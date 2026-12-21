@@ -246,6 +246,31 @@ export interface SpecSyncSeam {
   linkStandaloneTasks(projectId: string, changeName: string): { linked: string[]; legacy: string[] };
 }
 
+/** Seam result envelope used by ideation/readiness routes (status + JSON body). */
+export interface SeamOutcome {
+  status: number;
+  body: unknown;
+}
+
+/**
+ * Injected ideation seam (ai-requirements-chat-and-spec-pipeline): serve owns
+ * the store, adapters and project files; the api module only routes calls.
+ * Absent ⇒ the routes answer 501.
+ */
+export interface IdeationSeam {
+  listSessions(): unknown;
+  createSession(body: Record<string, unknown>): SeamOutcome;
+  getSession(id: string): SeamOutcome;
+  sendMessage(id: string, content: string): Promise<SeamOutcome>;
+  exportBrs(id: string, slug: string, overwrite: boolean): SeamOutcome;
+  draftOpenSpec(id: string, slug: string, sync: boolean): Promise<SeamOutcome>;
+}
+
+/** Injected read-only project readiness seam (default-quality-stack-and-deploy-lifecycle). */
+export interface ReadinessSeam {
+  get(projectId: string): SeamOutcome;
+}
+
 /**
  * Injected design-companions view (R-P01d, DW-025; ADR-017, ADR-018,
  * ADR-028): serve passes the controller-owned companions port
@@ -581,7 +606,12 @@ export interface DoctorSeam {
  * only: the view never writes the config or the store.
  */
 export interface ArchitectureSeam {
-  view(): unknown;
+  view(weight?: string): unknown;
+}
+
+/** Local-scope read-only directory browser for opening existing projects. */
+export interface FsBrowseSeam {
+  browse(path: string | null): unknown;
 }
 
 /**
@@ -659,7 +689,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'readiness';
 }
 
 const ROUTES: readonly Route[] = [
@@ -804,6 +834,17 @@ const ROUTES: readonly Route[] = [
   // seam. The same facts `devweft architect status` prints: active
   // architect (primary or backup), the model step and the hand-back time.
   { method: 'GET', segments: ['v1', 'architecture'], scope: 'read', kind: 'architecture' },
+  // Local-scope directory browser for opening existing projects (project-open-and-workspace-resume).
+  { method: 'GET', segments: ['v1', 'fs', 'browse'], scope: 'local', kind: 'fs-browse' },
+  // Ideation chat + spec pipeline (ai-requirements-chat-and-spec-pipeline).
+  { method: 'GET', segments: ['v1', 'ideation', 'sessions'], scope: 'local', kind: 'ideation-sessions-list' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions'], scope: 'local', kind: 'ideation-session-create' },
+  { method: 'GET', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'local', kind: 'ideation-session-get' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'messages'], scope: 'local', kind: 'ideation-message' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'export'], scope: 'local', kind: 'ideation-export' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'draft-openspec'], scope: 'local', kind: 'ideation-draft-openspec' },
+  // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'readiness'], scope: 'read', kind: 'readiness' },
   // Agent plugin catalogue + consent-gated install (M10-01, ADR-042;
   // DW-005): the catalogue is read scope; the install is local scope and
   // additionally human-gated in the handler (scope admission alone never
@@ -1310,6 +1351,9 @@ interface ApiInternals {
   recovery?: RecoverySeam | undefined;
   /** Injected architect-plan seam (architect-tiers); absent ⇒ 501. */
   architecture?: ArchitectureSeam | undefined;
+  fsBrowse?: FsBrowseSeam | undefined;
+  ideation?: IdeationSeam | undefined;
+  readiness?: ReadinessSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
   taskDiff?: TaskDiffSeam | undefined;
   /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
@@ -1472,6 +1516,22 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     req.on('end', () => resolve(data));
     req.on('error', reject);
   });
+}
+
+async function readOptionalJsonObject(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  redactor: Redactor,
+): Promise<Record<string, unknown> | null> {
+  const raw = await readBody(req);
+  if (raw.trim() === '') return {};
+  try {
+    const body = JSON.parse(raw) as unknown;
+    return body !== null && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  } catch {
+    writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+    return null;
+  }
 }
 
 function parseLastEventId(header: string | string[] | undefined): number {
@@ -1683,6 +1743,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
   recovery?: RecoverySeam | undefined;
   /** Injected architect-plan seam; absent ⇒ route answers 501. */
   architecture?: ArchitectureSeam | undefined;
+  fsBrowse?: FsBrowseSeam | undefined;
+  ideation?: IdeationSeam | undefined;
+  readiness?: ReadinessSeam | undefined;
   taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
@@ -1720,6 +1783,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     doctor: options.doctor,
     recovery: options.recovery,
     architecture: options.architecture,
+    fsBrowse: options.fsBrowse,
+    ideation: options.ideation,
+    readiness: options.readiness,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
     companions: options.companions,
@@ -3156,14 +3222,34 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'architecture': {
             // Read-only architect plan (architect-tiers). The seam owns the
             // config, candidate and pause reads; this route writes nothing.
+            // An optional `weight` query param selects the task weight to
+            // plan for (defaults to `standard`); an unknown weight is refused.
             if (!internals.architecture) {
               writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
               return;
             }
+            const weightParam = url.searchParams.get('weight');
+            if (weightParam !== null && !['trivial', 'small', 'standard', 'heavy', 'critical'].includes(weightParam)) {
+              writeEnvelope(res, 400, 'bad-request', 'unknown task weight', redactor);
+              return;
+            }
             try {
-              writeJson(res, 200, internals.architecture.view(), redactor);
+              writeJson(res, 200, internals.architecture.view(weightParam ?? undefined), redactor);
             } catch (err) {
               writeEnvelope(res, 503, 'architecture-unavailable', err instanceof Error ? err.message : String(err), redactor);
+            }
+            return;
+          }
+          case 'fs-browse': {
+            if (!internals.fsBrowse) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const target = url.searchParams.get('path');
+              writeJson(res, 200, internals.fsBrowse.browse(target), redactor);
+            } catch (err) {
+              writeEnvelope(res, 400, 'bad-request', err instanceof Error ? err.message : String(err), redactor);
             }
             return;
           }
@@ -4512,6 +4598,109 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, { preview: internals.roles.preview() }, redactor);
             } catch {
               writeEnvelope(res, 503, 'roles-unavailable', 'roles preview unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-sessions-list': {
+            if (!internals.ideation) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.ideation.listSessions(), redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-session-create': {
+            if (!internals.ideation) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readOptionalJsonObject(req, res, redactor);
+            if (body === null) return;
+            try {
+              const out = internals.ideation.createSession(body);
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-session-get': {
+            if (!internals.ideation) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const out = internals.ideation.getSession(decodeURIComponent(params.id as string));
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-message': {
+            if (!internals.ideation) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readOptionalJsonObject(req, res, redactor);
+            if (body === null) return;
+            const content = typeof body.content === 'string' ? body.content.trim() : '';
+            if (content === '') {
+              writeEnvelope(res, 400, 'bad-request', 'content is required', redactor);
+              return;
+            }
+            try {
+              const out = await internals.ideation.sendMessage(decodeURIComponent(params.id as string), content);
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-export': {
+            if (!internals.ideation) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readOptionalJsonObject(req, res, redactor);
+            if (body === null) return;
+            try {
+              const out = internals.ideation.exportBrs(decodeURIComponent(params.id as string), typeof body.slug === 'string' ? body.slug : '', body.overwrite === true);
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-draft-openspec': {
+            if (!internals.ideation) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readOptionalJsonObject(req, res, redactor);
+            if (body === null) return;
+            try {
+              const out = await internals.ideation.draftOpenSpec(decodeURIComponent(params.id as string), typeof body.slug === 'string' ? body.slug : '', body.sync !== false);
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'readiness': {
+            if (!internals.readiness) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const out = internals.readiness.get(decodeURIComponent(params.id as string));
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'readiness-unavailable', err instanceof Error ? err.message : 'readiness unavailable', redactor);
             }
             return;
           }

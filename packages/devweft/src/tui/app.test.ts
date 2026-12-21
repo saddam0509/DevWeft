@@ -787,13 +787,12 @@ test('palette setup runs the walk seam and shows its line without secrets (m12 s
   try {
     await tick(250);
     h.write(':');
-    await tick(200);
-    assert.match(h.output(), /Setup wizard \(setup\)/);
+    await waitForOutput(h.output, /Setup wizard \(setup\)/, 'setup palette entry');
     // Filter to setup and confirm with Enter.
     h.write('setup');
     await tick(200);
     h.write('\r');
-    await tick(400);
+    await waitForOutput(h.output, /available after update/, 'setup walk result');
     assert.equal(walks, 1, 'the setup walk seam ran exactly once');
     const out = stripAnsi(h.output());
     assert.match(out, /available after update/);

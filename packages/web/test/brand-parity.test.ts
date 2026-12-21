@@ -8,9 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TOKEN_PAIRS } from '../src/tokens-contrast.ts';
 
-const repoRoot = new URL('../../..', import.meta.url).pathname;
+const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const canonical = JSON.parse(
   readFileSync(join(repoRoot, 'brand.tokens.json'), 'utf8'),
 ) as {

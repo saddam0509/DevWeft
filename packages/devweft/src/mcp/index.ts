@@ -628,6 +628,15 @@ export function identityFromEnv(env: Record<string, string | undefined>): McpIde
 
 /** `<runtime root>/attempts/<attempt-id>.sock` for one attempt (M1-12, design). */
 export function attemptSocketPath(runtimeRoot: string, attemptId: string): string {
+  if (process.platform === 'win32') {
+    // Windows named-pipe parity (M6): named pipes live in the global
+    // \\.\pipe namespace, so include a hash of the runtime root to avoid
+    // collisions between concurrent test homes / controllers. Sanitize the
+    // attempt id so only pipe-safe characters remain.
+    const safeAttempt = attemptId.replace(/[^A-Za-z0-9_-]/g, '-');
+    const rootHash = createHash('sha256').update(runtimeRoot).digest('hex').slice(0, 12);
+    return `\\\\.\\pipe\\devweft-${rootHash}-${safeAttempt}`;
+  }
   return join(runtimeRoot, 'attempts', `${attemptId}.sock`);
 }
 
@@ -715,15 +724,12 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
 
   return {
     async listen(): Promise<void> {
-      const platform: string = process.platform;
-      if (platform === 'win32') {
-        throw new Error('per-attempt Unix socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6)');
-      }
-      mkdirSync(dirname(socketPath), { recursive: true, mode: 0o700 });
-      if (platform !== 'win32') {
+      const isPipe = socketPath.startsWith('\\\\.\\pipe\\');
+      if (!isPipe) {
+        mkdirSync(dirname(socketPath), { recursive: true, mode: 0o700 });
         try { chmodSync(dirname(socketPath), 0o700); } catch { /* best effort on exotic fs */ }
+        if (existsSync(socketPath)) rmSync(socketPath, { force: true });
       }
-      if (existsSync(socketPath)) rmSync(socketPath, { force: true });
       server = createServer((socket) => {
         sockets.add(socket);
         socket.on('close', () => sockets.delete(socket));
@@ -748,11 +754,27 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
           }
         });
       });
-      await new Promise<void>((resolve, reject) => {
-        server?.once('error', reject);
-        server?.listen(socketPath, () => resolve());
-      });
-      if (platform !== 'win32') {
+      // Named pipes on Windows can briefly stay EADDRINUSE after a
+      // crashed prior listener; retry a few times before giving up.
+      let listenAttempts = 0;
+      while (true) {
+        try {
+          await new Promise<void>((resolve, reject) => {
+            server?.once('error', reject);
+            server?.listen(socketPath, () => resolve());
+          });
+          break;
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          if (code === 'EADDRINUSE' && process.platform === 'win32' && listenAttempts < 5) {
+            listenAttempts++;
+            await new Promise((r) => setTimeout(r, 100 * listenAttempts));
+            continue;
+          }
+          throw err;
+        }
+      }
+      if (process.platform !== 'win32' && !socketPath.startsWith('\\\\.\\pipe\\')) {
         try { chmodSync(socketPath, 0o600); } catch { /* best effort */ }
       }
       server.removeAllListeners('error');

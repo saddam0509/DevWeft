@@ -20,16 +20,28 @@ export function Nav({ routes, currentPath }: NavProps) {
         <Wordmark />
       </a>
 
-      <button
-        type="button"
-        className="nav-toggle"
-        aria-expanded={open}
-        aria-controls="primary-nav-links"
-        aria-label={toggleLabel}
-        onClick={() => setOpen((value) => !value)}
-      >
-        Menu
-      </button>
+      <div className="nav-controls">
+        <button
+          type="button"
+          className="theme-toggle"
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-pressed={theme === 'light'}
+          onClick={toggle}
+        >
+          {theme === 'dark' ? '☀️' : '🌙'}
+        </button>
+
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-expanded={open}
+          aria-controls="primary-nav-links"
+          aria-label={toggleLabel}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? 'Close' : 'Menu'}
+        </button>
+      </div>
 
       <ul className="nav-links" id="primary-nav-links" data-open={open}>
         {routes.map((route) => (
@@ -45,15 +57,6 @@ export function Nav({ routes, currentPath }: NavProps) {
         ))}
       </ul>
 
-      <button
-        type="button"
-        className="theme-toggle"
-        aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-        aria-pressed={theme === 'light'}
-        onClick={toggle}
-      >
-        {theme === 'dark' ? '☀️' : '🌙'}
-      </button>
     </nav>
   );
 }

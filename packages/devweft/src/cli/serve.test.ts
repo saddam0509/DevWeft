@@ -4,6 +4,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { candidatesFromConfig, createServeDispatcher, mergeOverlayCandidates, removeOwnedDiscoveryFiles } from './serve.ts';
 import type { ServeDispatcherOptions } from './serve.ts';
 import { loadConfig, setConfigValue } from '../config/index.ts';
@@ -17,7 +18,7 @@ import type { ExecutionBackend, ExecutionHandle, StartInput } from '../execution
 import { defaultRolesConfig } from '../roles/index.ts';
 import type { RolesConfig } from '../roles/index.ts';
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 
 function tempHome(): string {
@@ -285,7 +286,7 @@ function handleFor(input: StartInput): TestExecutionHandle {
   };
 }
 
-test('serve dispatch isolation: throwing launch refuses per-task and siblings still launch (task 5.1)', { skip: process.platform === 'win32' }, async () => {
+test('serve dispatch isolation: throwing launch refuses per-task and siblings still launch (task 5.1)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-iso-'));
   const store = openStore(join(dir, 'store.db'));
   const candidates = [fakeCandidate('m1'), fakeCandidate('m2')];
@@ -380,7 +381,7 @@ test('serve dispatch isolation: throwing launch refuses per-task and siblings st
   }
 });
 
-test('serve dispatch isolation: blocked coder chain refuses per-task naming the role (task 5.1)', { skip: process.platform === 'win32' }, async () => {
+test('serve dispatch isolation: blocked coder chain refuses per-task naming the role (task 5.1)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-coder-'));
   const store = openStore(join(dir, 'store.db'));
   const candidates = [fakeCandidate('m1')];
@@ -441,7 +442,7 @@ test('serve dispatch isolation: blocked coder chain refuses per-task naming the 
   }
 });
 
-test('serve dispatch isolation: missing repository refuses per-task while sibling launches (task 5.1, delta scenario)', { skip: process.platform === 'win32' }, async () => {
+test('serve dispatch isolation: missing repository refuses per-task while sibling launches (task 5.1, delta scenario)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-missingrepo-'));
   const store = openStore(join(dir, 'store.db'));
   const candidates = [fakeCandidate('m1')];

@@ -6,7 +6,7 @@ const REPORT = {
   ok: true,
   storeFile: '/data/devweft.db',
   schemaVersion: 29,
-  latestSchemaVersion: 29,
+  latestSchemaVersion: 30,
   counts: { tasks: 2, events: 5, evidence: 1, projects: 1, schemaVersion: 29 },
   integrity: [],
   foreignKeyViolations: 0,

@@ -13,8 +13,7 @@
     "spendPolicy": "free-only",
     "learning": true,
     "maxWorkers": 1,
-    "preset": "student",
-    "providerPriority": ["opencode", "omniroute", "dsh", "freeai", "ollama", "lmstudio"]
+    "preset": "student"
   },
   "roles": {
     "version": 1,

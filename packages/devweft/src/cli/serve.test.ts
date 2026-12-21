@@ -501,6 +501,15 @@ test('serve dispatch isolation: missing repository refuses per-task while siblin
       store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-launched' && e.taskId === 'b-good').length,
       1,
     );
+    // The serve loop dispatches every second. The same refusal under the same
+    // lease must not add an event per pass (it flooded the store and made
+    // every event-stream client repaint once per second).
+    for (let pass = 0; pass < 5; pass += 1) await dispatcher.dispatchLeased();
+    assert.equal(
+      store.listEvents({ projectId: 'orphan' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 'a-orphan').length,
+      1,
+      'repeated passes record the refusal once',
+    );
   } finally {
     await dispatcher.shutdown().catch(() => undefined);
     store.close();

@@ -732,6 +732,37 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     controller.tick();
   }
 
+  /**
+   * Record an `attempt-refused` event once per (lease token, attempt, reason).
+   * The serve loop re-dispatches every second and a decision-time refusal
+   * (no repository, no candidate, ...) holds until the lease expires or the
+   * config changes, so an unguarded append floods the store (one event per
+   * second per task) and every event stream client repaints for each one.
+   * The look-back is the task's newest events, never the whole project.
+   */
+  function recordRefusalOnce(
+    row: { projectId: string; attempt?: number | null },
+    taskId: string,
+    lease: { token: number },
+    payload: { reason: string } & Record<string, unknown>,
+  ): void {
+    const attempt = row.attempt ?? 1;
+    const alreadyRecorded = store
+      .listEvents({ taskId, newestFirst: true, limit: 20 })
+      .some((e) => {
+        const p = e.payload as { token?: unknown; attempt?: unknown; reason?: unknown } | null;
+        return e.kind === 'attempt-refused' && p?.token === lease.token && p?.attempt === attempt && p?.reason === payload.reason;
+      });
+    if (alreadyRecorded) return;
+    store.appendEvent({
+      projectId: row.projectId,
+      taskId,
+      kind: 'attempt-refused',
+      actor: 'scheduler',
+      payload: { token: lease.token, attempt, ...payload },
+    });
+  }
+
   async function dispatchOne(taskId: string): Promise<DispatchResult | null> {
     const row = controller.getTask(taskId);
     if (!row) return null;
@@ -755,36 +786,14 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       // until expiry/reconciliation, and the 1 s serve loop must not flood
       // the store). The loop continues to sibling leased tasks.
       const reason = 'running-without-live-attempt';
-      const alreadyRecorded = store
-        .listEvents({ projectId: row.projectId })
-        .some((e) =>
-          e.kind === 'attempt-refused' && e.taskId === taskId &&
-          (e.payload as { token?: unknown; attempt?: unknown; reason?: unknown } | null)?.token === lease.token &&
-          (e.payload as { attempt?: unknown } | null)?.attempt === (row.attempt ?? 1) &&
-          (e.payload as { reason?: unknown } | null)?.reason === reason,
-        );
-      if (!alreadyRecorded) {
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: { token: lease.token, attempt: row.attempt ?? 1, reason },
-        });
-      }
+      recordRefusalOnce(row, taskId, lease, { reason });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason };
     }
 
     const attemptId = `${taskId}-${row.attempt ?? 1}`;
     const repositoryPath = options.repositories[row.projectId];
     if (!repositoryPath) {
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-repository-configured' },
-      });
+      recordRefusalOnce(row, taskId, lease, { reason: 'no-repository-configured' });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-repository-configured' };
     }
 
@@ -811,13 +820,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         const coderRow = preview.roles.find((r) => r.role === 'coder');
         const key = coderRow?.active ?? null;
         if (key === null) {
-          store.appendEvent({
-            projectId: row.projectId,
-            taskId,
-            kind: 'attempt-refused',
-            actor: 'scheduler',
-            payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-eligible-candidate', role: 'coder' },
-          });
+          recordRefusalOnce(row, taskId, lease, { reason: 'no-eligible-candidate', role: 'coder' });
           return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-eligible-candidate' };
         }
         const chosen = byKey.get(key);
@@ -834,19 +837,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     if ((taskRole === 'architect' || taskRole === 'reviewer') && options.architecture) {
       const plan = options.architecture();
       if (plan.issues.length > 0) {
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: {
-            token: lease.token,
-            attempt: row.attempt ?? 1,
-            reason: 'architecture-config-invalid',
-            role: taskRole,
-            detail: plan.issues.join('; '),
-          },
-        });
+        recordRefusalOnce(row, taskId, lease, { reason: 'architecture-config-invalid', role: taskRole, detail: plan.issues.join('; ') });
         return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'architecture-config-invalid' };
       }
       const asStrings = (value: unknown): string[] =>
@@ -868,13 +859,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         },
       );
       if (choice === null) {
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-architect-model', role: taskRole },
-        });
+        recordRefusalOnce(row, taskId, lease, { reason: 'no-architect-model', role: taskRole });
         return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-architect-model' };
       }
       // The plan only returns a key it was given, so this lookup holds; a
@@ -899,13 +884,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       });
     }
     if (!candidate) {
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-candidate' },
-      });
+      recordRefusalOnce(row, taskId, lease, { reason: 'no-candidate' });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-candidate' };
     }
 

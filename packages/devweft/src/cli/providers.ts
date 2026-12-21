@@ -55,8 +55,11 @@ export interface ProvidersCommandOptions {
 }
 
 export const PROVIDERS_USAGE =
-  'Usage: devweft providers list|enable|disable|test ... [--json]\n' +
+  'Usage: devweft providers list|add|remove|enable|disable|test ... [--json]\n' +
   '  list                       registered provider records (the same rows the hub shows)\n' +
+  '  add <id> [--kind known|custom|local] [--name <n>] [--base-url <url>] [--key <id>] [--model <m>]...\n' +
+  '                             register a provider (same checks as the web form; no key is read here)\n' +
+  '  remove <id>                delete a provider record\n' +
   '  enable|disable <id>        post the shared enable/disable route (human gate on enable)\n' +
   '  test <id> [--model <m>] [--key <id>]\n' +
   '                             make one minimal list-models call and report the result\n';
@@ -69,8 +72,11 @@ export async function runProvidersCommand(options: ProvidersCommandOptions, io: 
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
-        model: { type: 'string' },
         key: { type: 'string' },
+        kind: { type: 'string' },
+        name: { type: 'string' },
+        'base-url': { type: 'string' },
+        model: { type: 'string', multiple: true },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -84,8 +90,10 @@ export async function runProvidersCommand(options: ProvidersCommandOptions, io: 
   const isList = sub === 'list' && positionals.length === 1;
   const isStateChange = (sub === 'enable' || sub === 'disable') && id !== undefined && id !== '' && positionals.length === 2;
   const isTest = sub === 'test' && id !== undefined && id !== '' && positionals.length === 2;
-  if (!isList && !isStateChange && !isTest) {
-    io.stderr(`${PROVIDERS_USAGE}devweft providers: expected "providers list", "providers enable|disable <id>", or "providers test <id>"\n`);
+  const isAdd = sub === 'add' && id !== undefined && id !== '' && positionals.length === 2;
+  const isRemove = sub === 'remove' && id !== undefined && id !== '' && positionals.length === 2;
+  if (!isList && !isStateChange && !isTest && !isAdd && !isRemove) {
+    io.stderr(`${PROVIDERS_USAGE}devweft providers: expected "providers list", "providers add|remove <id>", "providers enable|disable <id>", or "providers test <id>"\n`);
     return EXIT_USAGE;
   }
 
@@ -114,7 +122,7 @@ export async function runProvidersCommand(options: ProvidersCommandOptions, io: 
     if (options.json) {
       io.stdout(`${jsonLine({ providers: rows })}\n`);
     } else if (rows.length === 0) {
-      io.stdout('no registered providers (register one with the web UI or TUI)\n');
+      io.stdout('no registered providers (register one: devweft providers add <id>, or use the web UI or TUI)\n');
     } else {
       for (const r of rows) {
         const state = r.enabled ? 'enabled' : 'disabled';
@@ -145,8 +153,50 @@ export async function runProvidersCommand(options: ProvidersCommandOptions, io: 
     return EXIT_OK;
   }
 
+  if (isAdd) {
+    // Same route and server checks as the web form (`POST /v1/providers`):
+    // kind, base URL and id rules are the controller's, not copied here.
+    // `--kind` defaults to `known` when no base URL is given, else `custom`.
+    // No key value is read: `--key` names a vault entry (`devweft key add`).
+    const baseUrl = typeof parsed.values['base-url'] === 'string' ? parsed.values['base-url'] : undefined;
+    const kind = typeof parsed.values.kind === 'string' ? parsed.values.kind : baseUrl === undefined ? 'known' : 'custom';
+    const models = Array.isArray(parsed.values.model) ? (parsed.values.model as string[]) : [];
+    const addBody: Record<string, unknown> = {
+      id,
+      kind,
+      ...(typeof parsed.values.name === 'string' ? { displayName: parsed.values.name } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+      ...(typeof parsed.values.key === 'string' ? { keyId: parsed.values.key } : {}),
+      ...(models.length > 0 ? { models } : {}),
+    };
+    const res = await client.request<{ provider: ProviderListRecord }>('POST', '/v1/providers', addBody);
+    if (!res.ok) {
+      io.stderr(`devweft providers: ${sanitize(res.message)}\n`);
+      return res.exitCode;
+    }
+    const p = res.value.provider;
+    if (options.json) io.stdout(`${jsonLine(p)}\n`);
+    else {
+      io.stdout(`registered ${sanitize(p.id)}  ${sanitize(p.kind)}  ${p.enabled ? 'enabled' : 'disabled'}\n`);
+      io.stdout(`next: devweft providers enable ${sanitize(p.id)} && devweft providers test ${sanitize(p.id)}\n`);
+    }
+    return EXIT_OK;
+  }
+
+  if (isRemove) {
+    const res = await client.request<{ provider?: ProviderListRecord }>('DELETE', `/v1/providers/${encodeURIComponent(id as string)}`);
+    if (!res.ok) {
+      io.stderr(`devweft providers: ${sanitize(res.message)}\n`);
+      return res.exitCode;
+    }
+    if (options.json) io.stdout(`${jsonLine({ removed: id })}\n`);
+    else io.stdout(`removed ${sanitize(id as string)}\n`);
+    return EXIT_OK;
+  }
+
   const body: Record<string, string> = {};
-  if (typeof parsed.values.model === 'string') body['model'] = parsed.values.model;
+  const testModel = Array.isArray(parsed.values.model) ? (parsed.values.model as string[])[0] : undefined;
+  if (testModel !== undefined) body['model'] = testModel;
   if (typeof parsed.values.key === 'string') body['keyId'] = parsed.values.key;
 
   const res = await client.request<ConnectionTestBody>('POST', `/v1/providers/${encodeURIComponent(id as string)}/test`, body);

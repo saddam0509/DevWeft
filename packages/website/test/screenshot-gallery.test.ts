@@ -26,3 +26,10 @@ test('screenshot gallery motion disables under reduced motion and hides nothing 
   assert.match(css, /@supports \(animation-timeline: view\(\)\)/);
   assert.match(gallery, /loading="lazy"/);
 });
+
+test('gallery columns are wide enough to read the captures, and each image opens full size', () => {
+  const css = readFileSync(new URL('../src/components/ScreenshotGallery.css', import.meta.url), 'utf8');
+  const tsx = readFileSync(new URL('../src/components/ScreenshotGallery.tsx', import.meta.url), 'utf8');
+  assert.match(css, /minmax\(min\(100%,\s*30rem\)/);
+  assert.match(tsx, /<a[^>]*className="shot-open"[^>]*target="_blank"[^>]*rel="noopener/s);
+});

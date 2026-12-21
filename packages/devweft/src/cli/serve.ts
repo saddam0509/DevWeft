@@ -89,11 +89,13 @@ import {
   setPackTrustTier,
 } from '../packs/index.ts';
 import { browseLocalDirectories, createProjectFiles } from '../projectfiles/index.ts';
-import { createIdeationSeam } from '../ideation/seam.ts';
+import { createIdeationSeam } from '../ideation/index.ts';
 import { buildReadiness } from '../readiness/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
-import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
+import {
+  createUserTemplate, getAnyTemplate, listAllTemplates, removeUserTemplate, updateUserTemplate,
+} from '../task-templates/index.ts';
 import { bundledRecipes, buildOverlayEntry, planRecipe, summarizeRecipe, validateRecipe } from '../recipes/index.ts';
 import type { Recipe, RecipePlan } from '../recipes/index.ts';
 import {
@@ -614,6 +616,13 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
               // whose trust checks fail at start (changed since registration).
               onExecutableUntrusted: ({ taskId, agentId, reason }) => {
                 const row = store.getTask(taskId);
+                const lease = store.currentLease(taskId);
+                // The start is retried every serve pass under the same lease:
+                // record the refusal once per lease, not once per pass.
+                if (row && lease) {
+                  recordRefusalOnce(row, taskId, lease, { reason: 'agent-executable-untrusted', detail: reason, agentId });
+                  return;
+                }
                 store.appendEvent({
                   projectId: row?.projectId ?? null,
                   taskId,
@@ -732,6 +741,37 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     controller.tick();
   }
 
+  /**
+   * Record an `attempt-refused` event once per (lease token, attempt, reason).
+   * The serve loop re-dispatches every second and a decision-time refusal
+   * (no repository, no candidate, ...) holds until the lease expires or the
+   * config changes, so an unguarded append floods the store (one event per
+   * second per task) and every event stream client repaints for each one.
+   * The look-back is the task's newest events, never the whole project.
+   */
+  function recordRefusalOnce(
+    row: { projectId: string; attempt?: number | null },
+    taskId: string,
+    lease: { token: number },
+    payload: { reason: string } & Record<string, unknown>,
+  ): void {
+    const attempt = row.attempt ?? 1;
+    const alreadyRecorded = store
+      .listEvents({ taskId, newestFirst: true, limit: 20 })
+      .some((e) => {
+        const p = e.payload as { token?: unknown; attempt?: unknown; reason?: unknown } | null;
+        return e.kind === 'attempt-refused' && p?.token === lease.token && p?.attempt === attempt && p?.reason === payload.reason;
+      });
+    if (alreadyRecorded) return;
+    store.appendEvent({
+      projectId: row.projectId,
+      taskId,
+      kind: 'attempt-refused',
+      actor: 'scheduler',
+      payload: { token: lease.token, attempt, ...payload },
+    });
+  }
+
   async function dispatchOne(taskId: string): Promise<DispatchResult | null> {
     const row = controller.getTask(taskId);
     if (!row) return null;
@@ -755,36 +795,14 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       // until expiry/reconciliation, and the 1 s serve loop must not flood
       // the store). The loop continues to sibling leased tasks.
       const reason = 'running-without-live-attempt';
-      const alreadyRecorded = store
-        .listEvents({ projectId: row.projectId })
-        .some((e) =>
-          e.kind === 'attempt-refused' && e.taskId === taskId &&
-          (e.payload as { token?: unknown; attempt?: unknown; reason?: unknown } | null)?.token === lease.token &&
-          (e.payload as { attempt?: unknown } | null)?.attempt === (row.attempt ?? 1) &&
-          (e.payload as { reason?: unknown } | null)?.reason === reason,
-        );
-      if (!alreadyRecorded) {
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: { token: lease.token, attempt: row.attempt ?? 1, reason },
-        });
-      }
+      recordRefusalOnce(row, taskId, lease, { reason });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason };
     }
 
     const attemptId = `${taskId}-${row.attempt ?? 1}`;
     const repositoryPath = options.repositories[row.projectId];
     if (!repositoryPath) {
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-repository-configured' },
-      });
+      recordRefusalOnce(row, taskId, lease, { reason: 'no-repository-configured' });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-repository-configured' };
     }
 
@@ -811,13 +829,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         const coderRow = preview.roles.find((r) => r.role === 'coder');
         const key = coderRow?.active ?? null;
         if (key === null) {
-          store.appendEvent({
-            projectId: row.projectId,
-            taskId,
-            kind: 'attempt-refused',
-            actor: 'scheduler',
-            payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-eligible-candidate', role: 'coder' },
-          });
+          recordRefusalOnce(row, taskId, lease, { reason: 'no-eligible-candidate', role: 'coder' });
           return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-eligible-candidate' };
         }
         const chosen = byKey.get(key);
@@ -834,19 +846,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     if ((taskRole === 'architect' || taskRole === 'reviewer') && options.architecture) {
       const plan = options.architecture();
       if (plan.issues.length > 0) {
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: {
-            token: lease.token,
-            attempt: row.attempt ?? 1,
-            reason: 'architecture-config-invalid',
-            role: taskRole,
-            detail: plan.issues.join('; '),
-          },
-        });
+        recordRefusalOnce(row, taskId, lease, { reason: 'architecture-config-invalid', role: taskRole, detail: plan.issues.join('; ') });
         return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'architecture-config-invalid' };
       }
       const asStrings = (value: unknown): string[] =>
@@ -868,13 +868,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         },
       );
       if (choice === null) {
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-architect-model', role: taskRole },
-        });
+        recordRefusalOnce(row, taskId, lease, { reason: 'no-architect-model', role: taskRole });
         return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-architect-model' };
       }
       // The plan only returns a key it was given, so this lookup holds; a
@@ -899,13 +893,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       });
     }
     if (!candidate) {
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-candidate' },
-      });
+      recordRefusalOnce(row, taskId, lease, { reason: 'no-candidate' });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-candidate' };
     }
 
@@ -921,13 +909,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: `checkout-failed: ${reason}` },
-      });
+      recordRefusalOnce(row, taskId, lease, { reason: `checkout-failed: ${reason}` });
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'failed', reason: `checkout-failed: ${reason}` };
     }
 
@@ -1095,13 +1077,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       } catch (err) {
         socketServer = undefined;
         const reason = err instanceof Error ? err.message : String(err);
-        store.appendEvent({
-          projectId: row.projectId,
-          taskId,
-          kind: 'attempt-refused',
-          actor: 'scheduler',
-          payload: { token: lease.token, attempt: attemptNo, reason: `socket-bind-failed: ${reason}` },
-        });
+        recordRefusalOnce(row, taskId, lease, { reason: `socket-bind-failed: ${reason}` });
         return { taskId, token: lease.token, attempt: attemptNo, outcome: 'failed', reason: `socket-bind-failed: ${reason}` };
       }
     }
@@ -1164,17 +1140,13 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       if (socketServer) await socketServer.close();
       const reason = err instanceof Error ? err.message : String(err);
       const isAgentDisabled = reason.startsWith('agent-disabled');
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId,
-        kind: 'attempt-refused',
-        actor: 'scheduler',
-        // The event names the exact reason token (design §2); the full
-        // refusal message rides as `detail` for humans.
-        payload: isAgentDisabled
-          ? { token: lease.token, attempt: attemptNo, reason: 'agent-disabled', detail: reason }
-          : { token: lease.token, attempt: attemptNo, reason },
-      });
+      // The event names the exact reason token (design §2); the full
+      // refusal message rides as `detail` for humans. A start that keeps
+      // failing is retried every serve pass: record it once per lease.
+      recordRefusalOnce(
+        row, taskId, lease,
+        isAgentDisabled ? { reason: 'agent-disabled', detail: reason } : { reason },
+      );
       if (isAgentDisabled) {
         store.releaseLease(taskId, lease.owner, lease.token);
         options.controller.transition(taskId, 'ready', { actor: 'scheduler', reason: 'agent-disabled' });
@@ -1441,13 +1413,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
             const lease = store.currentLease(taskId);
             if (row && lease) {
               try {
-                store.appendEvent({
-                  projectId: row.projectId,
-                  taskId,
-                  kind: 'attempt-refused',
-                  actor: 'scheduler',
-                  payload: { token: lease.token, attempt: row.attempt ?? 1, reason },
-                });
+                recordRefusalOnce(row, taskId, lease, { reason });
               } catch { /* store closing: the loop still continues */ }
             }
             logger.log('warn', 'serve', 'dispatch failed for task; continuing pass', { task: taskId, reason });
@@ -3149,9 +3115,15 @@ export class ServeHandler implements TaskCommandHandler {
   /** Stable task-templates seam for the API routes (M11-04): the pure
    * bundled catalogue reader; filling never reaches this seam. */
   taskTemplatesSeam(): TaskTemplatesSeam {
+    // Bundled templates first, then the user's file in the data root
+    // (custom-task-templates). Filling still never writes the store.
+    const file = join(this.dataRootPath, 'task-templates.json');
     return {
-      list: () => listBundledTemplates(),
-      get: (id: string) => getBundledTemplate(id),
+      list: () => listAllTemplates(file),
+      get: (id: string) => getAnyTemplate(file, id),
+      create: (body: unknown) => createUserTemplate(file, body),
+      update: (id: string, body: unknown) => updateUserTemplate(file, id, body),
+      remove: (id: string) => removeUserTemplate(file, id),
     };
   }
 
@@ -5406,6 +5378,18 @@ export class ServeHandler implements TaskCommandHandler {
     if (rawPath === '') return envelope(400, 'bad-request', 'repositoryPath is required');
     if (!isAbsolute(rawPath)) return envelope(400, 'bad-request', 'repositoryPath must be an absolute path');
     const resolved = resolve(rawPath);
+    const targetBranchRaw = stringField(body.targetBranch);
+    const targetBranch = targetBranchRaw.trim() === '' ? 'main' : targetBranchRaw;
+    if (this.store.getProject(id) !== null) {
+      return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
+    }
+    // Opt-in `create: true` (project-start-from-scratch): make the folder
+    // and a first commit so a new project can start from nothing. Without
+    // the flag every refusal below stays exactly as before.
+    if (body.create === true) {
+      const made = this.prepareNewRepository(resolved, targetBranch);
+      if (made !== null) return made;
+    }
     if (!existsSync(resolved)) return envelope(400, 'bad-request', `repository path does not exist: ${resolved}`);
     // Canonical form (M8-04 review prep): realpath resolves symlinks and
     // ".." segments, so registration never stores an alias that a later
@@ -5417,11 +5401,6 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(400, 'bad-request', `repository path does not exist: ${resolved}`);
     }
     if (!isGitWorkTree(canonical)) return envelope(400, 'bad-request', `repository path is not a git work tree: ${canonical}`);
-    const targetBranchRaw = stringField(body.targetBranch);
-    const targetBranch = targetBranchRaw.trim() === '' ? 'main' : targetBranchRaw;
-    if (this.store.getProject(id) !== null) {
-      return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
-    }
     let row;
     try {
       row = this.store.addProject({ id, repositoryPath: canonical, targetBranch });
@@ -5437,6 +5416,57 @@ export class ServeHandler implements TaskCommandHandler {
     // immediately after the 201 (best-effort; never fails registration).
     this.syncKnowledgeBestEffort(id, 'manual');
     return { status: 201, body: { project: row } };
+  }
+
+  /**
+   * Make a repository ready for registration (project-start-from-scratch,
+   * DW-009/DW-015): create a missing folder (its parent must exist), run
+   * `git init` in a folder that is not yet a work tree, and give a
+   * repository with no commit one empty first commit on the target branch
+   * so task worktrees can branch.
+   * Existing files are never added, moved or changed; a folder that is
+   * already a work tree is left alone. Argv-array git, no shell. Returns a
+   * refusal envelope, or `null` when the path is ready. A folder this call
+   * made is removed again if setup fails.
+   */
+  private prepareNewRepository(path: string, branch: string): TaskCommandResult | null {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch) || branch.includes('..') || branch.endsWith('/') || branch.endsWith('.lock')) {
+      return envelope(400, 'bad-request', `invalid target branch ${JSON.stringify(branch)}`);
+    }
+    let madeFolder = false;
+    if (existsSync(path)) {
+      if (!statSync(path).isDirectory()) return envelope(400, 'bad-request', `repository path is not a folder: ${path}`);
+    } else {
+      if (!existsSync(dirname(path))) return envelope(400, 'bad-request', `parent folder does not exist: ${dirname(path)}`);
+      try {
+        mkdirSync(path);
+        madeFolder = true;
+      } catch (err) {
+        return envelope(400, 'bad-request', `cannot create folder ${path}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    const git = (args: string[]): void => {
+      execFileSync('git', ['-C', path, ...args], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024 });
+    };
+    try {
+      const isTree = !madeFolder && isGitWorkTree(path);
+      if (!isTree) {
+        git(['init', '-q']);
+        git(['symbolic-ref', 'HEAD', `refs/heads/${branch}`]);
+      }
+      let hasCommit = true;
+      try { git(['rev-parse', '--verify', '-q', 'HEAD']); } catch { hasCommit = false; }
+      if (!hasCommit) {
+        git(['-c', 'user.name=DevWeft', '-c', 'user.email=devweft@localhost.invalid', 'commit', '--allow-empty', '-q', '-m', 'Start project']);
+      }
+    } catch (err) {
+      if (madeFolder) {
+        try { rmSync(path, { recursive: true, force: true }); } catch { /* best effort */ }
+      }
+      const detail = err instanceof Error ? err.message.split('\n')[0] : 'git failed';
+      return envelope(400, 'bad-request', `cannot start a repository in ${path}: ${detail}`);
+    }
+    return null;
   }
 
   /**

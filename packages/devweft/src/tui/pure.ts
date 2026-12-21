@@ -349,3 +349,9 @@ export type { TuiSetupStep } from './setup.ts';
 
 export { learningPathLines } from './learning-paths.ts';
 export type { LearningPathLinesOptions } from './learning-paths.ts';
+export { formatRecoveryBytes, recoveryLines } from './recovery.ts';
+export type { TuiRecoveryInput } from './recovery.ts';
+export { architectureLines } from './architecture.ts';
+export { enableMouseMode, installMouseInputFilter } from './mouse-mode.ts';
+export type { TuiMouseEvent } from './mouse.ts';
+export type { TuiBrowseEntry, TuiBrowseResult } from './model.ts';

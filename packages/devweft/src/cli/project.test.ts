@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -148,6 +148,22 @@ test('project add refuses a duplicate id and an invalid slug (scenario: Invalid 
     const cap3 = captureIo(repo);
     assert.equal(await runProjectCommand({ roots: f.roots, args: ['add', '../evil', repo], json: false }, cap3.io), 1, 'invalid slug refused');
     assert.match(cap3.err.join(''), /invalid project id/i);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('project add --create starts a project in a folder that does not exist yet (project-start-from-scratch)', async () => {
+  const f = await setup();
+  try {
+    const fresh = join(f.home, 'brand-new');
+    const refused = captureIo(f.home);
+    assert.notEqual(await runProjectCommand({ roots: f.roots, args: ['add', 'fresh', fresh], json: false }, refused.io), 0, 'no --create: still refused');
+    assert.equal(existsSync(fresh), false);
+    const add = captureIo(f.home);
+    assert.equal(await runProjectCommand({ roots: f.roots, args: ['add', 'fresh', fresh, '--create'], json: false }, add.io), 0, add.err.join(''));
+    assert.equal(f.store.getProject('fresh')?.targetBranch, 'main');
+    assert.equal(existsSync(join(fresh, '.git')), true);
   } finally {
     await teardown(f);
   }

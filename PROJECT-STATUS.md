@@ -1,5 +1,26 @@
 # DevWeft — project status
 
+**Latest (2026-12-21 — owner answers to the audit, OpenSpec `module-boundary-and-paging-labels`):**
+- Module boundaries fixed: `node scripts/check-boundaries.ts` now exits 0 (was 10 violations). CLI uses `tui/pure.ts`; `ideation/index.ts` re-exports the seam; the ideation test no longer imports the controller harness.
+- Web UI: the pager reads "25 of 42 items" on a partial page; the first Projects tab is now "All projects" (R-H19 holds with no test exception).
+- Checks (Linux): typecheck 0; lint 0/0; web tests 795 pass / 0 fail; devweft ideation/cli/tui/controller tests pass with a git identity set; `logs -f resumes after controller restart` was load-sensitive (fixed 1.2 s sleep); it now waits for the first event and passes under 6 busy loops on 2 cores. Browser review also fixed a doubled `!` on the On hold chip and a squeezed Tasks title column at 760 px. Later pass: Projects Tasks cell made readable at 760 px (Registered column still clips; table scrolls sideways). Fixed-sleep races fixed in cli/crash/tui-app tests. Real-pty run of `devweft tui` found a request storm (about 3000 sockets, 15 s quit) from replayed events; fixed with a 150 ms refresh coalescer (quit 0.2 s).
+- Not done: Graphify refresh (`graphify` not installed here); cross-project total in the Tasks header; recorded video tour (skipped, no recording tool); owner read of walkthrough captions (task 3.3).
+
+**Latest (2026-12-21 — website visual review, refusal tests, Projects 760 px; OpenSpec `website-visual-review`):**
+- Website: the motion gate was stuck on "paused" on long pages, so charts drew flat (quota bars all 100%, checkpoint off its lane). Fixed (`threshold: 0`). Quota relay data corrected; orchestration graph is one even row; Geist and Geist Mono self-hosted for all text, buttons and code; app-frame bars, student storyboard, composer labels, gallery (30 rem columns, full-size links) and the planned terminal slot fixed. Nav label shows `&`.
+- Website, second pass: accent text moved to the readable link colour; reduced motion no longer empties the quota relay bars; two long lane labels shortened. 54 views (9 pages x 3 widths x 2 themes) checked.
+- Web UI: Projects table shows cards from 721 to 1099 px; Registered column visible at 760 px (seen in a browser).
+- Controller: refusal tests for socket-bind, untrusted executable, outer catch and `checkout-failed`; the last one also repeated each second and now dedupes (behaviour change: one event per lease, attempt and reason).
+- Checks (Linux): website tests 206 pass / 0 fail; website build ok; browser audit at 320/390/760/1280/1440 px in both themes: no overflow at 760 px or wider (320/390: only the student swipe track, by design).
+- Not done: Graphify refresh (not installed here); real phone and real desktop browser view (owner); walkthrough caption read (task 3.3); video tour 4.2.
+
+**Latest (2026-12-21 — solution audit, real screenshots and guided walkthrough, OpenSpec `website-guided-walkthroughs`):**
+- Audit report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md` (13 findings, 5 owner questions). Biggest open item: `npm run check` fails on 10 module-boundary violations (F1).
+- Website: 8 of 9 screenshots recaptured on a seeded 42-task demo (synthetic, labelled so); alt text and captions corrected; new in-browser guided walkthrough (3 tours, ring + cursor + caption, reduced-motion safe, no new dependency) on the home page and Product tour.
+- Fixed: lint error and a Linux-only test in `projectfiles/browse.test.ts`; 4 stale Web UI tests.
+- Checks (Linux): typecheck 0; lint 0/0; web tests 794 pass / 0 fail; website tests 200 pass / 0 fail; website build ok; `openspec validate --all --strict` 71/71; secret scan ok.
+- Not run: Graphify refresh (`graphify` is not installed here), Windows/macOS, full `packages/devweft` suite, every walkthrough step viewed by a person.
+
 **Latest (2026-12-21 — CLI proof for `architect status`, OpenSpec `architect-tiers` 6.5):**
 - Added `packages/devweft/src/cli/architect.test.ts` (2 tests) that run `devweft architect status` through `runCli` on a fresh home: text output (source, weight/step, note, models "not listed" until `allowedRunners` names them), `--json` shape, unknown weight and unknown argument (exit 2), and an invalid `architecture.json` (exit 1, issue message, no plan printed). No product code changed; task 6.5 ticked.
 - Checks (Linux): new test 2/2; typecheck 0; oxlint 0 warnings / 0 errors on the new file; `openspec validate --all --strict` 70/70.
@@ -373,3 +394,10 @@ Priority-recovery review passed 131 watchdog tests, including isolated planner a
 - Focused test `packages/devweft/src/ideation/ideation.test.ts` covers task creation/linking, title update, and a committed checkbox update from task status.
 - Follow-up: when a freshly linked change has matching checkboxes, the sync response reports `sync.status: "linked"` with a message and created/updated counts instead of `noop`; the focused test now asserts this first result. Living spec updated and change archived.
 - Live Web UI recheck (Windows Chromium, fresh home, disposable repo, mock OpenAI): Idea & Spec chat, Draft OpenSpec, commit, and Validate & Sync Tasks showed "Created 3 linked controller tasks. Task sync: linked (checkboxes already matched)." and created `web-idea2-1-1`..`1-3` linked to change `web-idea2`; no console errors. Fixed awkward wording that always printed `updated 0` and repeated "linked"; counts now list only non-zero parts and the linked label states that checkboxes already matched.
+
+### 2026-12-21 three functional gaps closed (branch task/gaps-providers-scratch-templates)
+
+- `providers add|remove`, `agents add|remove` (change `cli-register-provider-agent`); `project add --create` and the web "Start a new project here" box (change `project-start-from-scratch`); owner task templates through `devweft templates`, the HTTP routes and the New task dialog (change `custom-task-templates`). All three archived; `openspec validate --all --strict` 73/73.
+- New real-`serve` tests with a stand-in agent: `cli/journey-e2e.test.ts` (scratch project, owner template, two parallel workers, a later task, web/CLI parity) and `cli/limit-fallback-e2e.test.ts` (provider limit line pauses the account). Report: `docs/research/evidence/full-journey-2026-12-21/REPORT.md`.
+- Not checked: real agent CLIs and keys, Windows/macOS, the new web controls in a browser. Graphify not installed.
+

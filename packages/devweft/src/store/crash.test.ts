@@ -61,7 +61,15 @@ test('no partial transaction survives SIGKILL (scenario: No partial transaction 
     setup.close();
 
     const child = spawn(process.execPath, [selfPath as string, dir, 'writer'], { stdio: 'ignore' });
-    await new Promise((r) => setTimeout(r, 1500));
+    // Kill only after the writer has committed a batch (deadline, not a
+    // fixed sleep): a slow node start under load must not leave zero batches.
+    const probe = new DatabaseSync(file, { timeout: 5000 });
+    const startDeadline = Date.now() + 20000;
+    while (Date.now() < startDeadline && (probe.prepare('SELECT batches FROM meta').get()?.batches as number) === 0) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    probe.close();
+    await new Promise((r) => setTimeout(r, 200)); // let it run mid-batch before the kill
     child.kill('SIGKILL');
     await new Promise((r) => child.on('exit', r));
 

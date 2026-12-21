@@ -121,7 +121,7 @@ test('recording slot sits in a glass app frame with the verified Overview captur
   assert.match(src, /data-recording-slot="overview"/);
   assert.match(src, /className="app-frame hero-recording-slot"/);
   assert.match(src, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
-  assert.match(src, /alt="DevWeft Overview with the orchestration flow[^"]+"/);
+  assert.match(src, /alt="DevWeft Overview of a seeded demo project[^"]+"/);
   // No fake video: task 4.x records the real tour into this slot later.
   assert.doesNotMatch(src, /<video\b[^>]*src=/);
   assert.match(src, /captured from the current build/i);

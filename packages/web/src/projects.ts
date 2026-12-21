@@ -76,6 +76,8 @@ export interface ProjectRegistrationInput {
   id: string;
   repositoryPath: string;
   targetBranch: string;
+  /** Start a new project: the controller makes the folder and first commit. */
+  create?: boolean | undefined;
 }
 
 /**
@@ -87,12 +89,13 @@ export interface ProjectRegistrationInput {
  * authoritative (slug, existing absolute git work tree, duplicate
  * refusal), and its refusals must reach the user verbatim.
  */
-export function registrationBody(input: ProjectRegistrationInput): Record<string, string> {
+export function registrationBody(input: ProjectRegistrationInput): Record<string, string | boolean> {
   const targetBranch = input.targetBranch.trim();
   return {
     id: input.id.trim(),
     repositoryPath: input.repositoryPath.trim(),
     ...(targetBranch === '' ? {} : { targetBranch }),
+    ...(input.create === true ? { create: true } : {}),
   };
 }
 

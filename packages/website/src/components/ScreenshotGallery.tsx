@@ -14,10 +14,10 @@ interface Shot {
 }
 
 const SHOTS: readonly Shot[] = [
-  { key: 'dashboardDark', title: 'Overview', caption: 'Orchestration flow, review queue and workstream in one workspace.' },
-  { key: 'tasksDark', title: 'Tasks', caption: 'Plan, ready and blocked tasks with their branch and attempt.' },
+  { key: 'dashboardDark', title: 'Overview', caption: 'Verified, running and awaiting-review counts for a seeded 42-task demo project.' },
+  { key: 'tasksDark', title: 'Tasks', caption: 'Tasks in every state (approved, integrated, failed, cancelled, on hold, ready) in the seeded demo.' },
   { key: 'taskDetailDark', title: 'Task detail', caption: 'Objective, acceptance, evidence and review controls for one task.' },
-  { key: 'learnDark', title: 'Learn', caption: 'Missions and the flagship learning path, local and offline first.' },
+  { key: 'learnDark', title: 'Learn', caption: 'Missions and the flagship learning path. Shown before enrolling, so every pack reads missing locally.' },
   { key: 'missionProgressDark', title: 'Mission progress', caption: 'Chapter states and evidence on the learner\'s own project.' },
   { key: 'setupDetectDark', title: 'Setup detect', caption: 'Guided setup shows detected agents, editors and local models.' },
   { key: 'providersDark', title: 'Providers', caption: 'Providers and free-only eligibility, with models listed honestly.' },
@@ -32,7 +32,7 @@ export function ScreenshotGallery() {
         <h2 id="shot-gallery-title">Screenshots from the current build</h2>
         <p className="page-copy">
           Real captures at 1920×1080 from a local loopback run over a disposable demo
-          project. Dark theme is shown; all data is synthetic.
+          project. Dark theme is shown; all data is synthetic. Select a capture to open it at full size.
         </p>
       </header>
       <ul className="shot-grid">
@@ -45,12 +45,22 @@ export function ScreenshotGallery() {
                   <span className="shot-bar-title">DevWeft — {shot.title}</span>
                   <span className="shot-bar-tag">local · loopback</span>
                 </div>
-                <img
-                  src={PRODUCT_ASSETS[shot.key]}
-                  alt={`DevWeft ${shot.title}: ${shot.caption}`}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <a
+                  className="shot-open"
+                  href={PRODUCT_ASSETS[shot.key]}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={`Open the ${shot.title} capture at full size (1920 by 1080), new tab`}
+                >
+                  <img
+                    src={PRODUCT_ASSETS[shot.key]}
+                    alt={`DevWeft ${shot.title}: ${shot.caption}`}
+                    width={1920}
+                    height={1080}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </a>
               </div>
               <figcaption>
                 <span className="shot-title">{shot.title}</span>

@@ -55,17 +55,19 @@ const NODES: readonly GraphNode[] = [
 
 /** SVG geometry: [x, y, width, height] per node, plus worker sub-chips. */
 const BOX: Record<NodeId, readonly [number, number, number, number]> = {
-  goal: [16, 96, 104, 52],
-  architect: [164, 96, 124, 52],
-  workers: [328, 96, 124, 52],
-  review: [488, 36, 128, 52],
-  verified: [488, 156, 128, 52],
+  goal: [4, 12, 104, 52],
+  architect: [136, 12, 104, 52],
+  workers: [268, 12, 104, 52],
+  review: [400, 12, 104, 52],
+  verified: [532, 12, 104, 52],
 };
 
+// Three equal chips stacked in one column under the Workers node (centred on
+// it: node x 268 + (104 - 84) / 2), so parallel work reads as one group.
 const WORKER_CHIPS = [
-  { id: 'w1', label: 'worker 1', x: 336, y: 172 },
-  { id: 'w2', label: 'worker 2', x: 396, y: 200 },
-  { id: 'w3', label: 'worker 3', x: 340, y: 228 },
+  { id: 'w1', label: 'worker 1', x: 278, y: 92 },
+  { id: 'w2', label: 'worker 2', x: 278, y: 124 },
+  { id: 'w3', label: 'worker 3', x: 278, y: 156 },
 ] as const;
 
 /** Edges whose dash flows while the module is in view: [from, to]. */
@@ -73,7 +75,6 @@ const FLOW_EDGES: ReadonlyArray<readonly [NodeId, NodeId]> = [
   ['goal', 'architect'],
   ['architect', 'workers'],
   ['workers', 'review'],
-  ['workers', 'verified'],
   ['review', 'verified'],
 ];
 
@@ -162,7 +163,7 @@ export function OrchestrationGraph() {
 
       <svg
         className="module-svg graph-svg"
-        viewBox="0 0 632 264"
+        viewBox="0 0 640 188"
         role="img"
         aria-label="Orchestration diagram: a goal is planned by an architect, built by workers in parallel on different providers, checked in review, and ends verified"
       >
@@ -178,6 +179,8 @@ export function OrchestrationGraph() {
             />
           );
         })}
+
+        <path className="graph-edge" d="M320 64 V156" fill="none" data-graph-worker-link="true" />
 
         {WORKER_CHIPS.map((chip) => (
           <g key={chip.id} className="graph-worker-chip" data-graph-worker={chip.id}>

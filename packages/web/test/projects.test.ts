@@ -142,6 +142,18 @@ test('registration body trims and omits an empty target branch; the server defau
   );
 });
 
+test('the create option reaches the body only when it is on', async () => {
+  const mod = await import('../src/projects.ts');
+  assert.deepEqual(
+    mod.registrationBody({ id: 'new', repositoryPath: '/tmp/new', targetBranch: '', create: true }),
+    { id: 'new', repositoryPath: '/tmp/new', create: true },
+  );
+  assert.deepEqual(
+    mod.registrationBody({ id: 'new', repositoryPath: '/tmp/new', targetBranch: '', create: false }),
+    { id: 'new', repositoryPath: '/tmp/new' },
+  );
+});
+
 test('a confirmed registration parses to the canonical project summary', async () => {
   const mod = await import('../src/projects.ts');
   const parsed = mod.parseRegisteredProject({

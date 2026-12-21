@@ -15,11 +15,14 @@ import {
   generateTaskId,
   isValidChangeName,
   newTaskBody,
+  templateBody,
+  templateIdFromTitle,
   type ChangeSummaryView,
   type NewTaskFields,
   type TaskTemplateView,
 } from './task-templates.ts';
 import { NewTaskDialog } from './task-dialog-view.ts';
+import { createUserTemplate, removeUserTemplate, updateUserTemplate } from './template-api.ts';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -39,6 +42,7 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
   const [templateId, setTemplateId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const rootRef = useRef<HTMLFormElement | null>(null);
   const returnFocusRef = useRef<Element | null>(null);
   const closeRef = useRef(onClose);
@@ -108,6 +112,49 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
     if (template) setFields((prev) => fillFieldsFromTemplate(template, prev));
   }, [templates]);
 
+  // Own templates (custom-task-templates): one write, then reload the list
+  // so the picker shows it. A refusal shows the server message verbatim and
+  // keeps every edit.
+  const reloadTemplates = useCallback(async () => {
+    const result = await listTaskTemplates();
+    if (result.ok) setTemplates(result.value.rows);
+  }, []);
+
+  const writeTemplate = useCallback(async (kind: 'save' | 'update' | 'delete') => {
+    if (submittingRef.current) return;
+    if (kind !== 'delete' && fields.title.trim() === '') {
+      setNotice(null);
+      setError('A template needs a title');
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    const id = kind === 'save' ? templateIdFromTitle(fields.title) : templateId;
+    const result = kind === 'save'
+      ? await createUserTemplate(templateBody(id, fields))
+      : kind === 'update'
+        ? await updateUserTemplate(id, templateBody(id, fields))
+        : await removeUserTemplate(id);
+    submittingRef.current = false;
+    setSubmitting(false);
+    if (!result.ok) {
+      setError(result.serverMessage ?? result.failure.message);
+      return;
+    }
+    await reloadTemplates();
+    if (kind === 'delete') {
+      setTemplateId('');
+      setNotice(`Deleted template ${id}`);
+    } else {
+      setTemplateId(id);
+      setNotice(kind === 'save' ? `Saved template ${id}` : `Updated template ${id}`);
+    }
+  }, [fields, templateId, reloadTemplates]);
+
+  const pickedUser = templates.find((t) => t.id === templateId)?.source === 'user';
+
   const submit = useCallback(async (asDraft: boolean) => {
     if (submittingRef.current) return; // one create in flight, never two
     // OpenSpec link (R-U03b): a change name is required on every manual
@@ -147,6 +194,9 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
         onSubmit={() => void submit(false)}
         onSaveDraft={() => void submit(true)}
         changes={changes}
+        onSaveTemplate={() => void writeTemplate('save')}
+        {...(pickedUser ? { onUpdateTemplate: () => void writeTemplate('update'), onDeleteTemplate: () => void writeTemplate('delete') } : {})}
+        notice={notice}
         onClose={onClose}
       />
     </div>

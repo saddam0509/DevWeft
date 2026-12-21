@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody, runTuiMissionProgress, runTuiMissionEnrol, runTuiMissionChapterAction, runTuiLearningPaths, runTuiSetLearningGoal, learnSourceFrom, TUI_MISSION_ID } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody, runTuiMissionProgress, runTuiMissionEnrol, runTuiMissionChapterAction, runTuiLearningPaths, runTuiSetLearningGoal, learnSourceFrom, TUI_MISSION_ID, createRefreshCoalescer } from './tui.ts';
 import { buildLearningPathCatalogue } from '../learning/index.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
@@ -842,4 +842,30 @@ test('tui --setup --json prints one line per step (m12 scenario: CLI --setup wal
     assert.equal(typeof parsed.id, 'string');
     assert.equal(typeof parsed.detail, 'string');
   }
+});
+
+test('refresh coalescer: a replay burst runs one refresh per project, and cancel drops it', async () => {
+  const runs: Array<string | null> = [];
+  const run = (id: string | null): void => { runs.push(id); };
+  const c = createRefreshCoalescer(20);
+  for (let i = 0; i < 3000; i += 1) c.schedule(i % 2 === 0 ? 'a' : 'b', run);
+  c.schedule(null, run);
+  const deadline = Date.now() + 5000;
+  while (runs.length < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(runs.map(String).sort(), ['a', 'b', 'null']);
+  // After the window a new event schedules a new run.
+  c.schedule('a', run);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(runs.length, 4);
+  // cancel() and a stopped flag both drop pending runs.
+  const c2 = createRefreshCoalescer(20);
+  c2.schedule('x', run);
+  c2.cancel();
+  let stopped = false;
+  const c3 = createRefreshCoalescer(20, () => stopped);
+  c3.schedule('y', run);
+  stopped = true;
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(runs.length, 4);
 });

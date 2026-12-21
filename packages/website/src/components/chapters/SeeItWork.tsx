@@ -6,6 +6,7 @@
 // mock remain, labelled. The `see-it` id is the "Watch it build"
 // scroll target from the hero.
 import { PRODUCT_ASSETS } from '../../assets.ts';
+import { GuidedWalkthrough } from '../GuidedWalkthrough.tsx';
 import { ProductTourTabs } from '../modules/ProductTour.tsx';
 import { TuiRecording } from '../modules/TuiRecording.tsx';
 import { TerminalStage } from '../TerminalStage.tsx';
@@ -30,13 +31,14 @@ export function SeeItWork() {
           </div>
           <img
             src={PRODUCT_ASSETS.dashboardDark}
-            alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"
+            alt="DevWeft Overview of a seeded demo project: 10 of 42 tasks verified, 4 running, 5 awaiting review, with blocked, failed and cancelled tasks listed below"
           />
           <figcaption>
             DevWeft Overview — one local controller for plan, build and review. Captured
-            from the current build on a local test project whose tasks real agents ran.
+            from the current build on a seeded demo project (synthetic tasks, no real agent runs).
           </figcaption>
         </figure>
+        <GuidedWalkthrough headingId="home-walkthrough-title" />
         <TerminalStage />
         <UiFragment />
         <ProductTourTabs />

@@ -15,6 +15,8 @@ export interface TaskTemplateView {
   scopeIn?: string | undefined;
   scopeOut?: string | undefined;
   version?: number | undefined;
+  /** `bundled` ships with DevWeft (read-only); `user` is the owner's own. */
+  source?: 'bundled' | 'user' | undefined;
 }
 
 /** Editable draft fields in the New-task dialog. */
@@ -134,5 +136,32 @@ export function newTaskBody(
   if (changeName !== '') body.changeName = changeName;
   const specItemId = fields.specItemId.trim();
   if (specItemId !== '') body.specItemId = specItemId;
+  return body;
+}
+
+/** Template id from a title: lowercase slug, at most 40 characters; `template` when empty. */
+export function templateIdFromTitle(title: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '');
+  return slug !== '' ? slug : 'template';
+}
+
+/**
+ * The write body for a user template, from the draft fields. The short
+ * description is the first line of the objective (120 characters at most),
+ * or the title when the objective is blank. Blank scopes are omitted.
+ */
+export function templateBody(id: string, fields: NewTaskFields): Record<string, unknown> {
+  const title = fields.title.trim();
+  const objective = fields.objective.trim();
+  const firstLine = objective.split('\n')[0]?.trim() ?? '';
+  const body: Record<string, unknown> = {
+    id,
+    title,
+    description: (firstLine !== '' ? firstLine : title).slice(0, 120),
+    objective,
+    acceptanceCriteria: fields.acceptanceCriteria.trim(),
+  };
+  if (fields.scopeIn.trim() !== '') body.scopeIn = fields.scopeIn.trim();
+  if (fields.scopeOut.trim() !== '') body.scopeOut = fields.scopeOut.trim();
   return body;
 }

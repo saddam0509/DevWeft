@@ -1,5 +1,34 @@
 # DevWeft — session handover
 
+## 2026-12-21 — gaps: provider/agent add, start from scratch, own templates
+- Branch `task/gaps-providers-scratch-templates`; three OpenSpec changes archived (`cli-register-provider-agent`, `project-start-from-scratch`, `custom-task-templates`).
+- User templates live in `<dataRoot>/task-templates.json` (`task-templates/user.ts`, re-exported by `task-templates/index.ts` because the boundary check forbids deeper imports). Bundled ids stay read-only (409).
+- Stand-in E2E: `cli/journey-e2e.test.ts`, `cli/limit-fallback-e2e.test.ts`. Evidence: `docs/research/evidence/full-journey-2026-12-21/REPORT.md`.
+- Open: look at the new web controls in a browser; real agent CLIs; Windows/macOS. `execution.test.ts` zombie test fails only in this sandbox. Graphify not installed.
+
+## 2026-12-21 — owner answers: boundaries, pager label, Projects tab
+- Change `openspec/changes/module-boundary-and-paging-labels/`. Boundary check now passes. Pager says "N of TOTAL items". First Projects tab is "All projects".
+- Fixed: `logs -f resumes after controller restart` failed because the test slept a fixed 1.2 s before reading; now it waits up to 15 s for the first event. Open: ideation task-sync tests need a git identity in the sandbox.
+- Later: Projects Tasks cell fixed at 760 px; fixed-sleep races fixed (cli, crash, tui app tests; ~70 `tick()` in `tui/app.test.ts` not audited). `devweft tui` in a real pty opened ~3000 sockets and took 15 s to quit; `createRefreshCoalescer` in `cli/tui.ts` fixed it. Idle redraw fixed: refusal events deduplicated in `serve.ts` and Ink `incrementalRendering` in the TUI (about 470 B/s idle; was 15-29 KB/s). Exit 4 came from the same storm. Not yet seen: TUI on a real terminal emulator, help frame. Same defect class closed for failing launches (start throws, socket bind fails, untrusted executable): one `attempt-refused` per lease, not one per second.
+- Still open for the owner: walkthrough caption read (task 3.3), website-v2-story 0.1. Video tour 4.2 skipped.
+
+## 2026-12-21 — website visual review
+- Owner: fonts differ, items odd, padding, uneven divs, charts odd and inaccurate, screenshot text unreadable. OpenSpec `website-visual-review`.
+- Root cause of the flat charts: `useMotionGate` observed the whole page wrapper at threshold 0.1; the pause CSS then forced `transform: none !important`. Threshold is now 0. Check this first if a chart looks flat again.
+- Fonts: Geist and Geist Mono in `packages/website/public/fonts` (OFL-1.1). Buttons, inputs and code inherit.
+- Charts: quota relay data in `QuotaRelay.tsx` (checkpoint x = 132 + fill × 3.4); graph geometry in `OrchestrationGraph.tsx`. Both pinned by `modules-m1m2.test.ts`.
+- Second pass: the motion-gate CSS skips `.quota-fill` and `.quota-checkpoint` (they hold data). Text colour must be `--p-link`, never `--p-accent`. A contrast script reports false positives for `.brand-wordmark-weft` (gradient text) and the light `.shot-bar-*` (translucent bar).
+- Web UI Projects table: cards from 721 to 1099 px (`packages/web/src/styles.css`).
+- Controller: refusal dedupe also covers `checkout-failed`; tests in `serve.test.ts` and `serve-dispatch-untrusted-repeat.test.ts`.
+- Local screenshots need Chromium with libs in `/tmp/libs`; not part of the repo.
+- Open: Graphify not installed here; owner view on real devices.
+
+## 2026-12-21 — solution audit and website walkthrough
+- Owner asked for a full audit, real images and clear animated flows on the `website` branch. Report: `docs/research/evidence/solution-audit-2026-12-21/REPORT.md`.
+- Built `GuidedWalkthrough` (data in `walkthrough-data.ts`, tests in `test/guided-walkthrough.test.ts`). If the Web UI layout changes, re-measure the ring rectangles and recapture the screenshots with `media/record/seed-demo.mjs`.
+- Next: owner answers Q1–Q5 in the report; then fix the boundary violations (needs its own OpenSpec change).
+- Open: Graphify not refreshed; task 3.3 of the change (owner reads captions); `mission-progress` still the 2026-12-16 capture.
+
 ## 2026-12-21 — CLI test for `architect status`
 - Branch `docs/foundation` was at `657ce3a1` with a clean tree. Remaining active OpenSpec changes and their open tasks were listed (see PROJECT-STATUS).
 - Picked the one open task needing no owner and no new behaviour: `architect-tiers` 6.5. Added `cli/architect.test.ts` (text, JSON, unknown weight/argument, invalid config) and ticked 6.5.

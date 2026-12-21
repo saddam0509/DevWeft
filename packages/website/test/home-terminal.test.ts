@@ -89,11 +89,11 @@ test('home hero shows the current-build dashboard screenshot in an app-frame', (
   // R-J05c: hero recording slot (verified capture until media lands)…
   assert.match(home, /className="app-frame hero-recording-slot"/);
   assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
-  assert.match(home, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
+  assert.match(home, /alt="DevWeft Overview of a seeded demo project: 10 of 42 tasks verified, 4 running, 5 awaiting review, with blocked, failed and cancelled tasks listed below"/);
   // …and the M15-02 chrome frame in the see-it chapter.
   assert.match(seeIt, /className="app-frame home-app-frame"/);
   assert.match(seeIt, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
-  assert.match(seeIt, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
+  assert.match(seeIt, /alt="DevWeft Overview of a seeded demo project: 10 of 42 tasks verified, 4 running, 5 awaiting review, with blocked, failed and cancelled tasks listed below"/);
 });
 
 test('terminal stage is a CSS mock with an accessible name about ongoing work', () => {
@@ -164,7 +164,7 @@ test('home app-frame chrome has a muted status strip without invented social pro
   assert.match(home, /local · loopback/);
   // The real screenshot and its alt text survive the chrome addition.
   assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
-  assert.match(home, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
+  assert.match(home, /alt="DevWeft Overview of a seeded demo project: 10 of 42 tasks verified, 4 running, 5 awaiting review, with blocked, failed and cancelled tasks listed below"/);
   // Strip comments first (the header notes the ban in prose).
   const strip = home.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(strip, /testimonial/i);

@@ -162,8 +162,56 @@ test('agents usage errors exit 2 before connecting', async () => {
       const cap = ioFor(home);
       const code = await runAgentsCommand({ roots: rootsFor(home), args, json: false, client }, cap.io);
       assert.equal(code, EXIT_USAGE, `args ${JSON.stringify(args)}: ${cap.err.join('')}`);
-      assert.match(cap.err.join(''), /Usage: devweft agents list\|enable\|disable/);
+      assert.match(cap.err.join(''), /Usage: devweft agents list\|add\|remove\|enable\|disable/);
     }
     assert.equal(calls.length, 0, 'no request issued for usage errors');
+  });
+});
+
+// `agents add|remove` (cli-register-provider-agent): the command after `--`
+// is sent as an argv array, never through a shell; the controller checks it.
+test('agents add sends the command after -- as an argv array with the default sandbox L1', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const client: AgentsApiClient = {
+      async request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>> {
+        calls.push({ method, path, body });
+        return { ok: true, value: { agent: { id: 'my-cli', kind: 'custom-cli', displayName: null, enabled: false, createdAt: 1, updatedAt: 1 } } as T };
+      },
+    };
+    const cap = ioFor(home);
+    const code = await runAgentsCommand({
+      roots: rootsFor(home),
+      args: ['add', 'my-cli', '--name', 'Mine', '--', '/usr/local/bin/my-cli', 'run', '--fast'],
+      json: false,
+      client,
+    }, cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(calls, [{
+      method: 'POST',
+      path: '/v1/agents',
+      body: { id: 'my-cli', kind: 'custom-cli', command: ['/usr/local/bin/my-cli', 'run', '--fast'], sandboxLevel: 'L1', displayName: 'Mine' },
+    }]);
+    assert.match(cap.out.join(''), /registered my-cli\s+custom-cli\s+disabled/);
+  });
+});
+
+test('agents add without a command or id is a usage error before any request; remove sends DELETE', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ method: string; path: string }> = [];
+    const client: AgentsApiClient = {
+      async request<T>(method: string, path: string): Promise<ClientOutcome<T>> {
+        calls.push({ method, path });
+        return { ok: true, value: {} as T };
+      },
+    };
+    for (const args of [['add', 'my-cli'], ['add', '--', '/bin/x'], ['add', 'my-cli', '--']]) {
+      const cap = ioFor(home);
+      assert.equal(await runAgentsCommand({ roots: rootsFor(home), args, json: false, client }, cap.io), EXIT_USAGE, args.join(' '));
+    }
+    assert.deepEqual(calls, []);
+    const cap = ioFor(home);
+    assert.equal(await runAgentsCommand({ roots: rootsFor(home), args: ['remove', 'my-cli'], json: false, client }, cap.io), EXIT_OK);
+    assert.deepEqual(calls, [{ method: 'DELETE', path: '/v1/agents/my-cli' }]);
   });
 });

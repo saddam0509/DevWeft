@@ -505,11 +505,11 @@ export function architectCopy(entry: DashboardArchitect, nowMs: number): Archite
 
 /**
  * Blocked-state label (R-N01, design §6): an owner hold reads
- * "! On hold", any other block reads plain "Blocked". The chip
- * still renders the status-tone symbol; this only swaps the words.
+ * "On hold", any other block reads plain "Blocked". The chip
+ * renders the status-tone symbol ("!"), so the label must not repeat it.
  */
 export function blockedLabel(reason: string | null | undefined): string {
-  return typeof reason === 'string' && reason.startsWith('owner-hold') ? '! On hold' : 'Blocked';
+  return typeof reason === 'string' && reason.startsWith('owner-hold') ? 'On hold' : 'Blocked';
 }
 
 /**

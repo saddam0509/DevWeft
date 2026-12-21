@@ -237,6 +237,16 @@ export function TopBar({
           disabled={registering}
           onChange={(value) => onRegistrationChange({ ...registrationInput, targetBranch: value })}
         />
+        <label className="field-check" htmlFor="project-register-create">
+          <input
+            id="project-register-create"
+            type="checkbox"
+            checked={registrationInput.create === true}
+            disabled={registering}
+            onChange={(e) => onRegistrationChange({ ...registrationInput, create: e.target.checked })}
+          />
+          {' '}Start a new project here (create the folder and a first commit if needed)
+        </label>
         <div className="modal-actions">
           <button type="submit" className="btn btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
             {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
@@ -591,7 +601,7 @@ export function AppShell({
       setProjects((prev) => [...prev.filter((p) => p.id !== confirmed.id), confirmed]);
       setShowAddProjectForm(false);
       setRegisterError(null);
-      setRegistrationInput({ id: '', repositoryPath: '', targetBranch: '' });
+      setRegistrationInput({ id: '', repositoryPath: '', targetBranch: '', create: false });
       onSelectProject(confirmed.id);
       onProjectRegistered?.();
     } finally {

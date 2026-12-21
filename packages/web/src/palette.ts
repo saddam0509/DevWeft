@@ -65,6 +65,7 @@ const TAB_RENAMES: Partial<Record<SectionId, string>> = {
   vault: 'Keys',
   settings: 'General',
   knowledge: 'Search',
+  projects: 'All projects',
 };
 
 /** Tab label inside an area: the section label unless renamed above. */
@@ -74,8 +75,8 @@ export function tabLabel(id: SectionId): string {
 
 /**
  * Brand-guide "AREA / TAB" eyebrow (R-H12, R-H16, R-H19). Only a
- * single-page area whose page shares its name (Projects) reads
- * "Workspace / Projects", as in the guide's nav.
+ * single-page area whose page shares its name (Learn) reads
+ * "Workspace / Learn", as in the guide's nav.
  */
 export function sectionEyebrow(id: SectionId): string {
   if (id === 'dashboard') return 'Project / Overview';

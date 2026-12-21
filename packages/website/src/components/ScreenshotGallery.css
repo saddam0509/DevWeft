@@ -20,7 +20,7 @@
   padding: 0;
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
 }
 
 .shot-card {
@@ -60,7 +60,7 @@
   background: color-mix(in srgb, var(--p-surface) 85%, transparent);
   border-bottom: 1px solid var(--p-line);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
   color: var(--p-muted);
 }
 
@@ -84,6 +84,16 @@
 .shot-bar-tag {
   margin-left: auto;
   white-space: nowrap;
+}
+
+.shot-open {
+  display: block;
+  cursor: zoom-in;
+}
+
+.shot-open:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: -2px;
 }
 
 .shot-frame img {

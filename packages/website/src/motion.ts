@@ -107,7 +107,12 @@ export function useMotionGate<T extends HTMLElement = HTMLElement>(): {
                 sync(inView);
               }
             },
-            { threshold: 0.1 },
+            // Threshold 0: the observed element is the whole page wrapper
+            // (Home is ~15,000px tall). A 0.1 ratio can never be reached in
+            // a normal window, so the gate stayed "paused" and the CSS
+            // pause rule forced `transform: none !important` on every
+            // chart bar, checkpoint and graph edge.
+            { threshold: 0 },
           )
         : null;
     observer?.observe(el);

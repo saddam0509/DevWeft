@@ -1853,13 +1853,14 @@ button.stat-tile-button {
 .tasks-table .task-title {
   width: 100%;
   max-width: 0; /* lets the ellipsis cell shrink inside a fixed-layout-free table */
+  min-width: 12rem; /* beats max-width: the title never collapses to "Wi…" on a narrow window */
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tasks-table .task-attempt { font-variant-numeric: tabular-nums; text-align: right; }
 @media (max-width: 720px) {
   .tasks-table td { white-space: normal; }
-  .tasks-table .task-title { width: 100%; max-width: none; overflow: visible; text-overflow: clip; }
+  .tasks-table .task-title { width: 100%; max-width: none; min-width: 0; overflow: visible; text-overflow: clip; }
   .tasks-table .task-attempt { text-align: left; }
 }
 
@@ -2451,6 +2452,32 @@ td .state-chip[class] {
 .gb-table th { white-space: nowrap; }
 .gb-table .task-id, .gb-table .gp-path, .gp-path { font: 12px/1.6 var(--font-mono); }
 .gp-path { color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* Projects: the Tasks cell is the total, then one unbreakable unit per state. */
+.projects-table th, .projects-table td { padding: 10px 6px; }
+.projects-table .project-tasks { min-width: 9.5rem; }
+@media (min-width: 1100px) {
+  .projects-table th, .projects-table td { padding: 10px; }
+  .projects-table .project-tasks { min-width: 13rem; }
+}
+/* Between the phone layout (<= 720px) and the wide table (>= 1100px) the
+   sidebar leaves ~500px, but seven columns need ~680px: Tasks, Registered and
+   the action sat behind a horizontal scroll. Each row is a card in that range,
+   so every cell stays visible. The header row stays for assistive tech. */
+@media (min-width: 721px) and (max-width: 1099px) {
+  .projects-table, .projects-table tbody, .projects-table tr, .projects-table td { display: block; width: 100%; }
+  .projects-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .projects-table tr { border: 1px solid var(--border-hairline); border-radius: var(--radius-sm); margin: 0.5rem 0; padding: 0.35rem 0.75rem; }
+  .projects-table td { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--space-2); padding: 6px 0; border: 0; text-align: left; }
+  .projects-table td::before { content: attr(data-label); color: var(--text-muted); font: 12px/1.6 var(--font-mono); }
+  .projects-table td { align-items: baseline; }
+  .projects-table td > * { grid-column: 2; }
+  .projects-table .project-tasks { min-width: 0; }
+  .projects-table .task-id button { justify-self: start; text-align: left; padding-left: 0; }
+}
+.project-tasks-total { display: block; }
+.project-tasks-units { display: block; line-height: 1.6; }
+.project-tasks-unit { white-space: nowrap; }
 
 .gb-empty { font-size: 13px; margin: var(--space-2) 0; }
 .gb-empty p { margin: 0 0 2px; }

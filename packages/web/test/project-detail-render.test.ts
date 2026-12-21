@@ -177,7 +177,7 @@ test('wiring: detail container, register reuse and toasts are connected', () => 
   assert.match(pages, /onOpenRegistration/);
   assert.match(pages, /onToast/);
   const view = readFileSync(new URL('../src/projects-view.ts', import.meta.url), 'utf8');
-  assert.match(view, /Register project/);
+  assert.match(view, /Open \/ register project/);
   assert.match(view, /onOpen/);
   const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
   assert.match(main, /onOpenRegistration/);

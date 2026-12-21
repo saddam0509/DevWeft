@@ -39,11 +39,21 @@ export interface NewTaskDialogProps {
    * `fields.specItemId` optionally names the `tasks.md` line.
    */
   changes?: readonly ChangeSummaryView[];
+  /**
+   * Own templates (custom-task-templates): save the fields as a new user
+   * template, or — when the picked template is the user's own — update or
+   * delete it. Bundled templates offer none of the update/delete controls.
+   */
+  onSaveTemplate?: () => void;
+  onUpdateTemplate?: () => void;
+  onDeleteTemplate?: () => void;
+  /** Confirmation line after a template write (role=status). */
+  notice?: string | null;
   onClose: () => void;
 }
 
 export function NewTaskDialog({
-  fields, templates, templateId, submitting, error, onFieldChange, onTemplateChange, onSubmit, onSaveDraft, changes, onClose,
+  fields, templates, templateId, submitting, error, onFieldChange, onTemplateChange, onSubmit, onSaveDraft, changes, onSaveTemplate, onUpdateTemplate, onDeleteTemplate, notice, onClose,
 }: NewTaskDialogProps): ReactElement {
   const field = (
     key: 'title' | 'objective' | 'acceptanceCriteria' | 'scopeIn' | 'scopeOut' | 'id',
@@ -73,6 +83,7 @@ export function NewTaskDialog({
     error
       ? h('p', { key: 'error', role: 'alert', className: 'new-task-error' }, error)
       : null,
+    notice ? h('p', { key: 'notice', role: 'status', className: 'sheet-subtitle' }, notice) : null,
     h(
       'div',
       { key: 'template', className: 'field' },
@@ -86,7 +97,7 @@ export function NewTaskDialog({
           onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onTemplateChange(e.target.value),
         },
         h('option', { value: '' }, 'Blank task'),
-        templates.map((t) => h('option', { key: t.id, value: t.id }, `${t.title} — ${t.description}`)),
+        templates.map((t) => h('option', { key: t.id, value: t.id }, `${t.title} — ${t.description}${t.source === 'user' ? ' (yours)' : ''}`)),
       ),
     ),
     // OpenSpec change picker (R-U03b): every new task names its
@@ -174,6 +185,23 @@ export function NewTaskDialog({
         'Cancel',
       ),
     ),
+    // Own templates: the fields above become a reusable template. The id is
+    // the title as a slug; the server refuses a clash with a bundled id.
+    onSaveTemplate || onUpdateTemplate || onDeleteTemplate
+      ? h(
+          'div',
+          { key: 'template-actions', className: 'new-task-actions', role: 'group', 'aria-label': 'Your templates' },
+          onSaveTemplate
+            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onSaveTemplate }, 'Save as template')
+            : null,
+          onUpdateTemplate
+            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onUpdateTemplate }, 'Update template')
+            : null,
+          onDeleteTemplate
+            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onDeleteTemplate }, 'Delete template')
+            : null,
+        )
+      : null,
   );
 }
 

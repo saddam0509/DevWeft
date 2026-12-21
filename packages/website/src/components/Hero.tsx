@@ -66,12 +66,11 @@ export function Hero() {
         </div>
         <img
           src={PRODUCT_ASSETS.dashboardDark}
-          alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"
+          alt="DevWeft Overview of a seeded demo project: 10 of 42 tasks verified, 4 running, 5 awaiting review, with blocked, failed and cancelled tasks listed below"
         />
         <figcaption>
-          DevWeft Overview — Captured from the current build on a local test project
-          whose tasks real agents ran. The recorded tour takes this slot when the
-          media pass lands.
+          DevWeft Overview — Captured from the current build on a seeded demo project
+          (synthetic tasks, no real agent runs). A guided walkthrough follows below.
         </figcaption>
       </figure>
     </section>

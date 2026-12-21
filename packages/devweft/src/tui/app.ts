@@ -2256,6 +2256,7 @@ export function renderTui(props: TuiAppProps, options?: {
   stdout?: import('node:stream').Writable | undefined;
   stdin?: import('node:stream').Readable | undefined;
   stderr?: import('node:stream').Writable | undefined;
+  incrementalRendering?: boolean | undefined;
 }): Instance {
   return render(React.createElement(TuiApp, props), {
     ...(options?.stdout ? { stdout: options.stdout } : {}),
@@ -2263,5 +2264,10 @@ export function renderTui(props: TuiAppProps, options?: {
     ...(options?.stderr ? { stderr: options.stderr } : {}),
     patchConsole: false,
     alternateScreen: true,
+    // The header clock changes once per second. Without incremental mode Ink
+    // repaints the whole frame (about 15 KB at 140x40) for that one line,
+    // forever, which also costs bandwidth over ssh. Opt-in: the output is then
+    // a diff, not a full frame.
+    ...(options?.incrementalRendering ? { incrementalRendering: true } : {}),
   });
 }

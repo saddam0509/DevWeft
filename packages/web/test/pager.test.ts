@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Pager, pagerPageLabel, pagerTotalPages, PAGER_PAGE_SIZES } from '../src/pager.ts';
+import { Pager, pagerPageLabel, pagerTotalLabel, pagerTotalPages, PAGER_PAGE_SIZES } from '../src/pager.ts';
 
 test('pager total pages and labels agree with the filtered total', () => {
   assert.deepEqual([...PAGER_PAGE_SIZES], [10, 25, 50]);
@@ -18,6 +18,15 @@ test('pager total pages and labels agree with the filtered total', () => {
   assert.equal(pagerPageLabel({ total: 87, page: 9, pageSize: 25 }), 'Page 4 of 4', 'past-end indicator clamps to the true last page');
 });
 
+test('pager total label says how many of the whole list are on this page', () => {
+  assert.equal(pagerTotalLabel({ total: 42, page: 0, pageSize: 25 }), '25 of 42 items');
+  assert.equal(pagerTotalLabel({ total: 42, page: 1, pageSize: 25 }), '17 of 42 items');
+  assert.equal(pagerTotalLabel({ total: 14, page: 0, pageSize: 25 }), '14 items', 'whole list on one page');
+  assert.equal(pagerTotalLabel({ total: 1, page: 0, pageSize: 25 }), '1 item');
+  assert.equal(pagerTotalLabel({ total: 0, page: 0, pageSize: 25 }), '0 items');
+  assert.equal(pagerTotalLabel({ total: 42, page: 9, pageSize: 25 }), '42 items', 'past-end page falls back to the total');
+});
+
 test('pager renders total, current page, size select and prev/next', () => {
   const html = renderToStaticMarkup(createElement(Pager, {
     total: 87,
@@ -26,7 +35,7 @@ test('pager renders total, current page, size select and prev/next', () => {
     onPageChange: () => {},
     onPageSizeChange: () => {},
   }));
-  assert.match(html, /87 items/);
+  assert.match(html, /25 of 87 items/);
   assert.match(html, /aria-current="page"[^>]*>Page 2 of 4</);
   assert.match(html, /<option value="10"/);
   assert.match(html, /<option value="25" selected/);

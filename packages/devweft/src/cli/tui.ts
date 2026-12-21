@@ -30,11 +30,8 @@ import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep,
 import type { LearningPathCatalogue } from '../learning/index.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
-import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines } from '../tui/pure.ts';
-import { recoveryLines } from '../tui/recovery.ts';
-import { architectureLines } from '../tui/architecture.ts';
-import { enableMouseMode, installMouseInputFilter } from '../tui/mouse-mode.ts';
-import type { TuiMouseEvent } from '../tui/mouse.ts';
+import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
+import type { TuiMouseEvent } from '../tui/pure.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -408,7 +405,7 @@ export async function runTuiBrowse(
   client: TuiApiClient,
   path: string | null,
 ): Promise<
-  | { ok: true; value: import('../tui/model.ts').TuiBrowseResult }
+  | { ok: true; value: import('../tui/pure.ts').TuiBrowseResult }
   | { ok: false; message: string }
 > {
   const qs = path !== null && path.trim() !== '' ? `?path=${encodeURIComponent(path)}` : '';
@@ -416,7 +413,7 @@ export async function runTuiBrowse(
   if (!res.ok) return { ok: false, message: res.message };
   const v = res.value ?? {};
   const str = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
-  const entries: import('../tui/model.ts').TuiBrowseEntry[] = [];
+  const entries: import('../tui/pure.ts').TuiBrowseEntry[] = [];
   if (Array.isArray(v.entries)) {
     for (const raw of v.entries as unknown[]) {
       if (raw === null || typeof raw !== 'object') continue;
@@ -796,6 +793,36 @@ const TASK_REFRESH_KINDS = new Set([
   'attempt-stalled', 'attempt-refused', 'review-queue', 'task-complete',
 ]);
 
+/** Window in which task-changing events share one list refresh per project. */
+const TASK_REFRESH_COALESCE_MS = 150;
+
+/**
+ * Coalesce task-list refreshes: the first request for a project in a window
+ * schedules ONE run; later requests in the same window ride on it. Timers
+ * are unref'd, so a pending refresh never keeps the process alive.
+ */
+export function createRefreshCoalescer(
+  windowMs: number,
+  isStopped: () => boolean = () => false,
+): { schedule: (projectId: string | null, run: (projectId: string | null) => void) => void; cancel: () => void } {
+  const timers = new Map<string | null, NodeJS.Timeout>();
+  return {
+    schedule: (projectId, run) => {
+      if (timers.has(projectId)) return;
+      const timer = setTimeout(() => {
+        timers.delete(projectId);
+        if (!isStopped()) run(projectId);
+      }, windowMs);
+      timer.unref();
+      timers.set(projectId, timer);
+    },
+    cancel: () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    },
+  };
+}
+
 /** Project id an event belongs to (payload first, then the top level). */
 function eventProjectId(event: Record<string, unknown>): string | null {
   const payload = (event.payload !== null && typeof event.payload === 'object')
@@ -1143,6 +1170,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
   const removeMouseInput = mouseMode.active
     ? installMouseInputFilter(process.stdin, (event) => { for (const listener of mouseListeners) listener(event); })
     : () => {};
+  // A replay of stored events (the stream starts at id 0) can carry
+  // thousands of task-changing events. One list request per event opens
+  // thousands of sockets at once and stalls start-up and quit. Coalesce:
+  // the first event of a window schedules ONE refresh per project; the
+  // rest of the window rides on it (it reads state after the last of them).
+  const refreshes = createRefreshCoalescer(TASK_REFRESH_COALESCE_MS, () => signal.aborted);
   const disableMouseOnExit = (): void => { mouseMode.disable(); };
   if (mouseMode.active) process.once('exit', disableMouseOnExit);
   try {
@@ -1179,7 +1212,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
               // CORRECTION 2 item 1: task-changing events re-read the touched
               // project's list, so the all-projects tree updates in place.
               const kind = typeof event.kind === 'string' ? event.kind : '';
-              if (TASK_REFRESH_KINDS.has(kind)) handlers.onRefresh?.(eventProjectId(event));
+              if (TASK_REFRESH_KINDS.has(kind) && handlers.onRefresh) refreshes.schedule(eventProjectId(event), handlers.onRefresh);
             },
           }).then((outcome) => {
             handlers.onStatus(outcome.interrupted ? 'unreachable' : 'connecting');
@@ -1399,7 +1432,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // scope (ADR-018); the approve/review/integrate controls are scoped
       // by it and the controller's admit() stays authoritative.
       scopes: ['local'],
-    });
+    }, { incrementalRendering: true });
     await instance.waitUntilExit();
     return EXIT_OK;
   } catch (err) {
@@ -1410,6 +1443,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
     return runDegraded(options, io, client);
   } finally {
     controller.abort();
+    refreshes.cancel();
     removeMouseInput();
     mouseMode.disable();
     process.removeListener('exit', disableMouseOnExit);

@@ -16,7 +16,7 @@ import {
   validateSlug,
 } from './index.ts';
 import { createIdeationSeam } from './seam.ts';
-import { harness } from '../controller/harness.ts';
+import { createController } from '../controller/index.ts';
 
 function cfg(overrides: Record<string, unknown> = {}) {
   return parseIdeationConfig({
@@ -180,7 +180,9 @@ test('task sync links created tasks to tasks.md and updates both sides instead o
   const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-tasksync-'));
   const root = join(dir, 'repo');
   const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
-  const h = harness({ projects: [{ id: 'p1', trainingConsent: true }] });
+  const store = openStore(join(dir, 'store.db'));
+  const controller = createController(store, { candidates: [], projects: [{ id: 'p1', trainingConsent: true }] });
+  const h = { store, controller, cleanup: () => store.close() };
   try {
     mkdirSync(root, { recursive: true });
     git('init', '-q', '-b', 'main');

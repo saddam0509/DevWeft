@@ -26,7 +26,8 @@ test('nine areas in DESIGN §06 order and labels (Learn after Knowledge, ADR-041
 test('every legacy section id resolves to its (area, tab)', () => {
   const expected: Record<SectionId, [string, string]> = {
     dashboard: ['Overview', 'Overview'],
-    projects: ['Projects', 'Projects'],
+    projects: ['Projects', 'All projects'],
+    idea: ['Projects', 'Idea & Spec'],
     tasks: ['Tasks & reviews', 'Tasks'],
     approvals: ['Tasks & reviews', 'Approvals'],
     agents: ['Agents', 'Workers'],
@@ -89,7 +90,9 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   const React = (await import('react')).default;
   const { AreaTabs } = await import('../src/nav.ts');
   const tabs = (current: SectionId) => render(React.createElement(AreaTabs, { current, onSelect: () => undefined }));
-  for (const single of ['dashboard', 'projects', 'logs'] as const) assert.equal(await tabs(single), '');
+  for (const single of ['dashboard', 'logs'] as const) assert.equal(await tabs(single), '');
+  const projectTabs = await tabs('projects');
+  assert.deepEqual([...projectTabs.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]!.replace('&amp;', '&')), ['All projects', 'Idea & Spec']);
   const html = await tabs('vault');
   assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Accounts', 'Models', 'Keys']);
   assert.match(html, /aria-current="page" tabindex="0">Keys</);

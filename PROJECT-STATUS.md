@@ -8,6 +8,7 @@
 
 **Latest (2026-12-21 — website visual review, refusal tests, Projects 760 px; OpenSpec `website-visual-review`):**
 - Website: the motion gate was stuck on "paused" on long pages, so charts drew flat (quota bars all 100%, checkpoint off its lane). Fixed (`threshold: 0`). Quota relay data corrected; orchestration graph is one even row; Geist and Geist Mono self-hosted for all text, buttons and code; app-frame bars, student storyboard, composer labels, gallery (30 rem columns, full-size links) and the planned terminal slot fixed. Nav label shows `&`.
+- Website, second pass: accent text moved to the readable link colour; reduced motion no longer empties the quota relay bars; two long lane labels shortened. 54 views (9 pages x 3 widths x 2 themes) checked.
 - Web UI: Projects table shows cards from 721 to 1099 px; Registered column visible at 760 px (seen in a browser).
 - Controller: refusal tests for socket-bind, untrusted executable, outer catch and `checkout-failed`; the last one also repeated each second and now dedupes (behaviour change: one event per lease, attempt and reason).
 - Checks (Linux): website tests 206 pass / 0 fail; website build ok; browser audit at 320/390/760/1280/1440 px in both themes: no overflow at 760 px or wider (320/390: only the student swipe track, by design).

@@ -250,3 +250,10 @@ test('M2: orchestration graph is one even row with the worker chips in one colum
   const workers = rows[2]!;
   assert.equal(chips[0], workers[0]! + (workers[2]! - 84) / 2, 'chips are centred under Workers');
 });
+
+test('quota relay lane labels fit the space right of the track (about 21 characters at 12px mono)', () => {
+  const src = readFileSync(new URL('../src/components/modules/QuotaRelay.tsx', import.meta.url), 'utf8');
+  const labels = [...src.matchAll(/state:\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/'([^']*)'/g)].map((x) => x[1]!));
+  assert.ok(labels.length >= 12);
+  for (const label of labels) assert.ok(label.length <= 21, `"${label}" is ${label.length} characters, too wide for the SVG edge`);
+});

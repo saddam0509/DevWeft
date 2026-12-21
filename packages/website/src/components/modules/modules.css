@@ -49,7 +49,7 @@
   padding: 0.125rem 0.5rem;
   border: 1px solid var(--p-accent);
   border-radius: var(--radius-control);
-  color: var(--p-accent);
+  color: var(--p-link);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -170,7 +170,7 @@
 }
 
 .student-story-numeral {
-  color: var(--p-accent);
+  color: var(--p-link);
   font-family: var(--font-mono);
   font-weight: 600;
 }
@@ -364,7 +364,7 @@
 .install-picker-copy-status {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  color: var(--p-accent);
+  color: var(--p-link);
   min-height: 1.25rem;
 }
 
@@ -452,7 +452,7 @@
   padding: 0.125rem 0.5rem;
   border: 1px solid var(--p-accent);
   border-radius: var(--radius-control);
-  color: var(--p-accent);
+  color: var(--p-link);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -521,7 +521,7 @@
 .learn-paths-status {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
-  color: var(--p-accent);
+  color: var(--p-link);
 }
 
 .learn-paths-outcome strong {
@@ -534,7 +534,7 @@
   padding: var(--space-2) var(--space-2) 0;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
-  color: var(--p-accent);
+  color: var(--p-link);
 }
 
 .apartment-demo-controls {
@@ -634,7 +634,7 @@
 .apartment-demo-score {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  color: var(--p-accent);
+  color: var(--p-link);
 }
 
 .apartment-demo-problems {
@@ -775,7 +775,7 @@
 .apartment-demo-done {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  color: var(--p-accent);
+  color: var(--p-link);
 }
 
 .apartment-demo-summary {
@@ -847,7 +847,7 @@
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--p-accent);
+  color: var(--p-link);
   background: var(--p-surface);
   border: 1px solid var(--p-accent);
   border-radius: var(--radius-control);
@@ -917,7 +917,7 @@
   padding: 0.125rem 0.5rem;
   border: 1px solid var(--p-accent);
   border-radius: var(--radius-control);
-  color: var(--p-accent);
+  color: var(--p-link);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1025,7 +1025,7 @@
 .tui-recording-label {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  color: var(--p-accent);
+  color: var(--p-link);
   margin: 0;
   max-width: 44rem;
 }

@@ -11,6 +11,7 @@
 - Root cause of the flat charts: `useMotionGate` observed the whole page wrapper at threshold 0.1; the pause CSS then forced `transform: none !important`. Threshold is now 0. Check this first if a chart looks flat again.
 - Fonts: Geist and Geist Mono in `packages/website/public/fonts` (OFL-1.1). Buttons, inputs and code inherit.
 - Charts: quota relay data in `QuotaRelay.tsx` (checkpoint x = 132 + fill × 3.4); graph geometry in `OrchestrationGraph.tsx`. Both pinned by `modules-m1m2.test.ts`.
+- Second pass: the motion-gate CSS skips `.quota-fill` and `.quota-checkpoint` (they hold data). Text colour must be `--p-link`, never `--p-accent`. A contrast script reports false positives for `.brand-wordmark-weft` (gradient text) and the light `.shot-bar-*` (translucent bar).
 - Web UI Projects table: cards from 721 to 1099 px (`packages/web/src/styles.css`).
 - Controller: refusal dedupe also covers `checkout-failed`; tests in `serve.test.ts` and `serve-dispatch-untrusted-repeat.test.ts`.
 - Local screenshots need Chromium with libs in `/tmp/libs`; not part of the repo.

@@ -260,7 +260,7 @@ test('1.3 reduced motion: every duration resolves to 0 and CSS kill-switch zeroe
     css,
     /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*transition:\s*none\s*!important[\s\S]*animation:\s*none\s*!important/,
   );
-  assert.match(css, /\[data-motion-gate="reduced"\] \* \{[^}]*animation-play-state:\s*paused/);
+  assert.match(css, /\[data-motion-gate="reduced"\] \*(?::not\([^)]*\))*\s*\{[^}]*animation-play-state:\s*paused/);
 });
 
 test('1.3 the page-wide gate observes with threshold 0 (Home is taller than 10 viewports)', () => {
@@ -284,4 +284,23 @@ test('1.3 in-view pause: hidden or off-screen motion pauses, visible resumes', (
   assert.match(motion, /visibilitychange/);
   assert.match(motion, /prefers-reduced-motion/);
   assert.match(motion, /disconnect\(\)/);
+});
+
+test('text never uses the accent button fill as its colour (contrast below 4.5:1 in dark)', () => {
+  const dir = new URL('../src/', import.meta.url);
+  const files = ['styles.css', 'components/modules/modules.css', 'components/ScreenshotGallery.css', 'components/GuidedWalkthrough.css'];
+  for (const file of files) {
+    const css = readFileSync(new URL(file, dir), 'utf8');
+    const bad = css.split('\n').filter((line) => /^\s*color:\s*var\(--p-accent\)/.test(line));
+    assert.deepEqual(bad, [], `${file} sets text colour from --p-accent; use --p-link`);
+  }
+});
+
+test('motion gates keep the quota relay data transforms (bars and checkpoint)', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  for (const gate of ['paused', 'reduced']) {
+    const rule = css.match(new RegExp(`\\[data-motion-gate="${gate}"\\] \\*([^{]*)\\{`));
+    assert.ok(rule, `${gate} rule exists`);
+    assert.match(rule![1]!, /:not\(\.quota-fill\):not\(\.quota-checkpoint\)/, `${gate} gate must not flatten the relay data`);
+  }
 });

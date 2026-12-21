@@ -188,6 +188,8 @@ dw task plan --project demo --id t1 --change demo --objective "Add a greeting" -
 dw logs --events -f                # follow live events
 ```
 
+Start from nothing instead: `dw project add demo /tmp/new-app --create` makes the folder, runs `git init` and an empty first commit, then registers it (the Web UI has the same "Start a new project here" box in Register project). Save your own task template with `dw templates add my-job --title … --description … --objective … --acceptance …`, then `dw task plan --project demo --id t2 --template my-job --change demo`. Register a provider or a custom agent CLI with `dw providers add <id> …` and `dw agents add <id> -- /abs/path/to/cli`. Stand-in proof of two parallel workers, the provider-limit pause and web/terminal parity: [docs/research/evidence/full-journey-2026-12-21/REPORT.md](docs/research/evidence/full-journey-2026-12-21/REPORT.md).
+
 The task stays `ready` until a runner is eligible: add one to `allowedRunners` with a reviewed overlay entry (runbook below).
 
 **First 10 minutes:** [docs/operations/FIRST-10-MINUTES.md](docs/operations/FIRST-10-MINUTES.md) walks a fresh clone from a scratch `DEVWEFT_HOME` through `dw serve`, the setup/discovery wizard and one safe fake-runner task — no paid model call needed. Open the web UI with the one-time link from `dw ui`; a reused link shows an expired page, so run `dw ui` again for a fresh one.

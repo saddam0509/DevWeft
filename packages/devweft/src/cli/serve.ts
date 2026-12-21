@@ -93,7 +93,9 @@ import { createIdeationSeam } from '../ideation/index.ts';
 import { buildReadiness } from '../readiness/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
-import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
+import {
+  createUserTemplate, getAnyTemplate, listAllTemplates, removeUserTemplate, updateUserTemplate,
+} from '../task-templates/index.ts';
 import { bundledRecipes, buildOverlayEntry, planRecipe, summarizeRecipe, validateRecipe } from '../recipes/index.ts';
 import type { Recipe, RecipePlan } from '../recipes/index.ts';
 import {
@@ -3113,9 +3115,15 @@ export class ServeHandler implements TaskCommandHandler {
   /** Stable task-templates seam for the API routes (M11-04): the pure
    * bundled catalogue reader; filling never reaches this seam. */
   taskTemplatesSeam(): TaskTemplatesSeam {
+    // Bundled templates first, then the user's file in the data root
+    // (custom-task-templates). Filling still never writes the store.
+    const file = join(this.dataRootPath, 'task-templates.json');
     return {
-      list: () => listBundledTemplates(),
-      get: (id: string) => getBundledTemplate(id),
+      list: () => listAllTemplates(file),
+      get: (id: string) => getAnyTemplate(file, id),
+      create: (body: unknown) => createUserTemplate(file, body),
+      update: (id: string, body: unknown) => updateUserTemplate(file, id, body),
+      remove: (id: string) => removeUserTemplate(file, id),
     };
   }
 
@@ -5370,6 +5378,18 @@ export class ServeHandler implements TaskCommandHandler {
     if (rawPath === '') return envelope(400, 'bad-request', 'repositoryPath is required');
     if (!isAbsolute(rawPath)) return envelope(400, 'bad-request', 'repositoryPath must be an absolute path');
     const resolved = resolve(rawPath);
+    const targetBranchRaw = stringField(body.targetBranch);
+    const targetBranch = targetBranchRaw.trim() === '' ? 'main' : targetBranchRaw;
+    if (this.store.getProject(id) !== null) {
+      return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
+    }
+    // Opt-in `create: true` (project-start-from-scratch): make the folder
+    // and a first commit so a new project can start from nothing. Without
+    // the flag every refusal below stays exactly as before.
+    if (body.create === true) {
+      const made = this.prepareNewRepository(resolved, targetBranch);
+      if (made !== null) return made;
+    }
     if (!existsSync(resolved)) return envelope(400, 'bad-request', `repository path does not exist: ${resolved}`);
     // Canonical form (M8-04 review prep): realpath resolves symlinks and
     // ".." segments, so registration never stores an alias that a later
@@ -5381,11 +5401,6 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(400, 'bad-request', `repository path does not exist: ${resolved}`);
     }
     if (!isGitWorkTree(canonical)) return envelope(400, 'bad-request', `repository path is not a git work tree: ${canonical}`);
-    const targetBranchRaw = stringField(body.targetBranch);
-    const targetBranch = targetBranchRaw.trim() === '' ? 'main' : targetBranchRaw;
-    if (this.store.getProject(id) !== null) {
-      return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
-    }
     let row;
     try {
       row = this.store.addProject({ id, repositoryPath: canonical, targetBranch });
@@ -5401,6 +5416,57 @@ export class ServeHandler implements TaskCommandHandler {
     // immediately after the 201 (best-effort; never fails registration).
     this.syncKnowledgeBestEffort(id, 'manual');
     return { status: 201, body: { project: row } };
+  }
+
+  /**
+   * Make a repository ready for registration (project-start-from-scratch,
+   * DW-009/DW-015): create a missing folder (its parent must exist), run
+   * `git init` in a folder that is not yet a work tree, and give a
+   * repository with no commit one empty first commit on the target branch
+   * so task worktrees can branch.
+   * Existing files are never added, moved or changed; a folder that is
+   * already a work tree is left alone. Argv-array git, no shell. Returns a
+   * refusal envelope, or `null` when the path is ready. A folder this call
+   * made is removed again if setup fails.
+   */
+  private prepareNewRepository(path: string, branch: string): TaskCommandResult | null {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch) || branch.includes('..') || branch.endsWith('/') || branch.endsWith('.lock')) {
+      return envelope(400, 'bad-request', `invalid target branch ${JSON.stringify(branch)}`);
+    }
+    let madeFolder = false;
+    if (existsSync(path)) {
+      if (!statSync(path).isDirectory()) return envelope(400, 'bad-request', `repository path is not a folder: ${path}`);
+    } else {
+      if (!existsSync(dirname(path))) return envelope(400, 'bad-request', `parent folder does not exist: ${dirname(path)}`);
+      try {
+        mkdirSync(path);
+        madeFolder = true;
+      } catch (err) {
+        return envelope(400, 'bad-request', `cannot create folder ${path}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    const git = (args: string[]): void => {
+      execFileSync('git', ['-C', path, ...args], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024 });
+    };
+    try {
+      const isTree = !madeFolder && isGitWorkTree(path);
+      if (!isTree) {
+        git(['init', '-q']);
+        git(['symbolic-ref', 'HEAD', `refs/heads/${branch}`]);
+      }
+      let hasCommit = true;
+      try { git(['rev-parse', '--verify', '-q', 'HEAD']); } catch { hasCommit = false; }
+      if (!hasCommit) {
+        git(['-c', 'user.name=DevWeft', '-c', 'user.email=devweft@localhost.invalid', 'commit', '--allow-empty', '-q', '-m', 'Start project']);
+      }
+    } catch (err) {
+      if (madeFolder) {
+        try { rmSync(path, { recursive: true, force: true }); } catch { /* best effort */ }
+      }
+      const detail = err instanceof Error ? err.message.split('\n')[0] : 'git failed';
+      return envelope(400, 'bad-request', `cannot start a repository in ${path}: ${detail}`);
+    }
+    return null;
   }
 
   /**

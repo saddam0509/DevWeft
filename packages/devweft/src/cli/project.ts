@@ -35,7 +35,8 @@ export interface ProjectCommandOptions {
 
 const PROJECT_USAGE =
   'Usage: devweft project add|list|remove … [options]\n' +
-  '  add                        <id> <repository-path> [--target-branch <branch>]\n' +
+  '  add                        <id> <repository-path> [--target-branch <branch>] [--create]\n' +
+  '                             --create makes the folder and a first commit when the path is new or not yet a repository\n' +
   '  list                       [--limit <1-100>] [--offset <n>]\n' +
   '  remove                     <id>\n';
 
@@ -77,6 +78,7 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
       allowPositionals: true,
       options: {
         'target-branch': { type: 'string' },
+        create: { type: 'boolean' },
         limit: { type: 'string' },
         offset: { type: 'string' },
         json: { type: 'boolean' },
@@ -130,6 +132,7 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
         id,
         repositoryPath,
         ...(targetBranch !== undefined && targetBranch !== '' ? { targetBranch } : {}),
+        ...(values.create === true ? { create: true } : {}),
       };
       const res = await client.request<{ project: ProjectView }>('POST', '/v1/projects', body);
       if (!res.ok) return fail(io, sub, res);

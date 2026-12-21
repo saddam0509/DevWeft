@@ -41,18 +41,28 @@ export interface AgentsCommandOptions {
 }
 
 export const AGENTS_USAGE =
-  'Usage: devweft agents list|enable|disable ... [--json]\n' +
+  'Usage: devweft agents list|add|remove|enable|disable ... [--json]\n' +
   '  list                  registered agent records (the same rows the hub shows)\n' +
+  '  add <id> [--name <n>] [--sandbox L0|L1|L2] -- <absolute-command> [args...]\n' +
+  '                        register a custom agent CLI (same checks as the web form)\n' +
+  '  remove <id>           delete an agent record\n' +
   '  enable|disable <id>   post the shared enable/disable route (local scope; enable needs a human principal)\n';
 
 export async function runAgentsCommand(options: AgentsCommandOptions, io: CliIo): Promise<number> {
   let parsed: ReturnType<typeof parseArgs>;
+  // `add` takes the agent command after `--`; split it off first so that
+  // the command's own flags are never read as devweft flags.
+  const dashIndex = options.args.indexOf('--');
+  const ownArgs = dashIndex === -1 ? options.args : options.args.slice(0, dashIndex);
+  const commandArgs = dashIndex === -1 ? [] : options.args.slice(dashIndex + 1);
   try {
     parsed = parseArgs({
-      args: options.args,
+      args: ownArgs,
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
+        name: { type: 'string' },
+        sandbox: { type: 'string' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -65,8 +75,10 @@ export async function runAgentsCommand(options: AgentsCommandOptions, io: CliIo)
   const [sub, id] = positionals;
   const isList = sub === 'list' && positionals.length === 1;
   const isStateChange = (sub === 'enable' || sub === 'disable') && id !== undefined && id !== '' && positionals.length === 2;
-  if (!isList && !isStateChange) {
-    io.stderr(`${AGENTS_USAGE}devweft agents: expected "agents list" or "agents enable|disable <id>"\n`);
+  const isAdd = sub === 'add' && id !== undefined && id !== '' && positionals.length === 2 && commandArgs.length > 0;
+  const isRemove = sub === 'remove' && id !== undefined && id !== '' && positionals.length === 2;
+  if (!isList && !isStateChange && !isAdd && !isRemove) {
+    io.stderr(`${AGENTS_USAGE}devweft agents: expected "agents list", "agents add <id> -- <command>", "agents remove <id>" or "agents enable|disable <id>"\n`);
     return EXIT_USAGE;
   }
 
@@ -95,7 +107,7 @@ export async function runAgentsCommand(options: AgentsCommandOptions, io: CliIo)
     if (options.json) {
       io.stdout(`${jsonLine({ agents: rows })}\n`);
     } else if (rows.length === 0) {
-      io.stdout('no registered agents (discovered agents seed on serve start)\n');
+      io.stdout('no registered agents (discovered agents seed on serve start; add your own: devweft agents add <id> -- <command>)\n');
     } else {
       for (const r of rows) {
         const state = r.enabled ? 'enabled' : 'disabled';
@@ -106,6 +118,39 @@ export async function runAgentsCommand(options: AgentsCommandOptions, io: CliIo)
       }
       io.stdout(`${showingLine(rows.length, res.value.total)}\n`);
     }
+    return EXIT_OK;
+  }
+
+  if (isAdd) {
+    const addBody: Record<string, unknown> = {
+      id,
+      kind: 'custom-cli',
+      command: commandArgs,
+      sandboxLevel: typeof parsed.values.sandbox === 'string' ? parsed.values.sandbox : 'L1',
+      ...(typeof parsed.values.name === 'string' ? { displayName: parsed.values.name } : {}),
+    };
+    const res = await client.request<{ agent: AgentListRecord }>('POST', '/v1/agents', addBody);
+    if (!res.ok) {
+      io.stderr(`devweft agents: ${sanitize(res.message)}\n`);
+      return res.exitCode;
+    }
+    const a = res.value.agent;
+    if (options.json) io.stdout(`${jsonLine(a)}\n`);
+    else {
+      io.stdout(`registered ${sanitize(a.id)}  ${sanitize(a.kind)}  ${a.enabled ? 'enabled' : 'disabled'}\n`);
+      io.stdout(`next: devweft agents enable ${sanitize(a.id)}\n`);
+    }
+    return EXIT_OK;
+  }
+
+  if (isRemove) {
+    const res = await client.request<unknown>('DELETE', `/v1/agents/${encodeURIComponent(id as string)}`);
+    if (!res.ok) {
+      io.stderr(`devweft agents: ${sanitize(res.message)}\n`);
+      return res.exitCode;
+    }
+    if (options.json) io.stdout(`${jsonLine({ removed: id })}\n`);
+    else io.stdout(`removed ${sanitize(id as string)}\n`);
     return EXIT_OK;
   }
 

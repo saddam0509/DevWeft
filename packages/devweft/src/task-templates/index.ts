@@ -112,3 +112,6 @@ export function fillTemplate(id: string, overrides: TemplateOverrides): FilledTe
 export function templateIds(templates: readonly TaskTemplate[]): string[] {
   return templates.map((t) => t.id);
 }
+
+// Owner-written templates (custom-task-templates); the bundled ones above stay read-only.
+export * from './user.ts';

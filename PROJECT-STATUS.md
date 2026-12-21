@@ -394,3 +394,10 @@ Priority-recovery review passed 131 watchdog tests, including isolated planner a
 - Focused test `packages/devweft/src/ideation/ideation.test.ts` covers task creation/linking, title update, and a committed checkbox update from task status.
 - Follow-up: when a freshly linked change has matching checkboxes, the sync response reports `sync.status: "linked"` with a message and created/updated counts instead of `noop`; the focused test now asserts this first result. Living spec updated and change archived.
 - Live Web UI recheck (Windows Chromium, fresh home, disposable repo, mock OpenAI): Idea & Spec chat, Draft OpenSpec, commit, and Validate & Sync Tasks showed "Created 3 linked controller tasks. Task sync: linked (checkboxes already matched)." and created `web-idea2-1-1`..`1-3` linked to change `web-idea2`; no console errors. Fixed awkward wording that always printed `updated 0` and repeated "linked"; counts now list only non-zero parts and the linked label states that checkboxes already matched.
+
+### 2026-12-21 three functional gaps closed (branch task/gaps-providers-scratch-templates)
+
+- `providers add|remove`, `agents add|remove` (change `cli-register-provider-agent`); `project add --create` and the web "Start a new project here" box (change `project-start-from-scratch`); owner task templates through `devweft templates`, the HTTP routes and the New task dialog (change `custom-task-templates`). All three archived; `openspec validate --all --strict` 73/73.
+- New real-`serve` tests with a stand-in agent: `cli/journey-e2e.test.ts` (scratch project, owner template, two parallel workers, a later task, web/CLI parity) and `cli/limit-fallback-e2e.test.ts` (provider limit line pauses the account). Report: `docs/research/evidence/full-journey-2026-12-21/REPORT.md`.
+- Not checked: real agent CLIs and keys, Windows/macOS, the new web controls in a browser. Graphify not installed.
+

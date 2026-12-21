@@ -1,5 +1,11 @@
 # DevWeft — session handover
 
+## 2026-12-21 — gaps: provider/agent add, start from scratch, own templates
+- Branch `task/gaps-providers-scratch-templates`; three OpenSpec changes archived (`cli-register-provider-agent`, `project-start-from-scratch`, `custom-task-templates`).
+- User templates live in `<dataRoot>/task-templates.json` (`task-templates/user.ts`, re-exported by `task-templates/index.ts` because the boundary check forbids deeper imports). Bundled ids stay read-only (409).
+- Stand-in E2E: `cli/journey-e2e.test.ts`, `cli/limit-fallback-e2e.test.ts`. Evidence: `docs/research/evidence/full-journey-2026-12-21/REPORT.md`.
+- Open: look at the new web controls in a browser; real agent CLIs; Windows/macOS. `execution.test.ts` zombie test fails only in this sandbox. Graphify not installed.
+
 ## 2026-12-21 — owner answers: boundaries, pager label, Projects tab
 - Change `openspec/changes/module-boundary-and-paging-labels/`. Boundary check now passes. Pager says "N of TOTAL items". First Projects tab is "All projects".
 - Fixed: `logs -f resumes after controller restart` failed because the test slept a fixed 1.2 s before reading; now it waits up to 15 s for the first event. Open: ideation task-sync tests need a git identity in the sandbox.

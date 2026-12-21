@@ -135,7 +135,7 @@ test('providers usage errors exit 2 before connecting', async () => {
       const cap = ioFor(home);
       const code = await runProvidersCommand({ roots: rootsFor(home), args, json: false, client }, cap.io);
       assert.equal(code, EXIT_USAGE, `args ${JSON.stringify(args)}: ${cap.err.join('')}`);
-      assert.match(cap.err.join(''), /Usage: devweft providers list\|enable\|disable\|test/);
+      assert.match(cap.err.join(''), /Usage: devweft providers list\|add\|remove\|enable\|disable\|test/);
     }
     assert.equal(calls.length, 0, 'no request issued for usage errors');
   });
@@ -200,5 +200,70 @@ test('providers enable/disable post once; refusal prints the server detail', asy
       { method: 'POST', path: '/v1/providers/acme/disable' },
       { method: 'POST', path: '/v1/providers/acme/enable' },
     ]);
+  });
+});
+
+// `providers add|remove` (cli-register-provider-agent): the CLI posts the
+// same body as the web form and leaves every check to the controller.
+test('providers add posts the web-form body; --model repeats; kind defaults from --base-url', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const client: ProvidersApiClient = {
+      async request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>> {
+        calls.push({ method, path, body });
+        return { ok: true, value: { provider: { id: 'acme', kind: 'custom', displayName: null, enabled: false, createdAt: 1, updatedAt: 1 } } as T };
+      },
+    };
+    const cap = ioFor(home);
+    const code = await runProvidersCommand({
+      roots: rootsFor(home),
+      args: ['add', 'acme', '--base-url', 'https://api.acme.example/v1', '--key', 'acme-key', '--model', 'a-1', '--model', 'a-2', '--name', 'Acme'],
+      json: false,
+      client,
+    }, cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(calls, [{
+      method: 'POST',
+      path: '/v1/providers',
+      body: { id: 'acme', kind: 'custom', displayName: 'Acme', baseUrl: 'https://api.acme.example/v1', keyId: 'acme-key', models: ['a-1', 'a-2'] },
+    }]);
+    assert.match(cap.out.join(''), /registered acme\s+custom\s+disabled/);
+    assert.match(cap.out.join(''), /providers enable acme/);
+  });
+});
+
+test('providers add without --base-url or --kind registers a known provider; a controller refusal prints verbatim', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ body?: unknown }> = [];
+    const client: ProvidersApiClient = {
+      async request<T>(_m: string, _p: string, body?: unknown): Promise<ClientOutcome<T>> {
+        calls.push({ body });
+        return { ok: false, exitCode: EXIT_FAILURE, message: 'custom provider needs baseUrl' } as ClientOutcome<T>;
+      },
+    };
+    const cap = ioFor(home);
+    const code = await runProvidersCommand({ roots: rootsFor(home), args: ['add', 'openai'], json: false, client }, cap.io);
+    assert.equal(code, EXIT_FAILURE);
+    assert.deepEqual(calls[0]?.body, { id: 'openai', kind: 'known' });
+    assert.match(cap.err.join(''), /custom provider needs baseUrl/);
+  });
+});
+
+test('providers add without an id is a usage error before any request; remove sends DELETE', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ method: string; path: string }> = [];
+    const client: ProvidersApiClient = {
+      async request<T>(method: string, path: string): Promise<ClientOutcome<T>> {
+        calls.push({ method, path });
+        return { ok: true, value: {} as T };
+      },
+    };
+    const bad = ioFor(home);
+    assert.equal(await runProvidersCommand({ roots: rootsFor(home), args: ['add'], json: false, client }, bad.io), EXIT_USAGE);
+    assert.deepEqual(calls, []);
+    const cap = ioFor(home);
+    assert.equal(await runProvidersCommand({ roots: rootsFor(home), args: ['remove', 'acme'], json: false, client }, cap.io), EXIT_OK);
+    assert.deepEqual(calls, [{ method: 'DELETE', path: '/v1/providers/acme' }]);
+    assert.match(cap.out.join(''), /removed acme/);
   });
 });

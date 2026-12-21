@@ -19,6 +19,15 @@ untracked files git would not ignore) are listed; secret-looking files such
 as `.env` or private keys are never previewed, even if committed; and if many
 files are not yet in git, a gentle hint appears — informational only.
 
+### Starting a project from nothing
+
+You do not need a repository first. Tick **Start a new project here** in the
+Web UI Register project box, or run `devweft project add <id> <path> --create`.
+DevWeft makes the folder if it is missing (the parent folder must exist), runs
+`git init` if the folder is not yet a git work tree, and makes one empty first
+commit if there is none. It never adds, moves or changes existing files, and
+`--create` is off unless you ask for it.
+
 ## 2. An OpenSpec "change" is one planned piece of work
 
 Inside your project, planning lives in an `openspec/` folder:
@@ -97,6 +106,16 @@ change folder first (coming in Phase U). Every new task must name a change
 (coming in Phase U); older tasks show a warning, "this task belongs to no
 OpenSpec change", until a one-time `devweft spec link` (coming in Phase U)
 attaches each to a change.
+
+### Your own task templates
+
+Four templates ship with DevWeft (`bugfix`, `feature`, `docs`, `investigate`);
+they are read-only. Make your own in the New task dialog (**Save as template**,
+then **Update template** or **Delete template**), or on the command line:
+`devweft templates list|show|add|update|remove`. Your templates are stored in
+`task-templates.json` in the DevWeft data folder (owner-only file, at most 100
+templates). Use one with `devweft task plan --template <id>`; explicit flags
+win over the template text.
 
 ## 5. Keeping the checklist and the work in sync
 

@@ -195,6 +195,14 @@ export interface RecipesSeam {
 export interface TaskTemplatesSeam {
   list(): unknown;
   get(id: string): unknown;
+  /**
+   * User templates (custom-task-templates). Optional: a seam without them
+   * answers 501 on the write routes. Failures throw an Error with a `code`
+   * of `invalid`, `conflict`, `read-only` or `not-found`.
+   */
+  create?(body: unknown): unknown;
+  update?(id: string, body: unknown): unknown;
+  remove?(id: string): void;
 }
 
 /**
@@ -689,7 +697,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'readiness';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness';
 }
 
 const ROUTES: readonly Route[] = [
@@ -995,6 +1003,10 @@ const ROUTES: readonly Route[] = [
   // the bundled list regardless).
   { method: 'GET', segments: ['v1', 'task-templates'], scope: 'read', kind: 'task-templates-list' },
   { method: 'GET', segments: ['v1', 'task-templates', ':id'], scope: 'read', kind: 'task-templates-get' },
+  // custom-task-templates (DW-009, DW-021): user templates; local scope.
+  { method: 'POST', segments: ['v1', 'task-templates'], scope: 'local', kind: 'task-templates-write' },
+  { method: 'PUT', segments: ['v1', 'task-templates', ':id'], scope: 'local', kind: 'task-templates-write' },
+  { method: 'DELETE', segments: ['v1', 'task-templates', ':id'], scope: 'local', kind: 'task-templates-write' },
   // OpenSpec change metadata + explicit sync (R-U03b, DW-003/DW-004/DW-024;
   // ADR-018/036): the list is read scope and served from the injected
   // spec-sync seam (metadata read from the project tree); the sync is a
@@ -4235,6 +4247,49 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, paginate(internals.taskTemplates.list(), page.limit, page.offset), redactor);
             } catch {
               writeEnvelope(res, 503, 'task-templates-unavailable', 'task templates view unavailable', redactor);
+            }
+            return;
+          }
+          case 'task-templates-write': {
+            // User templates (custom-task-templates; DW-009, DW-021): local
+            // scope, admission already ran. One audit event per change. A
+            // bundled id is read-only. Nothing here makes or readies a task.
+            const seam = internals.taskTemplates;
+            const op = method === 'POST' ? seam?.create : method === 'PUT' ? seam?.update : seam?.remove;
+            if (!seam || !op) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const templateId = method === 'POST' ? '' : decodeURIComponent(params.id as string);
+            let tplBody: unknown;
+            if (method !== 'DELETE') {
+              const parsedBody = await readJsonObjectBody(req);
+              if (!parsedBody.ok) {
+                writeEnvelope(res, 400, 'bad-request', 'request body must be a JSON object', redactor);
+                return;
+              }
+              tplBody = parsedBody.value;
+            }
+            try {
+              let result: unknown;
+              if (method === 'POST') result = seam.create?.(tplBody);
+              else if (method === 'PUT') result = seam.update?.(templateId, tplBody);
+              else seam.remove?.(templateId);
+              const savedId = method === 'DELETE' ? templateId : String((result as { id?: unknown } | undefined)?.id ?? templateId);
+              internals.store.appendEvent({
+                kind: method === 'POST' ? 'task-template-created' : method === 'PUT' ? 'task-template-updated' : 'task-template-removed',
+                actor: principal.id,
+                payload: { id: savedId },
+              });
+              if (method === 'DELETE') writeJson(res, 200, { removed: savedId }, redactor);
+              else writeJson(res, method === 'POST' ? 201 : 200, { template: result }, redactor);
+            } catch (err) {
+              const code = (err as { code?: unknown } | null)?.code;
+              const message = err instanceof Error ? err.message : 'task template change failed';
+              if (code === 'invalid') writeEnvelope(res, 400, 'bad-request', message, redactor);
+              else if (code === 'not-found') writeEnvelope(res, 404, 'not-found', message, redactor);
+              else if (code === 'conflict' || code === 'read-only') writeEnvelope(res, 409, code === 'conflict' ? 'template-conflict' : 'template-read-only', message, redactor);
+              else writeEnvelope(res, 503, 'task-templates-unavailable', 'task templates unavailable', redactor);
             }
             return;
           }

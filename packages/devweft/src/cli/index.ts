@@ -49,6 +49,7 @@ import { DEFAULT_MISSION_PACKS_DIR, ensureBundledMissionPacks } from './missions
 import { runRemoteAccessCommand } from './remote-access.ts';
 import { runSetupCommand, SETUP_USAGE } from './setup.ts';
 import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
+import { runTemplatesCommand, TEMPLATES_USAGE } from './templates.ts';
 import { runAgentsCommand, AGENTS_USAGE } from './agents.ts';
 import { runMcpStdio } from '../mcp/index.ts';
 
@@ -96,7 +97,7 @@ Commands:
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
-  project add|list|remove <args> register, list and remove projects (M8-04)
+  project add|list|remove <args> register (--create starts a new repo), list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
   backup create [<file>]|verify <file>|restore <file> [--force]|snapshots|prune --keep <n>|rehearse|recover [--yes]
                              back up, verify, restore; list/prune pre-migration snapshots; rehearse an upgrade; recover from a snapshot
@@ -134,8 +135,9 @@ Commands:
   about --licences           third-party notices (name, version, licence)
   setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
   setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
-  providers list|enable|disable|test <args>  registered providers + one-call connection test (M9-03, R-U02b)
-  agents list|enable|disable <args>          registered agents (R-U02b)
+  providers list|add|remove|enable|disable|test <args> registered providers + one-call connection test (M9-03, R-U02b)
+  agents list|add|remove|enable|disable <args>        registered agents (R-U02b)
+  templates list|show|add|update|remove <args>        task templates: bundled and your own
   version
   help
 
@@ -199,6 +201,7 @@ const COMMAND_USAGE: Record<string, string> = {
   tui: 'Usage: devweft tui [--project <id>]\n  Bounded live view (a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0).',
   setup: SETUP_USAGE.trimEnd(),
   providers: PROVIDERS_USAGE.trimEnd(),
+  templates: TEMPLATES_USAGE.trimEnd(),
   agents: AGENTS_USAGE.trimEnd(),
 };
 
@@ -757,6 +760,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const code = await runProvidersCommand({ roots, args, json, host, port }, io);
       return { code };
     }
+    case 'templates': {
+      // Loopback client only (custom-task-templates): the controller owns
+      // the user-template file and every rule about it.
+      const code = await runTemplatesCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
     case 'agents': {
       // Loopback client only (ADR-017/018; R-U02b): the same registry
       // routes the hub/TUI consume; never a direct store read.
@@ -1097,7 +1106,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
     const client = asClient(clientOrCode);
     if (!client) return clientOrCode as number;
     // M11-04: `--template <id>` pre-fills scaffold fields from the
-    // bundled catalogue (GET /v1/task-templates/:id); explicit flags
+    // catalogue, bundled or the owner's (GET /v1/task-templates/:id); explicit flags
     // win over the scaffold. An unknown id is refused here, before
     // any create is sent. `--id` stays required (no silent ids).
     let scaffold: { title?: string; objective?: string; acceptanceCriteria?: string; scopeIn?: string; scopeOut?: string } | undefined;

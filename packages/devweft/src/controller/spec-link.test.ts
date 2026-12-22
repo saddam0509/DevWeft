@@ -295,3 +295,22 @@ test('createTask refuses a specItemId outside the dotted-decimal grammar (R-U03b
     cleanup();
   }
 });
+
+test('retry and request-changes follow-ups keep the OpenSpec link of the task they replace', () => {
+  const { h, root, cleanup } = linkedHarness();
+  try {
+    const row = h.controller.createTask(completeTaskInput('t-1', { changeName: 'alpha', title: 'Linked' }));
+    h.controller.transition('t-1', 'ready', { actor: 'test' });
+    h.controller.transition('t-1', 'leased', { actor: 'test' });
+    h.controller.transition('t-1', 'running', { actor: 'test' });
+    h.controller.transition('t-1', 'awaiting-review', { actor: 'test' });
+    const { followUp } = h.controller.requestChanges('t-1', 'test', 'tighten the tests');
+    assert.equal(followUp.changeName, 'alpha');
+    assert.equal(followUp.specItemId, row.specItemId);
+    // The follow-up must not append a second tasks.md line for the same work.
+    const lines = integrationTasks(root, 'alpha').split('\n').filter((l) => l.includes('Linked'));
+    assert.equal(lines.length, 1, `one tasks.md line, got:\n${lines.join('\n')}`);
+  } finally {
+    cleanup();
+  }
+});

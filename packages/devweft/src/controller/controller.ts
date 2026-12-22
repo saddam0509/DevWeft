@@ -1293,6 +1293,9 @@ export function createController(store: Store, options: ControllerOptions = {}):
       minContext: orig.minContext ?? null,
       requireReasoning: orig.requireReasoning ?? null,
       retryOf: orig.id,
+      // Same work item: keep the spec link (no new tasks.md line) so completion ticks it.
+      changeName: orig.changeName ?? null,
+      specItemId: orig.specItemId ?? null,
     });
     for (const dep of deps) {
       store.addTaskDep({ projectId: orig.projectId, taskId: newId, dependsOnTaskId: dep });

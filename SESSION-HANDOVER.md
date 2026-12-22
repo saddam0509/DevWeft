@@ -1,9 +1,16 @@
 # DevWeft — session handover
 
+## 2026-12-22 (afternoon) — worker reviews; provider failover repaired
+- Integrated: R-V02 TUI palette under a real PTY (`0c83fe2`; incremental rendering removed, so R-V07 must cut idle CPU another way); R-V03 coverage map (`20fd7fa`; one invented citation removed; 12 gap waves proposed, not yet opened).
+- In review/correction: R-V06 first-run CLI (five corrections sent: SEA commit stamp not working, `stop` safety, `--kind` default, loopback message, keep cursor-agent; REVIEW `bd581fc8` released until it reports). R-V05 recipe path (spec deltas invalid; told to fix the files). Running: R-V01, R-V04, R-V07.
+- Provider outage root cause: OmniRoute `coding-free-fallback` had every target locked out except Groq qwen3.8-27b (free ITPM 7000, worker requests 30-60k → 413); the `model-failover` plugin ignored compaction failures and non-retried errors. Owner approved 2026-12-22: plugin fixed (compaction/step failures, per-request model record, per-session re-prompt, restore after 10-min cooldown; backups `*.bak-devweft-20261222`); workers may run on FreeLLMAPI/DSH/"(Free)" fallbacks; watchdog treats 413/429/quota as transient (`47f50a7`) and no longer counts a duplicate-refused nudge (`68e4ec1`); multi-claim finding (`d22121d`).
+- Owner action open: remove Groq from the OmniRoute combo in the dashboard (API needs login; not done by me).
+- Dispatch entries for R-V04 and R-V05 are `escalated` (recoveries spent on the outage): supervise them by hand; not owner items.
+- Demo controllers 1651343 and 2704603 were stopped on owner request (12-22).
+
 ## 2026-12-22 (later) — acceptance run in progress
 - Read PROJECT-STATUS "acceptance programme started" block first. Live install at `~/.local/opt/devweft`; controller started by `devweft start` (stop: SIGTERM the pid in `~/.local/share/devweft/livedata.json` until R-V06 adds `devweft stop`). Project `alpha` at `~/devweft-acceptance/alpha`, task `t1` stuck `ready` until R-V05 lands; `allowedRunners` was set by hand to `omniroute/coding-free-fallback` (revert after R-V05 if the fix makes it automatic).
 - Next on each worker finish: review diff, rerun checks, integrate, rebuild SEA (`node scripts/sea.ts --node ~/.nvm/versions/node/v26.15.0/bin/node`), install as a new release + relink, re-run the affected scenarios, update docs/acceptance/RESULTS.md. Create R-V07 worktree from foundation after REVIEW R-V02 and `dispatch add` it.
-- Not mine, left running: demo controllers pid 1651343 (OpenCode backup, /tmp/opencode/dw-demo-home) and 2704603 (Grok, devweft-review demo home) — ask the owner before stopping.
 
 ## 2026-12-22 — Claude takes the lease (epoch 19); recheck of the 12-16..12-21 work
 - Lease: handover from OpenCode backup `b0d52d27` after its hold expired; `architect` `92f67aac` epoch 19, instructions matched. Failover order unchanged (Claude → Codex → Grok → Gemini → OpenCode).

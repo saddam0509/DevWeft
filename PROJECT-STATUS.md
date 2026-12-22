@@ -1,6 +1,12 @@
 # DevWeft — project status
 
-**Latest (2026-12-22 later — acceptance programme started, Claude epoch 19):**
+**Latest (2026-12-22 afternoon — reviews and provider failover):**
+- **Integrated:** R-V02 TUI palette under real PTY (`0c83fe2`), R-V03 coverage map (`20fd7fa`: 27 covered / 20 partial / 13 none of 60 W scenarios).
+- **Workers:** R-V01, R-V04, R-V07 running; R-V05 and R-V06 back for corrections.
+- **Ops fixes:** watchdog multi-claim (`d22121d`), provider errors transient + "(Free)" fallbacks (`47f50a7`), duplicate nudge not counted (`68e4ec1`); OpenCode `model-failover` plugin repaired (owner-approved, outside the repo).
+- **Owner action:** remove Groq from OmniRoute `coding-free-fallback` (dashboard).
+
+**Earlier (2026-12-22 later — acceptance programme started, Claude epoch 19):**
 - **Owner mandate:** install DevWeft here and prove real-life use (providers, new/existing projects, parallel workers, continuous development, failover, quota continuation); then rebuild the website myself with real captures. Catalogue: [docs/acceptance/SCENARIO-CATALOGUE.md](docs/acceptance/SCENARIO-CATALOGUE.md) (89 scenarios), ledger [docs/acceptance/RESULTS.md](docs/acceptance/RESULTS.md).
 - **Installed:** SEA at `~/.local/opt/devweft/releases/devweft-0.1.0-819ee0b-fix1` (built from 248d3b0 tree), `~/.local/bin/devweft` → it; previous review binary kept; data roots backed up to `~/DevWeft-local-artifacts/pre-install-2026-12-22/`. Store upgraded v19→v30 with verified snapshot. Controller running from `devweft start`.
 - **Fixed by architect:** `248d3b0` — `devweft start` in a SEA spawned `<binary> serve` (A04).

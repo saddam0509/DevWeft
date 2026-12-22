@@ -1,0 +1,85 @@
+/* DevWeft brand on Starlight. Values come from brand.tokens.json (DESIGN.md v1.0). */
+@font-face { font-family: Geist; src: url('../fonts/geist-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Geist; src: url('../fonts/geist-latin-ext-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Geist Mono'; src: url('../fonts/geist-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF, U+2212; }
+@font-face { font-family: 'Geist Mono'; src: url('../fonts/geist-mono-latin-ext-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02AF, U+1E00-1EFF; }
+
+:root {
+  --sl-font: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sl-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Dark (default) */
+  --sl-color-accent-low: #142650;
+  --sl-color-accent: #2563eb;
+  --sl-color-accent-high: #80b2ff;
+  --sl-color-white: #f1f5ff;
+  --sl-color-gray-1: #dce4f3;
+  --sl-color-gray-2: #a9b7d0;
+  --sl-color-gray-3: #8597b5;
+  --sl-color-gray-4: #6e82a3;
+  --sl-color-gray-5: #2a3852;
+  --sl-color-gray-6: #111a2c;
+  --sl-color-black: #090e1c;
+
+  --dw-teal: #14b8a6;
+  --dw-violet: #8b5cf6;
+  --dw-cyan: #22d3ee;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dce6fb;
+  --sl-color-accent: #2458cc;
+  --sl-color-accent-high: #1d4ed8;
+  --sl-color-white: #101b30;
+  --sl-color-gray-1: #1c2b45;
+  --sl-color-gray-2: #46566f;
+  --sl-color-gray-3: #586a83;
+  --sl-color-gray-4: #64748b;
+  --sl-color-gray-5: #cfd8e8;
+  --sl-color-gray-6: #eaf0fa;
+  --sl-color-gray-7: #f5f7fc;
+  --sl-color-black: #ffffff;
+}
+
+/* ---- Home page ---- */
+.hero .tagline { max-width: 40rem; margin-inline: auto; }
+.dw-status {
+  display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; justify-content: center;
+  font-size: var(--sl-text-sm); color: var(--sl-color-gray-2);
+  border: 1px solid var(--sl-color-gray-5); border-radius: 999px; padding: 0.3rem 0.9rem;
+}
+.dw-status strong { color: var(--sl-color-white); font-weight: 600; }
+.dw-center { text-align: center; }
+
+.dw-shot {
+  margin: 1.5rem 0 0;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: #090e1c;
+  box-shadow: 0 1.5rem 4rem -1.5rem rgb(37 99 235 / 0.35);
+}
+.dw-shot img { display: block; width: 100%; height: auto; margin: 0; }
+.dw-shot figcaption, .dw-caption {
+  font-size: var(--sl-text-sm); color: var(--sl-color-gray-3);
+  padding: 0.6rem 0.9rem; border-top: 1px solid var(--sl-color-gray-5); background: var(--sl-color-gray-6);
+}
+
+.dw-split { display: grid; gap: 2rem; align-items: center; margin-top: 3rem; }
+@media (min-width: 50rem) {
+  .dw-split { grid-template-columns: 1fr 1fr; }
+  .dw-split.narrow-media { grid-template-columns: 3fr 2fr; }
+  .dw-split.reverse > :first-child { order: 2; }
+}
+.dw-split h2 { margin-top: 0; }
+.dw-split .dw-shot { margin: 0; }
+.dw-shot.tall { max-height: 30rem; max-width: 29rem; }
+.dw-shot.tall img { object-fit: cover; object-position: top; max-height: 30rem; }
+
+.dw-section { margin-top: 4rem; }
+.dw-section > h2:first-child { margin-top: 0; }
+
+.dw-cmd { font-family: var(--sl-font-mono); }
+
+/* Keep long command lines readable on phones. */
+.sl-markdown-content pre { white-space: pre; }

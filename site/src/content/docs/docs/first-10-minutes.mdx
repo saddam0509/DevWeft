@@ -1,0 +1,79 @@
+---
+title: Your first 10 minutes
+description: Try DevWeft on a scratch project without touching your real data or calling a paid model.
+---
+
+import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Image } from 'astro:assets';
+import setup from '../../../assets/setup-detect.png';
+
+This walkthrough uses a throwaway data folder and a throwaway Git repository. Nothing here touches your real projects, and nothing calls a paid model.
+
+It assumes you have [built DevWeft](../install/) and have the `dw` short name in your terminal. The commands are for Linux, macOS and WSL2.
+
+<Steps>
+
+1. **Make a scratch home and a scratch repository**
+
+   ```bash
+   export DEVWEFT_HOME=$(mktemp -d)     # scratch data, config and logs
+   mkdir -p /tmp/dw-repo && cd /tmp/dw-repo
+   git init -b main && echo hello > README.md
+   git add . && git commit -m init && cd -
+   ```
+
+   Use the same `DEVWEFT_HOME` and `dw` alias in every terminal you open for this walkthrough. A new terminal without them starts a fresh, empty home.
+
+2. **Start the controller**
+
+   ```bash
+   dw serve
+   ```
+
+   Leave it running. It prints the sandbox level it will use (`L1` on Linux with bubblewrap) and a local address. In a second terminal, check it and open the web UI:
+
+   ```bash
+   dw status    # version and task counts
+   dw ui        # prints a one-time link for your browser
+   ```
+
+3. **Run the setup wizard**
+
+   In the web UI, open **Settings → Setup**. The wizard looks only at your machine and lists the agent CLIs, gateways and local model servers it finds. You can skip any step.
+
+   <figure class="dw-shot">
+     <Image src={setup} alt="Setup wizard, Detect step: agent CLIs, gateways and local model servers found on this machine" widths={[640, 1280]} />
+   </figure>
+
+   The same scan from the terminal: `dw setup detect`.
+
+4. **Add the project and plan a task**
+
+   ```bash
+   dw project add demo /tmp/dw-repo
+   dw task plan --project demo --id t1 --change demo \
+     --objective "Add a greeting" --acceptance "README greets"
+   dw logs --events -f    # follow what happens; Ctrl-C to stop
+   ```
+
+   The task moves from `draft` to `ready`, and then **waits**. That's expected: under the default free-only policy no model may run until you've told DevWeft which one is free. That's the next guide.
+
+</Steps>
+
+<Aside type="tip" title="Starting from nothing">
+`dw project add demo /tmp/new-app --create` makes the folder, runs `git init` with a first commit, and registers it in one step.
+</Aside>
+
+## Your data is protected
+
+DevWeft copies its database before every upgrade. You can check it and practise a recovery at any time:
+
+```bash
+dw store check        # health, sizes, snapshots
+dw backup snapshots   # the automatic copies
+dw backup rehearse    # test an upgrade on a copy; live data untouched
+```
+
+## Next
+
+Let a real agent pick up the task: [Run a real agent](../first-real-agent/).

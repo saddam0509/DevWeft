@@ -1,0 +1,96 @@
+---
+// Page shell for the home page: header, main and footer.
+import '../styles/site.css';
+import Icon from '../components/Icon.astro';
+import onDark from '../assets/lockup-on-dark.svg';
+import onLight from '../assets/lockup-on-light.svg';
+import { mainNav, footerColumns, href, repo } from '../data/site';
+
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+const site = Astro.site ? new URL(href(''), Astro.site).href : href('');
+const year = new Date().getFullYear();
+---
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={site} />
+    <link rel="icon" href={href('favicon.svg')} type="image/svg+xml" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={site} />
+    <meta property="og:image" content={new URL(href('app-icon-512.png'), Astro.site ?? 'https://example.org').href} />
+    <meta name="theme-color" content="#090E1C" />
+    <script is:inline>
+      // Same theme key as the docs, so the choice carries across the site.
+      try {
+        const saved = localStorage.getItem('starlight-theme');
+        const t = saved === 'light' || saved === 'dark' ? saved : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+      } catch {}
+      document.documentElement.classList.add('js');
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header" data-header>
+      <div class="wrap header-row">
+        <a class="brand" href={href('')} aria-label="DevWeft home">
+          <img class="on-dark" src={onDark.src} width="150" height="29" alt="DevWeft" />
+          <img class="on-light" src={onLight.src} width="150" height="29" alt="DevWeft" />
+        </a>
+        <nav class="main-nav" id="main-nav" aria-label="Main">
+          {mainNav.map((l) => <a href={href(l.path)}>{l.label}</a>)}
+          <a class="btn btn-primary nav-cta" href={href('docs/install/')}>Get started</a>
+        </nav>
+        <div class="header-actions">
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch between light and dark">
+            <span class="when-dark"><Icon name="sun" size={18} /></span>
+            <span class="when-light"><Icon name="moon" size={18} /></span>
+          </button>
+          <a class="icon-btn" href={repo} aria-label="DevWeft on GitHub"><Icon name="github" size={18} /></a>
+          <a class="btn btn-primary btn-sm header-cta" href={href('docs/install/')}>Get started</a>
+          <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="main-nav" data-menu aria-label="Open menu">
+            <Icon name="menu" size={20} />
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main"><slot /></main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <a href={href('')} aria-label="DevWeft home">
+            <img class="on-dark" src={onDark.src} width="150" height="29" alt="DevWeft" />
+            <img class="on-light" src={onLight.src} width="150" height="29" alt="DevWeft" />
+          </a>
+          <p>Many agents. One mission. An open-source controller that runs your AI coding agents as one team, on your own computer.</p>
+          <p class="footer-badges"><span>Apache-2.0</span><span>No account</span><span>No telemetry</span></p>
+        </div>
+        {footerColumns.map((c) => (
+          <div class="footer-col">
+            <h2>{c.title}</h2>
+            <ul>
+              {c.links.map((l) => <li><a href={'url' in l ? l.url : href(l.path)}>{l.label}</a></li>)}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div class="wrap footer-bottom">
+        <p>© {year} DevWeft contributors. Released under the Apache License 2.0.</p>
+        <p>This site sets no cookies and loads nothing from other servers.</p>
+      </div>
+    </footer>
+
+    <script>
+      import '../scripts/site.ts';
+    </script>
+  </body>
+</html>

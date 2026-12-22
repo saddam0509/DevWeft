@@ -1,0 +1,97 @@
+---
+// Hero illustration: an architect hands four tasks to three workers,
+// one provider hits its limit, its task moves on, and you approve
+// each result. Static markup shows the finished state; board.ts plays
+// it when the page is in view. Names and timings are an example.
+const tasks = [
+  { id: 't1', title: 'Search index' },
+  { id: 't2', title: 'Search API' },
+  { id: 't3', title: 'Search box' },
+  { id: 't4', title: 'Tests' },
+];
+const lanes = [
+  { id: 'codex', name: 'Codex', kind: 'Your plan', cls: 'paid' },
+  { id: 'opencode', name: 'OpenCode', kind: 'Free route', cls: 'free' },
+  { id: 'ollama', name: 'Ollama', kind: 'On your laptop', cls: 'local' },
+];
+---
+<figure class="board" data-board aria-labelledby="board-cap">
+  <figcaption id="board-cap" class="sr-only">
+    Illustration of DevWeft at work: you give a goal; the architect, Claude Code, splits it into four tasks;
+    Codex, a free OpenCode route and a local Ollama model build them at the same time; the free route reaches its
+    limit, so its task moves to Ollama; each finished task waits for your approval before it counts as verified.
+  </figcaption>
+
+  <div class="board-bar">
+    <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="board-title mono">notes-app · add search</span>
+    <span class="label-illus">Illustration</span>
+    <button class="board-btn" type="button" data-board-toggle aria-label="Pause the illustration" hidden>
+      <svg class="i-pause" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>
+      <svg class="i-play" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7-4.5z"/></svg>
+    </button>
+  </div>
+
+  <div class="board-grid" aria-hidden="true">
+    <section class="b-col b-plan">
+      <h3 class="b-h">Plan</h3>
+      <div class="goal">
+        <span class="who">You</span>
+        <p>Add search to the notes app</p>
+      </div>
+      <div class="arch">
+        <div class="arch-h">
+          <span class="arch-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></span>
+          <div><strong>Architect</strong><span>Claude Code</span></div>
+        </div>
+        <p class="arch-state" data-arch-state>Planned 4 small tasks</p>
+        <ol class="plan" data-plan>
+          {tasks.map((t) => (
+            <li data-t={t.id} class="is-done">
+              <span class="tid mono">{t.id}</span>
+              <span class="pt">{t.title}</span>
+              <span class="st st-ok" data-st>v Verified</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+
+    <section class="b-col b-work">
+      <h3 class="b-h">Workers <span>side by side</span></h3>
+      {lanes.map((l) => (
+        <div class={`lane lane-${l.cls}`} data-lane={l.id}>
+          <div class="lane-h">
+            <span class="prov">{l.name}</span>
+            <span class={`kind kind-${l.cls}`}>{l.kind}</span>
+            <span class="lane-st" data-lane-st>{l.id === 'opencode' ? '! Limit reached' : '- Idle'}</span>
+          </div>
+          <div class="slot" data-slot></div>
+        </div>
+      ))}
+    </section>
+
+    <section class="b-col b-review">
+      <h3 class="b-h">Your review</h3>
+      <ul class="rv-list" data-review>
+        {tasks.map((t) => (
+          <li class="rv is-ok" data-rv={t.id}>
+            <span class="tid mono">{t.id}</span>
+            <span class="pt">{t.title}</span>
+            <span class="rv-act" data-rv-act>v Approved</span>
+          </li>
+        ))}
+      </ul>
+      <div class="tally">
+        <span class="tally-n"><b data-verified>4</b> of 4 verified</span>
+        <span class="tally-bar"><i data-tally style="width:100%"></i></span>
+      </div>
+      <p class="merge-note">Nothing merges without you.</p>
+    </section>
+  </div>
+
+  <div class="board-log" aria-hidden="true">
+    <span class="log-dot"></span>
+    <span class="mono" data-log>All 4 tasks verified after your review</span>
+  </div>
+</figure>

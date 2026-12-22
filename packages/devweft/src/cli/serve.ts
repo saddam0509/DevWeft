@@ -5466,6 +5466,33 @@ export class ServeHandler implements TaskCommandHandler {
    * live repository map update together, so dispatch sees the project
    * immediately without a restart.
    */
+  /**
+   * Detect the repository's default (HEAD) branch using `git symbolic-ref --short HEAD`.
+   * Falls back to `origin/HEAD` if detached HEAD, then falls back to 'main'.
+   * Returns null if the path is not a git repo or branch cannot be determined.
+   */
+  private getDefaultBranch(gitPath: string): string | null {
+    try {
+      const headRef = execFileSync('git', ['-C', gitPath, 'symbolic-ref', '--short', 'HEAD'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+      if (headRef !== '') return headRef;
+    } catch {
+      // Not a git repo or symbolic-ref failed; fall through
+    }
+    try {
+      const originHead = execFileSync('git', ['-C', gitPath, 'rev-parse', '--abbrev-ref', 'origin/HEAD'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+      if (originHead !== '' && originHead !== 'origin/HEAD') return originHead.replace(/^origin\//, '');
+    } catch {
+      // No remote or origin/HEAD not set
+    }
+    return null;
+  }
+
   private handleProjectAdd(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
     try {
       requireHumanPrincipal(request.principal);
@@ -5481,8 +5508,16 @@ export class ServeHandler implements TaskCommandHandler {
     if (rawPath === '') return envelope(400, 'bad-request', 'repositoryPath is required');
     if (!isAbsolute(rawPath)) return envelope(400, 'bad-request', 'repositoryPath must be an absolute path');
     const resolved = resolve(rawPath);
+    // Detect default branch when --target-branch is not explicitly provided
     const targetBranchRaw = stringField(body.targetBranch);
-    const targetBranch = targetBranchRaw.trim() === '' ? 'main' : targetBranchRaw;
+    let targetBranch: string;
+    if (targetBranchRaw.trim() !== '') {
+      targetBranch = targetBranchRaw;
+    } else {
+      // No explicit branch: try to detect the repo's default branch
+      const defaultBranch = this.getDefaultBranch(resolved);
+      targetBranch = (defaultBranch !== null ? defaultBranch : 'main');
+    }
     if (this.store.getProject(id) !== null) {
       return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
     }

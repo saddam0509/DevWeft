@@ -1,0 +1,51 @@
+---
+// Starlight header for the docs: logo, the site's main menu, search, GitHub and theme.
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import { href } from '../data/site';
+
+const links = [
+  { label: 'Home', path: '' },
+  { label: 'Roles and fallback', path: 'docs/roles-and-fallback/' },
+  { label: 'How it works', path: 'docs/how-it-works/' },
+  { label: 'Docs', path: 'docs/' },
+];
+const here = Astro.url.pathname;
+---
+
+<div class="header">
+  <div class="title-wrapper sl-flex"><SiteTitle /></div>
+  <nav class="dw-topnav" aria-label="Main">
+    {links.map((l) => {
+      const url = href(l.path);
+      const current = l.path === 'docs/' ? here.startsWith(url) : false;
+      return <a href={url} aria-current={current ? 'page' : undefined}>{l.label}</a>;
+    })}
+  </nav>
+  <div class="sl-flex print:hidden search-wrap"><Search /></div>
+  <div class="sl-hidden md:sl-flex print:hidden right-group">
+    <div class="sl-flex social-icons"><SocialIcons /></div>
+    <ThemeSelect />
+  </div>
+</div>
+
+<style>
+  .header { display: flex; gap: var(--sl-nav-gap); justify-content: space-between; align-items: center; height: 100%; }
+  .title-wrapper { overflow: clip; padding: 0.25rem; margin: -0.25rem; min-width: 0; }
+  .dw-topnav { display: none; gap: 0.25rem; align-items: center; }
+  .dw-topnav a {
+    color: var(--sl-color-gray-2); text-decoration: none; font-size: var(--sl-text-sm); font-weight: 500;
+    padding: 0.4rem 0.7rem; border-radius: 0.5rem; white-space: nowrap;
+  }
+  .dw-topnav a:hover { color: var(--sl-color-white); background: var(--sl-color-gray-6); }
+  .dw-topnav a[aria-current='page'] { color: var(--sl-color-white); background: var(--sl-color-accent-low); }
+  .search-wrap { flex: 1; justify-content: flex-end; }
+  .right-group, .social-icons { gap: 1rem; align-items: center; }
+  .social-icons::after { content: ''; height: 2rem; border-inline-end: 1px solid var(--sl-color-gray-5); }
+  @media (min-width: 64rem) {
+    .dw-topnav { display: flex; }
+    .search-wrap { flex: 0 1 18rem; }
+  }
+</style>

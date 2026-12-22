@@ -18,5 +18,6 @@ node_modules/
 dist/
 
 # Marketing site build output (M13) — static-host artifact, never SEA-embedded
-packages/website/dist/
-packages/website/node_modules/
+site/dist/
+site/node_modules/
+site/.astro/

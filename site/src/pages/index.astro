@@ -1,0 +1,560 @@
+---
+import Landing from '../layouts/Landing.astro';
+import TeamBoard from '../components/TeamBoard.astro';
+import Icon from '../components/Icon.astro';
+import { Image } from 'astro:assets';
+import tasksShot from '../assets/tasks.png';
+import reviewShot from '../assets/task-detail.png';
+import learnShot from '../assets/learn-mission.png';
+import { href, repo } from '../data/site';
+import { setups } from '../data/setups';
+import '../styles/home.css';
+
+const shots = [
+  { id: 'tasks', label: 'Tasks', img: tasksShot, alt: 'DevWeft Web UI, Tasks page: a list of fourteen demo tasks with their IDs and titles', note: 'Every task in one list, with its state and the change it belongs to.' },
+  { id: 'review', label: 'Review a task', img: reviewShot, alt: 'Task detail panel for "Search relevance tuning": awaiting review, lifecycle timeline, acceptance criteria, conversation and a box to steer the task', note: 'A finished task waits here for you, with its history, its checks and a box to steer it.' },
+];
+
+// Chapter titles of the bundled mission (packages/devweft/src/learning/apartment-fixtures.ts).
+const chapters = ['Problem discovery', 'R&D', 'Product planning', 'Specification', 'Design', 'Architecture and resources', 'Git and implementation', 'Test and secure', 'Run or deploy', 'Operate'];
+// The five named paths (learning/path-catalogue.ts); their content packs are planned.
+const paths = ['Web application foundations', 'Data and SQL', 'Testing and release', 'Security foundations', 'AI engineering'];
+
+const gateways = [
+  { name: 'OmniRoute', how: 'Detected', cls: 'found' },
+  { name: 'Magpie', how: 'Detected', cls: 'found' },
+  { name: 'Ollama', how: 'Detected · local', cls: 'local' },
+  { name: 'LM Studio', how: 'Detected · local', cls: 'local' },
+  { name: 'free-llm-api', how: 'Custom provider', cls: 'add' },
+  { name: 'DSH', how: 'Custom provider', cls: 'add' },
+  { name: 'new-api', how: 'Custom provider', cls: 'add' },
+];
+
+const linux = `git clone https://github.com/saddam0509/DevWeft.git
+cd DevWeft
+npm ci --ignore-scripts
+npm run web:build
+alias devweft="node $PWD/packages/devweft/src/main.ts"
+devweft doctor
+devweft start`;
+const windows = `git clone https://github.com/saddam0509/DevWeft.git
+cd DevWeft
+npm ci --ignore-scripts
+npm run web:build
+$DevWeftMain = Join-Path $PWD 'packages\\devweft\\src\\main.ts'
+function devweft { node $DevWeftMain @args }
+devweft doctor
+devweft start`;
+---
+<Landing
+  title="DevWeft: your AI coding agents, working as one team"
+  description="DevWeft is an open-source controller that turns a goal into a spec and small checked tasks, runs them on free, local or paid models in parallel, and keeps going when a provider hits its limit. You approve every change."
+>
+  <!-- ============ Hero ============ -->
+  <section class="hero">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero-grid" aria-hidden="true"></div>
+    <div class="wrap hero-inner">
+      <p class="hero-pill enter" style="--d:0"><span class="dot"></span>Open source · Early preview<span class="pill-extra"> · Runs on your computer</span></p>
+      <h1 class="enter" style="--d:1">Your AI coding agents, <span class="grad">working as one team.</span></h1>
+      <p class="hero-lead enter" style="--d:2">
+        DevWeft turns a goal into a spec and small tasks with checks, runs them in parallel on free, local or paid models,
+        and keeps going when a provider hits its limit. Nothing counts as done until you approve it.
+      </p>
+      <div class="hero-ctas enter" style="--d:3">
+        <a class="btn btn-primary" href="#start">Install DevWeft <Icon name="arrow" size={18} /></a>
+        <a class="btn btn-ghost" href="#method">See the method</a>
+      </div>
+      <p class="hero-meta enter" style="--d:4"><span>Apache-2.0</span><span>No account</span><span>No telemetry</span><span>Free models first</span></p>
+    </div>
+    <div class="wrap hero-board enter" style="--d:5">
+      <TeamBoard />
+    </div>
+  </section>
+
+  <!-- ============ Why this exists ============ -->
+  <section class="section" id="story">
+    <div class="wrap story">
+      <div class="story-copy">
+        <span class="eyebrow reveal">Why this exists</span>
+        <h2 class="reveal" style="--d:1">Built from the problems I kept hitting</h2>
+        <div class="story-text">
+          <p class="reveal" style="--d:2">I build software with a team of AI agents. First with Magpie, then with <a href="https://github.com/wainmann/agent-manager">Agent Manager</a>, writing the roles, the hand-offs and the fallback rules by hand.</p>
+          <p class="reveal" style="--d:3">Two things kept breaking. When a provider hit its limit, the fallback didn't hold and the work stopped. And agents forgot their instructions halfway through a task. DevWeft is what fixed that for me, packaged so other developers don't have to wire it up themselves, whether they pay for AI, use free AI, or both.</p>
+          <p class="reveal" style="--d:4">It's also for people who can't pay big AI bills. Where I live, that's most developers, me included. People use free gateways like OmniRoute, free-llm-api, DSH and new-api anyway, so DevWeft makes them easy to connect.</p>
+          <p class="reveal" style="--d:5">And after interviewing junior candidates, I wanted the next generation to learn how real software is planned, tested and reviewed. That's what the <a href="#learn">learning path</a> is for.</p>
+        </div>
+        <p class="story-sign reveal" style="--d:6">The DevWeft maintainer</p>
+      </div>
+      <ul class="fixes">
+        <li class="fix glass-card reveal" style="--d:2" data-tilt>
+          <span class="fix-was mono">Was: a limit stops the work</span>
+          <strong>Fallback that holds</strong>
+          <p>A limit pauses one provider, not your project. The task moves to the next model you allowed.</p>
+        </li>
+        <li class="fix glass-card reveal" style="--d:3" data-tilt>
+          <span class="fix-was mono">Was: agents forget the brief</span>
+          <strong>Instructions that stick</strong>
+          <p>Every task carries its own objective and checks, kept in your project and in Git, not in a chat that gets lost.</p>
+        </li>
+        <li class="fix glass-card reveal" style="--d:4" data-tilt>
+          <span class="fix-was mono">Was: AI only for those who can pay</span>
+          <strong>Free models first</strong>
+          <p>Free-only is the default. A model with an unknown price counts as paid and is never picked.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ The method ============ -->
+  <section class="section band" id="method">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">The method</span>
+        <h2 class="reveal" style="--d:1">Free models do well on small, clear tasks</h2>
+        <p class="reveal" style="--d:2">Ask a free model to build a whole shop and it loses the plot. Give it one small task with a check that proves it's done, and it usually gets it right. DevWeft is built around that.</p>
+      </div>
+
+      <div class="method">
+        <article class="m-card m-before glass-card reveal" style="--d:1">
+          <header class="m-head"><span class="m-tag tag-bad">Without a plan</span><span class="label-illus">Illustration</span></header>
+          <h3>One big request</h3>
+          <div class="ask"><span class="who">You</span><p>Build me an ecommerce site.</p></div>
+          <pre class="chaos mono" aria-label="Example result: files rewritten several times, payments left as a to-do, no tests, and the model loses its context and starts over"><code><span class="c-dim">free model · one long chat</span>
+cart.js        <span class="c-warn">rewritten 3 times</span>
+checkout.js    <span class="c-warn">// TODO: payments</span>
+products.js    <span class="c-bad">missing</span>
+tests/         <span class="c-bad">none</span>
+<span class="c-bad">context lost · starting over…</span></code></pre>
+          <ul class="m-out bad">
+            <li>Loses the plan halfway through</li>
+            <li>Overwrites work it already did</li>
+            <li>One huge change nobody can review</li>
+          </ul>
+        </article>
+
+        <article class="m-card m-after glass-card reveal" style="--d:2">
+          <header class="m-head"><span class="m-tag tag-good">With DevWeft</span><span class="label-illus">Illustration</span></header>
+          <h3>Spec, small tasks, review</h3>
+          <ol class="pipe" data-play>
+            <li style="--s:0"><span class="pipe-dot"></span><div><strong>Spec</strong><span class="mono">openspec/changes/add-search</span></div></li>
+            <li style="--s:1"><span class="pipe-dot"></span><div><strong>Small tasks</strong><span>4 tasks, each with a check</span></div></li>
+            <li style="--s:2"><span class="pipe-dot"></span><div><strong>Free agents</strong><span>OpenCode workers, side by side</span></div></li>
+            <li style="--s:3"><span class="pipe-dot"></span><div><strong>Review</strong><span>Checked against the task's checks</span></div></li>
+            <li style="--s:4"><span class="pipe-dot"></span><div><strong>You approve</strong><span>and merge with Git</span></div></li>
+          </ol>
+          <ul class="m-out good">
+            <li>Each task fits in a free model's context</li>
+            <li>Each check says when it's done</li>
+            <li>Small changes you can actually read</li>
+          </ul>
+        </article>
+      </div>
+      <p class="sec-foot reveal">The spec format is <a href="https://github.com/Fission-AI/OpenSpec">OpenSpec</a>. <a href={href('docs/how-it-works/')}>How DevWeft runs a task</a></p>
+    </div>
+  </section>
+
+  <!-- ============ How it works ============ -->
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">How it works</span>
+        <h2 class="reveal" style="--d:1">From one goal to reviewed code, in four steps</h2>
+        <p class="reveal" style="--d:2">The controller on your computer keeps the plan, the tasks and the history in your project and in Git.</p>
+      </div>
+
+      <div class="how reveal" style="--d:3" data-steps>
+        <div class="how-tabs" role="tablist" aria-label="Steps">
+          {[
+            ['Plan', 'Your goal becomes small tasks with clear checks.'],
+            ['Assign', 'Each task goes to a model allowed for its job.'],
+            ['Build', 'Workers build side by side, each in its own copy.'],
+            ['Review', 'Finished work waits for your approval.'],
+          ].map(([t, d], i) => (
+            <button class="how-tab" role="tab" id={`how-tab-${i}`} aria-controls={`how-panel-${i}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} data-step={i}>
+              <span class="how-num mono">0{i + 1}</span>
+              <span class="how-txt"><strong>{t}</strong><span>{d}</span></span>
+              <span class="how-progress" aria-hidden="true"><i></i></span>
+            </button>
+          ))}
+        </div>
+
+        <div class="how-panels">
+          <div class="how-panel glass-card" role="tabpanel" id="how-panel-0" aria-labelledby="how-tab-0">
+            <div class="panel-copy">
+              <h3>Plan small, so any model can do it well</h3>
+              <p>Work starts as an OpenSpec change: a short spec and small tasks, each with an objective and the checks that prove it's done. The architect helps plan and review, and you can add tasks yourself.</p>
+              <p class="panel-why">The objective and checks travel with the task, so a worker never depends on remembering an old chat.</p>
+            </div>
+            <div class="panel-art">
+              <div class="file-card">
+                <div class="file-h mono"><span>openspec/changes/add-search/tasks</span><span class="label-illus">Example</span></div>
+                <ul class="task-list">
+                  <li><span class="tid mono">t1</span><div><strong>Search index</strong><span>Check: notes are found by title and text</span></div></li>
+                  <li><span class="tid mono">t2</span><div><strong>Search API</strong><span>Check: a search request returns matching notes</span></div></li>
+                  <li><span class="tid mono">t3</span><div><strong>Search box</strong><span>Check: results update as you type</span></div></li>
+                  <li><span class="tid mono">t4</span><div><strong>Tests</strong><span>Waits for t1</span></div></li>
+                </ul>
+                <pre class="cmd"><code><span class="p">$</span> devweft task plan --project notes --id t1 --change add-search \
+    --objective "Search index" --acceptance "Notes found by title"</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="how-panel glass-card" role="tabpanel" id="how-panel-1" aria-labelledby="how-tab-1" hidden>
+            <div class="panel-copy">
+              <h3>You decide which model does which job</h3>
+              <p>Each role has its own list of models, tried in order. The architect has a backup. A task's size picks a light, standard or deep model, so a typo fix doesn't use your strongest one.</p>
+              <p class="panel-why">With free-only on, a model with an unknown price counts as paid and is never picked. If nothing on a list can run, the task waits and tells you why.</p>
+            </div>
+            <div class="panel-art">
+              <div class="file-card">
+                <div class="file-h mono"><span>devweft roles preview</span><span class="label-illus">Example</span></div>
+                <table class="roles">
+                  <thead><tr><th>Role</th><th>Tries, in order</th></tr></thead>
+                  <tbody>
+                    <tr><td><span class="role r-arch">Architect</span></td><td><span class="m">Claude Code</span><span class="arrow">→</span><span class="m">Codex</span><small>backup</small></td></tr>
+                    <tr><td><span class="role r-code">Coder</span></td><td><span class="m">omniroute/free-coder</span><span class="arrow">→</span><span class="m">ollama/qwen2.5-coder</span></td></tr>
+                    <tr><td><span class="role r-rev">Reviewer</span></td><td><span class="m">Claude Code</span><span class="arrow">→</span><span class="m">Codex</span></td></tr>
+                  </tbody>
+                </table>
+                <div class="rule-row"><span class="rule ok">v Free only</span><span class="rule">Coder needs tool calls</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="how-panel glass-card" role="tabpanel" id="how-panel-2" aria-labelledby="how-tab-2" hidden>
+            <div class="panel-copy">
+              <h3>Many workers at once, never on the same files</h3>
+              <p>Each worker is an OpenCode session with its own Git clone, inside a sandbox. DevWeft runs as many as your computer can handle and never puts two on the same files.</p>
+              <p class="panel-why">OpenCode reaches the model: a free gateway, a free tier or a local model. You can also register another command-line agent with <code>devweft agents add</code>.</p>
+            </div>
+            <div class="panel-art">
+              <div class="file-card">
+                <div class="file-h mono"><span>workers</span><span class="label-illus">Example</span></div>
+                <ul class="workers">
+                  <li><span class="w-name">OpenCode</span><span class="w-task mono">t1 · free route</span><span class="st st-run">&gt; Running</span></li>
+                  <li class="is-paused"><span class="w-name">OpenCode</span><span class="w-task mono">t2 · free tier</span><span class="st st-wait">! Limit reached</span></li>
+                  <li><span class="w-name">OpenCode</span><span class="w-task mono">t2 · local, next try</span><span class="st st-run">&gt; Running</span></li>
+                  <li><span class="w-name">OpenCode</span><span class="w-task mono">t3 · local</span><span class="st st-review">? Review</span></li>
+                </ul>
+                <div class="rule-row"><span class="rule">Own Git clone each</span><span class="rule">Sandbox on Linux</span><span class="rule">No shared files</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="how-panel glass-card" role="tabpanel" id="how-panel-3" aria-labelledby="how-tab-3" hidden>
+            <div class="panel-copy">
+              <h3>You stay in charge of what ships</h3>
+              <p>A finished task waits for you with its change and its evidence. Approve it, or send it back with a note for the next try.</p>
+              <p class="panel-why">DevWeft never merges into a protected branch. That last step is always yours, in Git.</p>
+            </div>
+            <div class="panel-art">
+              <div class="file-card review-card">
+                <div class="file-h"><span><strong>t1 · Search index</strong></span><span class="st st-review">? Awaiting review</span></div>
+                <ul class="checks">
+                  <li><span class="ck">v</span>Notes are found by title and text</li>
+                  <li><span class="ck">v</span>Tests pass on the task's branch</li>
+                </ul>
+                <div class="diff mono"><span class="add">+142</span><span class="del">−8</span><span>in 4 files</span></div>
+                <div class="review-actions"><span class="fake-btn primary">Approve</span><span class="fake-btn">Send back</span><span class="label-illus">Example</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ See it run ============ -->
+  <section class="section band" id="see">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">See it run</span>
+        <h2 class="reveal" style="--d:1">The real screens, not a mock-up</h2>
+        <p class="reveal" style="--d:2">A terminal UI and a web UI, showing the same projects, tasks and workers. Recorded from the real app on demo data.</p>
+      </div>
+
+      <figure class="tui reveal" style="--d:3" data-video>
+        <div class="device" data-parallax>
+          <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">devweft start --tui</span></div>
+          <video muted playsinline loop preload="none" poster={href('media/mission-control-poster.webp')} aria-label="Mission Control, DevWeft's terminal UI: project tree, overview with scheduler events, next action, providers and resource bars" data-src-webm={href('media/mission-control.webm')}></video>
+          <button class="vid-btn" type="button" data-video-toggle aria-label="Play the recording">
+            <svg class="i-play" width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7-4.5z"/></svg>
+            <svg class="i-pause" width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>
+          </button>
+        </div>
+        <figcaption><strong>Mission Control</strong>, the terminal UI. Real recording, demo data, about 10 seconds.</figcaption>
+      </figure>
+
+      <div class="gallery reveal" data-tabs>
+        <div class="seg gal-tabs" role="tablist" aria-label="Web UI screens">
+          <span class="seg-ink" aria-hidden="true"></span>
+          {shots.map((s, i) => (
+            <button role="tab" id={`gal-tab-${s.id}`} aria-controls={`gal-${s.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>{s.label}</button>
+          ))}
+        </div>
+        {shots.map((s, i) => (
+          <figure class="gal-panel" role="tabpanel" id={`gal-${s.id}`} aria-labelledby={`gal-tab-${s.id}`} hidden={i !== 0}>
+            <div class="device" data-parallax>
+              <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url mono">127.0.0.1 · Control Center</span></div>
+              <Image src={s.img} alt={s.alt} widths={[800, 1280, 1920]} sizes="(max-width: 1240px) 100vw, 1180px" loading="lazy" />
+            </div>
+            <figcaption>{s.note} <span class="muted">Real capture, demo data.</span></figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Limits and continuity ============ -->
+  <section class="section" id="limits">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">When a limit hits</span>
+        <h2 class="reveal" style="--d:1">A provider runs out. Your project keeps going.</h2>
+        <p class="reveal" style="--d:2">Agent CLIs print a line when an account runs out. Some end with a question, and a tool can sit waiting for an answer nobody gives. DevWeft reads those lines and acts on them.</p>
+      </div>
+      <div class="limits">
+        <div class="limit-term glass-card reveal" style="--d:1">
+          <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">worker output</span><span class="label-illus bar-end">Example</span></div>
+          <pre class="mono"><code><span class="c-dim">…writing src/search/index.ts</span>
+<span class="c-warn">You've hit your session limit · resets 3:45pm</span>
+<span class="c-dim">devweft</span> provider stop detected
+<span class="c-dim">devweft</span> account paused until 15:45
+<span class="c-dim">devweft</span> t2 back to ready, no retry used</code></pre>
+          <p class="limit-who">Limit messages recognised for <strong>Claude Code, Codex, Gemini CLI, Grok, Cursor and Antigravity</strong>, including the ones phrased as a question.</p>
+        </div>
+        <ol class="timeline" data-play>
+          <li class="reveal" style="--d:2; --s:0"><span class="t-num mono">1</span><div><strong>Paused, not stopped</strong><p>That account is paused until the reset time in the message. The task goes back to ready without using one of its retries.</p></div></li>
+          <li class="reveal" style="--d:3; --s:1"><span class="t-num mono">2</span><div><strong>The next model takes it</strong><p>The task's next try goes to the next allowed model on its role's list, such as a local model.</p></div></li>
+          <li class="reveal" style="--d:4; --s:2"><span class="t-num mono">3</span><div><strong>The architect hands over</strong><p>If the architect hit the limit, its backup takes the role, and DevWeft notes when the primary is due back.</p></div></li>
+          <li class="reveal" style="--d:5; --s:3"><span class="t-num mono">4</span><div><strong>Back after the reset</strong><p>Once the reset time passes, the account can run again and the architect role goes back by itself.</p></div></li>
+        </ol>
+      </div>
+      <ul class="limit-notes reveal">
+        <li>No reset time in the message? DevWeft records the stop and doesn't guess one.</li>
+        <li>It never moves you to a paid model or an account you didn't list.</li>
+      </ul>
+      <p class="sec-foot reveal"><a href={href('docs/roles-and-fallback/#when-a-provider-hits-its-limit')}>Roles, backups and limits in detail</a></p>
+    </div>
+  </section>
+
+  <!-- ============ Free gateways ============ -->
+  <section class="section band" id="gateways">
+    <div class="wrap gw">
+      <div class="gw-copy">
+        <span class="eyebrow reveal">Free gateways</span>
+        <h2 class="reveal" style="--d:1">Works with the free gateways you already use</h2>
+        <p class="reveal" style="--d:2">DevWeft doesn't replace your gateway. <code>setup detect</code> finds the common ones on your computer, and any gateway with an OpenAI-compatible endpoint can be added in one command.</p>
+        <ul class="gw-list">
+          {gateways.map((g, i) => (
+            <li class={`gw-chip glass-card gw-${g.cls} reveal`} style={`--d:${i + 2}`}><strong>{g.name}</strong><span>{g.how}</span></li>
+          ))}
+        </ul>
+      </div>
+      <div class="gw-code glass-card reveal" style="--d:3">
+        <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">terminal</span></div>
+        <pre class="mono"><code><span class="p">$</span> devweft setup detect
+<span class="c-dim"># agents, gateways and local model servers</span>
+
+<span class="p">$</span> devweft providers add my-gateway --kind custom \
+    --base-url http://127.0.0.1:8080/v1
+<span class="c-ok">registered my-gateway  custom  enabled</span>
+
+<span class="p">$</span> devweft providers test my-gateway</code></pre>
+        <p class="gw-note">Workers reach models through OpenCode, so add the gateway to OpenCode too. A model's price stays unknown, so not free, until you record it.</p>
+        <a class="text-link" href={href('docs/first-real-agent/#use-a-free-gateway-you-already-run')}>How to add a gateway <Icon name="arrow" size={16} /></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Starter setups ============ -->
+  <section class="section" id="setups">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">Starter setups</span>
+        <h2 class="reveal" style="--d:1">Pick a starting point that fits your pocket</h2>
+        <p class="reveal" style="--d:2">Each setup sets the spending rule, how many workers run at once and which models each role may use. You see every change before it's applied.</p>
+      </div>
+
+      <div class="setups glass-card reveal" style="--d:3" data-tabs>
+        <div class="setup-tabs" role="tablist" aria-label="Starter setups">
+          <span class="seg-ink" aria-hidden="true"></span>
+          {setups.map((s, i) => (
+            <button role="tab" id={`st-tab-${s.id}`} aria-controls={`st-${s.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
+              <span class="setup-name">{s.name}</span>
+              <span class={`cost cost-${s.costKey}`}>{s.cost}</span>
+            </button>
+          ))}
+        </div>
+        {setups.map((s, i) => (
+          <div class="setup-panel" role="tabpanel" id={`st-${s.id}`} aria-labelledby={`st-tab-${s.id}`} hidden={i !== 0}>
+            <div class="setup-main">
+              <p class="setup-tag">{s.tagline}</p>
+              <p class="setup-for">For: {s.forWho}</p>
+              <dl class="facts">
+                {s.facts.map(([k, v]) => (<div><dt>{k}</dt><dd>{v}</dd></div>))}
+              </dl>
+              <p class="setup-note">{s.note}</p>
+            </div>
+            <div class="setup-side">
+              <h3 class="side-h">Who does what</h3>
+              <ul class="role-rows">
+                {s.roles.map(([r, m]) => (<li><span>{r}</span><b>{m}</b></li>))}
+              </ul>
+              <pre class="cmd"><code><span class="p">$</span> devweft recipe plan {s.id}{'\n'}<span class="p">$</span> devweft recipe apply {s.id}</code></pre>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p class="sec-foot reveal">Prefer to set it up by hand? <a href={href('docs/roles-and-fallback/')}>Roles, models and fallback</a> shows how.</p>
+    </div>
+  </section>
+
+  <!-- ============ Learning ============ -->
+  <section class="section band" id="learn">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">Learning</span>
+        <h2 class="reveal" style="--d:1">Learn how real software gets built</h2>
+        <p class="reveal" style="--d:2">In interviews I kept meeting junior developers who could prompt an AI but had never written a spec, a test or a review. Learn mode teaches those steps inside the same tool professionals use, on free or local models.</p>
+      </div>
+      <div class="learn">
+        <article class="mission glass-card reveal" style="--d:1">
+          <span class="m-tag tag-good">First mission · ready</span>
+          <h3>A Better Place to Live</h3>
+          <p>Residents report faults in a chat group and the manager chases technicians by phone. You build the system that fixes it, one checked step at a time.</p>
+          <ol class="chapters" data-play>
+            {chapters.map((c, i) => (<li style={`--s:${i}`}><span class="mono">{String(i + 1).padStart(2, '0')}</span>{c}</li>))}
+          </ol>
+          <pre class="cmd"><code><span class="p">$</span> devweft learn paths{'\n'}<span class="p">$</span> devweft learn status{'\n'}<span class="p">$</span> devweft learn aids</code></pre>
+        </article>
+        <div class="learn-side">
+          <div class="device reveal" style="--d:2" data-parallax>
+            <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url mono">127.0.0.1 · Learn</span></div>
+            <Image src={learnShot} alt="Learn page for the practice project A Better Place to Live: synthetic data, zero cost, local route, with ten chapters from problem discovery to Git and implementation, the first one completed" widths={[640, 960, 1280]} sizes="(max-width: 900px) 100vw, 620px" loading="lazy" />
+          </div>
+          <ul class="teach reveal" style="--d:3">
+            <li><strong>Hints in levels</strong><span>Ask for a nudge before you ask for the answer.</span></li>
+            <li><strong>Progress from evidence</strong><span>Passing tests move you on, not a Next button.</span></li>
+            <li><strong>Stays on your computer</strong><span>Nothing about your progress is uploaded.</span></li>
+            <li><strong>Mentor if you have one</strong><span>AI explanations run only with an eligible model set up.</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="paths reveal">
+        <p><strong>Five paths are mapped out.</strong> Their lessons are still being written.</p>
+        <ul>{paths.map((p) => (<li>{p}<span>Planned</span></li>))}</ul>
+      </div>
+      <p class="sec-foot reveal"><a href={href('docs/learn/')}>About Learn mode</a></p>
+    </div>
+  </section>
+
+  <!-- ============ Who it's for ============ -->
+  <section class="section" id="who">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow reveal">Who it's for</span>
+        <h2 class="reveal" style="--d:1">One tool for students and professionals</h2>
+        <p class="reveal" style="--d:2">Same app, same workflow. What changes is which models you bring.</p>
+      </div>
+      <div class="who-grid">
+        <article class="who-card glass-card who-student reveal" style="--d:1" data-tilt>
+          <span class="who-icon"><Icon name="student" size={24} /></span>
+          <h3>Students and new developers</h3>
+          <p class="who-lead">Start with a laptop and free models.</p>
+          <ul class="ticks">
+            <li>Free-only mode, so nothing is ever charged</li>
+            <li>Local models through Ollama or LM Studio</li>
+            <li>Learn mode, with a mission that explains each step</li>
+            <li>Real projects with a spec, tasks, tests and reviews</li>
+          </ul>
+          <a class="text-link" href="#setups">The free student setup <Icon name="arrow" size={16} /></a>
+        </article>
+        <article class="who-card glass-card who-pro reveal" style="--d:2" data-tilt>
+          <span class="who-icon"><Icon name="team" size={24} /></span>
+          <h3>Professional developers</h3>
+          <p class="who-lead">Paid plans where they count, free models for the rest.</p>
+          <ul class="ticks">
+            <li>Claude Code as architect and reviewer, Codex as its backup</li>
+            <li>OpenCode workers in parallel, as many as your computer can run</li>
+            <li>Work carries on when one provider hits its limit</li>
+            <li>Every change reviewed, with its evidence, before it counts</li>
+          </ul>
+          <a class="text-link" href="#setups">The power user setup <Icon name="arrow" size={16} /></a>
+        </article>
+      </div>
+      <p class="who-foot reveal">DevWeft uses your own accounts, each under its provider's terms. It doesn't share or pool accounts.</p>
+    </div>
+  </section>
+
+  <!-- ============ Trust ============ -->
+  <section class="section band" id="trust">
+    <div class="wrap trust">
+      <div class="trust-copy">
+        <span class="eyebrow reveal">Honest by design</span>
+        <h2 class="reveal" style="--d:1">Your code, your computer, your call</h2>
+        <ul class="trust-list">
+          <li class="reveal" style="--d:2"><Icon name="laptop" size={22} /><div><strong>Runs on your computer</strong><span>No DevWeft account and no cloud service. Your projects stay where they are.</span></div></li>
+          <li class="reveal" style="--d:3"><Icon name="eye" size={22} /><div><strong>No telemetry</strong><span>No usage statistics, crash reports or identifiers leave your machine.</span></div></li>
+          <li class="reveal" style="--d:4"><Icon name="coin" size={22} /><div><strong>Free-only means free</strong><span>An unknown price counts as paid. There is no paid fallback.</span></div></li>
+          <li class="reveal" style="--d:5"><Icon name="shield" size={22} /><div><strong>Workers run in a sandbox</strong><span>On Linux, each worker is fenced to its task folder.</span></div></li>
+          <li class="reveal" style="--d:6"><Icon name="branch" size={22} /><div><strong>You merge, not the agents</strong><span>DevWeft never merges into a protected branch.</span></div></li>
+        </ul>
+      </div>
+      <aside class="status-card glass-card reveal" style="--d:2" aria-labelledby="status-h">
+        <div class="status-h">
+          <h3 id="status-h">Where it stands today</h3>
+          <span class="pill-warn">Early preview</span>
+        </div>
+        <ul class="status-list">
+          <li><span class="s s-ok">v</span><div><strong>Runs from source</strong><span>With Node.js 24. No installer or download yet.</span></div></li>
+          <li><span class="s s-ok">v</span><div><strong>Linux</strong><span>Tested on real hardware, with the full sandbox.</span></div></li>
+          <li><span class="s s-part">~</span><div><strong>Workers</strong><span>OpenCode today, plus agents you register yourself.</span></div></li>
+          <li><span class="s s-part">~</span><div><strong>macOS</strong><span>Sandbox tested in CI only, not yet on a real Mac.</span></div></li>
+          <li><span class="s s-part">~</span><div><strong>Windows</strong><span>Runs with reduced isolation. Use WSL2 for the sandbox.</span></div></li>
+          <li><span class="s s-no">○</span><div><strong>First tagged release</strong><span>Waiting on owner acceptance tests.</span></div></li>
+        </ul>
+        <a class="text-link" href={href('docs/status/')}>Status and known limits <Icon name="arrow" size={16} /></a>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ Get started ============ -->
+  <section class="section start" id="start">
+    <div class="aurora aurora-low" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="wrap start-inner">
+      <div class="sec-head">
+        <span class="eyebrow reveal">Get started</span>
+        <h2 class="reveal" style="--d:1">Try it on a scratch project</h2>
+        <p class="reveal" style="--d:2">You need Node.js 24 and Git, plus bubblewrap on Linux for the sandbox. Your first ten minutes use a practice runner, so no AI model is called and nothing is spent.</p>
+      </div>
+      <div class="install glass-panel reveal" style="--d:3" data-tabs>
+        <div class="install-bar">
+          <div class="seg install-tabs" role="tablist" aria-label="Operating system">
+            <span class="seg-ink" aria-hidden="true"></span>
+            <button role="tab" id="os-tab-unix" aria-controls="os-unix" aria-selected="true" tabindex="0">Linux and macOS</button>
+            <button role="tab" id="os-tab-win" aria-controls="os-win" aria-selected="false" tabindex="-1">Windows</button>
+          </div>
+          <button class="copy-btn" type="button" data-copy aria-label="Copy the commands"><Icon name="copy" size={16} /><span data-copy-label>Copy</span></button>
+        </div>
+        <div role="tabpanel" id="os-unix" aria-labelledby="os-tab-unix"><pre class="install-code"><code>{linux}</code></pre></div>
+        <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden><pre class="install-code"><code>{windows}</code></pre><p class="install-note warn">On Windows, agents run with reduced isolation. For the sandbox, use WSL2 and the Linux steps.</p></div>
+        <p class="install-note">There's no installer yet, so the alias gives this terminal the <code>devweft</code> command a release will install. Add that line to your shell profile to keep it.</p>
+      </div>
+      <div class="start-ctas reveal">
+        <a class="btn btn-primary" href={href('docs/first-10-minutes/')}>Start your first 10 minutes <Icon name="arrow" size={18} /></a>
+        <a class="btn btn-ghost" href={repo}><Icon name="github" size={18} /> Star on GitHub</a>
+      </div>
+    </div>
+  </section>
+</Landing>
+
+<script>
+  import { initBoard } from '../scripts/board.ts';
+  import { initHome } from '../scripts/home.ts';
+  const board = document.querySelector<HTMLElement>('[data-board]');
+  if (board) initBoard(board);
+  initHome();
+</script>

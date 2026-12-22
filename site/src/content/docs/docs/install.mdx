@@ -1,0 +1,78 @@
+---
+title: Install
+description: Build DevWeft from source on Linux, macOS or Windows.
+---
+
+import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
+
+DevWeft has no installer yet. You build it from source, which takes a few minutes.
+
+## What you need
+
+- **Node.js 24** or newer ([nodejs.org](https://nodejs.org/))
+- **Git**
+- **On Linux:** `bubblewrap`, so agents run in a sandbox (for example `sudo apt install bubblewrap` on Ubuntu)
+
+<Aside type="caution" title="Windows">
+On Windows, agents run with **reduced isolation**: DevWeft can't stop an agent from reading or writing files outside its task folder. For a sandboxed setup on a Windows PC, use [WSL2](https://learn.microsoft.com/windows/wsl/install) and follow the Linux steps inside it.
+</Aside>
+
+## Build it
+
+<Tabs syncKey="os">
+<TabItem label="Linux and macOS">
+
+```bash
+git clone https://github.com/saddam0509/DevWeft.git
+cd DevWeft
+npm ci --ignore-scripts
+npm run web:build
+
+# Gives this terminal the devweft command
+alias devweft="node $PWD/packages/devweft/src/main.ts"
+
+devweft version
+devweft doctor
+```
+
+</TabItem>
+<TabItem label="Windows (PowerShell)">
+
+```powershell
+git clone https://github.com/saddam0509/DevWeft.git
+cd DevWeft
+npm ci --ignore-scripts
+npm run web:build
+
+# Gives this window the devweft command
+$DevWeftMain = Join-Path $PWD 'packages\devweft\src\main.ts'
+function devweft { node $DevWeftMain @args }
+
+devweft version
+devweft doctor
+```
+
+</TabItem>
+</Tabs>
+
+`devweft version` should print `devweft 0.1.0`. `devweft doctor` shows where DevWeft keeps its data, which sandbox levels your machine supports, and the state of your reviewed model list.
+
+There is no installer yet, so the alias gives your terminal the `devweft` command that a release will install. It lasts only for the current terminal: add the line to your shell profile (for example `~/.bashrc`) to keep it.
+
+A single-file build of DevWeft exists for packagers (`npm run sea`, which needs Node.js 26), but no download is published yet.
+
+## Start DevWeft
+
+```bash
+devweft start
+```
+
+`devweft start` starts the controller if it isn't running, prints a one-time link to the web UI and opens it in your browser. Use `devweft start --tui` for the terminal UI instead.
+
+<Aside>
+The web UI link works once. If you see an "expired" page, run `devweft ui` for a fresh link.
+</Aside>
+
+## Next
+
+Try DevWeft safely on a scratch project: [Your first 10 minutes](../first-10-minutes/).

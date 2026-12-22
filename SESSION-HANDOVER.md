@@ -1,5 +1,19 @@
 # DevWeft — session handover
 
+## 2026-12-23 overnight handover: usability overhaul (read first)
+
+Owner mandate (2026-12-23): hostile review, then fix everything so DevWeft replaces Agent Manager. Work goes to OpenCode workers; the architect reviews every module. Final check: a real end-to-end run in the owner's Chrome, web to TUI sync, then TUI to web. No MVP. Codex has no credits; Grok is first backup (watchdog config reordered).
+Owner decisions: all CLIs (claude, codex, cursor, agy, opencode) may run as workers and architects; MIT/Apache UI libs are allowed (record in tech register); E2E uses free routes plus one tiny paid smoke per paid CLI; TUI style is lazygit/k9s.
+Token rule (owner, repeated): at most one Claude build subagent at a time. Everything else is OpenCode workers via `scripts/ops/devweft_watchdog.py dispatch add <task> --slug --branch --worktree` (auto-launch and recovery).
+
+Reviews (committed): docs/research/evidence/critical-review-2026-12-23/{PARITY,ORCHESTRATION,TUI,WEB-UX,WEB-FUNCTIONAL}-REVIEW.md. ADR-044 (live tmux sessions, accepted).
+
+In flight (all uncommitted, in worktrees under ../DevWeft-worktrees/):
+- live-agent-sessions: one Claude build. Sessions core, real CLI adapters, transcript, `~` path fix. Review, then merge when it reports.
+- orchestration-hardening, web-premium-shell, tui-lazygit-redesign: Claude builds stopped part-way. Workers W-ORCH-1, W-WEB-1, W-TUI-1 stabilise the builds and write HANDOFF-STATUS.md. Split its remaining list into small worker tasks (dispatch add).
+- Workers: w-temp-leak (21579193), w-project-branch (12dece44, hand-launched, not on dispatch), w-website-cleanup (86f687a6: replace packages/website with site/ on docs/foundation).
+Next: review each finished branch (diff, tests, openspec validate), merge to docs/foundation, push; then the E2E run (Chrome via claude-in-chrome + TUI sync), with evidence in critical-review-2026-12-23/.
+
 ## 2026-12-22 (night) — live M01 passes; R-V10/R-V11 integrated
 - **M01 passes live** on the installed build `1048684` (real OpenCode 2.6.6 via OmniRoute `coding-free-fallback`): project `m01` task `hello` ran, committed README.md in its checkout, reported `task_complete`, reviewed pass. Record: `docs/acceptance/RESULTS.md`.
 - Integrated: R-V10 + runtime limit-pause fix (`fb92bd6`, full suite 3967/0); R-V11 overlay rescue for a 401 gateway (`9fdb765`, architect-finished). Live-found fixes: recipe attestation stamp (`8641b35`), OpenCode range <2.7.0 (`1048684`), `task review` needs `--verdict` (`c04fb9b`), paused-backup note (`3282176`).

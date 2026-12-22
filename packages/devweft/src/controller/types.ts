@@ -77,6 +77,10 @@ export interface TaskInput {
   changeName?: string | undefined;
   /** Stable id of this task's line in the change's `tasks.md` (`tasks.md#<id>`). */
   specItemId?: string | undefined;
+  /** live-agent-sessions: agent CLI id (`claude-code`, `codex`, ...); unset = default selection. */
+  agentId?: string | undefined;
+  /** live-agent-sessions: model passed to that CLI's `--model`. */
+  model?: string | undefined;
 }
 
 /** Per-project settings the scheduler builds eligibility contexts from. */
@@ -221,6 +225,9 @@ export interface TaskEditPatch {
   acceptance?: string | undefined;
   dependsOn?: string[] | undefined;
   role?: string | undefined;
+  /** live-agent-sessions: '' clears back to the default selection. */
+  agentId?: string | undefined;
+  model?: string | undefined;
   priority?: unknown;
 }
 

@@ -124,6 +124,10 @@ export interface TaskRow {
   changeName?: string | null;
   /** Stable id of this task's line in that change's `tasks.md` (e.g. `1.1`). */
   specItemId?: string | null;
+  /** live-agent-sessions (migration 31): the agent CLI id this task runs on; null = default selection. */
+  agentId?: string | null;
+  /** live-agent-sessions (migration 31): the model passed to that CLI; null = the candidate's. */
+  model?: string | null;
 }
 
 /** Partial field write for `updateTaskFields` (R-N01): only present keys written. */
@@ -136,6 +140,8 @@ export interface TaskFieldUpdate {
   /** OpenSpec change link (migration 17); only present keys are written. */
   changeName?: string | null;
   specItemId?: string | null;
+  agentId?: string | null;
+  model?: string | null;
 }
 
 /** Input for `acquireLease`. */

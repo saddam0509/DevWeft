@@ -29,6 +29,8 @@ import type { ProviderAgentsSeam } from './provider-agents.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
 import type { TaskConversationBody, TaskConversationEntry } from './types.ts';
+import { serializeSession } from '../sessions/index.ts';
+import type { SessionService } from '../sessions/index.ts';
 import type {
   AdmitInput,
   ApiServer,
@@ -273,6 +275,18 @@ export interface IdeationSeam {
   sendMessage(id: string, content: string): Promise<SeamOutcome>;
   exportBrs(id: string, slug: string, overwrite: boolean): SeamOutcome;
   draftOpenSpec(id: string, slug: string, sync: boolean): Promise<SeamOutcome>;
+}
+
+/**
+ * Injected live-agent-sessions seam (ADR-044): serve owns the tmux host, the
+ * store and the CLI probe; the api module only routes. Absent ⇒ 501.
+ */
+export interface SessionsSeam {
+  service: SessionService;
+  /** Installed agent CLIs: id, label, absolute path, version, models, efforts, paid. */
+  listClis(): Promise<unknown>;
+  /** Bounded, redacted tail of a task attempt's worker transcript, with normalised turns. */
+  transcript(taskId: string, opts: { attempt?: number | undefined; maxBytes?: number | undefined }): unknown;
 }
 
 /** Injected read-only project readiness seam (default-quality-stack-and-deploy-lifecycle). */
@@ -700,7 +714,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript';
 }
 
 const ROUTES: readonly Route[] = [
@@ -785,6 +799,19 @@ const ROUTES: readonly Route[] = [
   // every UI write) and the merged task conversation (read scope).
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'notes'], scope: 'local', kind: 'task-note' },
   { method: 'GET', segments: ['v1', 'tasks', ':id', 'conversation'], scope: 'read', kind: 'task-conversation' },
+  { method: 'GET', segments: ['v1', 'tasks', ':id', 'transcript'], scope: 'read', kind: 'task-transcript' },
+  // live-agent-sessions (ADR-044): list/get are read; the screen (it may show
+  // secrets), input and every mutation need the local human scope.
+  { method: 'GET', segments: ['v1', 'sessions'], scope: 'read', kind: 'sessions-list' },
+  { method: 'POST', segments: ['v1', 'sessions'], scope: 'local', kind: 'session-create' },
+  { method: 'GET', segments: ['v1', 'sessions', ':id'], scope: 'read', kind: 'session-get' },
+  { method: 'GET', segments: ['v1', 'sessions', ':id', 'screen'], scope: 'local', kind: 'session-screen' },
+  { method: 'GET', segments: ['v1', 'sessions', ':id', 'stream'], scope: 'local', kind: 'session-stream' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'input'], scope: 'local', kind: 'session-input' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'resize'], scope: 'local', kind: 'session-resize' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'kill'], scope: 'local', kind: 'session-kill' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'revive'], scope: 'local', kind: 'session-revive' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'merge'], scope: 'local', kind: 'session-merge' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-reject'], scope: 'approve', kind: 'command' },
   // Provider accounts (ADR-021; M2-03): reads are read-scope and served
@@ -882,6 +909,8 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'providers', ':id', 'disable'], scope: 'local', kind: 'provider-registry' },
   { method: 'GET', segments: ['v1', 'agents'], scope: 'read', kind: 'agent-registry' },
   { method: 'POST', segments: ['v1', 'agents'], scope: 'local', kind: 'agent-registry' },
+  // live-agent-sessions (ADR-044): installed CLIs; before `agents/:id` (first match wins).
+  { method: 'GET', segments: ['v1', 'agents', 'clis'], scope: 'read', kind: 'agent-clis' },
   { method: 'GET', segments: ['v1', 'agents', ':id'], scope: 'read', kind: 'agent-registry' },
   { method: 'PUT', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
   { method: 'DELETE', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
@@ -1372,6 +1401,7 @@ interface ApiInternals {
   fsBrowse?: FsBrowseSeam | undefined;
   ideation?: IdeationSeam | undefined;
   readiness?: ReadinessSeam | undefined;
+  sessions?: SessionsSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
   taskDiff?: TaskDiffSeam | undefined;
   /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
@@ -1769,6 +1799,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
   fsBrowse?: FsBrowseSeam | undefined;
   ideation?: IdeationSeam | undefined;
   readiness?: ReadinessSeam | undefined;
+  sessions?: SessionsSeam | undefined;
   taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
@@ -1810,6 +1841,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     fsBrowse: options.fsBrowse,
     ideation: options.ideation,
     readiness: options.readiness,
+    sessions: options.sessions,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
     companions: options.companions,
@@ -2066,6 +2098,116 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     internals.remoteStreams.delete(idHash);
     for (const res of streams) {
       try { res.end(); } catch { /* stream already gone */ }
+    }
+  }
+
+  /**
+   * live-agent-sessions routes (ADR-044). Input text is never logged or put
+   * in an event; session errors map to their status and code.
+   */
+  async function handleSessionRoute(
+    kind: Route['kind'],
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    url: URL,
+    id: string | undefined,
+    seam: SessionsSeam,
+  ): Promise<void> {
+    const svc = seam.service;
+    try {
+      switch (kind) {
+        case 'agent-clis':
+          writeJson(res, 200, { clis: await seam.listClis() }, redactor);
+          return;
+        case 'task-transcript': {
+          if (internals.store.getTask(id as string) === null) {
+            writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+            return;
+          }
+          const num = (k: string): number | undefined => {
+            const v = url.searchParams.get(k);
+            return v !== null && /^\d{1,9}$/.test(v) ? Number(v) : undefined;
+          };
+          writeJson(res, 200, seam.transcript(id as string, { attempt: num('attempt'), maxBytes: num('maxBytes') }), redactor);
+          return;
+        }
+        case 'sessions-list': {
+          const project = url.searchParams.get('project') ?? undefined;
+          const rows = await svc.list(project);
+          writeJson(res, 200, { sessions: rows.map(serializeSession), available: (await svc.unavailableReason()) ?? true }, redactor);
+          return;
+        }
+        case 'session-get':
+          writeJson(res, 200, { session: serializeSession(await svc.get(id as string)) }, redactor);
+          return;
+        case 'session-screen': {
+          const out = await svc.screen(id as string, url.searchParams.get('ansi') !== '0');
+          writeJson(res, 200, { session: serializeSession(out.session), screen: out.screen }, redactor);
+          return;
+        }
+        case 'session-stream': {
+          await svc.get(id as string); // 404 before the stream opens
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+          res.flushHeaders();
+          const unsubscribe = svc.subscribe(id as string, (frame) => {
+            res.write(`event: frame\ndata: ${JSON.stringify(frame)}\n\n`);
+          });
+          const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15000);
+          keepAlive.unref?.();
+          req.on('close', () => { clearInterval(keepAlive); unsubscribe(); });
+          return;
+        }
+        case 'session-kill':
+          writeJson(res, 200, { session: serializeSession(await svc.kill(id as string)) }, redactor);
+          return;
+        case 'session-revive':
+          writeJson(res, 200, { session: serializeSession(await svc.revive(id as string)) }, redactor);
+          return;
+        default:
+          break;
+      }
+      const body = await readOptionalJsonObject(req, res, redactor);
+      if (body === null) return;
+      const str = (k: string): string | undefined => (typeof body[k] === 'string' && body[k] !== '' ? body[k] as string : undefined);
+      switch (kind) {
+        case 'session-create': {
+          const row = await svc.create({
+            projectId: str('projectId') ?? '', agentId: str('agentId') ?? '', model: str('model'), effort: str('effort'),
+            prompt: str('prompt'), taskId: str('taskId'), name: str('name'), worktree: str('worktree'), cwd: str('cwd'),
+            cols: typeof body.cols === 'number' ? body.cols : undefined, rows: typeof body.rows === 'number' ? body.rows : undefined,
+          });
+          writeJson(res, 201, { session: serializeSession(row) }, redactor);
+          return;
+        }
+        case 'session-input':
+          await svc.send(id as string, { text: body.text, keys: body.keys });
+          writeJson(res, 200, { ok: true }, redactor);
+          return;
+        case 'session-resize':
+          await svc.resize(id as string, body.cols, body.rows);
+          writeJson(res, 200, { ok: true }, redactor);
+          return;
+        case 'session-merge': {
+          const target = str('target');
+          if (target === undefined) {
+            writeEnvelope(res, 400, 'bad-request', 'target is required', redactor);
+            return;
+          }
+          writeJson(res, 200, await svc.merge(id as string, target), redactor);
+          return;
+        }
+        default:
+          writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+      }
+    } catch (err) {
+      const e = err as { status?: unknown; code?: unknown; message?: unknown; paths?: unknown };
+      if (typeof e.status === 'number' && typeof e.code === 'string') {
+        if (res.headersSent) { res.end(); return; }
+        const paths = Array.isArray(e.paths) && e.paths.length > 0 ? { paths: e.paths } : {};
+        writeJson(res, e.status, { error: { code: e.code, message: String(e.message ?? e.code), ...paths } }, redactor);
+        return;
+      }
+      throw err;
     }
   }
 
@@ -2584,6 +2726,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               acceptanceCriteria: task.acceptanceCriteria ?? null,
               expectedTests: task.expectedTests ?? null,
               branch: task.branch ?? null,
+              // live-agent-sessions: the task's chosen agent CLI and model (null = default).
+              agentId: task.agentId ?? null,
+              model: task.model ?? null,
               // R-N01: retry link, dependencies, latest blocked reason.
               retryOf: task.retryOf ?? null,
               dependencies: Array.isArray(task.dependencies) ? (task.dependencies as string[]) : [],
@@ -4678,6 +4823,25 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             } catch {
               writeEnvelope(res, 503, 'roles-unavailable', 'roles preview unavailable', redactor);
             }
+            return;
+          }
+          case 'sessions-list':
+          case 'session-create':
+          case 'session-get':
+          case 'session-screen':
+          case 'session-input':
+          case 'session-resize':
+          case 'session-kill':
+          case 'session-revive':
+          case 'session-merge':
+          case 'session-stream':
+          case 'agent-clis':
+          case 'task-transcript': {
+            if (!internals.sessions) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            await handleSessionRoute(route.kind, req, res, url, params.id === undefined ? undefined : decodeURIComponent(params.id), internals.sessions);
             return;
           }
           case 'ideation-sessions-list': {

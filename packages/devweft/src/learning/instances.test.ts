@@ -357,7 +357,7 @@ test('invalid pins and unknown instances are refused', () => {
 });
 
 test('migration 22 is forward-only and idempotent; v21 databases migrate forward (ADR-017)', () => {
-  assert.equal(LATEST_SCHEMA_VERSION, 30);
+  assert.equal(LATEST_SCHEMA_VERSION, 31);
   const dir = tmpDir();
   const file = join(dir, 'devweft.db');
   const v21 = openStore(file, { migrations: MIGRATIONS.slice(0, 21) });
@@ -370,7 +370,7 @@ test('migration 22 is forward-only and idempotent; v21 databases migrate forward
 
   const store = openStore(file);
   try {
-    assert.equal(store.schemaVersion(), 30);
+    assert.equal(store.schemaVersion(), 31);
     assert.ok(store.getMissionEnrolment('proj-1', 'm-1'), 'v21 mission rows survive migration 22');
     const instances = createLearningInstances(store);
     okValue(instances.createInstance(pin()));
@@ -381,12 +381,12 @@ test('migration 22 is forward-only and idempotent; v21 databases migrate forward
   // Idempotent reopen: no duplicate schema_version rows, still latest (24).
   const again = openStore(file);
   try {
-    assert.equal(again.schemaVersion(), 30);
+    assert.equal(again.schemaVersion(), 31);
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => Number(r.version));
       assert.deepEqual(versions, MIGRATIONS.map((m) => m.version));
-      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, 30);
+      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, 31);
     } finally {
       raw.close();
     }

@@ -177,3 +177,29 @@ test('create:true refuses a missing parent, a bad branch and a duplicate id, and
     assert.equal(existsSync(dupPath), false, 'a refused duplicate creates no folder');
   } finally { await teardown(f); }
 });
+
+test('without --target-branch the repo\'s default branch is detected and recorded', async () => {
+  const f = await setup();
+  try {
+    // Create a repo with a non-main default branch (e.g. 'develop')
+    const repoPath = join(f.home, 'repo-with-develop');
+    mkdirSync(repoPath);
+    // Initialize with 'develop' as the default branch
+    const initResult = spawnSync('git', ['init', '-q', '--initial-branch=develop'], { cwd: repoPath });
+    assert.equal(initResult.status, 0, `git init failed: ${initResult.stderr}`);
+    // Make an initial commit
+    const commitResult = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoPath });
+    assert.equal(commitResult.status, 0, `git commit failed: ${commitResult.stderr}`);
+    // Verify the default branch is 'develop'
+    const branchResult = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoPath, encoding: 'utf8' });
+    assert.equal(branchResult.status, 0, `git rev-parse failed: ${branchResult.stderr}`);
+    const branch = branchResult.stdout.trim();
+    assert.equal(branch, 'develop', `Expected 'develop' but got '${branch}'`);
+    // Register the project WITHOUT specifying targetBranch
+    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'repo-dev', repositoryPath: repoPath } });
+    assert.equal(res.status, 201, res.body);
+    // The recorded targetBranch should be 'develop' (detected from repo), not 'main'
+    const recordedBranch = f.store.getProject('repo-dev')?.targetBranch;
+    assert.equal(recordedBranch, 'develop', `Expected 'develop' but got '${recordedBranch}'`);
+  } finally { await teardown(f); }
+});

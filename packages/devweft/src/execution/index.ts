@@ -19,6 +19,9 @@ import type { Logger, WorkerStream } from '../log/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { Platform } from '../platform/index.ts';
 import { buildQualityStack, type QualityStackInput } from './quality-stack.ts';
+import { expandHome } from './cli-adapters.ts';
+export { CLI_ADAPTERS, adapterDefinition, cliAdapter, expandHome } from './cli-adapters.ts';
+export type { CliAdapter, CliLaunchOptions } from './cli-adapters.ts';
 export { buildQualityStack, qualityStackForProject, QUALITY_STACK_MAX_CHARS } from './quality-stack.ts';
 export type { QualityStackInput } from './quality-stack.ts';
 
@@ -66,6 +69,8 @@ export interface StartInput {
   prompt?: string;
   /** Agent-CLI definition to use; defaults to the factory's default. */
   definitionId?: string;
+  /** live-agent-sessions: the task's chosen model; overrides the candidate model. */
+  model?: string;
   /**
    * MCP launch argv written to the per-checkout opencode.json when set
    * (see `mcpLaunchCommand`: `[execPath, entrypoint]` in source mode,
@@ -94,7 +99,8 @@ export interface VersionCheckResult {
 }
 
 /** XDG base a declared home folder hangs off; defaults resolve under home. */
-export type AgentHomeBase = 'config' | 'data' | 'state' | 'cache';
+// `home`: dot-folders straight under home (`~/.claude`, `~/.codex`) for CLIs that ignore XDG.
+export type AgentHomeBase = 'config' | 'data' | 'state' | 'cache' | 'home';
 
 /**
  * One home-relative folder an agent CLI needs inside the sandbox
@@ -139,6 +145,18 @@ export interface AgentCliDefinition {
    * definitions (opencode etc.), unchecked here.
    */
   executableTrust?: boolean;
+  /**
+   * live-agent-sessions: `false` for CLIs whose `--model` is their own model
+   * name, not the candidate's OpenCode `provider/model` route. Then only
+   * `StartInput.model` (the task's chosen model) reaches `buildArgs`, else ''.
+   */
+  candidateModel?: boolean;
+  /**
+   * live-agent-sessions (ORC-01): argv that registers the DevWeft MCP server
+   * (task_complete, checkpoint, ...) for CLIs configured on the command line.
+   * Present ⇒ appended after `buildArgs` and no per-checkout opencode.json is written.
+   */
+  mcpArgs?(server: { command: readonly string[]; env: Readonly<Record<string, string>> }): string[];
   /** Headless invocation arguments (never `--worktree`, never `--auto`). */
   buildArgs(input: { model: string; title: string; prompt: string }): string[];
   /** argv for the version probe. */
@@ -405,6 +423,7 @@ const XDG_ENV: Record<AgentHomeBase, string> = {
   data: 'XDG_DATA_HOME',
   state: 'XDG_STATE_HOME',
   cache: 'XDG_CACHE_HOME',
+  home: 'HOME',
 };
 
 /** Default base under home when no absolute XDG variable is set. */
@@ -414,6 +433,7 @@ function defaultBaseDir(base: AgentHomeBase, home: string): string {
     case 'data': return join(home, '.local', 'share');
     case 'state': return join(home, '.local', 'state');
     case 'cache': return join(home, '.cache');
+    case 'home': return home;
   }
 }
 
@@ -1339,7 +1359,9 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     }
     const found = defs.find((d) => d.id === id);
     if (!found) throw new StartRefusedError(`unknown agent-CLI definition: ${id}`);
-    return found;
+    // A `~/…` command (pre-fix discovery rows) never reaches spawn unexpanded.
+    const command = expandHome(found.command, options.homeDir ?? homedir());
+    return command === found.command ? found : { ...found, command };
   }
 
   async function probeVersion(def: AgentCliDefinition): Promise<string | null> {
@@ -1472,7 +1494,9 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     controller.markRunning(input.taskId, input.lease.owner, input.lease.token);
 
     const attempt = Math.max(1, controller.getTask(input.taskId)?.attempt ?? 1);
-    const model = `${input.candidate.provider}/${input.candidate.model}`;
+    const model = input.model !== undefined && input.model !== ''
+      ? input.model
+      : def.candidateModel === false ? '' : `${input.candidate.provider}/${input.candidate.model}`;
 
     // (4) Environment (from scratch). Only variables the account definition
     // marks secret are registered with the redactor — never ordinary ones.
@@ -1506,7 +1530,13 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     // capability and socket path ride in the worker (MCP child) process
     // environment only — never in this file, Git or logs (M1-12 design);
     // this file carries no database path or general credential either.
-    if (input.mcpServerPath) {
+    const mcpEnvironment: Record<string, string> = {
+      DEVWEFT_TASK_ID: input.taskId,
+      DEVWEFT_OWNER: input.lease.owner,
+      DEVWEFT_FENCING_TOKEN: String(input.lease.token),
+      DEVWEFT_CHECKOUT_PATH: input.checkout.path,
+    };
+    if (input.mcpServerPath && def.mcpArgs === undefined) {
       const environment: Record<string, string> = {
         DEVWEFT_TASK_ID: input.taskId,
         DEVWEFT_OWNER: input.lease.owner,
@@ -1537,6 +1567,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
 
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;
     const args = def.buildArgs({ model, title: input.taskId, prompt });
+    if (input.mcpServerPath && def.mcpArgs !== undefined) args.push(...def.mcpArgs({ command: input.mcpServerPath, env: mcpEnvironment }));
 
     // (6) Spawn through the sandbox with the checkout mounts. The attempt
     // socket is the worker's only controller path: bind-mounted read-only

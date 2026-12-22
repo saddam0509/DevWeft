@@ -95,7 +95,7 @@ test('install plan and apply commit a verified copy; enable/disable follow the s
     assert.equal(listPackViews(store, roots)[0]?.visibleState, 'active');
     assert.equal(disablePack(store, 'official.course').state, 'disabled');
     assert.equal(enablePack(store, 'official.course').state, 'active');
-    assert.equal(store.schemaVersion(), 30);
+    assert.equal(store.schemaVersion(), 31);
 
     // Illegal transitions are refused naming the current state.
     const fresh = makePack(base, 'src2', { id: 'official.other', name: 'Other' });

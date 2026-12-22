@@ -31,10 +31,10 @@ jobs:
         run: npm run perf:gate
       - name: Web UI tests
         run: npm run web:test
-      - name: Website (marketing package) tests
+      - name: Website (site/) install
+        run: npm ci --prefix site
+      - name: Website (site/) build and link check
         run: npm run website:test
-      - name: Website (marketing package) build
-        run: npm run website:build
       - name: Licence gate
         run: node scripts/release.ts check
       - name: Secret scan

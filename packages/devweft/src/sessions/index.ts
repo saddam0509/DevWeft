@@ -7,6 +7,7 @@ import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AgentSessionRow, Store } from '../store/index.ts';
 import { cliAdapter, CLI_ADAPTERS } from '../execution/index.ts';
+import { classifyWorkerOutput } from '../workers/index.ts';
 import { NAMED_KEY_RE, SESSION_ID_RE, SessionHostError, createTmuxSessionHost, type SessionHost } from './host.ts';
 import { createCliProbe, whichCommand } from './clis.ts';
 import { readTaskTranscript } from './transcript.ts';
@@ -67,6 +68,22 @@ const MAX_PROMPT = 32 * 1024;
 const MAX_INPUT = 16 * 1024;
 const clamp = (v: unknown, lo: number, hi: number, dflt: number): number =>
   typeof v === 'number' && Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
+
+/** The last `n` non-empty lines of a screen, ANSI stripped (prompts end with option lines). */
+function tailLines(screen: string, n: number): string[] {
+  // eslint-disable-next-line no-control-regex
+  const lines = screen.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split('\n').map((l) => l.trim()).filter((l) => l !== '');
+  return lines.slice(-n);
+}
+
+/**
+ * True when the screen shows the CLI blocked on the person: one of the last
+ * lines asks a question or a permission (classifyWorkerOutput's needs-input).
+ * Prompts end with option rows ("1. Yes", "Esc to cancel"), so the tail is scanned.
+ */
+export function classifySessionWaiting(screen: string): boolean {
+  return tailLines(screen, 8).some((line) => classifyWorkerOutput(line).state === 'needs-input');
+}
 
 /** The public JSON shape of a session (argv stays internal: it may hold the prompt). */
 export function serializeSession(row: AgentSessionRow): Record<string, unknown> {
@@ -164,7 +181,19 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     const row = (await refresh([requireRow(id)]))[0] as AgentSessionRow;
     if (row.status === 'killed') return { session: row, screen: '' };
     try {
-      return { session: row, screen: await host.capture(id, { ansi }) };
+      const screen = await host.capture(id, { ansi });
+      let updated = row;
+      if (row.status === 'running' || row.status === 'waiting') {
+        const waiting = classifySessionWaiting(screen);
+        if (row.status === 'running' && waiting) {
+          updated = store.updateAgentSession(row.id, { status: 'waiting' });
+          event('session-waiting', updated);
+        } else if (row.status === 'waiting' && !waiting) {
+          updated = store.updateAgentSession(row.id, { status: 'running' });
+          event('session-running', updated);
+        }
+      }
+      return { session: updated, screen };
     } catch (err) {
       if (err instanceof SessionHostError && err.code === 'not-found') return { session: row, screen: '' };
       throw err;

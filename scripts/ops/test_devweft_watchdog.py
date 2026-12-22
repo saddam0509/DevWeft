@@ -194,6 +194,15 @@ class Supervision(unittest.TestCase):
         r, _ = assess(s, [LEASE, task("R1", "arch", title="REVIEW R1"), task("R2", "arch", title="REVIEW R2")])
         self.assertNotIn("multi-claim", kinds(r))
 
+    def test_provider_wait_suppresses_worker_failed(self):
+        s = [sess("arch", tool="claude"), sess("w1", "errored")]
+        st = {"provider_wait": {"w1": {"since": 900.0, "last_nudge": 900.0, "nudges": 1}}}
+        r, _ = assess(s, [LEASE, task("T1", "w1")], st)
+        self.assertNotIn("worker-failed", kinds(r))
+        st["provider_wait"]["w1"]["expired"] = True  # after the wait budget, normal recovery
+        r, _ = assess(s, [LEASE, task("T1", "w1")], st)
+        self.assertIn("worker-failed", kinds(r))
+
     def test_waiting_and_idle_thresholds(self):
         for status, kind in (("waiting", "worker-waiting"), ("finished", "worker-idle-holding"), ("idle", "worker-idle-holding")):
             r, st = assess([sess("arch", tool="claude"), sess("w1", status)], [LEASE, task("T1", "w1")], now=1000)
@@ -6193,3 +6202,51 @@ class DispatchRuntimeModelVerify(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProviderErrorWaits(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Path(self.tmp.name)
+        self.env = {k: os.environ.get(k) for k in ("DEVWEFT_WATCHDOG_FIXTURE", "DEVWEFT_WATCHDOG_HOME")}
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fx)
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(self.fx / "home")
+        (self.fx / "home").mkdir()
+
+    def tearDown(self):
+        for k, v in self.env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _sent(self):
+        p = self.fx / "sent.jsonl"
+        return p.read_text().splitlines() if p.exists() else []
+
+    def test_413_nudges_once_per_interval_then_expires(self):
+        (self.fx / "screen-w1.txt").write_text("...\nError: groq/qwen: model \u2014 [413]: Request too large\n")
+        sessions = [sess("w1", "errored", running=True)]
+        tasks = [task("T1", "w1")]
+        st = {}
+        w.provider_error_waits(sessions, tasks, st, 1000.0, send=True)
+        w.provider_error_waits(sessions, tasks, st, 1100.0, send=True)  # inside the interval
+        self.assertEqual(len(self._sent()), 1)
+        w.provider_error_waits(sessions, tasks, st, 1000.0 + w.PROVIDER_NUDGE_S, send=True)
+        self.assertEqual(len(self._sent()), 2)
+        w.provider_error_waits(sessions, tasks, st, 1000.0 + w.PROVIDER_WAIT_MAX_S, send=True)
+        self.assertTrue(st["provider_wait"]["w1"].get("expired"))
+        self.assertEqual(len(self._sent()), 2)
+
+    def test_other_errors_and_recovered_sessions_are_not_waited(self):
+        (self.fx / "screen-w1.txt").write_text("TypeError: cannot read properties of undefined\n")
+        st = {"provider_wait": {"w2": {"since": 1.0, "last_nudge": 1.0, "nudges": 1}}}
+        w.provider_error_waits([sess("w1", "errored", running=True), sess("w2", "working", running=True)],
+                               [task("T1", "w1"), task("T2", "w2")], st, 1000.0, send=True)
+        self.assertEqual(st["provider_wait"], {})
+        self.assertEqual(self._sent(), [])
+
+    def test_free_label_is_an_accepted_runtime_fallback(self):
+        self.assertTrue(w.FREE_LABEL_RE.search("Big Pickle (Free)"))
+        self.assertFalse(w.FREE_LABEL_RE.search("Qwen3 4B Instruct Ollama"))

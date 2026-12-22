@@ -167,6 +167,15 @@ DISPATCH_FALLBACK_LABELS = frozenset({
     "OmniRoute Auto Pro Chat",
     "OmniRoute Auto Pro Fast",
 })
+# Any footer label OpenCode marks "(Free)" (DSH, OpenCode's own free models) is an
+# approved runtime fallback too (owner 2026-12-22); local Ollama labels never carry it.
+FREE_LABEL_RE = re.compile(r"\(Free\)\s*$")
+# Provider capacity errors on an errored worker (owner 2026-12-22): transient, so the
+# watchdog nudges the worker to continue instead of spending a recovery attempt.
+PROVIDER_ERROR_RE = re.compile(r"\[(?:413|429)\]|HTTP (?:413|429)|Request too large|All models failed|"
+                               r"rate limit|quota (?:exceeded|exhausted)|tokens per minute", re.IGNORECASE)
+PROVIDER_NUDGE_S = 600   # one continue nudge per 10 min while the error persists
+PROVIDER_WAIT_MAX_S = 3600  # after an hour of provider errors, normal recovery applies
 MODEL_VERIFY_POLL_S = 2.0  # poll interval for the label; tests patch it to 0
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 _BRANCH_RE = re.compile(r"^task/[a-z0-9][a-z0-9-]*$", re.IGNORECASE)
@@ -2318,6 +2327,9 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
                              "task": t["id"], "session": owner,
                              "text": f"worker {name} shows '{st}' but its {s.get('tool')} process has exited (pane at a shell) while holding {tag}. Revive it (revive_session) or replace it per WORKER-PROCEDURE."})
         elif st in FAIL_STATES:
+            pw = (state.get("provider_wait") or {}).get(owner)
+            if st == "errored" and pw and not pw.get("expired"):
+                continue  # transient provider error: provider_error_waits() nudges it
             if not intentionally_stopped(h, cfg["event_grace_s"]):
                 findings.append({"key": f"worker-failed:{owner}:{h.get('last_fail', st)}", "kind": "worker-failed",
                                  "task": t["id"], "session": owner,
@@ -2910,6 +2922,47 @@ def _handle_model_mismatch(entry: dict, state: dict, sid: str, observed: str,
                     error=str(exc))
 
 
+def provider_error_waits(sessions: list[dict], tasks: list[dict], state: dict, now: float,
+                         send: bool) -> list[tuple]:
+    """Errored workers whose screen ends in a provider capacity error wait instead of
+    counting a recovery: one continue nudge per PROVIDER_NUDGE_S, for at most
+    PROVIDER_WAIT_MAX_S. assess() skips `worker-failed` for sessions recorded here."""
+    waits = state.setdefault("provider_wait", {})
+    owners = {t.get("owner") for t in tasks if t.get("state") == "in_progress"
+              and t.get("owner") and not t.get("title", "").startswith("REVIEW")}
+    errored = {s["id"] for s in sessions if s.get("id") in owners
+               and s.get("status") == "errored" and s.get("running")}
+    for sid in list(waits):
+        if sid not in errored:
+            waits.pop(sid)  # recovered (or gone): the episode ends
+    done: list[tuple] = []
+    for sid in sorted(errored):
+        rec = waits.get(sid)
+        if rec and now - rec["since"] >= PROVIDER_WAIT_MAX_S:
+            if not rec.get("expired"):
+                rec["expired"] = True
+                log("provider-wait-expired", session=sid, waited_s=int(now - rec["since"]))
+            continue
+        screen = am_read_screen(sid) or ""
+        tail = "\n".join(screen.splitlines()[-30:])
+        if not PROVIDER_ERROR_RE.search(tail):
+            waits.pop(sid, None)
+            continue
+        rec = waits.setdefault(sid, {"since": now, "last_nudge": 0.0, "nudges": 0})
+        if send and now - rec["last_nudge"] >= PROVIDER_NUDGE_S:
+            try:
+                am_send(sid, "[devweft-watchdog] The model provider returned a capacity error "
+                             "(413/429/all models failed), not a fault in your work. Continue the task "
+                             "from where you stopped. If your context is above 75%, write the progress "
+                             "note and release the task instead.")
+                rec["last_nudge"], rec["nudges"] = now, rec["nudges"] + 1
+                log("provider-wait-nudge", session=sid, nudge=rec["nudges"])
+                done.append(("provider-wait-nudge", sid))
+            except AmError as exc:
+                log("provider-wait-nudge-failed", session=sid, error=str(exc))
+    return done
+
+
 def verify_runtime_worker_models(entries: list[dict], sessions: list[dict] | None,
                                  state: dict, lease: dict | None, now: float,
                                  holder_tool: str | None = None) -> list[tuple]:
@@ -2936,7 +2989,7 @@ def verify_runtime_worker_models(entries: list[dict], sessions: list[dict] | Non
                 continue
             observed = extract_footer_model_label(am_read_screen(sid))
             if (observed is None or observed == DISPATCH_MODEL_LABEL
-                    or observed in DISPATCH_FALLBACK_LABELS):
+                    or observed in DISPATCH_FALLBACK_LABELS or FREE_LABEL_RE.search(observed)):
                 continue
             _handle_model_mismatch(entry, state, sid, observed, holder, now,
                                    holder_tool=holder_tool, phase="runtime")
@@ -4279,6 +4332,8 @@ def check(dry_run: bool = False) -> dict:
     panes = {} if fixture else pane_pids()
     lease = load_lease()
     alive_fn = agent_alive_fn(procs, panes)
+    _pw_send = cfg["mode"] == "active" and not dry_run and load_json(home() / "paused.json", None) is None
+    provider_waits = provider_error_waits(snapshot.get("sessions") or [], tasks, state, now, send=_pw_send)
     result = assess(snapshot, tasks, state, cfg, now, mem_available_gib(), stdio,
                     tree_cpu=tree_cpu_fn(procs, panes), digest=am_screen_digest,
                     agent_alive=alive_fn, lease=lease,
@@ -4298,7 +4353,7 @@ def check(dry_run: bool = False) -> dict:
         dispatch_paused=bool(dispatch_doc["paused"]))
     state["dispatch"] = dispatch_decision_result
     dispatch_done: list[tuple] = []
-    actions = []
+    actions = list(provider_waits)
     seen_now, seen_before = set(), set(state.get("observed", []))
 
     def first_time(c: dict) -> bool:  # log each observed process once, not every pass

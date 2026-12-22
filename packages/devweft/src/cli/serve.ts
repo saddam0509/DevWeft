@@ -40,7 +40,8 @@ import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity
 import { createCheckoutProvider, integrateTaskBranch } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject } from '../execution/index.ts';
+import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject } from '../execution/index.ts';
+import { createSessionsSeam } from '../sessions/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -943,6 +944,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // never calls `backend.start`. Tasks without selected skills are
     // unchanged.
     const selectedSkills = Array.isArray(row.selectedSkills) ? (row.selectedSkills as string[]) : [];
+    // live-agent-sessions: a task may name its agent CLI and model; unset
+    // keeps the selection chain below (default: the OpenCode free route).
+    const taskAgentId = typeof row.agentId === 'string' && row.agentId !== '' ? row.agentId : undefined;
+    const taskModel = typeof row.model === 'string' && row.model !== '' ? row.model : undefined;
     // A refused skill cannot succeed on retry: block the task (leased ->
     // ready -> blocked) so it is not re-dispatched every tick; a human
     // unblocks it after approving the skill.
@@ -971,7 +976,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       // Agent id: the runner adapter id (the same id `skillPathsFor` takes).
       // Candidates carry only provider/model, so the runner is the SELECTED
       // agent (review item 9), else the backend's default definition.
-      const selectedAgentId = options.resolveAgents?.selectedDefinitionId?.();
+      const selectedAgentId = taskAgentId ?? options.resolveAgents?.selectedDefinitionId?.();
       const agentId = (selectedAgentId !== undefined && backend.definitions().some((d) => d.id === selectedAgentId)
           ? selectedAgentId
           : undefined)
@@ -1115,7 +1120,9 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // a selected custom-cli agent is dispatched (its definition resolved
     // even when disabled, so the refusal still names `agent-disabled`).
     const selectedId = options.resolveAgents?.selectedDefinitionId?.();
-    const launchDefinitionId = options.resolveAgents !== undefined
+    const launchDefinitionId = taskAgentId !== undefined
+      ? taskAgentId
+      : options.resolveAgents !== undefined
       ? (selectedId !== undefined && backend.definitions().some((d) => d.id === selectedId)
           ? selectedId
           : backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
@@ -1140,6 +1147,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           approvedSkills: selectedSkills,
         }),
         ...(launchDefinitionId !== undefined ? { definitionId: launchDefinitionId } : {}),
+        ...(taskModel !== undefined ? { model: taskModel } : {}),
         mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
         attemptSocketPath: socketPath,
         capability,
@@ -4594,6 +4602,8 @@ export class ServeHandler implements TaskCommandHandler {
           // validates and writes the line via specsync.
           changeName: typeof body.changeName === 'string' ? body.changeName : undefined,
           specItemId: typeof body.specItemId === 'string' ? body.specItemId : undefined,
+          agentId: typeof body.agentId === 'string' ? body.agentId : undefined,
+          model: typeof body.model === 'string' ? body.model : undefined,
         });
         // R-K20 F6: "Save as draft" applies the held marker in the same
         // request, so no tick can promote the task between create and
@@ -4781,6 +4791,8 @@ export class ServeHandler implements TaskCommandHandler {
                   ? { dependsOn: body.dependsOn as never }
                   : {}),
               ...(typeof body.role === 'string' ? { role: body.role } : body.role !== undefined ? { role: body.role as never } : {}),
+              ...(typeof body.agentId === 'string' ? { agentId: body.agentId } : {}),
+              ...(typeof body.model === 'string' ? { model: body.model } : {}),
               // `priority` is accepted and ignored (no such column; design §2).
             };
             const moved = this.controller.editTask(taskId, this.actor, patch);
@@ -5770,6 +5782,7 @@ function serializeTask(
     title?: string | null; retryOf?: string | null; dependencies?: unknown;
     acceptanceCriteria?: string | null; objective?: string | null;
     changeName?: string | null; specItemId?: string | null;
+    agentId?: string | null; model?: string | null;
   },
   store?: Store,
 ): Record<string, unknown> {
@@ -5804,6 +5817,8 @@ function serializeTask(
     // a legacy standalone row (the views show the warning).
     changeName: task.changeName ?? null,
     specItemId: task.specItemId ?? null,
+    agentId: task.agentId ?? null,
+    model: task.model ?? null,
   };
 }
 
@@ -5827,6 +5842,23 @@ const TERMINAL_TASK_STATUSES = new Set(['approved-merge', 'rejected', 'failed', 
  * resolves through PATH at spawn; L1 fails honestly). Windows keeps the
  * bare name (the adapter retries `opencode.cmd`).
  */
+/**
+ * live-agent-sessions (PARITY show-stopper 1): discovered rows seeded before
+ * the fix hold `~/…` commands, which never spawn (no shell). Rewrite them to
+ * absolute paths. Owner-registered custom-cli rows are left alone.
+ */
+export function migrateTildeAgentCommands(store: Store, home?: string): string[] {
+  const fixed: string[] = [];
+  for (const row of store.listAgents()) {
+    const head = row.command?.[0];
+    if (row.kind === 'discovered' && row.command !== null && head !== undefined && head.startsWith('~')) {
+      store.updateAgent(row.id, { command: [expandHome(head, home), ...row.command.slice(1)] });
+      fixed.push(row.id);
+    }
+  }
+  return fixed;
+}
+
 function resolveCliCommand(command: string): string {
   if (command.includes('/') || command.includes('\\') || process.platform === 'win32') return command;
   try {
@@ -6030,10 +6062,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       .filter((a) => a.installed)
       .flatMap((a): Array<{ id: string; kind: 'discovered'; command: string[]; sandboxLevel: string }> => {
         if (a.id === 'opencode') return [{ id: 'opencode', kind: 'discovered', command: [opencodePath], sandboxLevel: discoveredLevel }];
-        if (a.id === 'claude-code' && a.path !== null) return [{ id: 'claude-code', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
-        if (a.id === 'codex' && a.path !== null) return [{ id: 'codex', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
-        if (a.id === 'gemini-cli' && a.path !== null) return [{ id: 'gemini-cli', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
-        if (a.id === 'cursor-agent' && a.path !== null) return [{ id: 'cursor-agent', kind: 'discovered', command: [a.path], sandboxLevel: discoveredLevel }];
+        // Discovery DISPLAYS `~/…`; the registry stores the absolute path (PARITY show-stopper 1).
+        if (a.path !== null && cliAdapter(a.id) !== undefined) return [{ id: a.id, kind: 'discovered', command: [expandHome(a.path)], sandboxLevel: discoveredLevel }];
         return [];
       });
     if (discovered.length > 0) {
@@ -6042,6 +6072,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         logger.log('info', 'serve', 'discovered agents seeded', { agents: seeded });
       }
     }
+    migrateTildeAgentCommands(store);
   }
 
   // M1-12: restart reconciliation runs BEFORE the first scheduler tick or
@@ -6107,8 +6138,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
               } else if (row.id === 'opencode') {
                 fromRegistry.push({ ...withResolvedCommand(opencodeDefinition()), command: row.command[0] as string, ...levelStamp });
               } else {
+                // live-agent-sessions: discovered CLIs launch through their real
+                // headless adapter (`claude -p …`, `codex exec …`), not `<cli> <prompt>`.
+                const adapter = cliAdapter(row.id);
                 try {
-                  fromRegistry.push({ ...customCliDefinition(row.id, row.command), ...levelStamp });
+                  fromRegistry.push(adapter !== undefined && row.command.length === 1
+                    ? { ...adapterDefinition(adapter, row.command[0] as string), ...levelStamp }
+                    : { ...customCliDefinition(row.id, row.command), ...levelStamp });
                 } catch { /* malformed row: unlaunchable, skipped */ }
               }
             }
@@ -6391,6 +6427,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? null,
         syncSpecs: (projectId, changeName, actor) => activeHandler.specSyncSeam().sync(projectId, changeName, actor),
         createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
+      }),
+      // Live agent sessions on a private tmux server (ADR-044, live-agent-sessions).
+      sessions: createSessionsSeam({
+        store,
+        home: roots.data,
+        tasksRoot: join(roots.logs, 'tasks'),
+        projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? undefined,
       }),
       // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).
       readiness: {

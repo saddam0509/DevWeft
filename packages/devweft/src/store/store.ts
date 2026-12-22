@@ -1016,6 +1016,33 @@ CREATE TABLE ideation_messages (
 CREATE INDEX ideation_messages_session ON ideation_messages(session_id, id);
 `;
 
+/**
+ * Schema version 31 (live-agent-sessions, ADR-044): a task may name its agent
+ * CLI and model, and live tmux sessions are durable records.
+ */
+const MIGRATION_31_SQL = `
+ALTER TABLE tasks ADD COLUMN agent_id TEXT;
+ALTER TABLE tasks ADD COLUMN model TEXT;
+CREATE TABLE agent_sessions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  agent_id TEXT NOT NULL,
+  model TEXT,
+  name TEXT NOT NULL,
+  cwd TEXT NOT NULL,
+  branch TEXT,
+  worktree TEXT,
+  argv_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('running', 'waiting', 'exited', 'killed')),
+  exit_code INTEGER,
+  sandbox TEXT NOT NULL DEFAULT 'L0',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX agent_sessions_project ON agent_sessions(project_id, created_at);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -1069,6 +1096,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 29, sql: MIGRATION_29_SQL },
   // ai-requirements-chat-and-spec-pipeline: durable ideation sessions + messages (migration 30).
   { version: 30, sql: MIGRATION_30_SQL },
+  // live-agent-sessions: tasks.agent_id/model + agent_sessions (migration 31).
+  { version: 31, sql: MIGRATION_31_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1113,6 +1142,9 @@ interface TaskDbRow {
   /** Migration 17 OpenSpec change link (absent on pre-migration rows read raw). */
   change_name?: string | null;
   spec_item_id?: string | null;
+  /** Migration 31 per-task agent choice (absent on pre-migration rows read raw). */
+  agent_id?: string | null;
+  model?: string | null;
 }
 
 interface CheckpointDbRow {
@@ -1545,6 +1577,38 @@ export interface IdeationMessageRow {
   role: string;
   content: string;
   createdAt: number;
+}
+
+/** Live agent session record (live-agent-sessions, migration 31, ADR-044). */
+export type AgentSessionStatus = 'running' | 'waiting' | 'exited' | 'killed';
+export interface AgentSessionRow {
+  id: string;
+  projectId: string;
+  taskId: string | null;
+  agentId: string;
+  model: string | null;
+  name: string;
+  cwd: string;
+  branch: string | null;
+  worktree: string | null;
+  argv: string[];
+  status: AgentSessionStatus;
+  exitCode: number | null;
+  sandbox: 'L0';
+  createdAt: number;
+  updatedAt: number;
+}
+export interface InsertAgentSessionInput {
+  id: string;
+  projectId: string;
+  taskId?: string | null;
+  agentId: string;
+  model?: string | null;
+  name: string;
+  cwd: string;
+  branch?: string | null;
+  worktree?: string | null;
+  argv: readonly string[];
 }
 
 export interface Store {
@@ -2177,6 +2241,12 @@ export interface Store {
   listIdeationSessions(): IdeationSessionRow[];
   addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
   listIdeationMessages(sessionId: string): IdeationMessageRow[];
+  // --- Live agent sessions (live-agent-sessions, migration 31) ---
+  insertAgentSession(input: InsertAgentSessionInput): AgentSessionRow;
+  getAgentSession(id: string): AgentSessionRow | null;
+  listAgentSessions(filter?: { projectId?: string }): AgentSessionRow[];
+  updateAgentSession(id: string, fields: { status?: AgentSessionStatus; exitCode?: number | null; argv?: readonly string[] }): AgentSessionRow;
+  deleteAgentSession(id: string): boolean;
 }
 
 function toLease(row: LeaseRow): Lease {
@@ -2222,6 +2292,29 @@ function toTask(row: TaskDbRow): TaskRow {
     // Migration 17 OpenSpec change link; pre-17 rows read back as standalone.
     changeName: row.change_name ?? null,
     specItemId: row.spec_item_id ?? null,
+    agentId: row.agent_id ?? null,
+    model: row.model ?? null,
+  };
+}
+
+function toAgentSession(row: Record<string, unknown>): AgentSessionRow {
+  const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+  return {
+    id: String(row.id),
+    projectId: String(row.project_id),
+    taskId: str(row.task_id),
+    agentId: String(row.agent_id),
+    model: str(row.model),
+    name: String(row.name),
+    cwd: String(row.cwd),
+    branch: str(row.branch),
+    worktree: str(row.worktree),
+    argv: JSON.parse(String(row.argv_json)) as string[],
+    status: String(row.status) as AgentSessionStatus,
+    exitCode: row.exit_code === null || row.exit_code === undefined ? null : Number(row.exit_code),
+    sandbox: 'L0',
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
   };
 }
 
@@ -3100,11 +3193,16 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       if (!row.projectId) throw new StoreError('insertTask: project_id is required (NOT NULL)');
       const ts = now();
+      // Migration 31 columns only when set, so a store pinned to an older schema still inserts.
+      const withAgent = (row.agentId ?? null) !== null || (row.model ?? null) !== null;
+      const agentCols = withAgent ? ', agent_id, model' : '';
+      const agentVals = withAgent ? ', ?, ?' : '';
+      const agentArgs: Array<string | null> = withAgent ? [row.agentId ?? null, row.model ?? null] : [];
       db.prepare(
         `INSERT INTO tasks(id, project_id, title, objective, source_requirement, scope_in, scope_out,
            acceptance_criteria, expected_tests, dependencies_json, selected_skills_json, status, branch,
-           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning, retry_of, change_name, spec_item_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning, retry_of, change_name, spec_item_id${agentCols})
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${agentVals})`,
       ).run(
         row.id,
         row.projectId,
@@ -3130,6 +3228,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         row.retryOf ?? null,
         row.changeName ?? null,
         row.specItemId ?? null,
+        ...agentArgs,
       );
     },
 
@@ -3184,6 +3283,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       put('retry_of', fields.retryOf);
       put('change_name', fields.changeName);
       put('spec_item_id', fields.specItemId);
+      put('agent_id', fields.agentId);
+      put('model', fields.model);
       params.push(id);
       db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
     },
@@ -5907,6 +6008,51 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         content: String(row.content),
         createdAt: Number(row.created_at),
       }));
+    },
+
+    insertAgentSession(input: InsertAgentSessionInput): AgentSessionRow {
+      assertOpen();
+      if (!input.id || !input.projectId || !input.agentId || !input.cwd) {
+        throw new StoreError('insertAgentSession: id, projectId, agentId and cwd are required');
+      }
+      const ts = now();
+      db.prepare(
+        `INSERT INTO agent_sessions(id, project_id, task_id, agent_id, model, name, cwd, branch, worktree, argv_json, status, exit_code, sandbox, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', NULL, 'L0', ?, ?)`,
+      ).run(input.id, input.projectId, input.taskId ?? null, input.agentId, input.model ?? null, input.name, input.cwd,
+        input.branch ?? null, input.worktree ?? null, JSON.stringify([...input.argv]), ts, ts);
+      return this.getAgentSession(input.id) as AgentSessionRow;
+    },
+
+    getAgentSession(id: string): AgentSessionRow | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM agent_sessions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+      return row === undefined ? null : toAgentSession(row);
+    },
+
+    listAgentSessions(filter?: { projectId?: string }): AgentSessionRow[] {
+      assertOpen();
+      const rows = (filter?.projectId !== undefined
+        ? db.prepare('SELECT * FROM agent_sessions WHERE project_id = ? ORDER BY created_at, id').all(filter.projectId)
+        : db.prepare('SELECT * FROM agent_sessions ORDER BY created_at, id').all()) as Array<Record<string, unknown>>;
+      return rows.map(toAgentSession);
+    },
+
+    updateAgentSession(id: string, fields: { status?: AgentSessionStatus; exitCode?: number | null; argv?: readonly string[] }): AgentSessionRow {
+      assertOpen();
+      const sets: string[] = ['updated_at = ?'];
+      const values: SQLInputValue[] = [now()];
+      if (fields.status !== undefined) { sets.push('status = ?'); values.push(fields.status); }
+      if (fields.exitCode !== undefined) { sets.push('exit_code = ?'); values.push(fields.exitCode); }
+      if (fields.argv !== undefined) { sets.push('argv_json = ?'); values.push(JSON.stringify([...fields.argv])); }
+      const info = db.prepare(`UPDATE agent_sessions SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
+      if (info.changes === 0) throw new StoreError(`updateAgentSession: unknown session "${id}"`);
+      return this.getAgentSession(id) as AgentSessionRow;
+    },
+
+    deleteAgentSession(id: string): boolean {
+      assertOpen();
+      return db.prepare('DELETE FROM agent_sessions WHERE id = ?').run(id).changes > 0;
     },
 
     close(): void {

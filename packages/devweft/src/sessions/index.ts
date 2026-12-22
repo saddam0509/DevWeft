@@ -1,0 +1,361 @@
+// Live agent sessions (ADR-044, live-agent-sessions): the service that turns
+// the SessionHost port into durable session records, events, worktrees and
+// the API seam. Interactive sessions run unsandboxed (L0) by design; every
+// record carries `sandbox: 'L0'` so each surface can label it.
+import { randomBytes } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AgentSessionRow, Store } from '../store/index.ts';
+import { cliAdapter, CLI_ADAPTERS } from '../execution/index.ts';
+import { NAMED_KEY_RE, SESSION_ID_RE, SessionHostError, createTmuxSessionHost, type SessionHost } from './host.ts';
+import { createCliProbe, whichCommand } from './clis.ts';
+import { readTaskTranscript } from './transcript.ts';
+import { WorktreeError, createSessionWorktree, insideProject, mergeSessionBranch } from './worktree.ts';
+
+export * from './host.ts';
+export * from './worktree.ts';
+export * from './transcript.ts';
+export * from './clis.ts';
+
+export interface CreateSessionInput {
+  projectId: string;
+  /** Adapter id (`claude-code`, `codex`, `cursor-agent`, `agy`, `opencode`, `gemini-cli`, `grok`) or `shell`. */
+  agentId: string;
+  model?: string | undefined;
+  effort?: string | undefined;
+  prompt?: string | undefined;
+  taskId?: string | undefined;
+  name?: string | undefined;
+  /** Worktree slug: run in `<repo>-worktrees/<slug>` on `dw/<slug>`. */
+  worktree?: string | undefined;
+  /** Working directory inside the project (or its worktrees dir); default the project root. */
+  cwd?: string | undefined;
+  cols?: number | undefined;
+  rows?: number | undefined;
+}
+
+type ArgvOptions = { prompt?: string | undefined; model?: string | undefined; effort?: string | undefined; resume: boolean };
+
+export interface SessionServiceOptions {
+  store: Store;
+  host: SessionHost;
+  projectRoot(projectId: string): string | undefined;
+  /** Absolute path of a CLI binary on this host, or null. */
+  resolveCommand(binary: string): string | null;
+  /** Test seam: replaces adapter argv resolution (e.g. `bash`/`cat` as the agent). */
+  resolveArgv?: (agentId: string, o: ArgvOptions) => string[] | null;
+  /** Poll interval for screen streams (ms). */
+  streamPollMs?: number;
+  randomId?: () => string;
+  env?: Readonly<Record<string, string | undefined>>;
+}
+
+export class SessionError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly paths: string[];
+  constructor(status: number, code: string, message: string, paths: string[] = []) {
+    super(message);
+    this.status = status; this.code = code; this.paths = paths;
+    this.name = 'SessionError';
+  }
+}
+
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/#@+-]{0,127}$/;
+const NAME_RE = /^[\w .:/#@+-]{1,80}$/;
+const MAX_PROMPT = 32 * 1024;
+const MAX_INPUT = 16 * 1024;
+const clamp = (v: unknown, lo: number, hi: number, dflt: number): number =>
+  typeof v === 'number' && Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
+
+/** The public JSON shape of a session (argv stays internal: it may hold the prompt). */
+export function serializeSession(row: AgentSessionRow): Record<string, unknown> {
+  return {
+    id: row.id, projectId: row.projectId, taskId: row.taskId, agentId: row.agentId, model: row.model,
+    name: row.name, cwd: row.cwd, branch: row.branch, worktree: row.worktree, status: row.status,
+    exitCode: row.exitCode, sandbox: row.sandbox, unsandboxed: true, command: row.argv[0] ?? null,
+    createdAt: row.createdAt, updatedAt: row.updatedAt,
+  };
+}
+
+export type ScreenFrame = { screen: string; status: string };
+
+export interface SessionService {
+  unavailableReason(): Promise<string | null>;
+  create(input: CreateSessionInput): Promise<AgentSessionRow>;
+  list(projectId?: string): Promise<AgentSessionRow[]>;
+  get(id: string): Promise<AgentSessionRow>;
+  screen(id: string, ansi?: boolean): Promise<{ session: AgentSessionRow; screen: string }>;
+  send(id: string, input: { text?: unknown; keys?: unknown }): Promise<void>;
+  resize(id: string, cols: unknown, rows: unknown): Promise<void>;
+  kill(id: string): Promise<AgentSessionRow>;
+  revive(id: string): Promise<AgentSessionRow>;
+  merge(id: string, target: string): Promise<Record<string, unknown>>;
+  /** Screen frames on change; polling stops when the last subscriber leaves. */
+  subscribe(id: string, onFrame: (frame: ScreenFrame) => void): () => void;
+  attachArgv(id: string): string[];
+}
+
+export function createSessionService(options: SessionServiceOptions): SessionService {
+  const { store, host } = options;
+  const pollMs = options.streamPollMs ?? 250;
+  const newId = options.randomId ?? ((): string => `dw-${randomBytes(5).toString('hex')}`);
+  const env = options.env ?? process.env;
+
+  const requireRow = (id: string): AgentSessionRow => {
+    if (!SESSION_ID_RE.test(id)) throw new SessionError(404, 'not-found', `session ${id} not found`);
+    const row = store.getAgentSession(id);
+    if (row === null) throw new SessionError(404, 'not-found', `session ${id} not found`);
+    return row;
+  };
+  // Session events ride the global SSE (store events). Never the input text.
+  const event = (kind: string, row: AgentSessionRow, extra: Record<string, unknown> = {}): void => {
+    try {
+      store.appendEvent({ projectId: row.projectId, ...(row.taskId !== null ? { taskId: row.taskId } : {}), kind, actor: 'sessions', payload: { session: serializeSession(row), ...extra } });
+    } catch { /* store closing */ }
+  };
+  const ensureAvailable = async (): Promise<void> => {
+    const reason = await host.unavailableReason();
+    if (reason !== null) throw new SessionError(503, 'sessions-unavailable', reason);
+  };
+  const hostCall = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof SessionHostError) {
+        throw new SessionError(err.code === 'not-found' ? 410 : err.code === 'sessions-unavailable' ? 503 : 502, err.code === 'not-found' ? 'session-gone' : err.code, err.message);
+      }
+      throw err;
+    }
+  };
+
+  function argvFor(agentId: string, o: ArgvOptions): string[] {
+    const injected = options.resolveArgv?.(agentId, o);
+    if (injected !== undefined && injected !== null) return injected;
+    if (agentId === 'shell') {
+      const shell = env.SHELL !== undefined && env.SHELL.startsWith('/') ? env.SHELL : '/bin/sh';
+      return [shell];
+    }
+    const adapter = cliAdapter(agentId);
+    if (adapter === undefined) throw new SessionError(400, 'bad-request', `unknown agent ${JSON.stringify(agentId)}; known: shell, ${CLI_ADAPTERS.map((a) => a.id).join(', ')}`);
+    const command = options.resolveCommand(adapter.binary);
+    if (command === null) throw new SessionError(409, 'agent-not-installed', `${adapter.label} (${adapter.binary}) is not installed on this host`);
+    const rest = o.resume ? (adapter.resume({ model: o.model }) ?? adapter.interactive({ model: o.model, effort: o.effort })) : adapter.interactive(o);
+    return [command, ...rest];
+  }
+
+  /** Reconcile record status with the host (exited panes, vanished sessions). */
+  async function refresh(rows: AgentSessionRow[]): Promise<AgentSessionRow[]> {
+    if (!rows.some((r) => r.status === 'running' || r.status === 'waiting')) return rows;
+    let states: Awaited<ReturnType<SessionHost['list']>>;
+    try { states = await host.list(); } catch { return rows; }
+    const byName = new Map(states.map((s) => [s.name, s]));
+    return rows.map((row) => {
+      if (row.status !== 'running' && row.status !== 'waiting') return row;
+      const state = byName.get(row.id);
+      if (state !== undefined && !state.dead) return row;
+      const updated = store.updateAgentSession(row.id, { status: 'exited', exitCode: state?.exitCode ?? null });
+      event('session-exited', updated);
+      return updated;
+    });
+  }
+
+  async function screen(id: string, ansi = true): Promise<{ session: AgentSessionRow; screen: string }> {
+    const row = (await refresh([requireRow(id)]))[0] as AgentSessionRow;
+    if (row.status === 'killed') return { session: row, screen: '' };
+    try {
+      return { session: row, screen: await host.capture(id, { ansi }) };
+    } catch (err) {
+      if (err instanceof SessionHostError && err.code === 'not-found') return { session: row, screen: '' };
+      throw err;
+    }
+  }
+
+  const streams = new Map<string, { listeners: Set<(f: ScreenFrame) => void>; timer: NodeJS.Timeout; last: ScreenFrame | null }>();
+
+  return {
+    unavailableReason: () => host.unavailableReason(),
+
+    async create(input) {
+      await ensureAvailable();
+      if (typeof input.projectId !== 'string' || input.projectId === '') throw new SessionError(400, 'bad-request', 'projectId is required');
+      if (typeof input.agentId !== 'string' || input.agentId === '') throw new SessionError(400, 'bad-request', 'agentId is required');
+      if (input.model !== undefined && !MODEL_RE.test(input.model)) throw new SessionError(400, 'bad-request', `model must match ${MODEL_RE.source}`);
+      if (input.effort !== undefined && !/^[a-z]{1,16}$/.test(input.effort)) throw new SessionError(400, 'bad-request', 'effort must be a lowercase word');
+      if (input.prompt !== undefined && input.prompt.length > MAX_PROMPT) throw new SessionError(400, 'bad-request', 'prompt is too long');
+      if (input.name !== undefined && !NAME_RE.test(input.name)) throw new SessionError(400, 'bad-request', 'name has invalid characters');
+      if (input.taskId !== undefined && store.getTask(input.taskId) === null) throw new SessionError(404, 'not-found', `task ${input.taskId} not found`);
+      const root = options.projectRoot(input.projectId);
+      if (root === undefined) throw new SessionError(404, 'not-found', `project ${input.projectId} has no registered repository path`);
+      let cwd = resolve(root);
+      let branch: string | null = null;
+      let worktree: string | null = null;
+      if (input.worktree !== undefined && input.worktree !== '') {
+        try {
+          const wt = createSessionWorktree(root, input.worktree);
+          cwd = wt.path; branch = wt.branch; worktree = wt.path;
+        } catch (err) {
+          if (err instanceof WorktreeError) throw new SessionError(err.code === 'bad-request' ? 400 : 409, err.code, err.message);
+          throw err;
+        }
+      } else if (input.cwd !== undefined && input.cwd !== '') {
+        cwd = resolve(input.cwd);
+        if (!insideProject(cwd, root)) throw new SessionError(400, 'bad-request', 'cwd must be inside the project or its worktrees directory');
+      }
+      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new SessionError(400, 'bad-request', `cwd ${cwd} is not a directory`);
+      const argv = argvFor(input.agentId, { prompt: input.prompt, model: input.model, effort: input.effort, resume: false });
+      const id = newId();
+      const cols = clamp(input.cols, 20, 500, 120);
+      const rows = clamp(input.rows, 5, 200, 32);
+      await hostCall(() => host.create({ name: id, cwd, argv, cols, rows, env: { DEVWEFT_SESSION_ID: id } }));
+      const row = store.insertAgentSession({
+        id, projectId: input.projectId, taskId: input.taskId ?? null, agentId: input.agentId, model: input.model ?? null,
+        name: input.name ?? (worktree !== null ? (input.worktree as string) : input.agentId), cwd, branch, worktree, argv,
+      });
+      event('session-created', row);
+      return row;
+    },
+
+    async list(projectId) {
+      return refresh(store.listAgentSessions(projectId !== undefined ? { projectId } : undefined));
+    },
+
+    async get(id) {
+      return (await refresh([requireRow(id)]))[0] as AgentSessionRow;
+    },
+
+    screen,
+
+    async send(id, input) {
+      const row = (await refresh([requireRow(id)]))[0] as AgentSessionRow;
+      if (row.status !== 'running' && row.status !== 'waiting') throw new SessionError(409, 'session-not-running', `session ${id} is ${row.status}; revive it first`);
+      const text = typeof input.text === 'string' ? input.text : '';
+      const keys = input.keys ?? [];
+      if (!Array.isArray(keys) || keys.length > 64 || keys.some((k) => typeof k !== 'string' || !NAMED_KEY_RE.test(k))) {
+        throw new SessionError(400, 'bad-request', 'keys must be up to 64 tmux key names (Enter, Escape, Tab, Up, C-c, ...)');
+      }
+      if (text === '' && keys.length === 0) throw new SessionError(400, 'bad-request', 'text or keys is required');
+      if (text.length > MAX_INPUT) throw new SessionError(400, 'bad-request', 'text is too long');
+      if (text !== '') await hostCall(() => host.sendText(id, text));
+      if (keys.length > 0) await hostCall(() => host.sendKeys(id, keys as string[]));
+    },
+
+    async resize(id, cols, rows) {
+      const row = requireRow(id);
+      if (typeof cols !== 'number' || typeof rows !== 'number' || !Number.isInteger(cols) || !Number.isInteger(rows) || cols < 20 || cols > 500 || rows < 5 || rows > 200) {
+        throw new SessionError(400, 'bad-request', 'cols must be an integer 20..500 and rows 5..200');
+      }
+      if (row.status === 'killed') throw new SessionError(409, 'session-not-running', `session ${id} is killed`);
+      await hostCall(() => host.resize(id, cols, rows));
+    },
+
+    async kill(id) {
+      const row = requireRow(id);
+      if (row.status === 'killed') return row;
+      try { await host.kill(id); } catch (err) { if (!(err instanceof SessionHostError && err.code === 'not-found')) throw err; }
+      const updated = store.updateAgentSession(id, { status: 'killed' });
+      event('session-killed', updated);
+      return updated;
+    },
+
+    async revive(id) {
+      await ensureAvailable();
+      const row = (await refresh([requireRow(id)]))[0] as AgentSessionRow;
+      if (row.status === 'running' || row.status === 'waiting') throw new SessionError(409, 'session-running', `session ${id} is still running`);
+      if (!existsSync(row.cwd)) throw new SessionError(409, 'cwd-missing', `working directory ${row.cwd} no longer exists`);
+      const argv = argvFor(row.agentId, { model: row.model ?? undefined, resume: true });
+      const alive = (await hostCall(() => host.list())).some((s) => s.name === id);
+      if (alive) await hostCall(() => host.revive(id, row.cwd, argv, { DEVWEFT_SESSION_ID: id }));
+      else await hostCall(() => host.create({ name: id, cwd: row.cwd, argv, cols: 120, rows: 32, env: { DEVWEFT_SESSION_ID: id } }));
+      const updated = store.updateAgentSession(id, { status: 'running', exitCode: null, argv });
+      event('session-revived', updated);
+      return updated;
+    },
+
+    async merge(id, target) {
+      const row = requireRow(id);
+      if (row.worktree === null || row.branch === null) throw new SessionError(409, 'no-worktree', `session ${id} has no DevWeft worktree to merge`);
+      const root = options.projectRoot(row.projectId);
+      if (root === undefined) throw new SessionError(404, 'not-found', `project ${row.projectId} has no registered repository path`);
+      try {
+        const result = mergeSessionBranch({ repoRoot: root, worktree: row.worktree, branch: row.branch, target });
+        event('session-merged', row, { target, result: result.status, ...(result.status === 'merged' ? { mergeSha: result.mergeSha } : {}) });
+        return result;
+      } catch (err) {
+        if (err instanceof WorktreeError) {
+          const status = err.code === 'bad-request' ? 400 : err.code === 'git-failed' ? 500 : 409;
+          throw new SessionError(status, err.code, err.message, err.paths);
+        }
+        throw err;
+      }
+    },
+
+    subscribe(id, onFrame) {
+      requireRow(id);
+      let entry = streams.get(id);
+      if (entry === undefined) {
+        const created: { listeners: Set<(f: ScreenFrame) => void>; timer: NodeJS.Timeout; last: ScreenFrame | null } = {
+          listeners: new Set(), timer: undefined as unknown as NodeJS.Timeout, last: null,
+        };
+        let busy = false;
+        const tick = async (): Promise<void> => {
+          if (busy) return;
+          busy = true;
+          try {
+            const frame = await screen(id);
+            if (created.last === null || created.last.screen !== frame.screen || created.last.status !== frame.session.status) {
+              created.last = { screen: frame.screen, status: frame.session.status };
+              for (const l of created.listeners) l(created.last);
+            }
+          } catch { /* transient host error: retry next tick */ } finally {
+            busy = false;
+          }
+        };
+        created.timer = setInterval(() => { void tick(); }, pollMs);
+        created.timer.unref?.();
+        streams.set(id, created);
+        entry = created;
+        void tick();
+      } else if (entry.last !== null) {
+        onFrame(entry.last); // a late subscriber gets the current frame at once
+      }
+      entry.listeners.add(onFrame);
+      const own = entry;
+      return () => {
+        own.listeners.delete(onFrame);
+        if (own.listeners.size === 0) {
+          clearInterval(own.timer);
+          if (streams.get(id) === own) streams.delete(id);
+        }
+      };
+    },
+
+    attachArgv(id) {
+      requireRow(id);
+      return host.attachArgv(id);
+    },
+  };
+}
+
+/** The API seam serve passes to `createApiServer` (ADR-044). */
+export function createSessionsSeam(options: {
+  store: Store;
+  /** DevWeft state root: names the private tmux socket. */
+  home: string;
+  /** `<logs>/tasks`, where worker transcripts live. */
+  tasksRoot: string;
+  projectRoot(projectId: string): string | undefined;
+  host?: SessionHost;
+}): { service: SessionService; listClis: () => Promise<unknown>; transcript: (taskId: string, o: { attempt?: number | undefined; maxBytes?: number | undefined }) => unknown } {
+  const service = createSessionService({
+    store: options.store,
+    host: options.host ?? createTmuxSessionHost({ home: options.home }),
+    projectRoot: options.projectRoot,
+    resolveCommand: whichCommand,
+  });
+  return {
+    service,
+    listClis: createCliProbe(),
+    transcript: (taskId, o) => readTaskTranscript(options.tasksRoot, taskId, o),
+  };
+}

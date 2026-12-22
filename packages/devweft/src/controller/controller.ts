@@ -479,8 +479,19 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return undefined;
   }
 
+  // live-agent-sessions: both values become argv elements; refuse flags and whitespace.
+  function checkAgentChoice(agentId: string | undefined, model: string | undefined): void {
+    if (agentId !== undefined && agentId !== '' && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(agentId)) {
+      throw new ValidationError('agentId must match ^[a-z0-9][a-z0-9-]{0,63}$');
+    }
+    if (model !== undefined && model !== '' && !/^[A-Za-z0-9][A-Za-z0-9._:/#@+-]{0,127}$/.test(model)) {
+      throw new ValidationError('model must match ^[A-Za-z0-9][A-Za-z0-9._:/#@+-]{0,127}$');
+    }
+  }
+
   function createTask(input: TaskInput): TaskRow {
     if (!input.id?.trim()) throw new ValidationError('task id is required');
+    checkAgentChoice(input.agentId, input.model);
     if (!input.projectId?.trim()) throw new ValidationError('projectId is required');
     const branch = branchFor(input);
     const deps = [...new Set(input.dependencies ?? [])];
@@ -568,6 +579,8 @@ export function createController(store: Store, options: ControllerOptions = {}):
           // spec link` migrates them).
           changeName: changeName ?? null,
           specItemId: linkedSpecItemId,
+          agentId: input.agentId || null,
+          model: input.model || null,
         });
         for (const dep of deps) {
           store.addTaskDep({ projectId: input.projectId, taskId: input.id, dependsOnTaskId: dep });
@@ -1404,6 +1417,9 @@ export function createController(store: Store, options: ControllerOptions = {}):
     if (patch.title !== undefined) fields.title = patch.title.trim();
     if (patch.objective !== undefined) fields.objective = patch.objective.trim();
     if (patch.acceptance !== undefined) fields.acceptanceCriteria = patch.acceptance.trim();
+    checkAgentChoice(patch.agentId, patch.model);
+    if (patch.agentId !== undefined) fields.agentId = patch.agentId === '' ? null : patch.agentId;
+    if (patch.model !== undefined) fields.model = patch.model === '' ? null : patch.model;
     if (patch.role !== undefined) {
       if (patch.role !== 'worker' && patch.role !== 'architect' && patch.role !== 'reviewer') {
         store.appendEvent({

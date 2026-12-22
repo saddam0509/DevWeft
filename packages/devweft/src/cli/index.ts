@@ -52,6 +52,7 @@ import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
 import { runStopCommand } from './stop.ts';
 import { runTemplatesCommand, TEMPLATES_USAGE } from './templates.ts';
 import { runAgentsCommand, AGENTS_USAGE } from './agents.ts';
+import { runSessionCommand, SESSION_USAGE } from './session.ts';
 import { runMcpStdio } from '../mcp/index.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -154,6 +155,7 @@ Commands:
   setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
   providers list|add|remove|enable|disable|test <args> registered providers + one-call connection test (M9-03, R-U02b)
   agents list|add|remove|enable|disable <args>        registered agents (R-U02b)
+  session list|new|attach|send|kill|revive <args>     live agent sessions on tmux (ADR-044)
   templates list|show|add|update|remove <args>        task templates: bundled and your own
   version
   stop
@@ -222,6 +224,7 @@ const COMMAND_USAGE: Record<string, string> = {
   providers: PROVIDERS_USAGE.trimEnd(),
   templates: TEMPLATES_USAGE.trimEnd(),
   agents: AGENTS_USAGE.trimEnd(),
+  session: SESSION_USAGE.trimEnd(),
 };
 
 /** Print one command's usage plus the exit table; unknown ⇒ global help. */
@@ -789,6 +792,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017/018; R-U02b): the same registry
       // routes the hub/TUI consume; never a direct store read.
       const code = await runAgentsCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'session': {
+      // Loopback client of /v1/sessions; attach execs tmux on the private server (ADR-044).
+      const code = await runSessionCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'start': {

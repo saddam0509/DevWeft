@@ -304,6 +304,28 @@ test('apply writes the overlay keys into allowedRunners even after config.json w
   }
 });
 
+test('apply stamps each confirmed overlay entry with its registered provider origin (live M01)', async () => {
+  // Live M01 (2026-12-22): a registered provider row with no stamp made the
+  // candidates join drop recipe-written entries as "attestation stale".
+  const f = await setup();
+  try {
+    f.store.insertProvider({ id: 'ollama', kind: 'custom', baseUrl: 'http://127.0.0.1:11434/v1', enabled: true });
+    const planned = await request(f.port, 'POST', '/v1/recipes/offline-private/plan', { token: f.token, body: {} });
+    const plan = planned.json.plan as Record<string, unknown>;
+    const applied = await request(f.port, 'POST', '/v1/recipes/offline-private/apply', {
+      token: f.token, body: { planId: plan.planId, confirmOverlay: true },
+    });
+    assert.equal(applied.status, 200, applied.body);
+    const loaded = loadReviewedOverlay(join(f.roots.config, 'reviewed-overlay.json'));
+    const byKey = new Map(loaded.entries.map((e) => [`${e.provider}/${e.model}`, e]));
+    assert.equal(byKey.get('ollama/llama3.1')?.attestedOrigin, 'http://127.0.0.1:11434');
+    assert.equal(byKey.get('lmstudio/local-model')?.attestedOrigin, undefined, 'no registered row, no stamp');
+    assert.equal(f.store.getProvider('ollama')?.attestedOrigin, 'http://127.0.0.1:11434');
+  } finally {
+    await teardown(f);
+  }
+});
+
 test('apply without overlay confirmation writes config but no overlay entries', async () => {
   const f = await setup();
   try {

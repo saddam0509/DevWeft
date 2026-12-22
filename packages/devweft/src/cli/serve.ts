@@ -3100,15 +3100,7 @@ export class ServeHandler implements TaskCommandHandler {
     // stamp is overwritten: the origin comes from the registry row, never
     // the request. No registered row / no baseUrl ⇒ no stamp (pre-registry
     // join behaviour, unchanged).
-    let entryToWrite = entry;
-    try {
-      const row = this.store.getProvider(entry.provider);
-      if (row !== null && row.baseUrl !== null) {
-        let origin: string | null = null;
-        try { origin = new URL(row.baseUrl).origin; } catch { origin = null; }
-        if (origin !== null) entryToWrite = { ...entry, attestedOrigin: origin };
-      }
-    } catch { /* stamping is best-effort: the overlay write below still runs */ }
+    const entryToWrite = this.stampAttestedOrigin(entry);
     const result = appendOverlayEntry(path, entryToWrite, {
       reviewedBy: typeof confirmation.reviewedBy === 'string' ? confirmation.reviewedBy : '',
       acknowledged: true,
@@ -3122,17 +3114,30 @@ export class ServeHandler implements TaskCommandHandler {
     // R-U02b review item 1: keep the provider-row stamp in step as the
     // fallback for entries written before per-entry stamping (re-review
     // item 1 above); the per-entry stamp is the authoritative match.
-    try {
-      const row = this.store.getProvider(result.entry.provider);
-      if (row !== null && row.baseUrl !== null) {
-        let origin: string | null = null;
-        try { origin = new URL(row.baseUrl).origin; } catch { origin = null; }
-        if (origin !== null) {
-          this.store.updateProvider(row.id, { attestedOrigin: origin });
-        }
-      }
-    } catch { /* stamping is best-effort: the overlay write already succeeded */ }
+    this.stampProviderRow(result.entry.provider);
     return { status: 200, body: { entry: result.entry } };
+  }
+
+  /** The registered provider row's current origin, or null (no row, no baseUrl, bad URL). */
+  private registeredOrigin(provider: string): string | null {
+    try {
+      const row = this.store.getProvider(provider);
+      if (row === null || row.baseUrl === null) return null;
+      return new URL(row.baseUrl).origin;
+    } catch { return null; }
+  }
+
+  /** Stamp an overlay entry with its provider's current origin (from the registry, never the request). */
+  private stampAttestedOrigin<T extends { provider: string }>(entry: T): T {
+    const origin = this.registeredOrigin(entry.provider);
+    return origin === null ? entry : { ...entry, attestedOrigin: origin };
+  }
+
+  /** Keep the provider-row stamp in step (fallback for entries written before per-entry stamping). */
+  private stampProviderRow(provider: string): void {
+    const origin = this.registeredOrigin(provider);
+    if (origin === null) return;
+    try { this.store.updateProvider(provider, { attestedOrigin: origin }); } catch { /* best-effort: the overlay write already succeeded */ }
   }
 
   /** Machine state for a recipe plan, from this handler's live views. */
@@ -3283,7 +3288,9 @@ export class ServeHandler implements TaskCommandHandler {
       const nowIso = new Date(this.nowFn()).toISOString();
       const reviewer = request.principal.id && request.principal.id.trim() !== '' ? request.principal.id : 'owner';
       for (const entry of recipe.overlayEntries) {
-        const built = buildOverlayEntry(entry, { reviewedBy: reviewer, reviewedAt: nowIso, recipeId: recipe.id });
+        // Same attestation stamp as POST /v1/overlay/entries, or the candidates
+        // join drops the entry as stale when the provider is registered.
+        const built = this.stampAttestedOrigin(buildOverlayEntry(entry, { reviewedBy: reviewer, reviewedAt: nowIso, recipeId: recipe.id }));
         const result = appendOverlayEntry(path, built, {
           reviewedBy: reviewer,
           acknowledged: true,
@@ -3292,6 +3299,7 @@ export class ServeHandler implements TaskCommandHandler {
         if (!result.ok) {
           return envelope(400, 'bad-request', `overlay entry refused: ${result.reason}`);
         }
+        this.stampProviderRow(result.entry.provider);
       }
     }
     // Defect 1: recipe apply writes confirmed overlay runner keys into

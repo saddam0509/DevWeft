@@ -1,5 +1,12 @@
 # DevWeft — session handover
 
+## 2026-12-22 (night) — live M01 passes; R-V10/R-V11 integrated
+- **M01 passes live** on the installed build `1048684` (real OpenCode 2.6.6 via OmniRoute `coding-free-fallback`): project `m01` task `hello` ran, committed README.md in its checkout, reported `task_complete`, reviewed pass. Record: `docs/acceptance/RESULTS.md`.
+- Integrated: R-V10 + runtime limit-pause fix (`fb92bd6`, full suite 3967/0); R-V11 overlay rescue for a 401 gateway (`9fdb765`, architect-finished). Live-found fixes: recipe attestation stamp (`8641b35`), OpenCode range <2.7.0 (`1048684`), `task review` needs `--verdict` (`c04fb9b`), paused-backup note (`3282176`).
+- R-V06 taken over (worker killed/archived after two rounds): worktree `DevWeft-worktrees/r-v06c-first-run` carries its patch on current `docs/foundation`; a sonnet subagent fixes the SEA stamp (ESM `node:sea`, `git rev-parse`), restores the `--kind` default (custom with a base URL), and reverts out-of-scope cursor-agent changes. REVIEW `bd581fc8` claimed by me.
+- R-V07 REVIEW `c0d49d9e` held on purpose: folds into my TUI pass. Deferred follow-up: `devweft model list` with no catalogue.
+- Next: integrate R-V06, rerun the full suite, rebuild/reinstall, then the web app + TUI UI/UX pass (OpenSpec per pass, before/after screenshots). Website on hold (owner). Owner action: remove Groq from the OmniRoute combo.
+
 ## 2026-12-22 (afternoon) — worker reviews; provider failover repaired
 - Integrated: R-V02 TUI palette under a real PTY (`0c83fe2`; incremental rendering removed, so R-V07 must cut idle CPU another way); R-V03 coverage map (`20fd7fa`; one invented citation removed; 12 gap waves proposed, not yet opened).
 - In review/correction: R-V06 first-run CLI (five corrections sent: SEA commit stamp not working, `stop` safety, `--kind` default, loopback message, keep cursor-agent; REVIEW `bd581fc8` released until it reports). R-V05 recipe path (spec deltas invalid; told to fix the files). Running: R-V01, R-V04, R-V07.

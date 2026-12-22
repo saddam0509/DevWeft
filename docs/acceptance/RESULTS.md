@@ -17,7 +17,7 @@ One row per scenario in [SCENARIO-CATALOGUE.md](SCENARIO-CATALOGUE.md). Status: 
 | A11 | fail | 248d3b0 | 2026-12-22 | no `devweft stop` command; stopping needs SIGTERM to livedata pid (stopped in 2 s, lock cleaned) |
 | B01 | pass | 248d3b0 | 2026-12-22 | opencode/claude/codex found; gemini absent; grok misreported as cursor-agent (P2) — logs/b01-detect.txt |
 | B02 | blocked | 248d3b0 | 2026-12-22 | OmniRoute registered as local; test → 401 needs key (owner: `devweft key add omniroute`). `--kind known` stored as custom; custom+loopback says "could not reach" (misleading) |
-| B03 | fail | 248d3b0 | 2026-12-22 | recipe apply does not make roles runnable (R-V05 7dc0c053); free-student says opencode missing though installed |
+| B03 | fail | bba47f2 | 2026-12-22 | recipe apply now writes allowedRunners (live, after a stale-config fix bba47f2) and logs the reload; queue now says owner-only, not quota; first task still not eligible (not-listed/no-tool-calls) in the real install → R-V11; `model list` still needs a catalogue |
 | B04 | not run | | | |
 | B05 | not run | | | |
 | B06 | not run | | | |
@@ -87,7 +87,7 @@ One row per scenario in [SCENARIO-CATALOGUE.md](SCENARIO-CATALOGUE.md). Status: 
 | K05 | not run | | | |
 | L01 | not run | | | |
 | L02 | not run | | | |
-| M01 | blocked | 248d3b0 | 2026-12-22 | first task stuck ready (not-listed/no-tool-calls; queue says quota) → R-V05 |
+| M01 | blocked | bba47f2 | 2026-12-22 | fresh project `m01` (--create) + task `hello` reaches ready; no eligible candidate (not-listed, no-tool-calls) even after restart; R-V05 E2E passes only without a gateway → R-V11 |
 | M02 | not run | | | |
 | M03 | not run | | | |
 | M04 | not run | | | |

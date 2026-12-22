@@ -381,7 +381,7 @@ The TUI SHALL keep finished/archived work separate from active work: tasks in `i
 
 ### Requirement: Status glyph, word, colour with ASCII fallback
 
-Every task/agent status SHALL render as glyph + word + colour (DESIGN.md §03); `unknown` SHALL render as the word `unknown` (glyph `?`) and never as a fabricated percent, healthy or zero. The tree SHALL use one glyph set: the Unicode status glyphs by default, and the §03 ASCII fallback symbols (`>` running, `+` ready, `v` verified/done, `?` review/unknown, `!` waiting/blocked, `x` failed, `-` idle/archived) only when `DEVWEFT_ASCII` is set or the locale is not UTF-8; ASCII letters SHALL never sit beside Unicode expanders. The word always follows the symbol. (DW-003, DW-021, DW-024; ADR-020, ADR-041 decision 7).
+Every task/agent status SHALL render as glyph + word + colour (DESIGN.md §03); `unknown` SHALL render as the word `unknown`, never a fabricated value. The tree SHALL use one glyph set: Unicode by default, the §03 ASCII fallback symbols only when `DEVWEFT_ASCII` is set or the locale is not UTF-8, never mixed. The word always follows the symbol. (DW-003, DW-021, DW-024; ADR-020, ADR-041 d7)
 
 #### Scenario: Narrow terminal keeps one glyph set plus word
 - **WHEN** a running task renders in a 70-col terminal without `DEVWEFT_ASCII`

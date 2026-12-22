@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runStartCommand } from './start.ts';
+import { runStartCommand, serveSpawnArgs } from './start.ts';
 import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE } from './client.ts';
 import type { CliIo } from './index.ts';
 import type { DataRoots } from '../platform/index.ts';
@@ -112,4 +112,10 @@ test('devweft start refuses unknown options with usage error', async () => {
   );
   assert.equal(code, EXIT_USAGE);
   assert.match(err.join(''), /unknown option/);
+});
+
+test('serveSpawnArgs: a single executable relaunches itself with only "serve"; source runs pass the entry script', () => {
+  assert.deepEqual(serveSpawnArgs(true, '/opt/devweft/bin/devweft'), ['serve']);
+  assert.deepEqual(serveSpawnArgs(false, '/repo/packages/devweft/src/main.ts'), ['/repo/packages/devweft/src/main.ts', 'serve']);
+  assert.equal(serveSpawnArgs(false, undefined), null);
 });

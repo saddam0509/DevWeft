@@ -6,6 +6,7 @@
 // Never installs tools and never mutates global config.
 
 import { spawn } from 'node:child_process';
+import { isSea } from 'node:sea';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_FAILURE } from './client.ts';
 import { sanitize } from './render.ts';
 import type { DataRoots } from '../platform/index.ts';
@@ -54,11 +55,17 @@ function openUrlDefault(url: string): void {
   }
 }
 
+/** Arguments for re-launching this CLI as `serve`. A single executable is its own entry: argv[1] repeats the binary path, so passing it would run `devweft <binary> serve` (unknown command). */
+export function serveSpawnArgs(sea: boolean, entry: string | undefined): string[] | null {
+  if (sea) return ['serve'];
+  return entry ? [entry, 'serve'] : null;
+}
+
 function spawnServeDefault(): Promise<void> {
-  const entry = process.argv[1];
-  if (!entry) return Promise.resolve();
+  const args = serveSpawnArgs(isSea(), process.argv[1]);
+  if (!args) return Promise.resolve();
   try {
-    const child = spawn(process.execPath, [entry, 'serve'], { detached: true, stdio: 'ignore' });
+    const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore' });
     child.on('error', () => {});
     child.unref();
   } catch {

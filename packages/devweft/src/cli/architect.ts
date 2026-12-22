@@ -93,8 +93,24 @@ export function runArchitectCommand(options: ArchitectCliOptions, io: CliIo): nu
     pauses: readPauses(join(options.roots.data, 'devweft.db'), now),
   });
 
+  // Defect 5: warn the owner when any architect ladder model key is not in
+  // `allowedRunners` — after recipe apply, `allowedRunners` carries the
+  // overlay keys (e.g. `omniroute/coding-free-fallback`), but the default
+  // ladder names `opencode/coding-free-fallback`, which never matches.
+  const ladderModels = new Set<string>();
+  for (const tier of loaded.config.tiers) {
+    for (const step of ['light', 'standard', 'deep'] as const) {
+      const m = tier.ladder[step];
+      if (m) ladderModels.add(m);
+    }
+  }
+  const missingLadder = [...ladderModels].filter((m) => !availableModels.includes(m));
+  if (missingLadder.length > 0 && !options.json) {
+    io.stderr(`devweft architect: note: some ladder models are not in allowedRunners: ${missingLadder.join(', ')}. Add them to use them (recipe apply writes them, or edit config.json).\n`);
+  }
+
   if (options.json) {
-    io.stdout(`${JSON.stringify({ source: loaded.source, weight: chosenWeight, plan })}\n`);
+    io.stdout(`${JSON.stringify({ source: loaded.source, weight: chosenWeight, plan, missingAllowedRunners: missingLadder })}\n`);
     return EXIT_OK;
   }
   io.stdout(`architecture: ${sanitize(loaded.source)} (schema version ${loaded.config.version})\n`);

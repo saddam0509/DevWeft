@@ -132,12 +132,7 @@ The controller SHALL advance the persisted `tasks.attempt` counter by one when a
 - **THEN** the task moves to `failed` and remains readable
 
 ### Requirement: Empty-runnable-queue reconciliation classification
-
-When a tick leases nothing and nothing is `leased`/`running`, the scheduler SHALL record exactly
-one empty-queue classification of all outstanding tasks: `complete`, `inactivity`,
-`awaiting-review`, `recoverable-failure`, `quota`, `missing-decomposition`,
-`unresolved-dependencies`, or `owner-only`. `complete` SHALL require every task terminal (or
-none). The classification SHALL be a deduplicated store event on the tick result. (DW-004, DW-009, DW-010, DW-024; ADR-014, ADR-017)
+When a tick leases nothing and nothing is `leased`/`running`, the scheduler SHALL record one empty-queue classification of outstanding tasks: `complete`, `inactivity`, `awaiting-review`, `recoverable-failure`, `quota`, `missing-decomposition`, `unresolved-dependencies`, or `owner-only`, classifying non-quota configuration `no-eligible` waits (`not-listed`, `no-tool-calls`) as `owner-only` rather than `quota`. (DW-004, DW-009, DW-010, DW-024; ADR-014, ADR-017)
 
 #### Scenario: Empty queue with outstanding work is not completion
 
@@ -188,6 +183,11 @@ none). The classification SHALL be a deduplicated store event on the tick result
 
 - **WHEN** project A's queue is empty for quota reasons while project B has runnable work
 - **THEN** A classifies `quota`, B leases normally, and no cross-project state leaks into either classification
+
+#### Scenario: Config-related no-eligible reasons classify as owner-only, not quota
+
+- **WHEN** tasks are `ready` but ineligible due to `not-listed` or `no-tool-calls` reasons
+- **THEN** the classification is `owner-only` carrying those reasons, not `quota`, since the operator must fix `allowedRunners` or tool-call support
 
 ### Requirement: Tick result surfaces the reconciliation outcome
 

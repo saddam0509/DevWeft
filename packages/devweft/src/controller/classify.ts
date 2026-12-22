@@ -108,11 +108,19 @@ export function classifyEmptyQueue(
           add('recoverable-failure', row.id, `task ${row.id} is retryable with attempts remaining`);
         }
         break;
-      case 'ready':
-        if (isQuotaReasons(reasons)) {
-          for (const r of reasons ?? []) add('quota', row.id, `${row.id}: ${r}`);
+      case 'ready': {
+        const rs = reasons ?? [];
+        if (isQuotaReasons(rs)) {
+          for (const r of rs) add('quota', row.id, `${row.id}: ${r}`);
+        } else if (rs.length > 0) {
+          // Config waits (not-listed / no-tool-calls) are configuration
+          // issues, not quota — classify as owner-only so the headline is
+          // honest about what the operator must fix (allowedRunners, tool
+          // call support), not a provider quota (D4).
+          for (const r of rs) add('owner-only', row.id, `${row.id}: ${r}`);
         }
         break;
+      }
       case 'draft': {
         const deps = dependencyIdsOf(row);
         const unsatisfied = deps.filter((d) => byId.get(d) === undefined || !['reviewed', 'integrated', 'approved-merge'].includes(depStatus(d)));
@@ -176,14 +184,26 @@ export function classifyEmptyQueue(
     }
   }
   // Outstanding rows with no named wait (e.g. ready with non-quota reasons):
-  // the honest verdict is quota when any no-eligible reasons exist, else
-  // inactivity for the frontier — never complete.
+  // `quota` only when a reason is actually a quota signal; config waits
+  // (`not-listed`, `no-tool-calls`) classify as `owner-only` so the
+  // headline is honest about what the operator must fix (allowedRunners,
+  // tool call support), not a provider quota (D4).
   const anyReasons = Object.values(input.noEligibleReasons).flat();
   if (anyReasons.length > 0) {
+    let hasQuota = false;
     for (const [id, rs] of Object.entries(input.noEligibleReasons)) {
-      for (const r of rs) add('quota', id, `${id}: ${r}`);
+      for (const r of rs) {
+        if (isQuotaReasons([r])) {
+          hasQuota = true;
+          add('quota', id, `${id}: ${r}`);
+        } else {
+          add('owner-only', id, `${id}: ${r}`);
+        }
+      }
     }
-    return { classification: 'quota', taskIds, reasons: [...(groups['quota']?.reasons ?? [])], groups };
+    return hasQuota
+      ? { classification: 'quota', taskIds, reasons: [...(groups['quota']?.reasons ?? [])], groups }
+      : { classification: 'owner-only', taskIds, reasons: [...(groups['owner-only']?.reasons ?? [])], groups };
   }
   return { classification: 'inactivity', taskIds, reasons: ['awaiting the next tick'], groups };
 }

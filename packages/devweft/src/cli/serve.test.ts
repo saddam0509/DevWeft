@@ -553,6 +553,25 @@ test('M1-14: merged overlay candidate is eligible for a fake runner under free-o
   }
 });
 
+// R-V05 security review: an overlay entry the owner has not put in
+// allowedRunners is shown as a candidate but is never eligible.
+test('overlay entry outside allowedRunners is listed as a candidate but not eligible (not-listed)', () => {
+  const entries: Array<import('../models/index.ts').ReviewedOverlayEntry> = [{
+    provider: 'local', model: 'unlisted-runner', access: 'local', cost: { input: 0, output: 0 },
+    limit: { context: 32000 }, toolCall: true, trainsOnPrompts: false,
+    reviewedBy: 'owner', reviewedAt: '2026-12-22', evidence: 'Local fake CLI; no network.',
+  }];
+  const merged = mergeOverlayCandidates([], entries, []);
+  assert.equal(merged.length, 1);
+  const ctx: EligibilityContext = {
+    role: 'worker', minContext: 32000, now: Date.now(),
+    policy: { spend: 'free-only', approvedUnknown: new Set<string>() },
+    project: { trainingConsent: false },
+  };
+  assert.deepEqual(eligible(merged[0] as never, ctx), { eligible: false, reasons: ['not-listed'] });
+  assert.equal(eligible(mergeOverlayCandidates([], entries, ['local/unlisted-runner'])[0] as never, ctx).eligible, true);
+});
+
 // A refused launch keeps its lease and is retried by every 1 s serve-loop
 // pass. Each refusal path must record one `attempt-refused` event per lease,
 // attempt and reason, not one per pass (each event repaints every

@@ -1,0 +1,50 @@
+# recipes Specification Delta
+
+## MODIFIED Requirements
+
+### Requirement: Recipe apply requires a live plan and confirms overlay separately
+Apply SHALL require a `planId` issued by plan within 10 minutes, SHALL write config and roles through the validated setters, and SHALL write overlay entries and merge their `provider/model` keys into `allowedRunners` only when `confirmOverlay` is true. (ADR-041 decisions 3–4; ADR-031; ADR-017)
+
+#### Scenario: Apply writes exactly the planned changes
+- **WHEN** a live plan is applied
+- **THEN** config and roles equal the planned values and overlay entries are written only under the overlay confirmation
+
+#### Scenario: Expired or unknown plan is refused
+- **WHEN** apply carries an expired or unknown `planId`
+- **THEN** the apply is refused and nothing is written
+
+#### Scenario: Recipe cannot confirm overlay on the user's behalf
+- **WHEN** a plan is applied without overlay confirmation
+- **THEN** no overlay entry is written, while the planned overlay changes remain named in the result
+
+#### Scenario: Recipe overlay entries carry the confirming principal and apply time (Correction 1)
+- **WHEN** a plan is applied with `confirmOverlay: true`
+- **THEN** each stored overlay entry records `reviewedBy` as the confirming principal, `reviewedAt` as the apply-time controller clock (never an epoch placeholder), and the recipe id in its evidence text
+
+#### Scenario: Refused overlay confirmation writes no overlay entry (Correction 1)
+- **WHEN** a plan is applied without `confirmOverlay === true`
+- **THEN** config and roles are written, `allowedRunners` is not expanded with unconfirmed overlay keys, and the reviewed overlay file is untouched
+
+#### Scenario: Confirmed overlay writes runner keys into allowedRunners
+- **WHEN** a plan with overlay entries is applied with `confirmOverlay: true`
+- **THEN** each overlay entry's `provider/model` key is added to `allowedRunners` in `config.json` via the validated config setter without removing existing entries
+
+## ADDED Requirements
+
+### Requirement: Serve reloads config and overlay on recipe apply
+The running `devweft serve` handler SHALL reload configuration and reviewed overlay state, rebuild its controller with updated candidates, and log an info message after `recipe apply` succeeds, so newly applied runners become schedulable without restarting `serve`. (ADR-017, ADR-041; DW-005)
+
+#### Scenario: Serve reloads config and overlay after confirmed apply
+- **WHEN** `devweft recipe apply <id> --confirm-overlay` succeeds against a running `devweft serve`
+- **THEN** `serve` reloads config and overlay, rebuilds the controller, and logs `config and overlay reloaded after recipe apply; new candidates available`
+
+#### Scenario: Invalid allowedRunners update is refused cleanly
+- **WHEN** updating `allowedRunners` fails config validation during recipe apply
+- **THEN** `serve` returns HTTP 400 `bad-request` and does not rebuild the controller with invalid config
+
+### Requirement: Overlay entries join model candidates without a snapshot
+`mergeOverlayCandidates` SHALL include every reviewed overlay entry as a listed candidate carrying its owner-reviewed evidence even when its `provider/model` key is not in `allowedRunners`, so `devweft model list` surfaces it without a catalogue snapshot while `eligible()` still reports `not-listed` until listed in `allowedRunners`. (ADR-021, ADR-041; DW-005)
+
+#### Scenario: Unlisted overlay entry appears in candidate list as not-listed
+- **WHEN** a reviewed overlay entry exists whose `provider/model` key is absent from `allowedRunners`
+- **THEN** `mergeOverlayCandidates` returns it as a listed candidate and `eligible()` refuses it with `not-listed`

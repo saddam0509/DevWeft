@@ -1483,16 +1483,45 @@ export function candidatesFromConfig(config: Config): Candidate[] {
 /**
  * Merge bare `allowedRunners` candidates with reviewed overlay candidates
  * (M1-14): overlay entry replaces matching bare one by provider/model key.
- * Unmatched overlay entries are ignored here (reported by doctor).
+ * Overlay entries whose key is not in `allowedRunners` are added unlisted:
+ * visible in `devweft model list`, ineligible (`not-listed`) until allowed.
  */
 export function mergeOverlayCandidates(candidates: readonly Candidate[], overlayEntries: Array<import('../models/index.ts').ReviewedOverlayEntry>, allowedRunners: string[]): Candidate[] {
   if (!overlayEntries || overlayEntries.length === 0) return [...candidates];
-  const overlay = overlayCandidates(overlayEntries, allowedRunners);
+  // Every reviewed overlay entry becomes a candidate so `devweft model list`
+  // shows it, but `listed` follows `allowedRunners`: eligible() reports
+  // `not-listed` exactly when `listed` is false, so an entry the owner has
+  // not allowed stays visible and never runnable (security review, R-V05).
+  const allowed = new Set(allowedRunners);
+  const overlay: Candidate[] = [];
+  for (const entry of overlayEntries) {
+    const key = `${entry.provider}/${entry.model}`;
+    overlay.push({
+      provider: entry.provider,
+      model: entry.model,
+      entry: {
+        cost: entry.cost,
+        limit: entry.limit,
+        tool_call: entry.toolCall,
+      },
+      listed: allowed.has(key),
+      overlay: {
+        access: entry.access,
+        trainsOnPrompts: entry.trainsOnPrompts,
+      },
+    } satisfies Candidate);
+  }
   const byKey = new Map(overlay.map((c) => [`${c.provider}/${c.model}`, c] as [string, Candidate]));
   const out: Candidate[] = [];
   for (const c of candidates) {
     const key = `${c.provider}/${c.model}`;
     out.push(byKey.get(key) ?? c);
+  }
+  // Add overlay entries that have no matching bare candidate.
+  const bareKeys = new Set(candidates.map((c) => `${c.provider}/${c.model}`));
+  for (const c of overlay) {
+    const key = `${c.provider}/${c.model}`;
+    if (!bareKeys.has(key)) out.push(c);
   }
   return out;
 }
@@ -2138,6 +2167,7 @@ export class ServeHandler implements TaskCommandHandler {
    * may inject a service with a fake backend through the constructor option.
    */
   private readonly vaultService: VaultService;
+  private readonly logger: Logger;
 
   constructor(
     store: Store,
@@ -2218,6 +2248,8 @@ export class ServeHandler implements TaskCommandHandler {
        * inject a recording fake — never a real git in a fixture dir.
        */
       egmCommandRunner?: AgentPluginsCommandRunner;
+      /** Logger for visible service lines (e.g. recipe apply reload). Defaults to the CLI serve logger. */
+      logger?: Logger;
     },
   ) {
     this.store = store;
@@ -2248,6 +2280,10 @@ export class ServeHandler implements TaskCommandHandler {
     this.reviewOverlayEntries = [...(options?.reviewOverlayEntries ?? [])];
     this.nowFn = options?.now ?? Date.now;
     this.injectedDiscoveryReport = options?.discoveryReport ?? null;
+    this.logger = options?.logger ?? createLogger({
+      filePath: join(dataRootPath, 'logs', 'serve.jsonl'),
+      tasksRoot: join(dataRootPath, 'logs', 'tasks'),
+    });
     for (const recipe of bundledRecipes()) this.recipeRegistry.set(recipe.id, recipe);
     this.vaultService = options?.vaultService ?? createVaultService({
       store,
@@ -3240,8 +3276,29 @@ export class ServeHandler implements TaskCommandHandler {
         }
       }
     }
+    // Defect 1: recipe apply writes confirmed overlay runner keys into
+    // `allowedRunners` so the model is listed and eligible() stops
+    // reporting `not-listed`. Write through the validated config writer.
+    if (confirmOverlay) {
+      const overlayKeys = recipe.overlayEntries.map((e) => `${e.provider}/${e.model}`);
+      const currentRunners = Array.isArray(this.config.get('allowedRunners'))
+        ? (this.config.get('allowedRunners') as string[]).slice()
+        : [];
+      const newRunners = Array.from(new Set([...currentRunners, ...overlayKeys]));
+      if (newRunners.length !== currentRunners.length) {
+        try {
+          setConfigValue(file, 'allowedRunners', newRunners as never);
+        } catch (err) {
+          return envelope(400, 'bad-request', `allowedRunners update refused: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    }
+
     this.reloadConfig();
     if (confirmOverlay) this.reloadOverlay();
+    // Defect 2: log a visible line so the operator sees serve picked up
+    // the new config/overlay without needing a restart.
+    this.logger.log('info', 'serve', 'config and overlay reloaded after recipe apply; new candidates available', { recipe: id, overlayKeys: confirmOverlay ? recipe.overlayEntries.map((e) => `${e.provider}/${e.model}`) : [] });
     this.controller = this.buildController();
     return { status: 200, body: { applied: stored.plan } };
   }
@@ -5879,6 +5936,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   }
 
   const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
+    logger,
     listing,
     ...(gateway ? { gateway } : {}),
     // M3-02: the handler's knowledge index resolves project roots from

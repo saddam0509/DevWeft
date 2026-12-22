@@ -181,3 +181,17 @@ The scheduler SHALL pick up updated `allowedRunners` and reviewed overlay candid
 #### Scenario: Unconfirmed apply does not make overlay runners schedulable
 - **WHEN** a recipe is applied without `--confirm-overlay`
 - **THEN** the overlay runner is not added to `allowedRunners` or reviewed overlay and is not leased by the scheduler
+
+### Requirement: Parallel workers are proven from scheduler events
+
+The stand-in journey SHALL prove that two workers ran at the same time from the controller's events (each first attempt launched before either first attempt exited), not from files shared between workers, because sandboxed workers have private temporary and home folders. (DW-007; ADR-039)
+
+#### Scenario: Two tasks run in parallel under the sandbox
+
+- **WHEN** two ready tasks are dispatched with `maxWorkers: 2` and sandboxed stand-in agents
+- **THEN** both commit, and the later first `attempt-launched` precedes the earlier first `attempt-exited`
+
+#### Scenario: Sequential runs are not mistaken for parallel
+
+- **WHEN** the same journey runs with `maxWorkers: 1`
+- **THEN** the parallel assertion fails

@@ -19,20 +19,14 @@ const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..')
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const gitMissing = spawnSync('git', ['--version'], { encoding: 'utf8' }).error !== undefined;
 
-const FAKE = (marks: string) => `#!/bin/sh
+const FAKE = `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "opencode v2.4.4"; exit 0; fi
 if [ "$1" = "models" ]; then echo "local/opencode"; exit 0; fi
 me=$(basename "$PWD")
-mkdir -p "${marks}"
-: > "${marks}/$me"
-msg="alone"
-i=0
-while [ $i -lt 300 ]; do
-  n=$(ls "${marks}" | wc -l)
-  if [ "$n" -ge 2 ] || [ "$me" = "t3" ]; then msg="together"; break; fi
-  i=$((i+1)); sleep 0.1
-done
-git -c user.email=t@example.invalid -c user.name=t commit --allow-empty -qm "stand-in $msg $me"
+# Workers run sandboxed (L1: private /tmp and home), so they cannot see each
+# other's files; parallelism is proven from the controller's events instead.
+sleep 2
+git -c user.email=t@example.invalid -c user.name=t commit --allow-empty -qm "stand-in done $me"
 echo "stand-in-brief"
 exit 0
 `;
@@ -61,14 +55,13 @@ async function waitFor(check: () => boolean | null, timeoutMs: number, label: st
 test('journey with a stand-in agent: scratch project, owner template, two parallel workers, a later task, web/CLI parity', { skip: gitMissing || process.platform !== 'linux', timeout: 240000 }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'devweft-journey-'));
   const bin = join(home, 'bin');
-  const marks = join(home, 'marks');
   const repo = join(home, 'brand-new-project'); // does not exist yet
   const roots = Platform.paths({ home, env: { DEVWEFT_HOME: home }, cwd: home });
   mkdirSync(roots.config, { recursive: true });
   mkdirSync(bin, { recursive: true });
 
   const fakeCli = join(bin, 'opencode');
-  writeFileSync(fakeCli, FAKE(marks), 'utf8');
+  writeFileSync(fakeCli, FAKE, 'utf8');
   chmodSync(fakeCli, 0o755);
 
   writeFileSync(join(roots.config, 'config.json'), JSON.stringify({
@@ -118,16 +111,25 @@ test('journey with a stand-in agent: scratch project, owner template, two parall
     const refresh = run(['catalogue', 'refresh'], REPO_ROOT, env);
     assert.equal(refresh.status, 0, `catalogue refresh failed: ${refresh.out}`);
 
-    // 3. Two workers ran at the same time: each saw the other's marker.
-    await waitFor(() => /stand-in together t1/.test(checkoutLog('t1')) && /stand-in together t2/.test(checkoutLog('t2')), 90000,
-      `both stand-in workers committed "together" (serve out: ${serveOut.slice(-1500)})`);
-    assert.equal(checkoutLog('t1').includes('stand-in alone'), false);
-    assert.equal(checkoutLog('t2').includes('stand-in alone'), false);
+    // 3. Two workers ran at the same time: both committed, and each one's
+    // first attempt launched before either first attempt exited.
+    await waitFor(() => /stand-in done t1/.test(checkoutLog('t1')) && /stand-in done t2/.test(checkoutLog('t2')), 90000,
+      `both stand-in workers committed (serve out: ${serveOut.slice(-1500)})`);
+    const events = run(['logs', '--events', '--json'], REPO_ROOT, env).out.split('\n').filter((l) => l.trim().startsWith('{'))
+      .map((l) => JSON.parse(l) as { taskId: string | null; kind: string; createdAt: number; payload?: { attempt?: number } });
+    const at = (task: string, kind: string): number => {
+      const e = events.find((x) => x.taskId === task && x.kind === kind && x.payload?.attempt === 1);
+      assert.ok(e, `no first-attempt ${kind} event for ${task}`);
+      return e.createdAt;
+    };
+    const lastLaunch = Math.max(at('t1', 'attempt-launched'), at('t2', 'attempt-launched'));
+    const firstExit = Math.min(at('t1', 'attempt-exited'), at('t2', 'attempt-exited'));
+    assert.ok(lastLaunch < firstExit, `t1 and t2 ran in parallel (last launch ${lastLaunch} < first exit ${firstExit})`);
 
     // 4. Continuous work: a task planned afterwards is still dispatched.
     const plan3 = run(['task', 'plan', '--project', 'alpha', '--id', 't3', '--template', 'my-job', '--change', 'journey'], REPO_ROOT, env);
     assert.equal(plan3.status, 0, `task plan t3 failed: ${plan3.out}`);
-    await waitFor(() => /stand-in together t3/.test(checkoutLog('t3')), 90000, `t3 dispatched (serve out: ${serveOut.slice(-1500)})`);
+    await waitFor(() => /stand-in done t3/.test(checkoutLog('t3')), 90000, `t3 dispatched (serve out: ${serveOut.slice(-1500)})`);
 
     // 5. Web and terminal agree: the same route the web UI reads vs the CLI list.
     const live = JSON.parse(readFileSync(livePath, 'utf8')) as { port: number };

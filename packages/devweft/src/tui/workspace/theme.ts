@@ -1,0 +1,94 @@
+// Workspace colour roles (tui-lazygit-redesign; DW-021, ADR-020). Truecolor
+// values project brand.tokens.json; the 256- and 16-colour tables are picked
+// by hand, never chalk's automatic downsampling (TUI-24: black-on-black
+// borders). The canvas is the terminal's own background: we never paint it.
+
+export type WsTheme = 'dark' | 'light' | 'high-contrast';
+export type WsDepth = 'truecolor' | '256' | '16' | 'none';
+
+export const WS_ROLES = [
+  'text', 'dim', 'muted', 'border', 'borderFocus', 'accent', 'selFg', 'selBg', 'selBgDim', 'surface',
+  'running', 'review', 'done', 'failed', 'waiting', 'draft', 'ready', 'diffAdd', 'diffDel', 'hunk',
+] as const;
+export type WsRole = typeof WS_ROLES[number];
+export type WsPalette = Record<WsRole, string | undefined>;
+
+type Table = Record<WsRole, string>;
+
+const TRUE: Record<'dark' | 'light', Table> = {
+  dark: {
+    text: '#F1F5FF', dim: '#A9B7D0', muted: '#8597B5', border: '#687B9B', borderFocus: '#67E8F9', accent: '#80B2FF',
+    selFg: '#FFFFFF', selBg: '#2563EB', selBgDim: '#18243B', surface: '#111A2C',
+    running: '#60A5FA', review: '#C4B5FD', done: '#34D399', failed: '#FDA4AF', waiting: '#FBBF24', draft: '#8597B5', ready: '#67E8F9',
+    diffAdd: '#34D399', diffDel: '#FDA4AF', hunk: '#C4B5FD',
+  },
+  light: {
+    text: '#101B30', dim: '#46566F', muted: '#586A83', border: '#64748B', borderFocus: '#1D4ED8', accent: '#1D4ED8',
+    selFg: '#FFFFFF', selBg: '#2458CC', selBgDim: '#EAF0FA', surface: '#FFFFFF',
+    running: '#1D4ED8', review: '#6D28D9', done: '#047857', failed: '#BE123C', waiting: '#92400E', draft: '#586A83', ready: '#0E7490',
+    diffAdd: '#047857', diffDel: '#BE123C', hunk: '#6D28D9',
+  },
+};
+
+const T256: Record<'dark' | 'light', Record<WsRole, number>> = {
+  dark: {
+    text: 255, dim: 250, muted: 103, border: 245, borderFocus: 87, accent: 111, selFg: 231, selBg: 26, selBgDim: 237, surface: 235,
+    running: 75, review: 183, done: 78, failed: 211, waiting: 221, draft: 103, ready: 81, diffAdd: 114, diffDel: 210, hunk: 183,
+  },
+  light: {
+    text: 234, dim: 240, muted: 244, border: 243, borderFocus: 26, accent: 26, selFg: 231, selBg: 26, selBgDim: 254, surface: 255,
+    running: 26, review: 55, done: 29, failed: 161, waiting: 94, draft: 244, ready: 30, diffAdd: 29, diffDel: 161, hunk: 55,
+  },
+};
+
+// Ink 16-colour names. Borders are never black: white/gray on dark, gray on light.
+const T16: Record<WsTheme, Table> = {
+  dark: {
+    text: 'whiteBright', dim: 'white', muted: 'gray', border: 'white', borderFocus: 'cyanBright', accent: 'cyan',
+    selFg: 'whiteBright', selBg: 'blue', selBgDim: 'gray', surface: 'black',
+    running: 'blueBright', review: 'magentaBright', done: 'greenBright', failed: 'redBright', waiting: 'yellowBright', draft: 'gray', ready: 'cyanBright',
+    diffAdd: 'greenBright', diffDel: 'redBright', hunk: 'magentaBright',
+  },
+  light: {
+    text: 'black', dim: 'gray', muted: 'gray', border: 'gray', borderFocus: 'blue', accent: 'blue',
+    selFg: 'whiteBright', selBg: 'blue', selBgDim: 'white', surface: 'whiteBright',
+    running: 'blue', review: 'magenta', done: 'green', failed: 'red', waiting: 'yellow', draft: 'gray', ready: 'cyan',
+    diffAdd: 'green', diffDel: 'red', hunk: 'magenta',
+  },
+  // High contrast: bright ANSI on black at every depth; status keeps its hue (TUI-26).
+  'high-contrast': {
+    text: 'whiteBright', dim: 'whiteBright', muted: 'white', border: 'whiteBright', borderFocus: 'yellowBright', accent: 'cyanBright',
+    selFg: 'black', selBg: 'yellowBright', selBgDim: 'white', surface: 'black',
+    running: 'blueBright', review: 'magentaBright', done: 'greenBright', failed: 'redBright', waiting: 'yellowBright', draft: 'white', ready: 'cyanBright',
+    diffAdd: 'greenBright', diffDel: 'redBright', hunk: 'magentaBright',
+  },
+};
+
+/** The colour value to paint per role, or undefined under NO_COLOR. */
+export function wsPalette(theme: WsTheme, depth: WsDepth): WsPalette {
+  const out = {} as WsPalette;
+  for (const role of WS_ROLES) {
+    if (depth === 'none') out[role] = undefined;
+    else if (theme === 'high-contrast' || depth === '16') out[role] = T16[theme][role];
+    else if (depth === '256') out[role] = `ansi256(${T256[theme][role]})`;
+    else out[role] = TRUE[theme][role];
+  }
+  return out;
+}
+
+export const WS_TRUECOLOR = TRUE;
+export const WS_THEMES: readonly WsTheme[] = ['dark', 'light', 'high-contrast'];
+
+/** Status → colour role (one story everywhere: list, header, detail). */
+export function statusRole(status: string): WsRole {
+  switch (status) {
+    case 'running': case 'leased': case 'checkpointed': return 'running';
+    case 'awaiting-review': case 'escalated': return 'review';
+    case 'reviewed': case 'approved-merge': case 'integrated': return 'done';
+    case 'failed': case 'rejected': case 'killed': return 'failed';
+    case 'blocked': case 'retryable': return 'waiting';
+    case 'draft': case 'cancelled': case 'exited': return 'draft';
+    case 'ready': case 'queued': return 'ready';
+    default: return 'muted';
+  }
+}

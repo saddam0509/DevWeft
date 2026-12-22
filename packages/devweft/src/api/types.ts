@@ -180,3 +180,20 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+/**
+ * Wire contract of `GET /v1/tasks/:id/conversation` (R-I05), shared by the
+ * API route and the TUI parser so a field rename fails the contract test
+ * (TUI-01: the TUI read `entries` while the route sent `rows`).
+ */
+export interface TaskConversationEntry {
+  at: number;
+  kind: 'note' | 'progress' | 'transition' | 'checkpoint';
+  actor: string;
+  text: string;
+  delivered?: boolean;
+}
+export interface TaskConversationBody {
+  rows: TaskConversationEntry[];
+  total: number;
+}

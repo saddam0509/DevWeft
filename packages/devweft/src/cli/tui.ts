@@ -745,8 +745,9 @@ export interface TuiCommandOptions {
 }
 
 const TUI_USAGE =
-  'Usage: devweft tui [--project <id>] [--json] [--setup] [--mission]\n' +
-  '  tui   Ink bounded live view over the event stream (loopback client; a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0)\n' +
+  'Usage: devweft tui [--project <id>] [--json] [--setup] [--mission] [--classic] [--no-mouse] [--no-color]\n' +
+  '  tui   workspace: projects, sessions and tasks on the left; terminal, chat, diff, logs and info on the right (a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0)\n' +
+  '        --classic  the previous mission-control dashboard (learn, packs, companions, files views)\n' +
   '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n' +
   '        --mission  print the Learn mission progress and learning paths for --project as plain lines and exit (non-TTY one-shot)\n';
 
@@ -904,7 +905,7 @@ export async function sampleMachine(dataRoot: string): Promise<TuiMachineReading
  * reads — bounded to the last 200 lines. Missing log ⇒ empty (the events
  * stream is the fallback). No network, no store: local read-only files.
  */
-function readTaskLogLines(roots: DataRoots, taskId: string | null): string[] {
+export function readTaskLogLines(roots: DataRoots, taskId: string | null): string[] {
   if (taskId === null) return [];
   const dir = join(roots.logs, 'tasks', taskId.replace(/[/\\]/g, '_'));
   if (!existsSync(dir)) return [];
@@ -1092,6 +1093,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         json: { type: 'boolean' },
         setup: { type: 'boolean' },
         mission: { type: 'boolean' },
+        classic: { type: 'boolean' },
         'no-color': { type: 'boolean' },
         'no-mouse': { type: 'boolean' },
         help: { type: 'boolean' },
@@ -1163,6 +1165,19 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
   // new ephemeral port is picked up with no gap or duplicate).
   const controller = new AbortController();
   const signal = options.signal ?? controller.signal;
+  if (values.classic !== true) {
+    // tui-lazygit-redesign: the workspace is the default interactive view.
+    try {
+      const { runWorkspace } = await import('./tui-workspace.ts');
+      await runWorkspace({ roots: options.roots, client, project, noColor: values['no-color'] === true || process.env.NO_COLOR !== undefined, noMouse: values['no-mouse'] === true, signal });
+      return EXIT_OK;
+    } catch (err) {
+      io.stderr(`devweft tui: full-screen view unavailable (${err instanceof Error ? err.message : String(err)}); streaming plain lines\n`);
+      return runDegraded(options, io, client);
+    } finally {
+      controller.abort();
+    }
+  }
   // tui-mouse-support: enable SGR mouse tracking only on interactive TTYs and
   // filter mouse reports out of stdin before Ink's keyboard parser sees them.
   const mouseListeners = new Set<(event: TuiMouseEvent) => void>();

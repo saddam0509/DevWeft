@@ -161,7 +161,7 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
+  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `review` requires `--verdict pass|fail`, `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
@@ -1237,7 +1237,10 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
     }
     const body: Record<string, unknown> = { command: sub };
     if (sub === 'review') {
-      body.verdict = p.values.verdict ?? 'pass';
+      // An approval is an explicit decision, never a default (live M01).
+      const verdict = p.values.verdict;
+      if (verdict !== 'pass' && verdict !== 'fail') return usageError(io, 'task review needs --verdict pass|fail');
+      body.verdict = verdict;
       if (p.values.reviewer) body.reviewer = p.values.reviewer;
       if (p.values.notes) body.notes = p.values.notes;
     }

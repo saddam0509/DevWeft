@@ -422,6 +422,14 @@ test('bad token exits 3 and performs no mutation; review/resume go through the c
     assert.equal(list.code, 0, list.stderr);
     assert.ok(!/\bt2\b/.test(list.stdout), list.stdout);
 
+    // live M01: a bare `task review` silently recorded a pass. The verdict is
+    // an explicit decision: missing or unknown -> usage error, nothing posted.
+    for (const args of [['task', 'review', 't1'], ['task', 'review', 't1', '--verdict', 'yes']]) {
+      const bare = await runCli(args, { env });
+      assert.equal(bare.code, 2, `${args.join(' ')}: ${bare.stdout} ${bare.stderr}`);
+      assert.match(bare.stderr, /--verdict pass\|fail/);
+    }
+
     // review on a draft is an illegal transition -> generic failure exit 1
     const review = await runCli(['task', 'review', 't1', '--verdict', 'pass'], { env });
     assert.equal(review.code, 1, review.stderr);

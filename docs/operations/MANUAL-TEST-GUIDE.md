@@ -87,7 +87,7 @@ tool, such as a real agent in step 6):
 
 | Command | You should see |
 |---|---|
-| `dw task review t1` | Status `reviewed`. |
+| `dw task review t1 --verdict pass` | Status `reviewed`. A bare `dw task review t1` is a usage error (exit 2). |
 | `dw task checkout t1` | Where to inspect the task branch. |
 | `dw task approve-merge t1` | Exit 3: protected-branch merges stay with you in Git (ADR-028). `main` is unchanged. |
 | Stop and restart `dw serve`, then `dw task status t1` | The same state as before the restart (reconciled, not re-run). |

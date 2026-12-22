@@ -83,7 +83,7 @@ async function setup(t: TestContext, seconds: number, slowFillers = false) {
     const s = statuses();
     const seen = events();
     for (const id of ids) {
-      if (s[id] === 'awaiting-review' && attempts(seen, id).at(-1)?.end) cli('task', 'review', id);
+      if (s[id] === 'awaiting-review' && attempts(seen, id).at(-1)?.end) cli('task', 'review', id, '--verdict', 'pass');
     }
     return ids.every((id) => s[id] === 'reviewed');
   }, `tasks ${ids.join(',')} reviewed`, 150000);

@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
+import { registerSessionsDoctorCheck } from '../sessions/index.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { LoopbackClient, EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
@@ -323,6 +324,7 @@ function repositoryPath(cwd: string): string | undefined {
 
 export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<number> {
   const extraPaths = repositoryPath(options.cwd) ? [options.cwd] : [];
+  registerSessionsDoctorCheck((check) => Platform.registerDoctorCheck(check));
   const report = Platform.doctor({ env: process.env, home: options.home, extraPaths });
 
   if (!report.supported) {

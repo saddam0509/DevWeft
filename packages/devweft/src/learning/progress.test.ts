@@ -492,7 +492,7 @@ test('reset removes stored progress and leaves project files untouched (scenario
 // --- store migration (v21) -------------------------------------------------------
 
 test('mission progress tables ship in migration 21 and v20 databases migrate forward', () => {
-  assert.equal(LATEST_SCHEMA_VERSION, 30);
+  assert.equal(LATEST_SCHEMA_VERSION, 31);
   const dir = tmpDir();
   const file = join(dir, 'devweft.db');
 
@@ -524,7 +524,7 @@ test('mission progress tables ship in migration 21 and v20 databases migrate for
 
   const store = openStore(file);
   try {
-    assert.equal(store.schemaVersion(), 30);
+    assert.equal(store.schemaVersion(), 31);
     assert.ok(store.getResourceRecord('res-1'), 'v20 rows survive the v21 migration');
     assert.deepEqual(store.listMissionEnrolments('proj-1'), []);
     const raw = new DatabaseSync(file, { readOnly: true });

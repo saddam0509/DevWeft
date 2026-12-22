@@ -2956,7 +2956,10 @@ def provider_error_waits(sessions: list[dict], tasks: list[dict], state: dict, n
         screen = am_read_screen(sid) or ""
         # a finished/idle holder counts only if the error is its last output (else it is a real finish)
         depth = 30 if status.get(sid) == "errored" else 12
-        tail = "\n".join(screen.splitlines()[-depth:])
+        # count output lines only: skip blank padding and OpenCode's prompt box (┃ / ╹▀▀)
+        out = [ln for ln in screen.splitlines()
+               if ln.strip() and ln.strip() != "┃" and not ln.strip().startswith("╹")]
+        tail = "\n".join(out[-depth:])
         if not PROVIDER_ERROR_RE.search(tail):
             waits.pop(sid, None)
             continue

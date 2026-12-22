@@ -6275,6 +6275,13 @@ class ProviderErrorWaits(unittest.TestCase):
         self.assertIn("w1", st["provider_wait"])
         self.assertEqual(len(self._sent()), 1)
 
+    def test_prompt_box_padding_does_not_hide_the_error(self):
+        pad = "\n" * 20 + "  \u2503\n" * 4 + "  \u2579\u2580\u2580\u2580\n" + "  ~/wt:task/x  27.3K (14%)\n"
+        (self.fx / "screen-w1.txt").write_text("Error: [413]: Request too large\nSwitched model to FreeLLMAPI Auto Router\n" + pad)
+        st = {}
+        w.provider_error_waits([sess("w1", "finished", running=True)], [task("T1", "w1")], st, 1000.0, send=True)
+        self.assertIn("w1", st["provider_wait"])
+
     def test_finished_holder_with_old_provider_error_is_a_real_finish(self):
         (self.fx / "screen-w1.txt").write_text("Error: [413]: Request too large\n" + "report line\n" * 20)
         st = {}

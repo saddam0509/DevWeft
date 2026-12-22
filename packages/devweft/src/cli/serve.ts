@@ -815,7 +815,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // case, and an empty chain keeps today's resolution exactly.
     const candidatesAtDispatch = candidatesNow();
     const byKey = new Map(candidatesAtDispatch.map((c) => [`${c.provider}/${c.model}`, c]));
-    let candidate: Candidate | undefined = byKey.get(lease.owner) ?? candidatesAtDispatch[0];
+    // The lease owner carries the account (`provider/model/account`, as controller ownerFor):
+    // match it exactly first, or failover to a deputy launched the first (paused) candidate.
+    const leased = candidatesAtDispatch.find((c) => (c.account?.id ? `${c.provider}/${c.model}/${c.account.id}` : `${c.provider}/${c.model}`) === lease.owner);
+    let candidate: Candidate | undefined = leased ?? byKey.get(lease.owner) ?? candidatesAtDispatch[0];
     if (options.roles) {
       const coder = assignmentFor(options.roles(), 'coder');
       if (coder.enabled && coder.chain.length > 0) {

@@ -1,5 +1,15 @@
 # DevWeft — project status
 
+**Latest (2026-12-22 later — acceptance programme started, Claude epoch 19):**
+- **Owner mandate:** install DevWeft here and prove real-life use (providers, new/existing projects, parallel workers, continuous development, failover, quota continuation); then rebuild the website myself with real captures. Catalogue: [docs/acceptance/SCENARIO-CATALOGUE.md](docs/acceptance/SCENARIO-CATALOGUE.md) (89 scenarios), ledger [docs/acceptance/RESULTS.md](docs/acceptance/RESULTS.md).
+- **Installed:** SEA at `~/.local/opt/devweft/releases/devweft-0.1.0-819ee0b-fix1` (built from 248d3b0 tree), `~/.local/bin/devweft` → it; previous review binary kept; data roots backed up to `~/DevWeft-local-artifacts/pre-install-2026-12-22/`. Store upgraded v19→v30 with verified snapshot. Controller running from `devweft start`.
+- **Fixed by architect:** `248d3b0` — `devweft start` in a SEA spawned `<binary> serve` (A04).
+- **Live results:** 5 pass (A02, A04, A07, C01, K01), 4 fail (A01, A05, A11, B03), 3 blocked (B02 owner key, M01 → R-V05).
+- **Archived:** six complete OpenSpec changes (`b0869a0`); `--all --strict` 70/70.
+- **Workers (Agent Manager dispatch):** R-V01 journey-e2e fix (queued, first spawn on wrong model re-queued), R-V02 tui-learn-pty fix, R-V03 coverage map (queued), R-V04 failover/continuation E2E, R-V05 recipe → runnable first task (P0), R-V06 first-run CLI (version commit, `stop`, grok detect, provider kind), R-V07 TUI idle repaint (after R-V02 review). Each has a REVIEW task.
+- **Website:** reviewed ([evidence](docs/research/evidence/website-review-2026-12-22/REVIEW.md)); rebuild by the architect after M01–M04 pass.
+- **Owner action:** `devweft key add omniroute` (B02) — the key prompt is hidden; only the owner can enter it.
+
 **Latest (2026-12-22 — Claude primary architect, epoch 19, `92f67aac`; independent recheck @ `c8d4d7f`):**
 - **Lease:** OpenCode backup hold expired 06:47Z; cooperative handover `b0d52d27` → `architect` (epoch 19), instructions digest `34fd75de…` acked, `lease check` matched. Untracked local leftovers (11 `dw-*.png`, `.devweft/config.json`, dated 12-16) moved out of the repo to `~/DevWeft-local-artifacts/2026-12-16/` to clear the dirty-tree guard.
 - **Synced (ff-only):** `docs/foundation` `1320cf9` → `c8d4d7f` (54 commits: store recovery, architect tiers/plan, pack storage/trust/install profiles, production pilot, CLI provider/agent add, scratch projects, task templates, TUI/web/Windows fixes); `website` `7027e9a` → `db82df8` (675 commits). Several commits came from outside the architect workflow (authors `sam7`, `t`, `DevWeft Coding Agent`).

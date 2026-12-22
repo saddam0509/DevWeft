@@ -1,5 +1,10 @@
 # DevWeft — session handover
 
+## 2026-12-22 (later) — acceptance run in progress
+- Read PROJECT-STATUS "acceptance programme started" block first. Live install at `~/.local/opt/devweft`; controller started by `devweft start` (stop: SIGTERM the pid in `~/.local/share/devweft/livedata.json` until R-V06 adds `devweft stop`). Project `alpha` at `~/devweft-acceptance/alpha`, task `t1` stuck `ready` until R-V05 lands; `allowedRunners` was set by hand to `omniroute/coding-free-fallback` (revert after R-V05 if the fix makes it automatic).
+- Next on each worker finish: review diff, rerun checks, integrate, rebuild SEA (`node scripts/sea.ts --node ~/.nvm/versions/node/v26.15.0/bin/node`), install as a new release + relink, re-run the affected scenarios, update docs/acceptance/RESULTS.md. Create R-V07 worktree from foundation after REVIEW R-V02 and `dispatch add` it.
+- Not mine, left running: demo controllers pid 1651343 (OpenCode backup, /tmp/opencode/dw-demo-home) and 2704603 (Grok, devweft-review demo home) — ask the owner before stopping.
+
 ## 2026-12-22 — Claude takes the lease (epoch 19); recheck of the 12-16..12-21 work
 - Lease: handover from OpenCode backup `b0d52d27` after its hold expired; `architect` `92f67aac` epoch 19, instructions matched. Failover order unchanged (Claude → Codex → Grok → Gemini → OpenCode).
 - Local branches fast-forwarded: `docs/foundation` @ `c8d4d7f`, `website` @ `db82df8` (worktree `DevWeft-worktrees/website-foundation`, was clean).

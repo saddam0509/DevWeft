@@ -1,7 +1,15 @@
-import { test } from 'node:test';
+// Flagship synthetic fixtures (apartment-maintenance-mission task 2.1;
+// DW-026; learning-paths design D3; brief §4.1): the five story events for
+// `apartment-maintenance-001` "A Better Place to Live" as fictional,
+// deterministic records. Data only — no I/O, no network, no execution. The
+// pack builder materialises these records into a `learning-paths` pack
+// (`mission.json` + chapter files) that `loadMissionPack` reads unchanged;
+// `buildApartmentFixturePack` is a test/demo helper over `node:fs` and is
+// the only I/O here. No real resident data, no contact details, no URLs.
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { loadMissionPack, type LoadMissionOutcome } from './index.ts';
 import {
   APARTMENT_FIXTURE_EVENTS,
@@ -17,6 +25,11 @@ import {
 // fictional names only. The discovery chapter shows all five events offline
 // in order, labelled synthetic, and no external message is read (Scenarios:
 // "Discovery shows the fixture story", "Fixtures load offline").
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function loaded(outcome: LoadMissionOutcome): Extract<LoadMissionOutcome, { status: 'loaded' }> {
   assert.equal(outcome.status, 'loaded', outcome.status === 'refused' ? outcome.detail : '');
@@ -146,14 +159,15 @@ test('synthetic metadata is consistent and erasable data (JSON round-trip)', () 
 });
 
 test('(scenario: Discovery shows the fixture story) discovery chapter loads offline and shows all five events in order', () => {
-  const { packDir } = buildApartmentFixturePack();
-  const mission = loaded(loadMissionPack(packDir)).mission;
+  const result = buildApartmentFixturePack();
+  dirs.push(dirname(result.packDir));
+  const mission = loaded(loadMissionPack(result.packDir)).mission;
   assert.equal(mission.id, 'apartment-maintenance-001');
   assert.equal(mission.title, 'A Better Place to Live');
   const discovery = mission.chapters.find((c) => c.id === 'problem-discovery');
   assert.ok(discovery, 'discovery chapter exists');
   assert.deepEqual(discovery.checks, ['learner-confirms']);
-  const content = readFileSync(join(packDir, ...discovery.content.split('/')), 'utf8');
+  const content = readFileSync(join(result.packDir, ...discovery.content.split('/')), 'utf8');
   // All five events appear in order in the discovery chapter content.
   let cursor = -1;
   for (const event of APARTMENT_FIXTURE_EVENTS) {
@@ -172,13 +186,14 @@ test('(scenario: Discovery shows the fixture story) discovery chapter loads offl
 });
 
 test('(scenario: Fixtures load offline) the whole pack loads with no network and every fixture is labelled synthetic', () => {
-  const { packDir } = buildApartmentFixturePack();
-  const mission = loaded(loadMissionPack(packDir)).mission;
+  const result = buildApartmentFixturePack();
+  dirs.push(dirname(result.packDir));
+  const mission = loaded(loadMissionPack(result.packDir)).mission;
   assert.ok(mission.constraints.synthetic_data_default, 'pack opts into synthetic data by default');
   assert.equal(mission.constraints.incremental_budget, 0, 'pack needs no spend');
   assert.ok(mission.chapters.length >= 1);
   for (const chapter of mission.chapters) {
-    const content = readFileSync(join(packDir, ...chapter.content.split('/')), 'utf8');
+    const content = readFileSync(join(result.packDir, ...chapter.content.split('/')), 'utf8');
     assert.ok(content.length > 0, `${chapter.id}: content present`);
     assert.doesNotMatch(content, /https?:\/\//i, `${chapter.id}: no external references`);
   }
@@ -187,13 +202,14 @@ test('(scenario: Fixtures load offline) the whole pack loads with no network and
   }
   const discovery = mission.chapters.find((c) => c.id === 'problem-discovery');
   assert.ok(discovery);
-  const content = readFileSync(join(packDir, ...discovery.content.split('/')), 'utf8');
-  assert.match(content, /synthetic/i);
+  const discoveryContent = readFileSync(join(result.packDir, ...discovery.content.split('/')), 'utf8');
+  assert.match(discoveryContent, /synthetic/i);
 });
 
 test('mission manifest matches the learning-paths D3 flagship outline (ten chapters, local route)', () => {
-  const { packDir } = buildApartmentFixturePack();
-  const mission = loaded(loadMissionPack(packDir)).mission;
+  const result = buildApartmentFixturePack();
+  dirs.push(dirname(result.packDir));
+  const mission = loaded(loadMissionPack(result.packDir)).mission;
   assert.equal(mission.schemaVersion, 1);
   assert.equal(mission.version, '1.0.0');
   assert.equal(mission.level, 'beginner');

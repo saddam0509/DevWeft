@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
@@ -86,6 +86,7 @@ async function bootServe(opts: SeedOpts = {}): Promise<Booted> {
     const parent = join(home, 'missions');
     mkdirSync(parent, { recursive: true });
     cpSync(built, join(parent, APARTMENT_MISSION), { recursive: true });
+    rmSync(dirname(built), { recursive: true, force: true });
     packDir = parent;
   }
 

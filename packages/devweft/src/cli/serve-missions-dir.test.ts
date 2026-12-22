@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 import { buildApartmentFixturePack } from '../learning/index.ts';
@@ -153,6 +153,7 @@ test('a refused (symlinked) mission packs root degrades to logged 404s, never a 
   const linkTarget = packRootTarget(home);
   mkdirSync(linkTarget, { recursive: true });
   cpSync(realPack, join(linkTarget, APARTMENT_MISSION), { recursive: true });
+  rmSync(dirname(realPack), { recursive: true, force: true });
   symlinkSync(linkTarget, join(roots.data, 'missions'), 'dir');
 
   const b = await bootCliServe(home);

@@ -1,7 +1,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadConfig } from '../config/index.ts';
 import { createKnowledgeIndex } from '../knowledge/index.ts';
@@ -167,6 +167,7 @@ test('(4.3) glossary defines the mission vocabulary learners meet', () => {
 
 test('(4.3) the pack loads through the loader and every chapter resolves', () => {
   const { packDir } = buildApartmentFixturePack();
+  dirs.push(dirname(packDir));
   const mission = loaded(loadMissionPack(packDir)).mission;
   assert.equal(mission.id, 'apartment-maintenance-001');
   assert.deepEqual(mission.chapters.map((c) => c.id), [...CHAPTER_IDS]);
@@ -180,6 +181,7 @@ test('(4.3) the pack loads through the loader and every chapter resolves', () =>
 
 test('(4.3) chapters carry real content: goal text, evidence, hints; no placeholders', () => {
   const { packDir } = buildApartmentFixturePack();
+  dirs.push(dirname(packDir));
   const mission = loaded(loadMissionPack(packDir)).mission;
   const hintByChapter = new Map(APARTMENT_CHAPTER_HINTS.map((h) => [h.chapterId, h]));
   for (const chapter of mission.chapters) {
@@ -202,6 +204,7 @@ test('(4.3) chapters carry real content: goal text, evidence, hints; no placehol
 
 test('(4.2/4.3) chapter 2 carries the briefs; brief and glossary files ship in the pack', () => {
   const { packDir } = buildApartmentFixturePack();
+  dirs.push(dirname(packDir));
   const mission = loaded(loadMissionPack(packDir)).mission;
   const research = mission.chapters.find((c) => c.id === 'research');
   assert.ok(research);
@@ -235,6 +238,7 @@ test('(4.2/4.3) chapter 2 carries the briefs; brief and glossary files ship in t
 
 test('(4.3/D7) local and hosted route text in architecture and run chapters', () => {
   const { packDir } = buildApartmentFixturePack();
+  dirs.push(dirname(packDir));
   const mission = loaded(loadMissionPack(packDir)).mission;
   const textOf = (id: string): string => {
     const ch = mission.chapters.find((c) => c.id === id);

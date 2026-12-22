@@ -118,6 +118,10 @@ class Screen:
                 self.c = min(self.cols - 1, self.c + n)
             else:
                 self.c = max(0, self.c - n)
+        elif final == "E":  # CNL: Ink's incremental renderer skips unchanged rows with it
+            self.r, self.c = min(self.rows - 1, self.r + n), 0
+        elif final == "F":  # CPL
+            self.r, self.c = max(0, self.r - n), 0
         elif final == "G":
             self.c = max(0, n - 1)
         elif final == "H" or final == "f":

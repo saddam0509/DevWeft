@@ -1,0 +1,30 @@
+◆ DevWeft    Project all projects · ai/integration ◐ 0 running · ◆ 0 review · ● 1 done · ✖ 1 failed ● connected 11:28 PM
+[1 Overview] 2 Tasks 2  3 Agents 0  4 Providers 1  5 Review 0  6 Specs 0  7 Files 0
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│0               │0                │0               │1               │0               │1/1             │—              │
+│workers 0       │none waiting     │none waiting    │retries used up │▲ 0 vs yesterday│last 1 reviews  │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+Settings
+  config /home/sadi/.config/devweft
+  data /home/sadi/.local/share/devweft
+  theme dark — t cycles
+  change values with devweft config set <key> <value>
+Esc back
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      all projects│ARCHITECT SESSION · TASK T1                                 attached · steer with Enter│
+│▾ all projects                │conversation unavailable                                                               │
+│  ▸ Architect · standby       │22:41  knowledge synced ×2                                                             │
+│◆ needs you (1)               │22:42  knowledge synced ×2                                                             │
+│▸ ✖ t1  failed  Feature    11h│├─────────────────────────────────────────────────────────────────────────────────────┤│
+│  ↳ omniroute/coding-free-fa… │WORKER STATE HISTORY                                               00:00 — 23:28 · live│
+│▾ ◐ Workers (0)               │(no worker events in window)                                                           │
+│▸ ○ Waiting (2)               │                 00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00         │
+│  alpha · m01                 │█ Running  █ Review  █ Waiting  █ Verified  █ Failed  ░ Idle / unknown                 │
+│▸ ● Archived (0)              │├─────────────────────────────────────────────────────────────────────────────────────┤│
+│├────────────────────────────┤│NEXT ACTION                                                                            │
+│OPENSPEC CHANGES        0 open│▸ Inspect 1 blocked/failed task                                                        │
+│(no open changes)             │├─────────────────────────────────────────────────────────────────────────────────────┤│
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 294 · truecolor · reduced-motion off · 120×30

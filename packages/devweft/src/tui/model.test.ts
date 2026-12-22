@@ -117,6 +117,15 @@ import {
   chooseProjectPicker,
   cancelProjectPicker,
   TREE_OVERLAY_WIDE_HINT,
+  openInfoPanel,
+  setInfoPanelContent,
+  closeInfoPanel,
+  kpiTiles,
+  setOverview,
+  viewTabRow,
+  historyRows,
+  readableEventText,
+  fitSummaryLine,
 } from './model.ts';
 import type { TuiTaskRow } from './model.ts';
 import { overviewKpiRowsFromDashboard } from './dashboard.ts';
@@ -602,7 +611,9 @@ test('task board groups by state and filter narrows (scenario: Filter narrows th
 
 test('needs-you lane floats to the top of the tree (scenario: Needs-you lane)', () => {
   const text = viewText(mcState(), 160, NOW);
-  assert.match(text, /◆ needs you \(1\)/);
+  // T04 (tui-ux-pass-1): the lane holds the review task and the failed t4 —
+  // the same tasks NEXT ACTION asks the person to act on.
+  assert.match(text, /◆ needs you \(2\)/);
   assert.match(text, /t2/);
   // R-I02: one line per task; the `↳` reason line only for the selected and failed rows.
   assert.doesNotMatch(text, /❯/);
@@ -780,7 +791,7 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
   assert.ok(!tree.includes('opensource'), 'no invented project data');
   // Default: one summary line, no fin1 row.
   const collapsedTree = viewText(state, 140, NOW, 40);
-  assert.match(collapsedTree, /▸ v Archived \(1\)/, 'Archived collapsed by default');
+  assert.match(collapsedTree, /▸ ● Archived \(1\)/, 'Archived collapsed by default');
   assert.doesNotMatch(collapsedTree, /fin1\s+done/, 'archived row hidden while collapsed');
   // ASCII fallback (§03): narrow uses `>`/`?`/`v`; wide keeps Unicode dots.
   assert.equal(statusAscii('running'), '>');
@@ -791,19 +802,15 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
   assert.equal(statusAscii('failed'), 'x');
   assert.equal(statusAscii('unknown'), '?');
   const narrow = viewText(toggleTreeOverlay(state), 70, NOW, 24);
-  // At 70 cols the tree truncates the meta tail: the ASCII glyph+word still
-  // leads the row (`> run1 running`, `? rev1 review`, `v fin1 done`).
-  // Framed panes (review B/E): ASCII glyph + id + state word lead the row
-  // inside the `│` frame (selected rows keep their `▸ ` marker first).
-  // Round 2 item 4: Archived starts collapsed; expand for the `v fin1 done`
-  // row (the same expanded-tree scope the separation check above uses).
-  assert.match(narrow, /> run1\s+running/);
-  assert.match(narrow, /\? rev1\s+review/);
-  assert.match(narrow, /▸ v Archived \(1\)/, 'Archived collapsed by default at narrow width');
-  assert.doesNotMatch(narrow, /v fin1\s+done/, 'archived row hidden while collapsed');
+  // T05 (tui-ux-pass-1): narrow keeps the Unicode glyph + word; ASCII
+  // symbols only under DEVWEFT_ASCII.
+  assert.match(narrow, /◐ run1\s+running/);
+  assert.match(narrow, /◆ rev1\s+review/);
+  assert.match(narrow, /▸ ● Archived \(1\)/, 'Archived collapsed by default at narrow width');
+  assert.doesNotMatch(narrow, /● fin1\s+done/, 'archived row hidden while collapsed');
   const narrowOpen = viewText(toggleTreeOverlay(setTreeOpen(state, 'archived', true)), 70, NOW, 24);
-  assert.match(narrowOpen, /v fin1\s+done/);
-  assert.doesNotMatch(narrow, /◐ run1/, 'tree rows use the ASCII running symbol at narrow width');
+  assert.match(narrowOpen, /● fin1\s+done/);
+  assert.doesNotMatch(narrow, /> run1/, 'no ASCII running symbol without DEVWEFT_ASCII');
   const wide = viewText(state, 140, NOW, 40);
   assert.match(wide, /◐/);
   assert.doesNotMatch(wide, /> running/, 'no ASCII fallback at wide width');
@@ -1004,8 +1011,8 @@ test('all-projects tree groups by project and the needs-you lane spans both (COR
   // Both tasks appear; no "(no tasks)" dead end.
   assert.ok(!text.includes('(no tasks)'));
   // Round 2 item 4: a2 (ready) sits in the now-collapsed Waiting lane —
-  // `▸ ? Waiting (3)` + `alpha · beta`; expand to read its row.
-  assert.match(text, /▸ \? Waiting \(3\)/);
+  // `▸ ○ Waiting (3)` + `alpha · beta`; expand to read its row.
+  assert.match(text, /▸ ○ Waiting \(3\)/);
   assert.match(text, /alpha · beta/);
   assert.match(viewText(setTreeOpen(state, 'waiting', true), 160, NOW), /a2/);
   assert.match(text, /b2/);
@@ -1724,7 +1731,9 @@ test('D-13/D-14: provider placeholder carries its reason; header keeps short lab
   const s = mcState();
   const emptyProviders = { ...s, providers: [] };
   const provView = mainViewRows(setActiveView(emptyProviders, 'providers'), 80, 20, NOW).map(rowText).join('\n');
-  assert.match(provView, /-- no reading yet/);
+  // T08 (tui-ux-pass-1): a dashboard reading with no providers says none
+  // are registered and how to add one (was `-- no reading yet`).
+  assert.match(provView, /No providers registered/);
   const insp = inspectorRows({ ...s, providers: [] }, 40, NOW).map(rowText).join('\n');
   assert.match(insp, /-- no reading yet/);
   const short = headerCountSegsShort(s).map((seg) => seg.text).join('');
@@ -1736,3 +1745,71 @@ test('D-13/D-14: provider placeholder carries its reason; header keeps short lab
   assert.match(head, /◐|run/);
 });
 
+
+// tui-ux-pass-1 T09/T10: the Setup/Settings panel owns Esc and `q` closes
+// it (never a silent swallow); once closed, `q` quits again.
+test('T09/T10: info panel routes Esc/q to close, then q quits (tui-ux-pass-1)', () => {
+  let state = openInfoPanel(createTuiModel(), 'settings');
+  const mc = (s: typeof state) => ({ infoPanelOpen: s.infoPanel !== null, layout: layoutForCols(120) });
+  assert.deepEqual(tuiActionForKey('', { escape: true }, 'tasks', false, mc(state)), { type: 'info-panel-close' });
+  assert.deepEqual(tuiActionForKey('q', {}, 'tasks', false, mc(state)), { type: 'info-panel-close' });
+  assert.deepEqual(tuiActionForKey('1', {}, 'tasks', false, mc(state)), { type: 'none' });
+  state = setInfoPanelContent(state, 'settings', ['config /c', 'data /d']);
+  assert.deepEqual(state.infoPanel?.lines, ['config /c', 'data /d']);
+  assert.equal(setInfoPanelContent(state, 'setup', ['late']), state, 'a reply for another panel never replaces it');
+  const frame = frameLines(state, 80, 24, NOW).join('\n');
+  assert.match(frame, /Settings/);
+  assert.match(frame, /config \/c/);
+  state = closeInfoPanel(state);
+  assert.equal(closeInfoPanel(state), state, 'closing twice returns the same state');
+  assert.deepEqual(tuiActionForKey('q', {}, 'tasks', false, mc(state)), { type: 'quit' });
+});
+
+test('T03/T04: exhausted failure claims no retry; NEEDS ATTENTION lists what NEXT ACTION names (tui-ux-pass-1)', () => {
+  let state = setTasks(createTuiModel(), [
+    { id: 'f1', status: 'failed', projectId: 'p1', branch: null, attempt: 3, title: 'Broken' },
+  ]);
+  // Live audit shape: an overview whose review queue is unread.
+  state = setOverview(state, { reviewQueue: null, firstPassRate: null, workerUtilisation: null, freeQuotaHeadroom: null, integrations: null } as never, { failed: 1, 'awaiting-review': 0, queued: 0, ready: 0 });
+  const tiles = kpiTiles(state);
+  const failed = tiles.find((t) => t.label === 'Failed');
+  assert.equal(failed?.sub, 'retries used up');
+  assert.doesNotMatch(tiles.map((t) => t.sub).join(' '), /retry \d+ queued/);
+  const review = tiles.find((t) => t.label === 'In review');
+  assert.deepEqual([review?.value, review?.sub], ['0', 'none waiting'], 'agrees with the header ◆0, never —/no data');
+  const frame = frameLines(state, 120, 40, NOW).join('\n');
+  assert.match(frame, /Inspect 1 blocked\/failed task/);
+  assert.doesNotMatch(frame, /No tasks need you/);
+  assert.match(frame, /failed\s+f1/);
+});
+
+test('T02: tab bar keeps positions, marks the selection in text and fits 80 columns (tui-ux-pass-1)', () => {
+  const state = setTasks(createTuiModel(), Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, status: 'ready', projectId: 'p1', branch: null, attempt: 0 })));
+  const at = (view: Parameters<typeof setActiveView>[1]) => viewTabRow(setActiveView(state, view), 80).segs.map((s) => s.text).join('');
+  const a = at('overview');
+  const b = at('files');
+  assert.ok(displayWidth(a) <= 80, a);
+  assert.match(a, /\[1 Overview\]/);
+  assert.match(b, /\[7 Files?\]/);
+  for (const label of ['2 Task', '3 Agent', '7 File']) assert.equal(a.indexOf(label.slice(0, 6)), b.indexOf(label.slice(0, 6)), `${label} stays put`);
+});
+
+test('T06/T07/T12: legend fits, session events read as sentences, summaries cut whole (tui-ux-pass-1)', () => {
+  const rows = historyRows(createTuiModel(), 60, 20, NOW).map((r) => r.segs.map((s) => s.text).join(''));
+  assert.ok(rows.every((r) => displayWidth(r) <= 60), rows.join('\n'));
+  assert.ok(!rows.join('\n').includes('▢'), 'no placeholder frame glyphs in the legend');
+  assert.match(rows.join('\n'), /█ Running/);
+  assert.equal(readableEventText('· knowledge.synced'), 'knowledge synced');
+  assert.equal(readableEventText('· t1 no-eligible-candidate'), 't1 no eligible candidate');
+  assert.equal(readableEventText('task/t1-x merged'), 'task/t1-x merged');
+  const line = 'Running 0 · Awaiting review 0 · Reviewed 1 · Queued 0 · Blocked 0 · Failed 1 · Rejected 0 · Done 0 · Archived 0 · Other 0';
+  assert.equal(fitSummaryLine(line, 40), 'Reviewed 1 · Failed 1');
+  assert.equal(fitSummaryLine('A 1 · B 2 · C 3', 14), 'A 1 · +2 more');
+  assert.equal(fitSummaryLine(line, 200), line);
+});
+
+test('T11: header names a task branch only for a chosen task (tui-ux-pass-1)', () => {
+  const state = setTasks(createTuiModel(), [{ id: 't1', status: 'ready', projectId: 'p1', branch: 'task/t1-t1', attempt: 0 }]);
+  assert.doesNotMatch(rowText(headerRow(state, 120, NOW)), /task\/t1-t1/, 'default first row is not a selection');
+  assert.match(rowText(headerRow(setActiveView(state, 'tasks'), 120, NOW)), /task\/t1-t1/, 'highlighted in the Tasks view');
+});

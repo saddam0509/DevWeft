@@ -1,0 +1,48 @@
+◆ DevWeft / Mission Control          Project all projects · task/t1-t1 · ai/integration ◐ 0 running · ◆ 0 review · ● 1 done · ✖ 1 failed ● connected 10:38:58 PM
+1 Overview  2 Tasks 2  3 Agents 0   4 Providers 0   5 Review 0  6 Specs 0  7 Files                                        /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│0                    │—                     │0                     │1                     │0                     │1/1                   │—                    │
+│workers 0            │no data               │no data               │retry 3 queued        │▲ 0 vs yesterday      │last 1 reviews        │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE           all projects│Providers                                                                              │PROVIDERS                free-only│
+│▾ all projects                     │-- no reading yet                                                                      │-- no reading yet                 │
+│  ▸ Architect · standby            │                                                                                       │├────────────────────────────────┤│
+│▾ > Workers (0)                    │                                                                                       │RESOURCES                         │
+│▸ ? Waiting (2)                    │                                                                                       │cpu   ██████░░░░ 55% · load 4.40  │
+│  alpha · m01                      │                                                                                       │mem   ████░░░░ 55% · 16.9G / 30.5G│
+│▸ v Archived (0)                   │                                                                                       │workers cap 1↔2                   │
+│├─────────────────────────────────┤│                                                                                       │disk  █████████░ 90% · 47.1G free │
+│OPENSPEC CHANGES             0 open│                                                                                       │events ▁▁▁▁▁▁▁▂▁▂▁▁               │
+│(no open changes)                  │                                                                                       │Temp --  launch policy: ok        │
+│├─────────────────────────────────┤│                                                                                       │├────────────────────────────────┤│
+│VIEWS                              │                                                                                       │RUNS                              │
+│1 Overview  2 Tasks  3 Agents      │                                                                                       │free 3                            │
+│[4 Providers]  5 Review  6 Specs   │                                                                                       │paid 0                            │
+│7 Files                            │                                                                                       │agent time —                      │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │SANDBOX / LEASE                   │
+│                                   │                                                                                       │Lease holder —                    │
+│                                   │                                                                                       │sandbox --                        │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │LAST UPDATE                       │
+│                                   │                                                                                       │0s ago · event #290               │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+└───────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────┘
+› Enter a command, or focus a session…                                                                                                :new-task  :approve  :spec
+Tab panes · / search · : palette · n new task · r review · Enter focus/steer · ? help · q quit          · received 290 · truecolor · reduced-motion off · 160×48

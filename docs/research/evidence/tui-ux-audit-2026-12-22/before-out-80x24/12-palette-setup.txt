@@ -1,0 +1,24 @@
+◆ DevWeft  Project all projects · task/t1-t1 ◐0 ◆0 ●1 ✖1 ● connected 10:37:07 PM
+1 Overview  2 Tasks 2  3 Agents 0  4 Providers 0  5 Review 0  6 Specs 0   7 Fi…
+Run 0 · Review — · Wait 0 · Fail 1 · Today 0 · Pass 1/1 · Quota —
+pane: tree · [session] · inspector  Tab cycles · Enter focuses
+palette: setup
+▸ Setup wizard (setup)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│Files — project files                                                         │
+│(no tracked files)                                                            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+› setup                                               :new-task  :approve  :spec
+↑↓ select · Enter run · Esc close palette

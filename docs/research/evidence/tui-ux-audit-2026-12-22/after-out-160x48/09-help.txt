@@ -1,0 +1,48 @@
+ 1 Overview  2 Tasks 2  3 Agents 0  4 Providers 1  5 Review 0  6 Specs 0 [7 Files 0]                                      /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│0                    │0                     │0                     │1                     │0                     │1/1                   │—                    │
+│workers 0            │none waiting          │none waiting          │retries used up       │▲ 0 vs yesterday      │last 1 reviews        │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit (exits the UI only; workers keep running)
+Tab / Shift-Tab  cycle panes (tree · main · inspector)
+1 / 2 / 3 / 4 / 5 / 6 / 7  views: Overview · Tasks · Agents · Providers · Review · Specs · Files
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll; focused centre pane walks worker-history segments)
+H  worker-history text data-table toggle (Overview; Enter drills into a segment, Esc steps back)
+h / l  collapse / expand the selected tree group (Workers · Waiting · Archived; Waiting/Archived start collapsed — l expands the selected task’s lane)
+PageUp / PageDown  turn the server page (Tasks pane) or scroll
+Enter  focus the selected pane/item; Enter again on a focused task opens the steer composer (Esc steps back)
+T  toggle the right pane at 120–159 cols; the tree overlay below 100 cols
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · settings · learn missions · design compa…
+/  global search (tasks, specs, files, agents) — Esc closes, never quits
+f  filter the task list (inside a review confirmation: verdict fail)
+r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review
+n/p hunk · ]/[ file  move inside the Review diff
+?  this help (press ? again or Esc to close)
+t  cycle theme (dark · light · high-contrast)
+a  approve (scoped, two-step confirm)
+i  integrate into ai/integration (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause/resume
+c cancel (two-step confirm) · h hold/release hold · x request changes (note required)
+l  expand the selected tree group
+n  new task: OpenSpec change picker (R-U03); steer is Enter on a focused task
+↑↓ / j k in Files (tab 7)  move the file list · Enter previews · o opens in the editor
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────���───┬─────────────────────────────────
+─┐
+│PROJECT TREE           all projects│Files — project files                                                                  │PROVIDERS                free-only│
+│▾ all projects                     │(no tracked files)                                                                     │○ omniroute unknown               │
+│  ▸ Architect · standby            │                                                                                       │├────────────────────────────────┤│
+│◆ needs you (1)                    │                                                                                       │RESOURCES                         │
+│▸ ✖ t1  failed  alpha/ Feature  11h│                                                                                       │cpu   █░░░░░░░░░ 9% · load 0.7    │
+│  ↳ omniroute/coding-free-fallbac… │                                                                                       │mem   ████░░░░ 51% · 15.4G / 30.5G│
+│▾ ◐ Workers (0)                    │                                                                                       │workers cap 1↔2                   │
+│▸ ○ Waiting (2)                    │                                                                                       │disk  █████████░ 90% · 45.5G free │
+│  alpha · m01                      │                                                                                       │events ▁▁▁▁▁▁▁▁▁▁▁▁               │
+│▸ ● Archived (0)                   │                                                                                       │Temp --  launch policy: ok        │
+│├─────────────────────────────────┤│                                                                                       │├────────────────────────────────┤│
+│OPENSPEC CHANGES             0 open│                                                                                       │RUNS                              │
+│(no open changes)                  │                                                                                       │free 3                            │

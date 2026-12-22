@@ -1,0 +1,30 @@
+◆ DevWeft     Project all projects · task/t1-t1 ◐ 0 running · ◆ 0 review · ● 1 done · ✖ 1 failed ● connected 10:31:17 PM
+ 1 Overview   2 Tasks 2  3 Agents 0  4 Providers 0  5 Review 0  6 Specs 0  7 Files
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│0               │—                │0               │1               │0               │1/1             │—              │
+│workers 0       │no data          │no data         │retry 3 queued  │▲ 0 vs yesterday│last 1 reviews  │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      all projects│ARCHITECT SESSION · TASK T1                                 attached · steer with Enter│
+│▾ all projects                │conversation unavailable                                                               │
+│  ▸ Architect · standby       │[event] · knowledge.synced · 22:17 ×4                                                  │
+│▾ > Workers (0)               │├─────────────────────────────────────────────────────────────────────────────────────┤│
+│▸ ? Waiting (2)               │WORKER STATE HISTORY                                               00:00 — 22:31 · live│
+│  alpha · m01                 │(no worker events in window)                                                           │
+│▸ v Archived (0)              │                 00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00         │
+│├────────────────────────────┤│▢█ Running▢ ▢█ Review▢ ▢█ Waiting▢ ▢█ Verified▢ ▢█ Failed▢ ▢░ Idle / unknown▢          │
+│OPENSPEC CHANGES        0 open│├─────────────────────────────────────────────────────────────────────────────────────┤│
+│(no open changes)             │NEXT ACTION                                                                            │
+│                              │▸ Inspect 1 blocked/failed task                                                        │
+│                              │├─────────────────────────────────────────────────────────────────────────────────────┤│
+│                              │NEEDS ATTENTION                                                                        │
+│                              │No tasks need you                                                                      │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 288 · truecolor · reduced-motion off · 120×30

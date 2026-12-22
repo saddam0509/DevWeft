@@ -1,0 +1,71 @@
+[
+ {
+  "name": "01-initial",
+  "wait_for": "",
+  "send": ""
+ },
+ {
+  "name": "02-view-1-overview",
+  "send": "1"
+ },
+ {
+  "name": "03-view-2-tasks",
+  "send": "2"
+ },
+ {
+  "name": "04-view-3-agents",
+  "send": "3"
+ },
+ {
+  "name": "05-view-4-providers",
+  "send": "4"
+ },
+ {
+  "name": "06-view-5-review",
+  "send": "5"
+ },
+ {
+  "name": "07-view-6-specs",
+  "send": "6"
+ },
+ {
+  "name": "08-view-7-files",
+  "send": "7"
+ },
+ {
+  "name": "09-help",
+  "send": "?"
+ },
+ {
+  "name": "10-help-close",
+  "send": "\u001b"
+ },
+ {
+  "name": "11-palette",
+  "send": ":"
+ },
+ {
+  "name": "12-palette-setup",
+  "send": "setup"
+ },
+ {
+  "name": "13-palette-enter",
+  "send": "\r"
+ },
+ {
+  "name": "14-back-overview",
+  "send": "\u001b1"
+ },
+ {
+  "name": "15-palette-settings",
+  "send": ":settings\r"
+ },
+ {
+  "name": "16-back",
+  "send": "\u001b1"
+ },
+ {
+  "name": "99-quit",
+  "send": "q"
+ }
+]

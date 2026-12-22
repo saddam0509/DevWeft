@@ -1,0 +1,48 @@
+[1 Overview] 2 Tasks 2  3 Agents 0  4 Providers 1  5 Review 0  6 Specs 0  7 Files                                         /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│0                    │0                     │0                     │1                     │0                     │1/1                   │—                    │
+│workers 0            │none waiting          │none waiting          │retries used up       │▲ 0 vs yesterday      │last 1 reviews        │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE           all projects│ARCHITECT SESSION · TASK T1                                 attached · steer with Enter│PROVIDERS                free-only│
+│▾ all projects                     │conversation unavailable                                                               │○ omniroute unknown               │
+│  ▸ Architect · standby            │22:41  knowledge synced ×2                                                             │├──────��─────────────────────────┤
+│
+│◆ needs you (1)                    │22:42  knowledge synced ×2                                                             │RESOURCES                         │
+│▸ ✖ t1  failed  alpha/ Feature  11h│├─────────────────────────────────────────────────────────────────────────────────────┤│cpu   █░░░░░░░░░ 6% · load 0.5    │
+│  ↳ omniroute/coding-free-fallbac… │WORKER STATE HISTORY                                               00:00 — 23:29 · live│mem   ████░░░░ 50% · 15.3G / 30.5G│
+│▾ ◐ Workers (0)                    │(no worker events in window)                                                           │workers cap 1↔2                   │
+│▸ ○ Waiting (2)                    │                 00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00         │disk  █████████░ 90% · 45.5G free │
+│  alpha · m01                      │█ Running  █ Review  █ Waiting  █ Verified  █ Failed  ░ Idle / unknown                 │events ▁▁▁▁▁▁▁▁▁▁▁▁               │
+│▸ ● Archived (0)                   │├─────────────────────────────────────────────────────────────────────────────────────┤│Temp --  launch policy: ok        │
+│├─────────────────────────────────┤│NEXT ACTION                                                                            │├────────────────────────────────┤│
+│OPENSPEC CHANGES             0 open│▸ Inspect 1 blocked/failed task                                                        │RUNS                              │
+│(no open changes)                  │├─────────────────────────────────────────────────────────────────────────────────────┤│free 3                            │
+│├─────────────────────────────────┤│NEEDS ATTENTION                                                                       1│paid 0                            │
+│VIEWS                              │✖ failed  t1    Feature  11h                                                           │agent time —                      │
+│[1 Overview]  2 Tasks  3 Agents    │                                                                                       │├────────────────────────────────┤│
+│4 Providers  5 Review  6 Specs     │                                                                                       │SANDBOX / LEASE                   │
+│7 Files                            │                                                                                       │Lease holder —                    │
+│                                   │                                                                                       │sandbox --                        │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │LAST UPDATE                       │
+│                                   │                                                                                       │just now · event #294             │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+└───────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────┘
+› Enter a command, or focus a session…                                                                                                :new-task  :approve  :spec
+Tab panes · / search · : palette · n new task · r review · Enter focus/steer · ? help · q quit          · received 294 · truecolor · reduced-motion off · 160×48

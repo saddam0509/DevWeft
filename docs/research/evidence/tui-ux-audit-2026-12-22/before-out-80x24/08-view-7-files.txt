@@ -1,0 +1,24 @@
+◆ DevWeft  Project all projects · task/t1-t1 ◐0 ◆0 ●1 ✖1 ● connected 10:36:18 PM
+1 Overview  2 Tasks 2  3 Agents 0  4 Providers 0  5 Review 0  6 Specs 0   7 Fi…
+Run 0 · Review — · Wait 0 · Fail 1 · Today 0 · Pass 1/1 · Quota —
+pane: tree · [session] · inspector  Tab cycles · Enter focuses
+┌──────────────────────────────────────────────────────────────────────────────┐
+│Files — project files                                                         │
+│(no tracked files)                                                            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                :new-task  :approve  :spec
+Tab panes · q quit       · received 289 · truecolor · reduced-motion off · 80×24

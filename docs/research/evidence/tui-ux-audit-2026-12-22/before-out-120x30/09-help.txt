@@ -1,0 +1,30 @@
+◆ DevWeft     Project all projects · task/t1-t1 ◐ 0 running · ◆ 0 review · ● 1 done · ✖ 1 failed ● connected 10:32:55 PM
+1 Overview  2 Tasks 2  3 Agents 0  4 Providers 0  5 Review 0  6 Specs 0   7 Files 0
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│0               │—                │0               │1               │0               │1/1             │—              │
+│workers 0       │no data          │no data         │retry 3 queued  │▲ 0 vs yesterday│last 1 reviews  │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit (exits the UI only; workers keep running)
+Tab / Shift-Tab  cycle panes (tree · main · inspector)
+1 / 2 / 3 / 4 / 5 / 6 / 7  views: Overview · Tasks · Agents · Providers · Review · Specs · Files
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll; focused centre pane walks worker-history segments)
+H  worker-history text data-table toggle (Overview; Enter drills into a segment, Esc steps back)
+h / l  collapse / expand the selected tree group (Workers · Waiting · Archived; Waiting/Archived start collapsed — l ex…
+PageUp / PageDown  turn the server page (Tasks pane) or scroll
+Enter  focus the selected pane/item; Enter again on a focused task opens the steer composer (Esc steps back)
+T  toggle the right pane at 120–159 cols; the tree overlay below 100 cols
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · …
+/  global search (tasks, specs, files, agents) — Esc closes, never quits
+f  filter the task list (inside a review confirmation: verdict fail)
+r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review
+n/p hunk · ]/[ file  move inside the Review diff
+?  this help (press ? again or Esc to close)
+t  cycle theme (dark · light · high-contrast)
+a  approve (scoped, two-step confirm)
+i  integrate into ai/integration (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause/resume
+c cancel (two-step confirm) · h hold/release hold · x request changes (note required)

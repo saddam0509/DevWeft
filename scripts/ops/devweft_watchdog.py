@@ -3067,6 +3067,10 @@ def _apply_dispatch_decision(decision: dict, entries: list[dict], state: dict, c
                                tool=DISPATCH_TOOL)
                 except AmError as exc:
                     log("dispatch-revive-message-failed", impl=impl, session=sid, error=str(exc))
+                    if entry is not None and action.get("running") and "identical message" in str(exc):
+                        # the same nudge to a live session is still pending: no new attempt was made
+                        entry["revives"] = max(0, int(entry.get("revives") or 0) - 1)
+                        continue
                 done.append(("dispatch-revive", impl, sid))
                 log("dispatch-revive", impl=impl, session=sid)
             elif kind == "escalate":

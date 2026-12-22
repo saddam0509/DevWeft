@@ -5747,6 +5747,20 @@ class DispatchExecutor(unittest.TestCase):
         self.assertIn("task release T1", self._fixture_lines("sent.jsonl")[0]["text"])
         self.assertEqual(entry["revives"], 1)
 
+    def test_duplicate_refused_nudge_to_running_holder_is_not_counted(self):
+        entry = self._entry(state="launched", launches=1, sessions=["old1"], revives=1)
+        orig = w.am_send
+        def refuse(sid, text):
+            raise w.AmError("send exit 1: agent-manager: an identical message was sent to this session")
+        w.am_send = refuse
+        try:
+            w._apply_dispatch_decision({"actions": [{"kind": "revive", "impl": "T1", "session": "old1",
+                                                     "running": True}]},
+                                       [entry], {}, self._cfg(), self.lease, 2000.0)
+        finally:
+            w.am_send = orig
+        self.assertEqual(entry["revives"], 1)
+
     def test_requeued_launch_after_earlier_launch_uses_continuation_prompt(self):
         wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
         (wt / ".git").write_text("gitdir: /tmp/x\n")

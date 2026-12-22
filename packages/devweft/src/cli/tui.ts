@@ -1432,7 +1432,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // scope (ADR-018); the approve/review/integrate controls are scoped
       // by it and the controller's admit() stays authoritative.
       scopes: ['local'],
-    }, { incrementalRendering: true });
+    }, {});
     await instance.waitUntilExit();
     return EXIT_OK;
   } catch (err) {

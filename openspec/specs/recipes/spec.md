@@ -101,3 +101,12 @@ The running `devweft serve` handler SHALL reload configuration and reviewed over
 #### Scenario: Unlisted overlay entry appears in candidate list as not-listed
 - **WHEN** a reviewed overlay entry exists whose `provider/model` key is absent from `allowedRunners`
 - **THEN** `mergeOverlayCandidates` returns it as a listed candidate and `eligible()` refuses it with `not-listed`
+
+### Requirement: Recipe apply reads the current config file
+
+Recipe apply SHALL compute the `allowedRunners` union from the config file as it is on disk at apply time, not from the running controller's earlier in-memory copy. (ADR-017; R-V05)
+
+#### Scenario: Config edited outside the controller
+
+- **WHEN** `allowedRunners` was removed with `devweft config unset` after `serve` started, and `recipe apply <id> --confirm-overlay` runs
+- **THEN** the config file's `allowedRunners` contains the recipe's overlay runner keys

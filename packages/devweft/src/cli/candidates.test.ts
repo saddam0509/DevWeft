@@ -8,7 +8,7 @@ import type { Store } from '../store/index.ts';
 import { loadConfig } from '../config/index.ts';
 import type { Config } from '../config/index.ts';
 import { eligible } from '../models/index.ts';
-import type { EligibilityContext } from '../models/index.ts';
+import type { EligibilityContext, ReviewedOverlayEntry } from '../models/index.ts';
 import { addAccount, recordSignIn, recordLimitPause, clearLimitPause } from '../accounts/index.ts';
 import type { Gateway, GatewayRouteRequest } from '../gateway/index.ts';
 import type { ListingSource } from '../listing/index.ts';
@@ -447,4 +447,131 @@ test('Ineligible candidates stay after the ranked eligible ones (correction 3)',
   const ghost = result.ranked[1];
   assert.ok(ghost);
   assert.ok(eligible(ghost, ctx).reasons.includes('not-listed'));
+});
+
+// R-V11 Item 3a: Gateway resolveRoute throws + reviewed overlay toolCall=true in allowedRunners
+test('Gateway resolveRoute throws and overlay entry has toolCall=true in allowedRunners → listed with overlay source (R-V11)', async () => {
+  const store = freshStore();
+  // Store has no catalogue snapshot - gateway must rely on overlay
+  store.replaceOverlayRows([{ provider: 'omniroute', model: 'my-alias', access: 'api-key', source: 'local', verifiedBy: 'test' }]);
+  // Reviewed overlay entry with toolCall=true
+  const reviewEntry: ReviewedOverlayEntry = {
+    provider: 'omniroute',
+    model: 'my-alias',
+    access: 'api-key',
+    cost: { input: 0, output: 0 },
+    limit: { context: 128000 },
+    toolCall: true,
+    trainsOnPrompts: false,
+    reviewedBy: 'owner',
+    reviewedAt: '2026-12-21',
+    evidence: 'test evidence',
+  };
+  // Gateway throws (e.g., 401 unauthenticated) - routeMembers is undefined
+  const throwingGateway = stubGateway(() => {
+    throw new Error('connect ECONNREFUSED 127.0.0.1:8080');
+  });
+  const result = await buildCandidates(
+    store,
+    makeConfig(['omniroute/my-alias']),
+    noListing,
+    throwingGateway,
+    { ctx, now: () => NOW, reviewOverlayEntries: [reviewEntry] },
+  );
+  const candidate = result.candidates[0];
+  assert.ok(candidate, 'candidate should exist');
+  assert.equal(candidate.listed, true, 'candidate should be listed via overlay rescue');
+  assert.equal(candidate.listingSource, 'overlay', 'listingSource should be overlay');
+  assert.equal(eligible(candidate, ctx).eligible, true, 'eligible() should pass with finite cost');
+  assert.deepEqual(candidate.entry.cost, { input: 0, output: 0 }, 'entry should have finite cost from overlay entry');
+  assert.equal(candidate.entry.tool_call, true, 'entry should have tool_call from overlay entry');
+  assert.equal(candidate.gatewayRoute?.eligible, false, 'gateway route should remain ineligible (threw)');
+});
+
+// R-V11 Item 3b: Gateway returns a paid/ineligible member → stays not-listed despite overlay
+test('Gateway returns a paid/ineligible member → stays not-listed despite overlay entry in allowedRunners (R-V11)', async () => {
+  const store = freshStore();
+  // Both free and paid models in catalogue
+  store.replaceCatalogueSnapshot([
+    { provider: 'acme', model: 'free-model', entry: freeEntry },
+    { provider: 'globex', model: 'paid-model', entry: paidEntry },
+  ], NOW);
+  // Both have overlay evidence
+  store.replaceOverlayRows([
+    { provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' },
+    { provider: 'globex', model: 'paid-model', access: 'api-key', source: 'local', verifiedBy: 'test' },
+  ]);
+  // Reviewed overlay entry for the alias with toolCall=true
+  const reviewEntry: ReviewedOverlayEntry = {
+    provider: 'omniroute',
+    model: 'my-alias',
+    access: 'api-key',
+    cost: { input: 0, output: 0 },
+    limit: { context: 128000 },
+    toolCall: true,
+    trainsOnPrompts: false,
+    reviewedBy: 'owner',
+    reviewedAt: '2026-12-21',
+    evidence: 'test evidence',
+  };
+  // Gateway returns members including a paid one - verdict is ineligible under free-only
+  const gateway = stubGateway(() => ({
+    alias: 'my-alias',
+    members: [
+      { provider: 'acme', model: 'free-model', canonicalProvider: 'acme' },
+      { provider: 'globex', model: 'paid-model', canonicalProvider: 'globex' },
+    ],
+  }));
+  const result = await buildCandidates(
+    store,
+    makeConfig(['omniroute/my-alias']),
+    listingOf(['acme/free-model', 'globex/paid-model']),
+    gateway,
+    { ctx, now: () => NOW, reviewOverlayEntries: [reviewEntry] },
+  );
+  const candidate = result.candidates[0];
+  assert.ok(candidate, 'candidate should exist');
+  // SECURITY: Gateway verdict stands when it returns members
+  assert.equal(candidate.listed, false, 'candidate should NOT be listed - gateway verdict stands');
+  // The paid member should be ineligible under free-only
+  const paidMember = candidate.gatewayRoute?.members.find((m) => m.provider === 'globex');
+  assert.ok(paidMember, 'paid member should be present in gateway route');
+  assert.equal(paidMember.eligible, false, 'paid member should be ineligible under free-only');
+});
+
+// R-V11 Item 3c: Overlay entry not in allowedRunners → no candidate
+test('Overlay entry not in allowedRunners → gateway throws → candidate not listed (R-V11)', async () => {
+  const store = freshStore();
+  // No catalogue snapshot, no overlay row for the alias
+  const reviewEntry: ReviewedOverlayEntry = {
+    provider: 'omniroute',
+    model: 'my-alias',
+    access: 'api-key',
+    cost: { input: 0, output: 0 },
+    limit: { context: 128000 },
+    toolCall: true,
+    trainsOnPrompts: false,
+    reviewedBy: 'owner',
+    reviewedAt: '2026-12-21',
+    evidence: 'test evidence',
+  };
+  // Gateway throws
+  const throwingGateway = stubGateway(() => {
+    throw new Error('connect ECONNREFUSED');
+  });
+  // Note: reviewEntry is provided but the model is NOT in allowedRunners
+  // allowedRunners has a different model
+  const result = await buildCandidates(
+    store,
+    makeConfig(['omniroute/other-alias']), // 'my-alias' is NOT in allowedRunners
+    noListing,
+    throwingGateway,
+    { ctx, now: () => NOW, reviewOverlayEntries: [reviewEntry] },
+  );
+  // The other-alias should be ineligible (no listing, no overlay)
+  const candidate = result.candidates[0];
+  assert.ok(candidate, 'candidate should exist');
+  assert.equal(candidate.listed, false, 'candidate should not be listed - no listing and no overlay in allowedRunners');
+  const verdict = eligible(candidate, ctx);
+  assert.ok(verdict.reasons.includes('not-listed'));
 });

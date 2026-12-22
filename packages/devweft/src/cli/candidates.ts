@@ -382,13 +382,21 @@ export async function buildCandidates(
       };
       const result = resolveGatewayRoute({ alias: model, members: routeMembers }, combined, ctx);
       noteDisabled(provider);
+      // R-U02b: overlay evidence only rescues the candidate when the gateway
+      // could not evaluate any members (routeMembers is undefined), not when the
+      // gateway returned members and judged them ineligible.  When the gateway
+      // has members, its verdict stands.
+      const overlayRescue = !result.eligible && routeMembers === undefined;
+      const overlayEntry = reviewByKey.get(`${provider}/${model}`);
+      const listed = result.eligible || overlayRescue && !!(overlayEntry && overlayEntry.toolCall);
+      const listingSource = overlayRescue && !result.eligible ? 'overlay' : (result.eligible ? 'gateway' as const : undefined);
       const aliasCandidate: BuiltCandidate = {
         provider,
         model,
         entry: {},
-        listed: result.eligible,
+        listed,
         ...disabledJoin(provider),
-        ...(result.eligible ? { listingSource: 'gateway' as const } : {}),
+        ...(listingSource ? { listingSource } : {}),
         gatewayRoute: {
           alias: result.alias,
           eligible: result.eligible,
@@ -401,41 +409,57 @@ export async function buildCandidates(
           })),
         },
       };
-      if (result.eligible) {
-        // Worst case over members (architect correction 1): an eligible
-        // alias must be able to pass `eligible()` itself, so it carries the
-        // members' maximum cost, minimum context, all-member capabilities
-        // and the all-member overlay. Absent evidence stays absent: a
-        // member without a full cost omits cost, and no overlay on every
-        // member means no overlay on the alias.
-        const memberCandidates = result.members.map((m) => m.candidate);
-        const allHaveFullCost = memberCandidates.every(
-          (c) => typeof c.entry?.cost?.input === 'number' && typeof c.entry?.cost?.output === 'number',
-        );
-        const entry: ModelEntry = {};
-        if (allHaveFullCost) {
-          entry.cost = {
-            input: Math.max(...memberCandidates.map((c) => c.entry.cost?.input as number)),
-            output: Math.max(...memberCandidates.map((c) => c.entry.cost?.output as number)),
-          };
-        }
-        if (memberCandidates.every((c) => c.entry?.tool_call === true)) entry.tool_call = true;
-        if (memberCandidates.every((c) => c.entry?.reasoning === true)) entry.reasoning = true;
-        const contexts = memberCandidates.map((c) => c.entry?.limit?.context).filter((n): n is number => typeof n === 'number');
-        if (contexts.length > 0) entry.limit = { context: Math.min(...contexts) };
-        aliasCandidate.entry = entry;
-
-        if (memberCandidates.every((c) => c.overlay !== undefined)) {
-          const first = memberCandidates[0]?.overlay as Overlay;
-          const trainsValues = memberCandidates.map((c) => c.overlay?.trainsOnPrompts);
+      if (result.eligible || listed) {
+        // When overlay rescue is active and we have an overlay entry, use its
+        // data directly for entry and overlay (avoiding the empty-member-list
+        // bug where [].every() is true and Math.max() gives -Infinity).
+        if (overlayRescue && overlayEntry) {
+          const revEntry = overlayEntry;
+          const entry: ModelEntry = {};
+          if (revEntry.cost !== undefined) entry.cost = { ...revEntry.cost };
+          if (revEntry.limit?.context !== undefined) entry.limit = { context: revEntry.limit.context };
+          if (revEntry.toolCall === true) entry.tool_call = true;
+          aliasCandidate.entry = entry;
           aliasCandidate.overlay = {
-            access: first.access,
-            ...(trainsValues.some((v) => v === true)
-              ? { trainsOnPrompts: true }
-              : trainsValues.some((v) => v === undefined)
-                ? {}
-                : { trainsOnPrompts: false }),
+            access: revEntry.access,
+            ...(revEntry.trainsOnPrompts !== undefined ? { trainsOnPrompts: revEntry.trainsOnPrompts } : {}),
           };
+        } else {
+          // Worst case over members (architect correction 1): an eligible
+          // alias must be able to pass `eligible()` itself, so it carries the
+          // members' maximum cost, minimum context, all-member capabilities
+          // and the all-member overlay. Absent evidence stays absent: a
+          // member without a full cost omits cost, and no overlay on every
+          // member means no overlay on the alias.
+          const memberCandidates = result.members.map((m) => m.candidate);
+          const allHaveFullCost = memberCandidates.every(
+            (c) => typeof c.entry?.cost?.input === 'number' && typeof c.entry?.cost?.output === 'number',
+          );
+          const entry: ModelEntry = {};
+          if (allHaveFullCost) {
+            entry.cost = {
+              input: Math.max(...memberCandidates.map((c) => c.entry.cost?.input as number)),
+              output: Math.max(...memberCandidates.map((c) => c.entry.cost?.output as number)),
+            };
+          }
+          if (memberCandidates.every((c) => c.entry?.tool_call === true)) entry.tool_call = true;
+          if (memberCandidates.every((c) => c.entry?.reasoning === true)) entry.reasoning = true;
+          const contexts = memberCandidates.map((c) => c.entry?.limit?.context).filter((n): n is number => typeof n === 'number');
+          if (contexts.length > 0) entry.limit = { context: Math.min(...contexts) };
+          aliasCandidate.entry = entry;
+
+          if (memberCandidates.every((c) => c.overlay !== undefined)) {
+            const first = memberCandidates[0]?.overlay as Overlay;
+            const trainsValues = memberCandidates.map((c) => c.overlay?.trainsOnPrompts);
+            aliasCandidate.overlay = {
+              access: first.access,
+              ...(trainsValues.some((v) => v === true)
+                ? { trainsOnPrompts: true }
+                : trainsValues.some((v) => v === undefined)
+                  ? {}
+                  : { trainsOnPrompts: false }),
+            };
+          }
         }
       } else {
         const overlayRow = overlayEvidenceFor(provider, model);

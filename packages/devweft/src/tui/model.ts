@@ -4312,7 +4312,7 @@ export function kpiTiles(state: TuiModelState): Array<{ label: string; value: st
     { label: 'Running', value: workers === null ? count('running') : String(workers.active), sub: workers === null ? 'no data' : workers.capacity === null ? `workers ${workers.active}` : `of ${workers.capacity} worker slots`, tone: 'running' },
     { label: 'In review', value: num(reviewN), sub: reviewN === null ? 'no data' : reviewN === 0 ? 'none waiting' : reviewQ !== null && reviewQ.oldestAgeMs !== null ? `oldest ${briefDurationLabel(reviewQ.oldestAgeMs)}` : `${reviewN} to review`, tone: 'review' },
     { label: 'Waiting', value: waitingN === null ? '—' : String(waitingN), sub: waitingN === null ? 'no data' : waitingN === 0 ? 'none waiting' : oldestWaiting !== null ? `oldest ${sanitize(oldestWaiting.id)}` : `${waitingN} waiting`, tone: 'warn' },
-    { label: 'Failed', value: count('failed'), sub: retryQueued > 0 ? `${retryQueued} retry queued` : failedN === null ? 'no data' : failedN === 0 ? 'no failures' : 'retries used up', tone: 'failed' },
+    { label: 'Failed', value: count('failed'), sub: retryQueued > 0 ? `${retryQueued} ${retryQueued === 1 ? 'retry' : 'retries'} queued` : failedN === null ? 'no data' : failedN === 0 ? 'no failures' : 'retries used up', tone: 'failed' },
     { label: 'Integrated today', value: num(todayN), sub: todayN === null || yesterdayN === null ? 'no data' : `▲ ${todayN - yesterdayN} vs yesterday`, tone: 'done' },
     { label: 'First-pass rate', value: firstPass === null ? '—' : `${firstPass.passed}/${firstPass.decided}`, sub: firstPass === null ? 'no data' : `last ${firstPass.decided} reviews`, tone: 'cyan' },
     { label: 'Free quota', value: firstRow === undefined || firstRow.remaining === null || firstRow.remaining === undefined ? '—' : `${firstRow.remaining}${firstRow.unit ? ` ${firstRow.unit}` : ''}`, sub: quotaReset !== null ? `resets ${quotaReset}` : quotaSub, tone: 'ready' },
@@ -5158,7 +5158,8 @@ export function statusDot(state: string): string {
   if (state === 'leased') return '◐';
   if (state === 'awaiting-review') return '◆';
   if (state === 'reviewed') return '●';
-  if (state === 'failed' || state === 'rejected' || state === 'blocked') return '✖';
+  if (state === 'blocked' || state === 'escalated') return '!'; // DESIGN.md §03: ! waiting/blocked, as the attention list shows
+  if (state === 'failed' || state === 'rejected') return '✖';
   if (state === 'approved-merge' || state === 'integrated') return '●';
   if (state === 'ready' || state === 'draft' || state === 'queued' || state === 'checkpointed' || state === 'retryable') return '○';
   return '○';

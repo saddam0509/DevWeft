@@ -559,6 +559,7 @@ test('status glyphs and words: green done, amber running, violet review (scenari
   assert.equal(statusDot('awaiting-review'), '◆');
   assert.equal(statusDot('approved-merge'), '●');
   assert.equal(statusDot('failed'), '✖');
+  assert.equal(statusDot('blocked'), '!', 'blocked matches the attention list, not failed');
   assert.equal(statusDot('ready'), '○');
   assert.equal(statusDot('unknown'), '○');
   assert.equal(statusWord('unknown'), 'unknown');

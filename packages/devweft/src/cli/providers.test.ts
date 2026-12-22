@@ -141,6 +141,64 @@ test('providers usage errors exit 2 before connecting', async () => {
   });
 });
 
+// B02: `--kind` validation — unknown kind refused at CLI with hint (exit 2)
+// before any controller call; valid kinds pass through verbatim; default
+// is `known` without a base URL, else `custom`.
+test('providers add --kind unknown exits 2 before connecting', async () => {
+  await withTempHome(async (home) => {
+    const { client, calls } = stubClient(okBody);
+    const cap = ioFor(home);
+    const code = await runProvidersCommand(
+      { roots: rootsFor(home), args: ['add', 'acme', '--kind', 'bogus'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, EXIT_USAGE, cap.err.join(''));
+    assert.match(cap.err.join(''), /unknown --kind/);
+    assert.match(cap.err.join(''), /Valid kinds: known, custom, local/);
+    assert.equal(calls.length, 0, 'no request for unknown --kind');
+  });
+});
+
+test('providers add accepts valid kinds verbatim', async () => {
+  await withTempHome(async (home) => {
+    for (const kind of ['known', 'custom', 'local']) {
+      const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+      const client: ProvidersApiClient = {
+        async request<T>(_m: string, _p: string, body?: unknown): Promise<ClientOutcome<T>> {
+          calls.push({ method: _m, path: _p, body });
+          return { ok: true, value: { provider: { id: 'acme', kind, displayName: null, enabled: false, createdAt: 1, updatedAt: 1 } } as T };
+        },
+      };
+      const cap = ioFor(home);
+      const code = await runProvidersCommand(
+        { roots: rootsFor(home), args: ['add', 'acme', '--kind', kind], json: false, client },
+        cap.io,
+      );
+      assert.equal(code, EXIT_OK, `${kind}: ${cap.err.join('')}`);
+      assert.deepEqual(calls[0]?.body, { id: 'acme', kind });
+    }
+  });
+});
+
+test('providers add defaults --kind to known without --base-url', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ body?: unknown }> = [];
+    const client: ProvidersApiClient = {
+      async request<T>(_m: string, _p: string, body?: unknown): Promise<ClientOutcome<T>> {
+        calls.push({ body });
+        return { ok: true, value: { provider: { id: 'acme', kind: 'known', displayName: null, enabled: false, createdAt: 1, updatedAt: 1 } } as T };
+      },
+    };
+    const cap = ioFor(home);
+    const code = await runProvidersCommand(
+      { roots: rootsFor(home), args: ['add', 'acme'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(calls[0]?.body, { id: 'acme', kind: 'known' });
+  });
+});
+
 // R-U02b (UF-14): `providers list` renders the shared registry records;
 // enable/disable post the shared routes exactly once; a server refusal
 // prints its detail verbatim and exits with the client's code.

@@ -21,7 +21,7 @@
 // never uploaded by this script. Where Node does not support SEA — macOS
 // x64 is the standing case (ADR-016) — the build refuses and names the npm
 // package as the fallback; the npm path stays first-class.
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -40,6 +40,8 @@ export const SEA_WEB_DIST_REL = 'packages/web/dist';
 export const SEA_NOTICES_REL = 'THIRD-PARTY-NOTICES.md';
 /** Stable SEA asset key for the embedded notices file. */
 export const SEA_NOTICES_ASSET_KEY = 'THIRD-PARTY-NOTICES.md';
+/** Stable SEA asset key for the embedded build-time commit stamp. */
+export const SEA_COMMIT_ASSET_KEY = 'devweft.commit.json';
 
 export interface SeaPlatformInfo {
   platform: string;
@@ -136,6 +138,20 @@ export function noticesAssetFor(root: string): Record<string, string> {
   const noticesPath = join(root, SEA_NOTICES_REL);
   if (!existsSync(noticesPath)) return {};
   return { [SEA_NOTICES_ASSET_KEY]: noticesPath };
+}
+
+/** Short HEAD commit of the checkout at `root` (worktrees and packed refs
+ * included), or null when git cannot answer. */
+export function readShortCommit(root: string): string | null {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return null;
+  }
 }
 
 /** One `<sha256>  <name>` line, the format the release gate writes (ADR-028). */
@@ -245,6 +261,13 @@ export function buildSea(
   }
   const assets: Record<string, string> = { ...webAssets, ...noticesAsset };
   mkdirSync(outDir, { recursive: true });
+  // The stamp lives in the build output, so the checkout stays clean.
+  const commit = readShortCommit(root);
+  if (commit !== null) {
+    const stampPath = join(outDir, SEA_COMMIT_ASSET_KEY);
+    writeFileSync(stampPath, JSON.stringify({ commit }));
+    assets[SEA_COMMIT_ASSET_KEY] = stampPath;
+  }
   const bundlePath = join(outDir, SEA_BUNDLE_NAME);
   const configPath = join(outDir, SEA_CONFIG_NAME);
   const binPath = join(outDir, info.platform === 'win32' ? 'devweft.exe' : 'devweft');

@@ -44,6 +44,20 @@ test('CLI version command prints VERSION (scenario: One version string everywher
   assert.match(body.api, /^1\./);
 });
 
+// A01: when no devweft.commit.json exists next to the bundle (source
+// checkout, unstamped build), COMMIT is empty and version prints without a
+// commit. --json omits the commit field.
+test('version prints without commit when unstamped (scenario: A01 unstamped build)', async () => {
+  const human = captureIo();
+  assert.equal((await runCli(['version'], human.io)).code, 0);
+  assert.equal(human.out.join(''), `devweft ${VERSION}\n`);
+  const json = captureIo();
+  assert.equal((await runCli(['version', '--json'], json.io)).code, 0);
+  const body = JSON.parse(json.out.join('').trim()) as { devweft: string; api: string; commit?: string };
+  assert.equal(body.devweft, VERSION);
+  assert.equal(body.commit, undefined, 'commit field omitted when unstamped');
+});
+
 // ubuntu-packaged-install-cli-version-help: the bare `--version` flag
 // (the documented packaged smoke form, `devweft --version`) must print
 // the version string, never help text. `--json` keeps its one-object

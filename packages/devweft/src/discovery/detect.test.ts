@@ -90,11 +90,25 @@ test('installed agent reports ~-rendered path, version, and lists OpenCode model
   assert.ok(!calls.some((c) => c.includes('shell') || c.includes('-c ')), 'no shell invocation');
 });
 
+test('grok on PATH is reported as grok with its version; sign-in stays unknown', async () => {
+  const { runner } = scriptedRunner({
+    'which grok': ok(`${HOME}/.local/bin/grok\n`),
+    'grok --version': ok('grok 1.0.0\n'),
+  });
+  const report = await makeService({ runner }).scan(false);
+  const grok = report.agents.find((a) => a.id === 'grok');
+  assert.ok(grok);
+  assert.equal(grok.installed, true);
+  assert.equal(grok.version, 'grok 1.0.0');
+  assert.equal(grok.signedIn, null);
+  assert.equal(grok.plugins, undefined);
+});
+
 test('absent agents report not installed with null path and version', async () => {
   const { runner } = scriptedRunner({});
   const svc = makeService({ runner });
   const report = await svc.scan(false);
-  assert.equal(report.agents.length, 5);
+  assert.equal(report.agents.length, 6);
   for (const agent of report.agents) {
     assert.equal(agent.installed, false, agent.id);
     assert.equal(agent.path, null, agent.id);
@@ -460,7 +474,7 @@ test('claude plugin probe failures degrade to null entries, scan intact', async 
     const claude = report.agents.find((a) => a.id === 'claude-code');
     assert.ok(claude);
     assert.equal(claude.installed, true, 'agent still installed');
-    assert.equal(report.agents.length, 5);
+    assert.equal(report.agents.length, 6);
     for (const p of claude.plugins ?? []) {
       assert.equal(p.installed, null, `${p.id} unknown, never guessed`);
       assert.equal(p.enabled, null);

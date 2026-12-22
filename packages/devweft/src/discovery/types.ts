@@ -20,7 +20,7 @@ export interface DiscoveryPlugin {
 
 /** One agent CLI as discovered (contract order is the scan order). */
 export interface DiscoveryAgent {
-  id: 'opencode' | 'claude-code' | 'codex' | 'gemini-cli' | 'cursor-agent';
+  id: 'opencode' | 'claude-code' | 'codex' | 'gemini-cli' | 'grok' | 'cursor-agent';
   name: string;
   installed: boolean;
   path: string | null;

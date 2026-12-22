@@ -11,6 +11,9 @@ per [ADR-023](../decisions/ADR-023-OS-SUPPORT-MATRIX.md)).
 `devweft` CLI and the built web UI assets embedded in it, plus
 `dist/SHA256SUMS` holding its SHA-256 checksum
 in the release-gate format ([ADR-028](../decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md)).
+The build also stamps the current git commit into `dist/devweft.commit.json`,
+embedded as a SEA asset; `version` prints `devweft 0.1.0 (<commit>)` when
+stamped, and `--json` includes the `commit` field (A01).
 Packaged `GET /` serves the web UI from the binary alone — no
 `packages/web/dist` beside the executable is required or consulted
 (sea-embed-web-ui-assets; [ADR-019](../decisions/ADR-019-WEB-UI-FRAMEWORK.md),
@@ -23,6 +26,9 @@ optional Playwright package — browser checks need the npm package until a
 packaged browser path is separately approved.
 
 The binary is about 154 MB on Linux (almost all of it the Node runtime).
+At build time the current git commit is stamped into `devweft.commit.json`
+and embedded alongside the bundle; `devweft version` then prints
+`devweft 0.1.0 (<commit>)` (A01).
 Copy it anywhere and run it — it needs no `node_modules` and no separate
 Node install:
 

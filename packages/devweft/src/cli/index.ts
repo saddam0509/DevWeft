@@ -7,7 +7,7 @@
 
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { VERSION } from '../index.ts';
+import { VERSION, COMMIT } from '../index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
@@ -49,6 +49,7 @@ import { DEFAULT_MISSION_PACKS_DIR, ensureBundledMissionPacks } from './missions
 import { runRemoteAccessCommand } from './remote-access.ts';
 import { runSetupCommand, SETUP_USAGE } from './setup.ts';
 import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
+import { runStopCommand } from './stop.ts';
 import { runTemplatesCommand, TEMPLATES_USAGE } from './templates.ts';
 import { runAgentsCommand, AGENTS_USAGE } from './agents.ts';
 import { runMcpStdio } from '../mcp/index.ts';
@@ -83,6 +84,22 @@ const EXIT_TABLE = [
   '  3 not admitted',
   '  4 controller unreachable',
 ].join('\n');
+
+/** Human-readable version line (A01): appends the stamped commit when present.
+ * `json=true` emits a one-line JSON object with `commit` only when stamped. */
+function versionLine(commit: string, json: boolean): string {
+  if (json) {
+    return `${jsonLine(versionPayload(commit))}\n`;
+  }
+  return commit === '' ? `devweft ${VERSION}\n` : `devweft ${VERSION} (${commit})\n`;
+}
+
+/** Return the version payload object, with `commit` only when stamped. */
+function versionPayload(commit: string): { devweft: string; api: string; commit?: string } {
+  const payload: { devweft: string; api: string; commit?: string } = { devweft: VERSION, api: `${EXPECTED_API_VERSION_MAJOR}.0.0` };
+  if (commit !== '') payload.commit = commit;
+  return payload;
+}
 
 const USAGE = `Usage: devweft [global options] <command> [options]
 
@@ -139,6 +156,7 @@ Commands:
   agents list|add|remove|enable|disable <args>        registered agents (R-U02b)
   templates list|show|add|update|remove <args>        task templates: bundled and your own
   version
+  stop
   help
 
 Global options:
@@ -197,7 +215,8 @@ const COMMAND_USAGE: Record<string, string> = {
   approve: 'Usage: devweft approve <gate-id>\n  Approve a gated action.',
   about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
   ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
-  version: 'Usage: devweft version\n  Print the DevWeft version.',
+  version: 'Usage: devweft version\n  Print the DevWeft version (with build commit when stamped).',
+  stop: 'Usage: devweft stop [--wait <seconds>]\n  Stop a running controller discovered via livedata.json/controller.lock (exit 4 if nothing is running).',
   tui: 'Usage: devweft tui [--project <id>]\n  Bounded live view (a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0).',
   setup: SETUP_USAGE.trimEnd(),
   providers: PROVIDERS_USAGE.trimEnd(),
@@ -409,7 +428,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
   // matching every other CLI's "flag wins" convention; per-command
   // `--help`/`-h` after `version` keeps its M9-03 meaning below.
   if (parsed.versionFlag && command !== 'version') {
-    io.stdout(json ? `${jsonLine({ devweft: VERSION, api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : `devweft ${VERSION}\n`);
+    io.stdout(versionLine(COMMIT, json));
     return { code: EXIT_OK };
   }
 
@@ -440,7 +459,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       printCommandHelp(io, 'version');
       return { code: EXIT_OK };
     }
-    io.stdout(json ? `${jsonLine({ devweft: VERSION, api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : `devweft ${VERSION}\n`);
+    io.stdout(versionLine(COMMIT, json));
     return { code: EXIT_OK };
   }
   if (args.includes('--help') || args.includes('-h') || (parsed.help && command !== '' && command !== 'help')) {
@@ -956,6 +975,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // runMcpStdio blocks on stdin and exits the process at EOF.
       runMcpStdio(args);
       return { code: EXIT_OK };
+    }
+    case 'stop': {
+      // A11: stop a running controller from live data only — never opens
+      // the store, never dials the controller. Reads livedata.json +
+      // controller.lock for the pid, sends SIGTERM, waits up to N seconds.
+      const p = parseSub(args, [], ['wait']);
+      if ('error' in p) return { code: usageError(io, p.error) };
+      const waitSec = p.values.wait === undefined ? 5 : Number(p.values.wait);
+      if (!Number.isFinite(waitSec) || waitSec < 0) return { code: usageError(io, '--wait needs a number of seconds') };
+      const code = await runStopCommand(io, roots, waitSec);
+      return { code };
     }
     default:
       return { code: usageError(io, `unknown command "${command}"`) };

@@ -64,6 +64,8 @@ export const PROVIDERS_USAGE =
   '  test <id> [--model <m>] [--key <id>]\n' +
   '                             make one minimal list-models call and report the result\n';
 
+const VALID_PROVIDER_KINDS = ['known', 'custom', 'local'];
+
 export async function runProvidersCommand(options: ProvidersCommandOptions, io: CliIo): Promise<number> {
   let parsed: ReturnType<typeof parseArgs>;
   try {
@@ -156,10 +158,15 @@ export async function runProvidersCommand(options: ProvidersCommandOptions, io: 
   if (isAdd) {
     // Same route and server checks as the web form (`POST /v1/providers`):
     // kind, base URL and id rules are the controller's, not copied here.
-    // `--kind` defaults to `known` when no base URL is given, else `custom`.
+    // `--kind` defaults to `known` when no base URL is given, else `custom`;
+    // an unknown kind is refused here (exit 2) before any controller call.
     // No key value is read: `--key` names a vault entry (`devweft key add`).
     const baseUrl = typeof parsed.values['base-url'] === 'string' ? parsed.values['base-url'] : undefined;
     const kind = typeof parsed.values.kind === 'string' ? parsed.values.kind : baseUrl === undefined ? 'known' : 'custom';
+    if (!VALID_PROVIDER_KINDS.includes(kind)) {
+      io.stderr(`devweft providers: unknown --kind "${kind}". Valid kinds: ${VALID_PROVIDER_KINDS.join(', ')}\n`);
+      return EXIT_USAGE;
+    }
     const models = Array.isArray(parsed.values.model) ? (parsed.values.model as string[]) : [];
     const addBody: Record<string, unknown> = {
       id,

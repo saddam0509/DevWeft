@@ -99,12 +99,12 @@ export interface ClientConfig {
   port?: number | undefined;
 }
 
-interface LiveData {
+export interface LiveData {
   port: number;
   pid: number;
 }
 
-function readLiveData(roots: DataRoots): LiveData | null {
+export function readLiveData(roots: DataRoots): LiveData | null {
   const path = join(roots.data, 'livedata.json');
   if (!existsSync(path)) return null;
   try {

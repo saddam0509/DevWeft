@@ -268,6 +268,12 @@ const AGENTS: readonly AgentSpec[] = [
     authArtifacts: ['.gemini/oauth_creds.json'],
   },
   {
+    id: 'grok',
+    name: 'Grok',
+    binary: 'grok',
+    authArtifacts: [],
+  },
+  {
     id: 'cursor-agent',
     name: 'Cursor Agent',
     binary: 'cursor-agent',
@@ -686,7 +692,7 @@ export function createDiscoveryService(options: DiscoveryOptions): DiscoveryServ
       }
       return undefined;
     } catch {
-      return spec.id === 'gemini-cli' || spec.id === 'cursor-agent' ? undefined : unknownPlugins();
+      return spec.id === 'gemini-cli' || spec.id === 'grok' || spec.id === 'cursor-agent' ? undefined : unknownPlugins();
     }
   }
 

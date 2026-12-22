@@ -173,3 +173,26 @@ test('POST /v1/catalogue/refresh delegates to the injected handler and reloads t
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('GET /v1/model-verdicts serves the injected scheduler verdicts, 501 without them (web-ux-pass-1 U13)', async () => {
+  await withServer(async ({ port, token }) => {
+    assert.equal((await request(port, 'GET', '/v1/model-verdicts', token)).status, 501);
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-verdicts-'));
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(join(dir, 'devweft.db'));
+  const verdict = { provider: 'omniroute', model: 'coding-free-fallback', eligible: true, reasons: [], toolCall: true };
+  const server = createApiServer({ store, tokenFile, modelVerdicts: () => [verdict] });
+  const { port } = await server.listen();
+  try {
+    const res = await request(port, 'GET', '/v1/model-verdicts', token);
+    assert.equal(res.status, 200);
+    assert.deepEqual((JSON.parse(res.body) as { rows: unknown[] }).rows, [verdict]);
+    assert.equal((await request(port, 'GET', '/v1/model-verdicts')).status, 401);
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

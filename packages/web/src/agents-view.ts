@@ -1,6 +1,7 @@
 // Agents page view (R-H06, DESIGN §06 "Agent and provider pages"):
 // architect lease, running workers and recent stalls/crashes/
 // escalations. JSX-free for node --test; all values are inert text.
+import { describeReasonText } from './failure-reason.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { architectCopy, type DashboardAgent, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
@@ -106,7 +107,7 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
             h('td', { 'data-label': 'Kind', className: r.kind === 'attempt-stalled' ? 'wait' : 'fail' }, incidentLabel(r.kind)),
             h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask)),
             h('td', { 'data-label': 'Time' }, when(r.at, p.now)),
-            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, text(r.reason)))));
+            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, text(r.reason && describeReasonText(r.reason))))));
   }
   out.push(entry('run', 'agents-running', 'Running workers', workers));
   if (p.registry) out.push(h('div', { key: 'registry' }, p.registry));

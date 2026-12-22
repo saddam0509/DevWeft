@@ -70,9 +70,11 @@ export function ArchitecturePanel() {
             <p className="ov-muted">
               source: <code>{view.sourceLabel}</code> · {view.weightLabel} · {view.stepLabel}
             </p>
+            {view.stateLabel === null && view.note !== null && <p>{view.note}</p>}
           </div>
 
           <ul className="pk-grid" aria-label="Architect plan">
+            {view.stateLabel !== null && (<>
             <li className="pk-card">
               <div className="pk-card-top">
                 <span className="pk-card-id">Active architect</span>
@@ -91,6 +93,7 @@ export function ArchitecturePanel() {
                 {view.handbackLabel ?? 'The primary is active; no hand-back is pending.'}
               </p>
             </li>
+            </>)}
             {view.reviewerLabel !== null && (
               <li className="pk-card">
                 <div className="pk-card-top">
@@ -109,7 +112,7 @@ export function ArchitecturePanel() {
             )}
           </ul>
 
-          {view.note !== null && <p className="ov-muted pk-note">{view.note}</p>}
+          {view.stateLabel !== null && view.note !== null && <p className="ov-muted pk-note">{view.note}</p>}
           {view.problems.length > 0 && (
             <div className="pk-banner pk-banner-error" role="alert">
               <ul className="pk-plan-list">

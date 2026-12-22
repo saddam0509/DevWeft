@@ -2,6 +2,8 @@
 // read-only `GET /v1/recovery` report. Snapshot sizes and times are shown as
 // facts; unknown numbers stay unknown. Restoring is never offered here: the
 // controller is running, so the panel shows the exact CLI command instead.
+import { tildePath } from './settings.ts';
+
 export interface RecoverySnapshotView {
   file: string;
   version: number;
@@ -85,7 +87,7 @@ export function buildRecoveryView(payload: unknown): RecoveryHealthView {
     const verified = entry.verified === true;
     const snapshotProblems = Array.isArray(entry.problems) ? entry.problems.filter((v): v is string => typeof v === 'string') : [];
     snapshots.push({
-      file,
+      file: tildePath(file),
       version,
       bytes: num(entry.bytes) ?? 0,
       sizeLabel: formatBytes(num(entry.bytes) ?? 0),
@@ -141,7 +143,7 @@ export function buildRecoveryView(payload: unknown): RecoveryHealthView {
   return {
     ok,
     headline: ok ? 'Store looks healthy' : `${problems.length || 1} problem(s) need attention`,
-    storeFile,
+    storeFile: tildePath(storeFile),
     schemaLabel: `schema v${schemaVersion}`,
     sizeLabel: `${formatBytes(num(sizes.bytes) ?? 0)} plus ${formatBytes(num(sizes.walBytes) ?? 0)} write-ahead log`,
     countsLabel: `tasks ${num(counts.tasks) ?? 0} · events ${num(counts.events) ?? 0} · evidence ${num(counts.evidence) ?? 0} · projects ${num(counts.projects) ?? 0}`,

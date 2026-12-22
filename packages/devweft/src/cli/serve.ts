@@ -33,7 +33,7 @@ import { createOpenCodeListing } from '../listing/index.ts';
 import type { ListingResult, ListingSource } from '../listing/index.ts';
 import { createOmniRouteGateway } from '../gateway/index.ts';
 import type { Gateway } from '../gateway/index.ts';
-import { buildCandidates } from './candidates.ts';
+import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
@@ -3638,6 +3638,11 @@ export class ServeHandler implements TaskCommandHandler {
     return [...(this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config))];
   }
 
+  /** The scheduler's verdict per candidate, account state joined as the tick reads it. */
+  modelVerdicts(): ReturnType<typeof candidateVerdicts> {
+    return candidateVerdicts(architectCandidates(this.store, this.currentCandidates()), this.config.get('spendPolicy'));
+  }
+
   /**
    * Stable dispatch controller (M8-04): forwards every call to the
    * handler's *current* controller, so the dispatcher (which captured
@@ -6268,6 +6273,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       dashboard: {
         dashboard: () => activeHandler.dashboardView(),
       },
+      modelVerdicts: () => activeHandler.modelVerdicts(),
       // R-P06a (DW-026; ADR-017/018/028): mission-progress seam over the
       // durable store. Packs load through the validated loader from the
       // serve-supplied packs dir (absolute ⇒ as-is; relative ⇒ resolved

@@ -9,8 +9,8 @@ export interface ArchitecturePlanView {
   activeLabel: string;
   modelLabel: string;
   stepLabel: string;
-  /** `primary`, or `backup` with the hand-back sentence. */
-  stateLabel: string;
+  /** `primary` or `backup`; null when no architect is available. */
+  stateLabel: string | null;
   handbackLabel: string | null;
   note: string | null;
   reviewerLabel: string | null;
@@ -45,15 +45,18 @@ export function buildArchitectureView(payload: unknown): ArchitecturePlanView {
   const onBackup = plan.onBackup === true;
   const handback = isoLabel(plan.handbackAt);
   const workers = Array.isArray(plan.workers) ? plan.workers.map(asRecord).filter((w): w is Record<string, unknown> => w !== null) : [];
-  const note = str(plan.note);
+  let note = str(plan.note);
+  // With no architect the headline states the reason once; the note keeps only the rest.
+  const unavailable = note?.startsWith('No architect is available') ? 'No architect is available' : 'No architect model is listed';
+  if (active === null && note?.startsWith(unavailable)) note = note.slice(unavailable.length).replace(/^[.:]\s*/, '') || null;
   return {
-    headline: active === null ? 'No architect model is listed' : onBackup ? 'Architect is on the backup' : 'Architect is on the primary',
+    headline: active === null ? unavailable : onBackup ? 'Architect is on the backup' : 'Architect is on the primary',
     sourceLabel: source === 'built-in' ? 'built-in plan' : source,
     weightLabel: `${weight} task`,
     activeLabel: active === null ? 'none' : `${str(active.label) ?? str(active.tierId) ?? 'unknown'} (${str(active.tierId) ?? 'unknown'})`,
     modelLabel: active === null ? 'no model chosen' : str(active.model) ?? 'no model chosen',
     stepLabel: `${step} step`,
-    stateLabel: onBackup ? 'backup' : 'primary',
+    stateLabel: active === null ? null : onBackup ? 'backup' : 'primary',
     handbackLabel: onBackup ? (handback === null ? 'hand-back time unknown' : `hands back at ${handback}`) : null,
     note,
     reviewerLabel: reviewer === null ? null : `${str(reviewer.label) ?? 'unknown'} on ${str(reviewer.model) ?? 'unknown'}`,

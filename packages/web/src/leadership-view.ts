@@ -50,7 +50,7 @@ export interface LeadershipViewProps {
 const h = createElement;
 
 function when(value: number | null, now: number): ReactNode {
-  if (value === null) return h('span', { className: 'gp-muted' }, NOT_REPORTED);
+  if (value === null) return h('span', { className: 'gp-muted', title: 'not reported' }, NOT_REPORTED);
   const abs = absoluteTime(value);
   if (abs === '') return '—';
   return h('time', { dateTime: new Date(value).toISOString(), title: abs }, relativeTime(value, now));
@@ -59,7 +59,7 @@ function when(value: number | null, now: number): ReactNode {
 function field(label: string, value: ReactNode, muted = false): ReactElement {
   return h('div', { key: label, className: 'acc-field' },
     h('span', { className: 'acc-field-label' }, label),
-    h('span', { className: muted ? 'gp-muted' : undefined }, value));
+    h('span', { className: muted ? 'gp-muted' : undefined, title: value === NOT_REPORTED ? 'not reported' : undefined }, value));
 }
 
 /**
@@ -210,7 +210,7 @@ export function LeadershipView(props: LeadershipViewProps): ReactElement {
       field('Holder', vm.holder),
       field('Epoch', vm.epoch === null ? NOT_REPORTED : `epoch ${vm.epoch}`),
       field('State', h('span', { className: vm.toneClass },
-        h('span', { 'aria-hidden': 'true' }, tone.symbol), ` ${vm.stateLabel}`)),
+        vm.state === 'vacant' ? null : h('span', { 'aria-hidden': 'true' }, `${tone.symbol} `), vm.stateLabel)),
       field('Role', vm.role, true),
       field(vm.acquiredLabel, acquiredValue(vm, props.now)),
       field('Next candidate', vm.nextCandidate, vm.nextCandidate === NOT_REPORTED),

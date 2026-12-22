@@ -697,7 +697,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness';
 }
 
 const ROUTES: readonly Route[] = [
@@ -733,6 +733,7 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'catalogue'], scope: 'read', kind: 'catalogue' },
   { method: 'GET', segments: ['v1', 'overlay'], scope: 'read', kind: 'overlay' },
   { method: 'GET', segments: ['v1', 'models'], scope: 'read', kind: 'models' },
+  { method: 'GET', segments: ['v1', 'model-verdicts'], scope: 'read', kind: 'model-verdicts' },
   // Opt-in catalogue refresh (ADR-017 single writer, M2-01 correction): a
   // write, so `local` scope; delegated to the handler serve supplies.
   { method: 'POST', segments: ['v1', 'catalogue', 'refresh'], scope: 'local', kind: 'catalogue-refresh' },
@@ -1335,6 +1336,8 @@ interface ApiInternals {
   discovery?: DiscoverySeam | undefined;
   /** Injected dashboard seam (M9-03); absent ⇒ route answers 501. */
   dashboard?: DashboardSeam | undefined;
+  /** Scheduler eligibility per candidate (web-ux-pass-1 U13); absent ⇒ route answers 501. */
+  modelVerdicts?: (() => unknown[]) | undefined;
   /** Injected agent-plugins seam (M10-01); absent ⇒ routes answer 501. */
   agentPlugins?: AgentPluginsSeam | undefined;
   /** Injected connection-test seam (M9-03); absent ⇒ route answers 501. */
@@ -1750,7 +1753,12 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined;   doctor?: DoctorSeam | undefined;
+// Expired one-time-link page (U12): the dark theme colours from the web
+// tokens, no external asset; the CSP admits exactly this style by hash.
+const EXPIRED_STYLE = 'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090e1c;color:#f1f5ff;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}main{max-width:28rem;margin:1rem;padding:2rem;background:#111a2c;border-radius:10px}h1{font-size:1.25rem;margin:0 0 .75rem}code{font-family:ui-monospace,monospace;background:#090e1c;padding:.1em .4em;border-radius:4px}';
+const EXPIRED_STYLE_HASH = `sha256-${createHash('sha256').update(EXPIRED_STYLE).digest('base64')}`;
+
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; modelVerdicts?: (() => unknown[]) | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined;   doctor?: DoctorSeam | undefined;
   /** Injected store-recovery seam; absent ⇒ route answers 501. */
   recovery?: RecoverySeam | undefined;
   /** Injected architect-plan seam; absent ⇒ route answers 501. */
@@ -1783,6 +1791,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     vault: options.vault,
     discovery: options.discovery,
     dashboard: options.dashboard,
+    modelVerdicts: options.modelVerdicts,
     agentPlugins: options.agentPlugins,
     connectionTest: options.connectionTest,
     providerAgents: options.providerAgents,
@@ -2157,10 +2166,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           const created = internals.bootstrapCreatedAt ?? 0;
           const stale = now() - created > BOOTSTRAP_TTL_MS;
           if (secretEqual(presented, internals.consumedBootstrap) || !secretEqual(presented, internals.unusedBootstrap) || stale) {
-            const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>DevWeft UI link expired</title></head><body><h1>This DevWeft UI link has expired</h1><p>Run <code>devweft ui</code> in your terminal to get a fresh one-time link.</p></body></html>\n';
+            const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DevWeft UI link expired</title><style>${EXPIRED_STYLE}</style></head><body><main><h1>This DevWeft UI link has expired</h1><p>Run <code>devweft ui</code> in your terminal to get a fresh one-time link.</p></main></body></html>\n`;
             res.writeHead(401, {
               'content-type': 'text/html; charset=utf-8',
-              'content-security-policy': "default-src 'none'",
+              'content-security-policy': `default-src 'none'; style-src '${EXPIRED_STYLE_HASH}'`,
               'x-content-type-options': 'nosniff',
               'cache-control': 'no-store',
             });
@@ -3882,6 +3891,16 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               .filter((r) => provider === null || r.provider === provider)
               .map((r) => ({ provider: r.provider, model: r.model, entry: r.entry }));
             writeJson(res, 200, paginate(rows, page.limit, page.offset), redactor);
+            return;
+          }
+          case 'model-verdicts': {
+            if (!internals.modelVerdicts) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+            writeJson(res, 200, paginate(internals.modelVerdicts(), page.limit, page.offset), redactor);
             return;
           }
           case 'catalogue-refresh': {

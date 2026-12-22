@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -538,6 +539,10 @@ test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict co
     assert.equal(reuse.status, 401);
     assert.match(String(reuse.headers['content-type'] ?? ''), /text\/html/);
     assert.match(reuse.body, /devweft ui/);
+    // web-ux-pass-1 U12: product colours, and the CSP admits exactly that style.
+    const style = /<style>(.*)<\/style>/.exec(reuse.body)?.[1] ?? '';
+    assert.match(style, /background:#090e1c/);
+    assert.equal(reuse.headers['content-security-policy'], `default-src 'none'; style-src 'sha256-${createHash('sha256').update(style).digest('base64')}'`);
     assert.equal(reuse.body.includes('bootstrap-token-reused'), false, 'no JSON envelope on the guidance page');
 
     const wrongToken = await request(port, 'GET', '/ui?t=not-the-token');

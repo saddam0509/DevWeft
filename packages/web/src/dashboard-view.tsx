@@ -24,7 +24,7 @@ import {
   type Dashboard,
 } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
-import { DependencyFlow, OverviewRail, OverviewStats, RecentActivity, WorkstreamTable } from './workstream-view.ts';
+import { DependencyFlow, OverviewRail, OverviewStats, RecentActivity, TrendBars, WorkstreamTable } from './workstream-view.ts';
 import { listTasks, type TaskSummary } from './api.ts';
 import { loadTasks } from './tasks-model.ts';
 import { SkeletonRows } from './shell.tsx';
@@ -226,17 +226,15 @@ export function DashboardView({
             </div>
           </section>
         ) : (
-          <nav className="panel" aria-label="Project lifecycle" style={{ padding: 'var(--space-3)', marginBottom: 'var(--space-3)', display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', alignItems: 'center' }}>
-            <strong style={{ fontSize: 'var(--text-sm)' }}>Lifecycle:</strong>
-            {onStartIdea ? <button type="button" className="btn btn-ghost" onClick={onStartIdea}>1. Idea &amp; BRS</button> : <span className="chip">1. Idea &amp; BRS</span>}
-            <span aria-hidden="true">→</span>
-            <span className="chip">2. OpenSpec</span>
-            <span aria-hidden="true">→</span>
-            {onViewTasksInState ? <button type="button" className="btn btn-ghost" onClick={() => onViewTasksInState('running')}>3. Build ({data.taskCounts.running ?? '—'})</button> : <span className="chip">3. Build</span>}
-            <span aria-hidden="true">→</span>
-            {onViewTasksInState ? <button type="button" className="btn btn-ghost" onClick={() => onViewTasksInState('awaiting-review')}>4. Review ({data.taskCounts['awaiting-review'] ?? '—'})</button> : <span className="chip">4. Review</span>}
-            <span aria-hidden="true">→</span>
-            <span className="chip">5. Deploy (human-approved)</span>
+          <nav className="panel ov-lifecycle" aria-label="Project lifecycle">
+            <strong className="ov-label ov-caps">Lifecycle</strong>
+            <ol className="ov-steps">
+              <li>{onStartIdea ? <button type="button" className="ov-step" onClick={onStartIdea}>1. Idea &amp; BRS</button> : <span className="ov-step">1. Idea &amp; BRS</span>}</li>
+              <li><span className="ov-step">2. OpenSpec</span></li>
+              <li>{onViewTasksInState ? <button type="button" className="ov-step" onClick={() => onViewTasksInState('running')}>3. Build ({data.taskCounts.running ?? '—'})</button> : <span className="ov-step">3. Build</span>}</li>
+              <li>{onViewTasksInState ? <button type="button" className="ov-step" onClick={() => onViewTasksInState('awaiting-review')}>4. Review ({data.taskCounts['awaiting-review'] ?? '—'})</button> : <span className="ov-step">4. Review</span>}</li>
+              <li><span className="ov-step">5. Deploy (human-approved)</span></li>
+            </ol>
           </nav>
         )}
         {source === 'fixture' ? (
@@ -271,9 +269,7 @@ export function DashboardView({
           </div>
         ) : null}
         {data.overview?.integrations ? (
-          <p className="ov-trend" aria-label="Integrations trend, last 14 days">
-            {data.overview.integrations.trend.map((t) => `${t.day}: ${t.count}`).join(' · ')}
-          </p>
+          <TrendBars trend={data.overview.integrations.trend} />
         ) : null}
         <DependencyFlow stages={flowStages(data)} onDrill={onViewTasksInState} />
         <WorkstreamTable

@@ -166,8 +166,12 @@ export function planArchitecture(
 
   let note: string;
   if (activeArchitect === null) {
+    const pausedBackups = backups.filter((status) => status.pausedUntil !== null);
+    const backupPart = pausedBackups.length > 0
+      ? pausedBackups.map((status) => `backup ${status.tierId} is limit-paused until ${iso(status.pausedUntil as number)}`).join(', ')
+      : 'no backup model is listed';
     note = primaryStatus !== null && primaryStatus.pausedUntil !== null
-      ? `No architect is available: ${config.architect.primary} is limit-paused until ${iso(primaryStatus.pausedUntil)} and no backup model is listed. Work waits; nothing is lost.`
+      ? `No architect is available: ${config.architect.primary} is limit-paused until ${iso(primaryStatus.pausedUntil)} and ${backupPart}. Work waits; nothing is lost.`
       : 'No architect model is listed. Add the ladder model keys to allowedRunners or edit architecture.json.';
   } else if (onBackup) {
     const until = handbackAt === null ? 'an unknown time' : iso(handbackAt);
@@ -179,7 +183,9 @@ export function planArchitecture(
     const idleBackups = backups.filter((status) => status.available).map((status) => status.tierId);
     note =
       `Architect ${activeArchitect.tierId} on ${activeArchitect.model} (${step} step for a ${weight} task). ` +
-      (idleBackups.length > 0 ? `Backup ${idleBackups.join(', ')} is ready.` : 'No backup model is listed.');
+      (idleBackups.length > 0
+        ? `Backup ${idleBackups.join(', ')} is ready.`
+        : backups.length > 0 ? `Backup ${backups.map((status) => status.tierId).join(', ')} is not available now.` : 'No backup model is listed.');
   }
 
   return {

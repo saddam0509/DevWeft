@@ -145,6 +145,22 @@ test('a limit-paused architect hands over to the backup, then comes back by itse
   assert.equal(returned.onBackup, false);
 });
 
+test('when every listed backup is paused too, the note names it instead of saying none is listed', () => {
+  const config = defaultArchitecture();
+  const available = config.tiers.flatMap((tier) => [tier.ladder.light, tier.ladder.standard, tier.ladder.deep]);
+  const primaryUntil = NOW + 3 * 60 * 60 * 1000;
+  const backupUntil = NOW + 60 * 60 * 1000;
+  const plan = planArchitecture(config, 'heavy', {
+    now: NOW,
+    availableModels: available,
+    pauses: [{ provider: 'anthropic', pausedUntil: primaryUntil }, { provider: 'openai', pausedUntil: backupUntil }],
+  });
+  assert.equal(plan.activeArchitect, null);
+  assert.doesNotMatch(plan.note, /no backup model is listed/i);
+  assert.match(plan.note, /backup codex is limit-paused until/);
+  assert.match(plan.note, new RegExp(new Date(backupUntil).toISOString().slice(0, 13)));
+});
+
 test('an architecture task takes the active architect and the weight step, with an automatic hand-back', () => {
   const config = defaultArchitecture();
   const available = config.tiers.flatMap((tier) => [tier.ladder.light, tier.ladder.standard, tier.ladder.deep]);

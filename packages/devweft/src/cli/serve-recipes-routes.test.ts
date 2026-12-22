@@ -284,6 +284,26 @@ test('recipe plan is a dry run; apply writes exactly the planned changes', async
   }
 });
 
+test('apply writes the overlay keys into allowedRunners even after config.json was edited outside the controller', async () => {
+  // Live M01 rerun (2026-12-22): the controller still held the old allowedRunners in
+  // memory after `config unset`, saw no change and skipped the write.
+  const f = await setup({ configSeed: { allowedRunners: ['lmstudio/local-model', 'ollama/llama3.1'] } });
+  try {
+    const configPath = join(f.roots.config, 'config.json');
+    writeFileSync(configPath, JSON.stringify({ $schema: 'urn:devweft:schema:config:v1' }) + '\n', 'utf8');
+    const planned = await request(f.port, 'POST', '/v1/recipes/offline-private/plan', { token: f.token, body: {} });
+    const plan = planned.json.plan as Record<string, unknown>;
+    const applied = await request(f.port, 'POST', '/v1/recipes/offline-private/apply', {
+      token: f.token, body: { planId: plan.planId, confirmOverlay: true },
+    });
+    assert.equal(applied.status, 200, applied.body);
+    const config = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+    assert.deepEqual([...(config.allowedRunners as string[])].sort(), ['lmstudio/local-model', 'ollama/llama3.1']);
+  } finally {
+    await teardown(f);
+  }
+});
+
 test('apply without overlay confirmation writes config but no overlay entries', async () => {
   const f = await setup();
   try {

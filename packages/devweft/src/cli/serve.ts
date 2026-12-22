@@ -3280,6 +3280,9 @@ export class ServeHandler implements TaskCommandHandler {
     // `allowedRunners` so the model is listed and eligible() stops
     // reporting `not-listed`. Write through the validated config writer.
     if (confirmOverlay) {
+      // Read the file's value, not the in-memory copy: config.json may have been
+      // edited (e.g. `config unset`) since this controller loaded it (live M01 rerun).
+      this.reloadConfig();
       const overlayKeys = recipe.overlayEntries.map((e) => `${e.provider}/${e.model}`);
       const currentRunners = Array.isArray(this.config.get('allowedRunners'))
         ? (this.config.get('allowedRunners') as string[]).slice()

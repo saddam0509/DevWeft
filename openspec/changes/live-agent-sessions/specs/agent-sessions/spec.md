@@ -59,6 +59,25 @@ The system SHALL keep an exited pane (`remain-on-exit`) and record status `exite
 - **WHEN** a running session is revived
 - **THEN** the request fails with `409 session-running`
 
+### Requirement: Session waiting status
+
+The system SHALL set a session's status to `waiting` when the screen shows the CLI is blocked on user input, and back to `running` when the screen changes away from the prompt. An idle shell prompt with no spinner is NOT waiting. Status changes SHALL be emitted on the global event stream as `session-waiting` and `session-running` events with the same shape as other session events. (ADR-044; PRD DW-024)
+
+#### Scenario: Session enters waiting on permission prompt
+
+- **WHEN** a running session's screen shows a permission prompt like "Do you want to continue? [Y/n]"
+- **THEN** the session record reads `waiting` and a `session-waiting` event is emitted
+
+#### Scenario: Session exits waiting when prompt clears
+
+- **WHEN** a waiting session's screen changes to show output without a prompt
+- **THEN** the session record reads `running` and a `session-running` event is emitted
+
+#### Scenario: Idle shell prompt is not waiting
+
+- **WHEN** a running session's screen shows only a shell prompt like `$ _` with no spinner
+- **THEN** the session record remains `running` and no `session-waiting` event is emitted
+
 ### Requirement: Session worktrees and merge-back
 
 The system SHALL create a session worktree at `<repo>-worktrees/<slug>` on branch `dw/<slug>`, slug `^[a-z0-9][a-z0-9-]{0,47}$`. Merge-back SHALL make a `--no-ff` merge commit into a chosen branch with plumbing only. It SHALL refuse a dirty worktree, a target checked out in any worktree, and a conflict, and SHALL name the paths. (ADR-044, ADR-028; PRD DW-014)

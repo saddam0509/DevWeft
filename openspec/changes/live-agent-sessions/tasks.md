@@ -36,7 +36,10 @@
 
 - [x] 6.1 Full devweft suite and typecheck green; results recorded below
 - [x] 6.2 `openspec validate live-agent-sessions --strict`
-- [ ] 6.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect, at integration)
+- [x] 6.3 `classifySessionWaiting` reuses `classifyWorkerOutput` patterns from workers/states.ts
+- [x] 6.4 `screen()` method updates status and emits `session-waiting`/`session-running` events
+- [x] 6.5 Tests in `sessions/classifier.test.ts` and `sessions/sessions.test.ts` for waiting status transitions
+- [x] 6.6 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect, at integration)
 
 ## Results
 

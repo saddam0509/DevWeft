@@ -222,3 +222,108 @@ test('transcript: bounded tail of the latest attempt, normalised OpenCode / Clau
     assert.deepEqual(normaliseTranscript([{ ts: '', stream: 'stdout', text: 'not json' }]).map((x) => x.role), ['raw']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('waiting status: session enters waiting on permission prompt', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    assert.equal(row.status, 'running');
+    
+    // Change the screen to show a permission prompt
+    const s = f.host.sessions.get(row.id);
+    if (s) s.screen = 'Do you want to continue? [Y/n]';
+    
+    // Screen capture should trigger waiting transition
+    const frame = await svc.screen(row.id);
+    assert.equal(frame.session.status, 'waiting');
+    assert.equal(frame.session.id, row.id);
+    
+    // Check that session-waiting event was emitted
+    const waitingEv = f.store.listEvents({}).find((e) => e.kind === 'session-waiting');
+    assert.ok(waitingEv, 'session-waiting event should be emitted');
+    const payload = waitingEv.payload as { session: { status: string } };
+    assert.equal(payload.session.status, 'waiting');
+  } finally { f.cleanup(); }
+});
+
+test('waiting status: session exits waiting when prompt clears', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    
+    // Set to waiting first
+    const s = f.host.sessions.get(row.id);
+    if (s) s.screen = 'Do you want to continue? [Y/n]';
+    await svc.screen(row.id);
+    
+    // Now change screen to show output (prompt cleared)
+    if (s) s.screen = '✓ Changes applied successfully.';
+    const frame = await svc.screen(row.id);
+    assert.equal(frame.session.status, 'running');
+    
+    // Check that session-running event was emitted
+    const runningEv = f.store.listEvents({}).find((e) => e.kind === 'session-running');
+    assert.ok(runningEv, 'session-running event should be emitted');
+    const payload = runningEv.payload as { session: { status: string } };
+    assert.equal(payload.session.status, 'running');
+  } finally { f.cleanup(); }
+});
+
+test('waiting status: idle shell prompt is not waiting', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'shell' });
+    assert.equal(row.status, 'running');
+    
+    // Shell idle prompt
+    const s = f.host.sessions.get(row.id);
+    if (s) s.screen = '$ _';
+    const frame = await svc.screen(row.id);
+    assert.equal(frame.session.status, 'running');
+    
+    // No waiting event should be emitted
+    const waitingEv = f.store.listEvents({}).find((e) => e.kind === 'session-waiting');
+    assert.equal(waitingEv, undefined, 'idle shell should not trigger waiting');
+  } finally { f.cleanup(); }
+});
+
+test('waiting status: spinner output is not waiting', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    
+    // Spinner output
+    const s = f.host.sessions.get(row.id);
+    if (s) s.screen = '• Executing task...\n• Fetching results...';
+    const frame = await svc.screen(row.id);
+    assert.equal(frame.session.status, 'running');
+  } finally { f.cleanup(); }
+});
+
+test('waiting status: subscribe emits status change frames', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    
+    const frames: { screen: string; status: string }[] = [];
+    const off = svc.subscribe(row.id, (fr) => frames.push(fr));
+    await new Promise((r) => setTimeout(r, 30));
+    
+    // Trigger waiting
+    const s = f.host.sessions.get(row.id);
+    if (s) s.screen = 'Allow the agent to edit files? [Y/n]';
+    await new Promise((r) => setTimeout(r, 30));
+    
+    // Check that a waiting frame was emitted
+    const waitingFrame = frames.find((f) => f.status === 'waiting');
+    assert.ok(waitingFrame, 'subscribe should emit waiting frame');
+    assert.ok(waitingFrame.screen.includes('Allow the agent'));
+    
+    off();
+  } finally { f.cleanup(); }
+});

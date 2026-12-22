@@ -24,6 +24,7 @@ const INPUT_PATTERNS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
   { pattern: /please (?:provide|confirm|reply|tell me|choose)/i, reason: 'asks the user for a value' },
   { pattern: /(?:do you want|would you like|should i)\b[^?]*\?/i, reason: 'asks the user a question' },
   { pattern: /which (?:branch|file|option|approach)\b[^?]*\?/i, reason: 'asks the user to choose' },
+  { pattern: /\ballow\b[^?]*\b(?:edit|run|access|command)\b[^?]*\?/i, reason: 'permission request' },
 ];
 
 function bounded(text: string): string {

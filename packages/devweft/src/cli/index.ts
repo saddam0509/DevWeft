@@ -1066,7 +1066,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
       if (p.values.title) body.title = p.values.title;
       if (p.values.objective) body.objective = p.values.objective;
       if (p.values.acceptance) body.acceptance = p.values.acceptance;
-      if (p.values['depends-on']) body.dependsOn = p.values['depends-on'];
+      if (p.values['depends-on'] !== undefined) body.dependsOn = (p.values['depends-on'] as string).split(',').map((s) => s.trim()).filter(Boolean);
       if (p.values.role) body.role = p.values.role;
     }
     const cmd = await resolvedClient!.request<{ task?: TaskView; taskId?: string; deleted?: boolean; followUp?: TaskView; retryOf?: string }>(

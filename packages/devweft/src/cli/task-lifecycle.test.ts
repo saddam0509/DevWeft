@@ -312,6 +312,8 @@ test('task edit: 200 path prints updated task and exits 0', async () => {
   assert.equal(code, 0);
   assert.match(cap.out.join(''), /draft/);
   assert.ok(client.calls.some((c) => c.includes('"command":"edit"') && c.includes('"title":"New title"')));
+  // The server only accepts an array; a bare string was silently dropped.
+  assert.ok(client.calls.some((c) => c.includes('"dependsOn":["t0"]')), `dependsOn sent as an array: ${client.calls.join(' | ')}`);
 });
 
 test('task edit: server cycle error is surfaced verbatim and exits 1', async () => {

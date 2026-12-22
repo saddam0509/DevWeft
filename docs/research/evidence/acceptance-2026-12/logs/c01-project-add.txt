@@ -1,0 +1,2 @@
+alpha  /home/sadi/devweft-acceptance/alpha  main
+onboard: devweft onboard --project alpha skip|analyse|import|manual

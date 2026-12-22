@@ -1,0 +1,5 @@
+store restored: /tmp/claude-1000/s/736163838596/scratchpad/k01-home/data/devweft.db
+counts: tasks 1, events 141, evidence 0, projects 1, schema v30
+counts: tasks 1, events 141, evidence 0, projects 1
+integrity: ok
+store check: ok

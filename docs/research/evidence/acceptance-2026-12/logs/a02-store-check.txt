@@ -1,0 +1,10 @@
+store: /home/sadi/.local/share/devweft/devweft.db
+schema: v30 (this build knows v30)
+counts: tasks 0, events 125, evidence 0, projects 0
+size: 552.0 KiB (wal 0 B, shm 32.0 KiB)
+integrity: ok
+foreign keys: 0 violation(s)
+evidence: 0 row(s), 0 file(s)
+snapshots: 1
+  v19  2026-12-22T05:50:19.061Z  320.0 KiB  verified
+store check: ok

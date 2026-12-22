@@ -1,0 +1,1 @@
+backup ok: /tmp/claude-1000/s/736163838596/scratchpad/k01.backup

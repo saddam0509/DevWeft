@@ -1,0 +1,3 @@
+backup created: /tmp/claude-1000/s/736163838596/scratchpad/k01.backup
+sha256: d29944a7fb17e474359aabec6d3e4953410ed2534ea7ecff03dcd3fd908e99a2
+counts: tasks 1, events 141, evidence 0, projects 1, schema v30

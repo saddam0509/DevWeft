@@ -1,0 +1,12 @@
+plan plan for omniroute-gateway (omniroute-gateway-1797918967361-f896fe88)
+  changes:
+    config  gatewayBaseUrl  (unset) → http://127.0.0.1:8080
+    role    architect  omniroute/coding-free-fallback
+    role    planner  omniroute/coding-free-fallback
+    role    coder  omniroute/coding-free-fallback · tools required
+    role    reviewer  omniroute/coding-free-fallback
+    role    tester  omniroute/coding-free-fallback · tools required
+    role    docs  omniroute/coding-free-fallback
+    overlay omniroute/coding-free-fallback  new · local · free · needs --confirm-overlay
+  missing: (none)
+  hint: needs a key: devweft key add omniroute

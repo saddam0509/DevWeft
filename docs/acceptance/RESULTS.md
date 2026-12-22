@@ -4,20 +4,20 @@ One row per scenario in [SCENARIO-CATALOGUE.md](SCENARIO-CATALOGUE.md). Status: 
 
 | Id | Status | Build | Date | Evidence / task |
 |---|---|---|---|---|
-| A01 | not run | | | |
-| A02 | not run | | | |
+| A01 | fail | 248d3b0 | 2026-12-22 | installed ~/.local/opt/devweft; doctor ok; `version` prints 0.1.0 without commit (criterion) — logs/a01-doctor.txt |
+| A02 | pass | 248d3b0 | 2026-12-22 | v19→v30, verified pre-migration snapshot, integrity ok (light data: 0 tasks) — logs/a02-*.txt |
 | A03 | not run | | | |
-| A04 | not run | | | |
-| A05 | not run | | | |
+| A04 | pass | 248d3b0 | 2026-12-22 | failed on 819ee0b (SEA spawned `<binary> serve`); fixed 248d3b0; start 1.4 s, reuse ok — logs/a04-*.txt |
+| A05 | fail | 248d3b0 | 2026-12-22 | first frame 0.11–0.18 s, q quits; idle CPU 3.6–8.5 % (>2 %) and full-frame repaint each tick while idle |
 | A06 | not run | | | |
-| A07 | not run | | | |
+| A07 | pass | 248d3b0 | 2026-12-22 | support bundle has no api token or key-like strings |
 | A08 | not run | | | |
 | A09 | not run | | | |
 | A10 | not run | | | |
-| A11 | not run | | | |
-| B01 | not run | | | |
-| B02 | not run | | | |
-| B03 | not run | | | |
+| A11 | fail | 248d3b0 | 2026-12-22 | no `devweft stop` command; stopping needs SIGTERM to livedata pid (stopped in 2 s, lock cleaned) |
+| B01 | pass | 248d3b0 | 2026-12-22 | opencode/claude/codex found; gemini absent; grok misreported as cursor-agent (P2) — logs/b01-detect.txt |
+| B02 | blocked | 248d3b0 | 2026-12-22 | OmniRoute registered as local; test → 401 needs key (owner: `devweft key add omniroute`). `--kind known` stored as custom; custom+loopback says "could not reach" (misleading) |
+| B03 | fail | 248d3b0 | 2026-12-22 | recipe apply does not make roles runnable (R-V05 7dc0c053); free-student says opencode missing though installed |
 | B04 | not run | | | |
 | B05 | not run | | | |
 | B06 | not run | | | |
@@ -25,7 +25,7 @@ One row per scenario in [SCENARIO-CATALOGUE.md](SCENARIO-CATALOGUE.md). Status: 
 | B08 | not run | | | |
 | B09 | not run | | | |
 | B10 | not run | | | |
-| C01 | not run | | | |
+| C01 | pass | 248d3b0 | 2026-12-22 | `project add alpha --create` → repo with initial commit — logs/c01-project-add.txt |
 | C02 | not run | | | |
 | C03 | not run | | | |
 | C04 | not run | | | |
@@ -80,14 +80,14 @@ One row per scenario in [SCENARIO-CATALOGUE.md](SCENARIO-CATALOGUE.md). Status: 
 | J03 | not run | | | |
 | J04 | not run | | | |
 | J05 | not run | | | |
-| K01 | not run | | | |
+| K01 | pass | 248d3b0 | 2026-12-22 | backup create/verify/restore into disposable home; counts equal, integrity ok — logs/k01-*.txt |
 | K02 | not run | | | |
 | K03 | not run | | | |
 | K04 | not run | | | |
 | K05 | not run | | | |
 | L01 | not run | | | |
 | L02 | not run | | | |
-| M01 | not run | | | |
+| M01 | blocked | 248d3b0 | 2026-12-22 | first task stuck ready (not-listed/no-tool-calls; queue says quota) → R-V05 |
 | M02 | not run | | | |
 | M03 | not run | | | |
 | M04 | not run | | | |

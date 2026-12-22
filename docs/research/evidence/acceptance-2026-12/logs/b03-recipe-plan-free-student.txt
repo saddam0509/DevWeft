@@ -1,0 +1,13 @@
+plan plan for free-student (free-student-1797918961206-94c45695)
+  changes:
+    config  learning  false → true
+    config  maxWorkers  2 → 1
+    config  preset  standard → student
+    role    architect  ranked default · free-only
+    role    planner  ranked default · free-only, tools required
+    role    coder  ranked default · free-only, tools required
+    role    reviewer  ranked default · free-only
+    role    tester  ranked default · free-only, tools required
+    role    docs  ranked default · free-only
+  missing:
+    agent:opencode — fix: install the opencode CLI and sign in (see the setup docs)

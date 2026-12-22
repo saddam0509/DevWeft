@@ -1,0 +1,61 @@
+devweft doctor
+
+Paths:
+  config: /home/sadi/.config/devweft
+  data:   /home/sadi/.local/share/devweft
+  logs:   /home/sadi/.local/state/devweft/logs
+  cache:  /home/sadi/.cache/devweft
+
+Checks:
+  (none registered)
+
+Recovery:
+  store: ok — schema v19, 0 snapshot(s)
+
+Reviewed overlay:
+  reviewed-overlay: ok — no overlay file (no reviewed candidates)
+
+Gateway:
+  gateway-token: ok — no gateway token file (no gateway configured)
+
+Remote access:
+  remote-access: off
+
+Install profile:
+  applied: unknown  packs: 0  installed pack bytes: 0  downloads: 0  baseline: unverified
+  budget: no per-profile budget is set (OA-34 report-only)
+
+Sandbox levels:
+  tier: Tier 1 (linux)
+  L0 (reduced isolation): available
+  L1: available
+  L2 (sealed): available
+  agent paths (L1):
+    opencode:
+      read-only: /home/sadi/.config/opencode
+      read-only: /home/sadi/.opencode/bin
+      read-only: /home/sadi/.local/opt/devweft/releases
+      read-only: /home/sadi/.local/opt/devweft/releases/devweft-0.1.0-819ee0b
+      writable:  /home/sadi/.local/share/opencode
+      writable:  /home/sadi/.local/state/opencode
+      writable:  /home/sadi/.cache/opencode
+      protected: /home/sadi/.cache/opencode/bin
+      protected: /home/sadi/.cache/opencode/node_modules
+    agent-manager:
+      read-only: /home/sadi/.config/agent-manager
+      read-only: /home/sadi/.local/bin
+      read-only: /home/sadi/.local/opt/devweft/releases
+      read-only: /home/sadi/.local/opt/devweft/releases/devweft-0.1.0-819ee0b
+    tokeneconomizer:
+      read-only: /home/sadi/.tokeneconomizer
+      read-only: /home/sadi/Projects/TokenEconomizer/plugin/opencode
+  toolchain (L1/L2):
+      suggest:   /home/sadi/.nvm/versions/node/v24.21.0
+      suggest:   /home/sadi/.local/bin
+      suggest:   /home/sadi/Android/jdk/jdk-17.0.20.1+1
+      agents cannot run these tools until you expose them: devweft config set sandboxToolchainPaths '["/home/sadi/.nvm/versions/node/v24.21.0","/home/sadi/.local/bin","/home/sadi/Android/jdk/jdk-17.0.20.1+1"]'
+  prerequisites:
+    bwrap (L1), systemd-run or prlimit (limits)
+
+Outbound destinations:
+  (none configured)

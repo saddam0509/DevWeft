@@ -1,0 +1,24 @@
+devweft setup detect
+
+Scanned: 2026-12-22T05:54:07.539Z
+
+Agents:
+  opencode  installed  opencode v2.5.1  (~/.opencode/bin/opencode)  sign-in unknown  45 models · omniroute 24 · opencode 11 · dsh 8 · freellmapi 1 · ollama 1 (--json for the full list)
+  claude-code  installed  2.1.354 (Claude Code)  (~/.local/bin/claude)  signed in
+  codex  installed  codex-cli 0.177.4  (~/.local/bin/codex)  signed in
+  gemini-cli  not installed
+  cursor-agent  installed  grok 2.0.21 (87734434fd21, public 1.0.112) [unified]  (~/.local/bin/cursor-agent)  sign-in unknown
+
+Gateways:
+  omniroute  reachable at http://127.0.0.1:8080 · needs a key to list models (devweft key add omniroute)
+  magpie  unreachable
+
+Local servers:
+  ollama  reachable at http://127.0.0.1:11434  1 models (--json for the full list)
+  lmstudio  unreachable
+
+Environment keys (names only):
+  (none found)
+
+Device:
+  cpuCores: 8  memoryGb: 30.5  gpu: unknown  recommendedWorkers: 2

@@ -1,0 +1,2 @@
+registered omniroute  local  enabled
+next: devweft providers enable omniroute && devweft providers test omniroute

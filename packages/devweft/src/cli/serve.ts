@@ -3664,7 +3664,7 @@ export class ServeHandler implements TaskCommandHandler {
     // R-K20 F5: a seeded project becomes searchable on serve start
     // without a manual sync (best-effort; see D2).
     if (this.repositories[projectId] !== undefined) {
-      this.syncKnowledgeBestEffort(projectId, 'manual');
+      this.syncKnowledgeBestEffort(projectId, 'startup');
     }
   }
 
@@ -3786,7 +3786,7 @@ export class ServeHandler implements TaskCommandHandler {
    * in the controller process; a failure is recorded as
    * `knowledge.sync-failed` and never breaks registration or a tick.
    */
-  private syncKnowledgeBestEffort(projectId: string, reason: 'manual' | 'task-completed'): void {
+  private syncKnowledgeBestEffort(projectId: string, reason: 'manual' | 'task-completed' | 'startup'): void {
     try {
       const counts = this.knowledgeIndex().sync(projectId, { reason });
       this.store.appendEvent({
@@ -5980,10 +5980,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     // on every candidate rebuild as owner-reviewed evidence (gaps only).
     reviewOverlayEntries: overlayEntries,
   });
-  for (const projectId of seedProjects(store)) {
-    activeHandler.registerProject(projectId);
-  }
-  for (const projectId of Object.keys(repositories)) {
+  // Once per project: each call syncs knowledge and records one event.
+  for (const projectId of new Set([...seedProjects(store), ...Object.keys(repositories)])) {
     activeHandler.registerProject(projectId);
   }
 

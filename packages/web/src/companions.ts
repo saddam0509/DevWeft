@@ -8,6 +8,8 @@
 // api.ts owns the GETs; launch and MCP connection stay behind their
 // existing explicit-action / specialist gates server-side.
 
+import { tildePath } from './settings.ts';
+
 /** One catalogue row as `GET /v1/design-companions` returns it. */
 export interface CompanionCatalogueRow {
   id: string;
@@ -122,7 +124,20 @@ export function companionVerdictLine(
 /** Evidence text joined for display (targets + details, inert text). */
 export function companionEvidenceText(detection: CompanionDetectionView | undefined): string {
   if (detection === undefined || detection.evidence.length === 0) return '';
-  return detection.evidence.map((e) => `${e.target} — ${e.detail}`).join('; ');
+  return detection.evidence.map((e) => tildePath(`${e.target} — ${e.detail}`)).join('; ');
+}
+
+/** The one reason worth showing beside the verdict; the rest stays on demand. */
+export function companionReason(detection: CompanionDetectionView | undefined): string {
+  if (detection === undefined || detection.verdict === 'unknown') return '';
+  if (detection.verdict === 'found') {
+    const hit = detection.evidence.find((e) => /^found:/i.test(e.detail));
+    return hit === undefined ? '' : tildePath(shortEvidence(hit.detail));
+  }
+  const refused = detection.evidence.find((e) => /connection refused/i.test(e.detail));
+  if (refused !== undefined) return `nothing listening on ${refused.target.replace(/^https?:\/\//, '')}`;
+  const first = detection.evidence[0];
+  return first === undefined ? '' : tildePath(`${shortEvidence(first.detail)} (${first.target})`);
 }
 
 /** One catalogue row joined with its probe state for the panel. */

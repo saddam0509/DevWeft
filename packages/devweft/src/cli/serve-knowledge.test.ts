@@ -189,6 +189,10 @@ test('rk20 F5: project registered via handler is indexed on registration (no man
     const rows = (after.json.results ?? []) as Array<Record<string, unknown>>;
     assert.ok(rows.length >= 1, after.body);
     assert.ok(rows.some((r) => r.path === 'README.md'), after.body);
+    // web-ux-pass-2: one event per registration, labelled startup (not manual).
+    const synced = f.store.listEvents({ projectId: 'proj-a' }).filter((e) => e.kind === 'knowledge.synced');
+    assert.equal(synced.length, 1);
+    assert.equal((synced[0]!.payload as { reason?: string }).reason, 'startup');
   } finally { await teardown(f); }
 });
 

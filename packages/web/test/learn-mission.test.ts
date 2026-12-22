@@ -175,7 +175,7 @@ test('getMissionProgress reads the settled progress route and unwraps {snapshot}
     const result = await mod.getMissionProgress('p1', 'apartment-maintenance-001');
     assert.equal(result.ok, true);
     if (result.ok) assert.equal(result.value.enrolment.missionVersion, '1.0.0');
-    assert.equal(calls[0]?.url, '/v1/learning/projects/p1/missions/apartment-maintenance-001/progress');
+    assert.equal(calls[0]?.url, '/v1/learning/projects/p1/missions/apartment-maintenance-001/progress?optional=1');
     assert.equal(calls[0]?.init?.method, undefined);
   });
 });

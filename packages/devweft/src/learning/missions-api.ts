@@ -61,6 +61,8 @@ export interface MissionProgressRequest {
   projectId: string;
   missionId: string;
   chapterId?: string | undefined;
+  /** Read only: no enrolment answers 200 `{snapshot: null}` instead of 404. */
+  optional?: boolean | undefined;
   /** Parsed JSON body (verify params / enrol options); `null` when empty. */
   body: unknown;
 }
@@ -161,6 +163,7 @@ export async function handleMissionProgressRoute(
       case 'read': {
         const snapshot = progress.getProgress(projectId, missionId);
         if (snapshot === null) {
+          if (request.optional === true) return { status: 200, body: { snapshot: null } };
           return notFound(`no enrolment for project "${projectId}" mission "${missionId}"`);
         }
         return { status: 200, body: { snapshot } };

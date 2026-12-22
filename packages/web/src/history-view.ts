@@ -94,11 +94,13 @@ function Timeline(p: HistoryPanelProps & { transitions: readonly HistoryTransiti
         const band = bandOf(s.state);
         const w = Math.max(x(s.end) - x(s.start), 1);
         const text = `${BAND_LABELS[band]}${band === 'unknown' ? '' : ` (${labelOf(s.state)})`}`;
+        const short = BAND_LABELS[band].replace(' (no evidence)', '');
         return h('g', { key: j },
           h('title', null, `${r.taskId}: ${text}, ${absoluteTime(s.start)} to ${s.open ? 'now' : absoluteTime(s.end)}`),
           h('rect', { x: x(s.start), y: y + 4, width: w, height: ROW_H - 8, rx: 3, fill: FILL[band], stroke: STROKE[band], strokeWidth: 1 }),
           PATTERN[band] ? h('rect', { x: x(s.start), y: y + 4, width: w, height: ROW_H - 8, rx: 3, fill: PATTERN[band] }) : null,
-          w >= 64 ? h('text', { x: x(s.start) + 6, y: y + 19, className: `history-seg-text history-seg-${band}` }, BAND_LABELS[band].replace(' (no evidence)', '')) : null);
+          // 11px bold is at most ~7px a character, plus the 6px inset each side.
+          w >= short.length * 7 + 12 ? h('text', { x: x(s.start) + 6, y: y + 19, className: `history-seg-text history-seg-${band}` }, short) : null);
       })));
   });
   const axisY = rows.length * ROW_H;

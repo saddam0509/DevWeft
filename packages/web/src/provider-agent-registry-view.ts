@@ -213,7 +213,7 @@ export function ProvidersRegistrySection(props: ProvidersRegistrySectionProps): 
     }
   }
   head.push(
-    h('div', { key: 'rows', className: 'gp-wrap' }, h('table', { className: 'gp-table gp-providers' },
+    h('div', { key: 'rows', className: 'gp-wrap', role: 'region', 'aria-label': 'Registered providers table', tabIndex: 0 }, h('table', { className: 'gp-table gp-providers' },
       h('thead', null, h('tr', null,
         h('th', null, 'Provider'),
         h('th', null, 'Kind'),
@@ -343,7 +343,7 @@ export function AgentsRegistrySection(props: AgentsRegistrySectionProps): ReactE
     );
   });
   head.push(
-    h('div', { key: 'rows', className: 'gp-wrap' }, h('table', { className: 'gp-table gp-agents' },
+    h('div', { key: 'rows', className: 'gp-wrap', role: 'region', 'aria-label': 'Registered agents table', tabIndex: 0 }, h('table', { className: 'gp-table gp-agents' },
       h('thead', null, h('tr', null,
         h('th', null, 'Agent'),
         h('th', null, 'Kind'),

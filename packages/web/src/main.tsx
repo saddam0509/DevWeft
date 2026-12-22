@@ -237,6 +237,7 @@ function useTasks(
 // there unchanged.
 
 const LOG_ROW_HEIGHT = 20;
+const narrowLog = (): boolean => window.matchMedia('(max-width: 720px)').matches;
 
 function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
   const [lines, setLines] = useState<string[]>([]);
@@ -247,6 +248,7 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
   const linesRef = useRef<string[]>([]);
   const scrollTopRef = useRef(0);
 
+  const stickRef = useRef(true);
   useEffect(() => {
     const source = new EventSource('/v1/events');
     let batch: StoredEventView[] = [];
@@ -261,7 +263,11 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
       linesRef.current = nextLines;
       setLines(nextLines);
       const el = containerRef.current;
-      if (el) {
+      if (el && narrowLog()) {
+        // Wrapped rows have no fixed height, so follow the measured bottom.
+        stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < LOG_ROW_HEIGHT * 2;
+        if (!stickRef.current) setUnseen((n) => n + formatted.length);
+      } else if (el) {
         const next = nextScrollTopAfterAppend({
           scrollTop: scrollTopRef.current,
           viewportHeight: el.clientHeight,
@@ -294,16 +300,22 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
   // or the window is computed for an offset the viewport never reached.
   useEffect(() => {
     const el = containerRef.current;
-    if (el && el.scrollTop !== scrollTopRef.current) el.scrollTop = scrollTopRef.current;
+    if (el && narrowLog()) {
+      if (stickRef.current) { el.scrollTop = el.scrollHeight; setUnseen(0); }
+    } else if (el && el.scrollTop !== scrollTopRef.current) el.scrollTop = scrollTopRef.current;
   }, [lines]);
 
-  const range = visibleRange({
-    total: lines.length,
-    scrollTop,
-    viewportHeight,
-    rowHeight: LOG_ROW_HEIGHT,
-    overscan: 10,
-  });
+  // shortcut: phone rows wrap, so they are not virtualised; only the newest
+  // 1000 render. Measure row heights if older lines are needed on a phone.
+  const range = narrowLog()
+    ? { start: Math.max(0, lines.length - 1000), end: lines.length }
+    : visibleRange({
+      total: lines.length,
+      scrollTop,
+      viewportHeight,
+      rowHeight: LOG_ROW_HEIGHT,
+      overscan: 10,
+    });
   const visible = lines.slice(range.start, range.end);
   // Spacer heights as binary-decomposed preset classes (chunk-k = 20px·2^k):
   // exact for any row count, ≤18 divs, and no inline style (strict CSP).
@@ -336,7 +348,7 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
           setViewportHeight(el.clientHeight);
         }}
       >
-        {spacer(range.start, 'top')}
+        {narrowLog() ? null : spacer(range.start, 'top')}
         {visible.map((line, i) => (
           <div key={range.start + i} className="log-line"><span className="gp-muted">{line.slice(0, 8)}</span>{line.slice(8)}</div>
         ))}

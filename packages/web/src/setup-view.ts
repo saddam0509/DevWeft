@@ -5,6 +5,7 @@
 // renders props only. Every server-supplied string is a React text
 // child (inert), the key field is type=password, and no secret is ever
 // a prop — only the returned last-4 fingerprint.
+import { tildePath } from './settings.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
@@ -269,7 +270,7 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
     const result = props.testResults[id];
     const failure = props.testFailures[id];
     return [
-      result ? h('p', { key: 'r', className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${result.detail}`) : null,
+      result ? h('p', { key: 'r', className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${tildePath(result.detail)}`) : null,
       failure ? h('p', { key: 'f', className: 'setup-test-result', role: 'status' }, failure.message) : null,
     ];
   };
@@ -278,7 +279,7 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
     h('tr', { key: a.id },
       h('td', { 'data-label': 'Agent' }, a.name),
       h('td', { 'data-label': 'Version', className: 'task-id' }, a.installed ? (a.version ?? 'unknown') : '—'),
-      h('td', { 'data-label': 'Path', className: 'gp-path' }, a.path ?? '—'),
+      h('td', { 'data-label': 'Path', className: 'gp-path' }, tildePath(a.path ?? '—')),
       h('td', { 'data-label': 'Status', className: a.installed ? (a.signedIn === false ? 'wait' : 'ok') : 'ov-muted' },
         a.installed ? (a.signedIn === true ? 'Signed in' : a.signedIn === false ? 'Not signed in' : 'Installed') : 'Not installed'),
       h('td', { 'data-label': 'Models' }, modelsCell(a.models)),
@@ -342,7 +343,10 @@ function detectStep(props: SetupWizardViewProps): ReactElement {
           )
         : null,
     ),
-    h('p', { key: 'intro' }, 'DevWeft looks only on this machine (loopback). Nothing leaves your computer during detection. Terms: a gateway connects DevWeft to model providers; an overlay is your reviewed allow-list of models; a lease is a time-limited claim so only one worker runs a task at a time.'),
+    h('p', { key: 'intro' }, 'DevWeft looks only on this machine (loopback). Nothing leaves your computer during detection.'),
+    h('details', { key: 'terms' },
+      h('summary', null, 'What do these terms mean?'),
+      h('p', null, 'A gateway connects DevWeft to model providers. An overlay is your reviewed allow-list of models. A lease is a time-limited claim so only one worker runs a task at a time.')),
   ];
   if (props.discoveryFailure) {
     children.push(h('div', { key: 'fail' }, failureBlock(props.discoveryFailure, props.onRescan, 'Retry detection')));

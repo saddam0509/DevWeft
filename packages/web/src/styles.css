@@ -4003,10 +4003,17 @@ input, textarea {
 .lp-pack-main { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lp-pack-id { font-size: 0.76rem; font-family: var(--font-mono); }
 .lp-pack-note { margin: 4px 0 0; font-size: 0.75rem; line-height: 1.4; color: var(--text-muted); }
-.lp-badge { flex: none; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-hairline); }
+.lp-pack-note summary { cursor: pointer; }
+.lp-pack-note p { margin: 4px 0 0; }
+.lp-shared { margin-top: var(--space-3); }
+.lp-badge { flex: none; font-size: 0.68rem; font-weight: 500; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-hairline); }
 .lp-badge-installed { border-color: #0e7490; background: rgb(14 116 144 / 0.18); color: var(--accent-2); }
 .lp-badge-planned { border-color: #6d28d9; background: rgb(109 40 217 / 0.16); color: #c4b5fd; }
-.lp-badge-missing-local, .lp-badge-partial { border-color: currentColor; background: rgb(180 83 9 / 0.16); color: #fcd34d; }
+.lp-badge-missing-local, .lp-badge-partial { background: rgb(180 83 9 / 0.16); color: #fcd34d; }
+/* V06: the dark-theme text colours fail on light surfaces; 4.5:1 is asserted in web-ux-pass-2.test.ts. */
+[data-theme="light"] .lp-badge-missing-local, [data-theme="light"] .lp-badge-partial { color: #92400e; }
+[data-theme="light"] .lp-badge-planned { color: #5b21b6; }
+[data-theme="light"] .lp-badge-installed { color: #155e75; }
 .lp-card-actions { margin-top: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .lp-goal-hint { font-size: 0.72rem; color: var(--text-muted); }
 .lp-note { margin: var(--space-3) 0 0; font-size: 0.78rem; color: var(--text-muted); }
@@ -4062,3 +4069,21 @@ button.ov-step { border-color: var(--border-strong); cursor: pointer; }
 
 /* web-ux-pass-1: the no-data trend line keeps room above the next card */
 .ov-trend-empty { margin: 4px 0 12px; }
+
+/* V05 (web-ux-pass-2): edge shadows show that a table or tab row has more
+   to the side; the two "local" cover layers hide them at each end. */
+@media (max-width: 720px) {
+  .gp-wrap, .area-tabs {
+    --cover: var(--bg-base);
+    background:
+      linear-gradient(to right, var(--cover) 40%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--cover) 40%, transparent) right / 40px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--text-primary) 35%, transparent), transparent) left / 14px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--text-primary) 35%, transparent), transparent) right / 14px 100% no-repeat scroll;
+  }
+  .panel .panel .gp-wrap { --cover: var(--bg-surface); }
+  .gp-log .log-line { display: grid; grid-template-columns: 8ch minmax(0, 1fr); height: auto; min-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
+/* web-ux-pass-2: the dark-tuned 14% black wash reads as heavy grey on the light surface */
+[data-theme="light"] .lp-pack { background: var(--bg-base); }

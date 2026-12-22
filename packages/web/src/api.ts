@@ -1365,8 +1365,12 @@ export async function getMissionProgress(
       failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'Select a project first.' }),
     };
   }
-  const result = await getJson(`${missionBase(projectId, missionId)}/progress`);
+  // optional=1: "not enrolled" answers 200, so the browser logs no 404.
+  const result = await getJson(`${missionBase(projectId, missionId)}/progress?optional=1`);
   if (!result.ok) return result;
+  if ((result.value as { snapshot?: unknown } | null)?.snapshot === null) {
+    return { ok: false, failure: { kind: 'error', message: 'no enrolment', retryable: false } };
+  }
   const snapshot = (result.value as { snapshot?: MissionProgressSnapshotView } | null)?.snapshot;
   if (snapshot === undefined || snapshot === null || typeof snapshot !== 'object') {
     return {

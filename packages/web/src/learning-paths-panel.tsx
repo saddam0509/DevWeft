@@ -8,7 +8,9 @@ import {
   buildLearningPathsView,
   packAvailabilityLabel,
   parseLearningGoal,
+  packUsers,
   pathAvailabilityLabel,
+  sharedPackRows,
   type LearningPathPackView,
   type LearningPathView,
   type LearningPathsView,
@@ -36,7 +38,7 @@ function errorDetail(payload: unknown): string | null {
   return typeof message === 'string' && message !== '' ? message : null;
 }
 
-function PackRow({ pack }: { pack: LearningPathPackView }) {
+function PackRow({ pack, usedBy }: { pack: LearningPathPackView; usedBy?: string[] }) {
   return (
     <li className="lp-pack" data-availability={pack.availability}>
       <div className="lp-pack-main">
@@ -45,10 +47,13 @@ function PackRow({ pack }: { pack: LearningPathPackView }) {
         </span>
         <span className={`lp-badge lp-badge-${pack.availability}`}>{packAvailabilityLabel(pack.availability)}</span>
       </div>
-      <p className="lp-pack-note">
-        {pack.title}. {pack.note}
-        {pack.sharedWith.length > 0 ? ` Shared with ${pack.sharedWith.join(', ')}.` : ''}
-      </p>
+      <details className="lp-pack-note">
+        <summary>{pack.title}</summary>
+        <p>
+          {pack.note}
+          {usedBy !== undefined ? ` Used by ${usedBy.join(', ')}.` : ''}
+        </p>
+      </details>
     </li>
   );
 }
@@ -80,10 +85,11 @@ function PathCard({
         ))}
       </ul>
       <p className="lp-pack-heading">
-        Packs ({path.installedCount} of {path.totalPacks} installed)
+        Packs ({path.installedCount} of {path.totalPacks} installed
+        {path.packs.some((p) => p.sharedWith.length > 0) ? '; shared packs listed below' : ''})
       </p>
       <ul className="lp-packs">
-        {path.packs.map((pack) => (
+        {path.packs.filter((p) => p.sharedWith.length === 0).map((pack) => (
           <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} />
         ))}
       </ul>
@@ -229,6 +235,17 @@ export function LearningPathsPanel() {
             />
           ))}
         </ul>
+      )}
+
+      {view !== null && sharedPackRows(view.paths).length > 0 && (
+        <section className="lp-shared" aria-labelledby="lp-shared-title">
+          <h4 id="lp-shared-title" className="lp-pack-heading">Shared packs</h4>
+          <ul className="lp-packs">
+            {sharedPackRows(view.paths).map((pack) => (
+              <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} usedBy={packUsers(view.paths, pack)} />
+            ))}
+          </ul>
+        </section>
       )}
 
       <p className="lp-note">

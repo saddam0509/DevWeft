@@ -116,7 +116,7 @@ export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
     }));
     return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
   }
-  head.push(h('div', { key: 'rows', className: 'gp-wrap' }, h('table', { className: 'gp-table gp-providers' },
+  head.push(h('div', { key: 'rows', className: 'gp-wrap', role: 'region', 'aria-label': 'Provider connections table', tabIndex: 0 }, h('table', { className: 'gp-table gp-providers' },
     h('thead', null, h('tr', null,
       h('th', null, 'Provider'),
       h('th', null, 'Kind'),

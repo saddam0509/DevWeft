@@ -179,6 +179,10 @@ test('QA-24: another project\'s mission progress is never served (unknown/foreig
     // proj-1 has no enrolment: read is a fail-closed 404, never proj-2 data.
     const cross = await request(f.port, 'GET', '/v1/learning/projects/proj-1/missions/test-mission-001/progress', { token: f.token });
     assert.equal(cross.status, 404, JSON.stringify(cross.json));
+    // optional=1 (web-ux-pass-2 V01) answers 200 with no snapshot, and still nothing of proj-2.
+    const quiet = await request(f.port, 'GET', '/v1/learning/projects/proj-1/missions/test-mission-001/progress?optional=1', { token: f.token });
+    assert.equal(quiet.status, 200, JSON.stringify(quiet.json));
+    assert.deepEqual(quiet.json, { snapshot: null });
 
     // An unregistered project id is refused before the seam runs.
     const unknownRead = await request(f.port, 'GET', '/v1/learning/projects/nope/missions/test-mission-001/progress', { token: f.token });

@@ -134,3 +134,17 @@ export function buildLearningPathsView(payload: unknown): LearningPathsView {
     note: typeof root.note === 'string' ? root.note : 'Selecting a path sets a goal only. No pack is downloaded.',
   };
 }
+
+/** Packs used by several paths, once each, so cards need not repeat them. */
+export function sharedPackRows(paths: readonly LearningPathView[]): LearningPathPackView[] {
+  const rows = new Map<string, LearningPathPackView>();
+  for (const pack of paths.flatMap((p) => p.packs)) {
+    if (pack.sharedWith.length > 0) rows.set(`${pack.packId}@${pack.version}`, pack);
+  }
+  return [...rows.values()];
+}
+
+/** Every path id that uses a shared pack (each row's `sharedWith` omits its own path). */
+export function packUsers(paths: readonly LearningPathView[], pack: LearningPathPackView): string[] {
+  return paths.filter((p) => p.packs.some((x) => x.packId === pack.packId && x.version === pack.version)).map((p) => p.pathId);
+}

@@ -345,6 +345,8 @@ export interface MissionProgressRequest {
   projectId: string;
   missionId: string;
   chapterId?: string | undefined;
+  /** Read only: no enrolment answers 200 `{snapshot: null}` instead of 404. */
+  optional?: boolean | undefined;
   body: unknown;
 }
 
@@ -3850,6 +3852,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 projectId,
                 missionId,
                 ...(params.chapterId !== undefined ? { chapterId: decodeURIComponent(params.chapterId) } : {}),
+                ...(url.searchParams.get('optional') === '1' ? { optional: true } : {}),
                 body,
               });
               const status = Number.isInteger(result.status) && result.status >= 100 && result.status <= 599 ? result.status : 200;

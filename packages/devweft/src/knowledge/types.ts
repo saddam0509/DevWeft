@@ -108,7 +108,7 @@ export type ResearchImportResult =
 export type ResearchRecordResult = { ok: true; hash: string } | { ok: false; reason: string };
 
 /** Why a sync ran. `task-completed` is accepted now; the controller trigger lands with serve wiring. */
-export type SyncReason = 'manual' | 'task-completed' | 'rebuild';
+export type SyncReason = 'manual' | 'task-completed' | 'rebuild' | 'startup';
 
 /** Per-sync outcome counts (knowledge-index spec: "Sync triggers and counts"). */
 export interface SyncCounts {

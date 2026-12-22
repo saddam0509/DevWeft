@@ -31,3 +31,20 @@ Re-run of `audit.mjs` against a binary built from this change (screens in `after
 - Learn: very long page; every path repeats `pack.local-projects` and loud MISSING LOCALLY badges; mission progress 404 logs a console error before enrolment.
 - Setup: dense tables, long explanatory paragraph; gateway rows lack a column header for the action.
 - Workers timeline: bar labels overlap at segment edges.
+
+## Pass 2 (change `web-ux-pass-2`)
+
+Audit additions: phone width through the bottom bar and More sheet, and the light theme at desktop (`audit2.mjs`; screens in `pass2-before/`). No horizontal page overflow at either width.
+
+| id | Screen | Finding |
+|---|---|---|
+| V01 | Learn | Very long page; every path card repeats `pack.local-projects` with its full description; loud MISSING LOCALLY badges on every card; mission-progress 404 logs a console error before enrolment. |
+| V02 | Activity | Groups of four `knowledge synced (manual)` events. First read as caused by viewing Knowledge; the real cause (found in implementation, matches the audit's three controller restarts) is `serve` registering each project twice at startup and labelling the startup index `manual`. Fixed: once per project, reason `startup`. Viewing Knowledge was verified side-effect free. |
+| V03 | Setup, Knowledge › Design companions | Long glossary paragraph up front; detection detail is raw text with `/home/<user>/…` paths ("not-found: connection refused on loopback; … — found: install path exists; od — found: /usr/bin/od on PATH"). |
+| V04 | Agents › Workers | State-history bar labels overlap at segment edges. |
+| V05 | Phone | Providers, Registered agents and Setup tables are clipped inside their cards with no scroll cue; live log lines are clipped instead of wrapping; the Settings tab row clips "Local models". |
+| V06 | Light theme | Warning badges (MISSING LOCALLY) look low-contrast on the light surface; must meet 4.5:1. |
+
+### Pass 2 result
+
+Re-run of `audit2.mjs` against a binary built from this change (`pass2-after/`): no console errors at either width (the Learn progress 404 is gone), no page overflow, V01–V06 fixed. Architect review added the startup sync label (`startup`, not `manual`, pinned in `serve-knowledge.test.ts`) and a light-theme pack-card background (the dark-tuned black wash read as heavy grey).

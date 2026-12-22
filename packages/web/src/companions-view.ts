@@ -12,6 +12,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import {
   companionCapabilities,
   companionCostLine,
+  companionReason,
   companionsSummary,
   manualRouteCopy,
   routeRefusalCopy,
@@ -77,9 +78,11 @@ export function DesignCompanionsView(props: DesignCompanionsViewProps): ReactEle
       cell.push(h('p', { key: 'r', className: 'dc-role' }, s.row.role));
       cell.push(h('p', { key: 'v', className: 'dc-verdict' },
         h('span', { className: 'dc-verdict-label' }, 'Detection: '),
-        s.verdictLine));
+        companionReason(s.detection) === '' ? s.verdictLine : `${s.verdictLine} — ${companionReason(s.detection)}`));
       if (s.evidenceText !== '') {
-        cell.push(h('p', { key: 'e', className: 'dc-evidence ov-muted' }, s.evidenceText));
+        cell.push(h('details', { key: 'e', className: 'dc-evidence ov-muted' },
+          h('summary', null, 'Full detection detail'),
+          h('p', null, s.evidenceText)));
       }
       if (caps.hasMcp && caps.mcpNote !== null) {
         cell.push(h('p', { key: 'm', className: 'dc-mcp ov-muted' }, caps.mcpNote));

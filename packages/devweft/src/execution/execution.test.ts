@@ -211,6 +211,9 @@ test('version parsing and range check', () => {
   assert.equal(versionInRange('2.5.0', '>=2.4.0 <2.5.0'), false);
   assert.equal(versionInRange('1.9.9', '>=2.4.0 <2.5.0'), false);
   assert.equal(versionInRange(null, '>=2.4.0 <2.5.0'), false);
+  // 2.6.x verified 2026-12-22 (run flags incl. --standalone; live M01 run).
+  assert.equal(versionInRange('2.6.6', opencodeDefinition().testedRange), true);
+  assert.equal(versionInRange('2.7.0', opencodeDefinition().testedRange), false);
 });
 
 test('opencode definition builds the exact headless invocation, no --worktree, no --auto', () => {

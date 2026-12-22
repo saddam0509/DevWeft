@@ -250,7 +250,7 @@ export function opencodeDefinition(): AgentCliDefinition {
     ],
     versionArgs: ['--version'],
     versionOutput: parseVersionOutput,
-    testedRange: '>=2.4.0 <2.6.0',
+    testedRange: '>=2.4.0 <2.7.0',
     // M8-06 (#80): the agent's sign-in/config folders (ADR-022 L1:
     // "the selected account's sign-in folder writable"). Config stays
     // read-only; data/state/cache writable. Absolute XDG base variables

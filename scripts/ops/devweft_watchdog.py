@@ -134,6 +134,7 @@ DISPATCH_FILE = "dispatch.json"
 DISPATCH_TOOL = "opencode"
 DISPATCH_MODEL = "omniroute/coding-free-fallback"
 DISPATCH_MAX_RECOVERIES = 2  # relaunches or revives per task, then escalate
+DISPATCH_MODEL_MISMATCH_RETRIES = 1  # automatic re-queues after a spawn-phase model mismatch
 # Post-spawn model verification (R-N17): agent-manager sessions/read JSON carry
 # no model field (checked 2026-12-14), so the watchdog matches the exact label
 # OpenCode shows in its footer, anchored there - never bare screen text, which
@@ -2853,7 +2854,7 @@ def _handle_model_mismatch(entry: dict, state: dict, sid: str, observed: str,
                            phase: str = "spawn") -> None:
     """Fail closed on a wrong-model worker (R-N17): kill+archive, log, spend a
     recovery, escalate the entry, and notify the lease holder once per
-    mismatched session. Never relaunches automatically."""
+    mismatched session. A first spawn-phase mismatch re-queues once instead."""
     impl = entry.get("impl")
     try:
         am_kill(sid)
@@ -2868,17 +2869,23 @@ def _handle_model_mismatch(entry: dict, state: dict, sid: str, observed: str,
     log("dispatch-model-mismatch", impl=impl, session=sid, expected=DISPATCH_MODEL,
         observed=observed, phase=phase)
     entry["model_mismatches"] = int(entry.get("model_mismatches") or 0) + 1
-    # Any mismatch stops automatic relaunching until the architect intervenes:
-    # the entry leaves autostart here, and the counter spends recovery budget so
-    # the architect's restart still escalates once the limit is reached.
-    entry["state"] = "escalated"
+    # A first mismatch at spawn is OpenCode's intermittent start on its last-used
+    # model: the worker has not claimed yet, so re-queue once through the normal
+    # launch gates. A repeat, or any runtime mismatch, escalates (fail closed).
+    retry = phase == "spawn" and entry["model_mismatches"] <= DISPATCH_MODEL_MISMATCH_RETRIES
+    entry["state"] = "queued" if retry else "escalated"
+    if retry:
+        log("dispatch-model-mismatch-retry", impl=impl, session=sid,
+            attempt=entry["model_mismatches"])
     notified = state.setdefault("dispatch_model_mismatch_notified", {})
     if sid not in notified:
         notified[sid] = now
+        tail = ("re-queued for one automatic retry through the normal launch gates."
+                if retry else
+                "not relaunched automatically. Investigate the model route before relaunching.")
         text = (f"[devweft-watchdog] dispatch-model-mismatch: task {impl} worker "
                 f"{sid} ran model {observed!r}, not {DISPATCH_MODEL!r}; session "
-                f"killed and archived, not relaunched automatically. "
-                f"Investigate the model route before relaunching.")
+                f"killed and archived, {tail}")
         if holder:
             try:
                 am_deliver(holder, text, tool=holder_tool)

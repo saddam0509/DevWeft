@@ -5947,9 +5947,9 @@ class DispatchModelVerify(unittest.TestCase):
         self.assertEqual(entry["state"], "launched")
         self.assertNotIn("dispatch-model-mismatch", self._log_text())
 
-    def test_wrong_model_escalates_immediately_regardless_of_count(self):
-        # R-N17 spec: a mismatch never relaunches automatically. Even the first
-        # mismatch parks the entry as escalated; the counter still spends budget.
+    def test_first_spawn_mismatch_requeues_once_second_escalates(self):
+        # watchdog-spawn-mismatch-retry: the first spawn mismatch re-queues the
+        # entry once; a second mismatch escalates. The counter spends budget.
         wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
         (wt / ".git").write_text("gitdir: /tmp/x\n")
         self._screen("fixture-session", WRONG_MODEL_SCREEN)
@@ -5957,6 +5957,11 @@ class DispatchModelVerify(unittest.TestCase):
         w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
                                     [entry], {}, self._cfg(), self.lease, 2000.0)
         self.assertEqual(entry.get("model_mismatches"), 1)
+        self.assertEqual(entry["state"], "queued")
+        self.assertIn("dispatch-model-mismatch-retry", self._log_text())
+        w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                    [entry], {}, self._cfg(), self.lease, 2400.0)
+        self.assertEqual(entry.get("model_mismatches"), 2)
         self.assertEqual(entry["state"], "escalated")
 
     def test_wrong_model_killed_archived_logged_no_relaunch(self):
@@ -5973,11 +5978,12 @@ class DispatchModelVerify(unittest.TestCase):
         self.assertIn("dispatch-model-mismatch", self._log_text())
         self.assertIn("Qwen3 4B Instruct", self._log_text())
         self.assertEqual(entry.get("model_mismatches"), 1)
-        self.assertEqual(entry["state"], "escalated")
+        self.assertEqual(entry["state"], "queued")  # one automatic retry, via the launch gates
         sent = self._lines("sent.jsonl")
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0]["to"], "arch1")
         self.assertIn("model-mismatch", sent[0]["text"].lower())
+        self.assertIn("retry", sent[0]["text"].lower())
 
     def test_unobservable_model_fails_closed(self):
         wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
@@ -5990,7 +5996,7 @@ class DispatchModelVerify(unittest.TestCase):
         self.assertEqual([r["id"] for r in self._lines("killed.jsonl")], ["fixture-session"])
         self.assertEqual([r["id"] for r in self._lines("archived.jsonl")], ["fixture-session"])
         self.assertIn("unobservable", self._log_text())
-        self.assertEqual(entry["state"], "escalated")
+        self.assertEqual(entry["state"], "queued")  # spawn phase: one retry
 
     def test_stale_session_killed_before_relaunch(self):
         wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)

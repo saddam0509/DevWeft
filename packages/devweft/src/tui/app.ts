@@ -163,6 +163,9 @@ import {
   setLastPaint,
   shouldRepaint,
   tuiActionForKey,
+  openInfoPanel,
+  setInfoPanelContent,
+  closeInfoPanel,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
 import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiChangeRow, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiOverview, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
@@ -397,7 +400,8 @@ export interface TuiFilesSource {
  * never reach it (step fields only). Absent ⇒ the action is a no-op.
  */
 export interface TuiSetupSource {
-  runSetupWalk(): Promise<string>;
+  /** One line, or (T09) one line per step for the Setup panel. */
+  runSetupWalk(): Promise<string | readonly string[]>;
 }
 
 export interface TuiAppProps {
@@ -523,7 +527,7 @@ export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[
       attempt: a.attempt,
       quotaUsedPct: null,
     })),
-    providers: row.providers.map((p) => ({ id: p.id, healthy: p.healthy, quotaUsedPct: p.quotaUsedPct })),
+    providers: row.providers.map((p) => ({ id: p.id, healthy: p.healthy, quotaUsedPct: p.quotaUsedPct, ...(typeof p.enabled === 'boolean' ? { enabled: p.enabled } : {}) })),
     runs: typeof row.freeRuns === 'number' && typeof row.paidRuns === 'number'
       ? { freeRuns: row.freeRuns, paidRuns: row.paidRuns, agentTimeMs: null, lastMs: null, avgMs: null }
       : null,
@@ -1047,6 +1051,36 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     );
   };
 
+  // T09: palette Setup / Settings panels (shared by keyboard and mouse paths).
+  const openSetupPanel = (): void => {
+    setState((s) => openInfoPanel(s, 'setup'));
+    const setup = props.setup;
+    if (!setup) {
+      setState((s) => setInfoPanelContent(s, 'setup', null, 'setup not wired — run devweft tui --setup'));
+      return;
+    }
+    void setup.runSetupWalk().then(
+      (res) => setState((s) => setInfoPanelContent(s, 'setup', typeof res === 'string' ? [res] : res)),
+      (err: unknown) => setState((s) => setInfoPanelContent(s, 'setup', null, err instanceof Error ? err.message : 'setup walk refused')),
+    );
+  };
+  // Display only: show the home folder as ~, as the web UI does.
+  const tildeHome = (p: string): string => p.replace(/^(\/home|\/Users)\/[^/]+(?=\/|$)/, '~');
+  const openSettingsPanel = (): void => {
+    setState((s) => openInfoPanel(s, 'settings'));
+    const source = props.settings;
+    if (!source) {
+      setState((s) => setInfoPanelContent(s, 'settings', null, 'settings not wired — theme stays via t'));
+      return;
+    }
+    void source.getSettings().then(
+      (settings) => setState((cur) => (settings
+        ? setInfoPanelContent(setSettings(cur, settings), 'settings', [`config ${tildeHome(settings.configPath)}`, `data ${tildeHome(settings.dataPath)}`, `theme ${cur.theme} — t cycles`, 'change values with devweft config set <key> <value>'])
+        : setInfoPanelContent(cur, 'settings', null, 'settings unavailable — config --'))),
+      () => setState((cur) => setInfoPanelContent(cur, 'settings', null, 'settings unavailable — config --')),
+    );
+  };
+
   useInput((input, key) => {
     const current = stateRef.current;
     // Idea & Spec chat overlay owns the keyboard while open.
@@ -1406,19 +1440,15 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           }
           setState((s) => setPaletteOpen(s, false));
         } else if (name === 'setup') {
-          // m12-tui-setup-web-settings-doctor: the palette Setup action
-          // runs the same live walk as `tui --setup` (404 steps degrade
-          // to "available after update") and shows the one-line result
-          // in the status overlay, without leaving the session or
-          // printing secrets. Absent seam ⇒ plain close (no-op).
-          const setup = props.setup;
+          // T09: Setup opens its own panel (the same live walk as
+          // `tui --setup`, one line per step) instead of a one-line status
+          // that left the previous view on screen.
           setState((s) => setPaletteOpen(s, false));
-          if (setup) {
-            void setup.runSetupWalk().then(
-              (line) => setState((s) => recordApprovalOutcome(s, line)),
-              (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'setup walk refused')),
-            );
-          }
+          openSetupPanel();
+        } else if (name === 'settings') {
+          // T09: Settings had no keyboard branch, so Enter only closed the palette.
+          setState((s) => setPaletteOpen(s, false));
+          openSettingsPanel();
         } else if (name === 'open-project') {
           // project-open-and-workspace-resume: browse local folders and open a repo.
           setState((s) => setOpenProjectOpen(setPaletteOpen(s, false), true));
@@ -1697,6 +1727,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       mcCols: Math.max(1, columns | 0),
       taskFocused: current.focusedTaskId !== null,
       historyFocused: current.historyFocus !== null,
+      infoPanelOpen: current.infoPanel !== null,
       // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
       // the stored snapshot (which lags a resize by one effect tick).
       layout: layoutForCols(columns),
@@ -1867,6 +1898,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'recovery-cancel':
         setState((s) => cancelRecovery(s));
+        break;
+      case 'info-panel-close':
+        setState((s) => closeInfoPanel(s));
         break;
       case 'architecture-cancel':
         setState((s) => cancelArchitecture(s));
@@ -2043,26 +2077,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         } else if (action.name === 'filter') {
           setState((s) => setFiltering(s, true));
         } else if (action.name === 'setup') {
-          // Setup left the number row (D6): the palette entry runs the walk
-          // when the seam exists, else names itself — never a silent switch.
-          const setup = props.setup;
-          if (setup) {
-            void setup.runSetupWalk().then(
-              (line) => setState((s) => recordApprovalOutcome(s, line)),
-              (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'setup walk refused')),
-            );
-          } else {
-            setState((s) => recordApprovalOutcome(s, 'setup not wired — use devweft tui --setup'));
-          }
+          openSetupPanel();
         } else if (action.name === 'settings') {
-          if (props.settings) {
-            void props.settings.getSettings().then(
-              (settings) => setState((cur) => (settings ? setSettings(cur, settings) : recordApprovalOutcome(cur, 'settings unavailable — config --'))),
-              () => setState((cur) => recordApprovalOutcome(cur, 'settings unavailable — config --')),
-            );
-          } else {
-            setState((s) => recordApprovalOutcome(s, 'settings not wired — theme stays via t'));
-          }
+          openSettingsPanel();
         } else if (action.name === 'search') {
           setState((s) => setSearching(s, true));
         } else if (action.name === 'learn') {

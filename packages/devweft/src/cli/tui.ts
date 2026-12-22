@@ -1419,7 +1419,8 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // live walk as `--setup`; the one-line wizard result is shown in the
       // status overlay. Secrets never reach the line (step fields only).
       setup: {
-        runSetupWalk: async () => wizardLine(await runSetupWalk(client)),
+        // T09: one line per step for the palette Setup panel.
+        runSetupWalk: async () => (await runSetupWalk(client)).map((step) => `${step.label}: ${step.detail}`),
       },
       approver: {
         // m12-review-workflow: the confirmed approval sends the supported

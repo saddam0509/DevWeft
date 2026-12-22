@@ -283,11 +283,11 @@ test('MC2 round 2: frame is one continuous shared-edge grid — no doubled verti
     assert.ok(joined.includes('OPENSPEC CHANGES'), `${cols}: OPENSPEC CHANGES visible`);
     if (cols >= 160) assert.ok(joined.includes('\n│VIEWS'), `${cols}: VIEWS visible`);
     else assert.match(joined, /1 Overview/, `${cols}: view bar carries the tabs at 120`);
-    // Collapsed groups read `▸ ? Waiting (N)` / `▸ v Archived (N)` — the
+    // Collapsed groups read `▸ ○ Waiting (N)` / `▸ ● Archived (N)` — the
     // one-line summaries (round 2 item 4); expanded groups carry `▾`.
-    assert.match(joined, /▸ \? Waiting \(\d+\)/, `${cols}: Waiting collapsed to its summary line`);
-    assert.match(joined, /▸ v Archived \(\d+\)/, `${cols}: Archived collapsed to its summary line`);
-    assert.doesNotMatch(joined, /▾ \? Waiting|▾ v Archived/, `${cols}: no expanded waiting/archived list`);
+    assert.match(joined, /▸ ○ Waiting \(\d+\)/, `${cols}: Waiting collapsed to its summary line`);
+    assert.match(joined, /▸ ● Archived \(\d+\)/, `${cols}: Archived collapsed to its summary line`);
+    assert.doesNotMatch(joined, /▾ ○ Waiting|▾ ● Archived/, `${cols}: no expanded waiting/archived list`);
     // Footer starts with Tab panes (round 2 item 8).
     assert.match(frame[frame.length - 1] ?? '', /^Tab panes/, `${cols}: footer starts with Tab panes`);
   }
@@ -301,17 +301,17 @@ test('MC2 round 2: KPI values carry their state tones; active tab is raised; pro
   const strip = kpiStripRows(state, 160);
   const values = (strip[2]?.segs ?? []).filter((s) => s.bold === true).map((s) => s.text.trim()).filter((t) => t !== '');
   for (const v of ['2', '1', '3', '0', '5', '4/5', '64 requests']) assert.ok(values.includes(v), `bold KPI value ${v}`);
-  // Active tab (round 4 item 2): ready + bold + raised field + underline,
-  // no `[ ]` bracket text. `overview` carries no count, so the raised
-  // field is the single padded label segment.
+  // Active tab (round 4 item 2): ready + bold + raised field + underline.
+  // T02 (tui-ux-pass-1): the selection also reads without colour as
+  // `[1 Overview]`, and idle tabs keep the same cell width (` 2 Tasks 3 `),
+  // so no tab moves when the selection changes.
   const tab = viewTabRow(state, 160);
   const activeSegs = tab.segs.filter((s) => s.bg === 'raised');
   assert.ok(activeSegs.length >= 1, 'active tab painted on the raised field');
   assert.ok(activeSegs.every((s) => s.tone === 'ready' && s.bold === true && s.underline === true), 'active tab ready + bold + underline');
-  assert.doesNotMatch(rowText(tab), /\[1 Overview\]/, 'active tab carries no bracket text');
-  assert.match(rowText(tab), / 1 Overview /, 'active label padded inside its field');
-  // Tabs never run together: exactly two columns between each pair.
-  assert.match(rowText(tab), /1 Overview   2 Tasks/, 'two-column tab separation');
+  assert.match(rowText(tab), /\[1 Overview\] 2 Tasks/, 'text selection marker');
+  const other = viewTabRow(setActiveView(state, 'files'), 160);
+  assert.equal(rowText(other).indexOf('7 Files'), rowText(tab).indexOf('7 Files'), 'tab positions stable across selection');
   assert.doesNotMatch(rowText(tab), /▢/, 'no stray box glyphs on the tab/search row');
   assert.match(rowText(tab), /search tasks/, 'search field on the tab row');
   // Providers: healthy/unknown carry no reset line; paused with a known
@@ -350,7 +350,8 @@ test('MC2 round 2: centre cards never carry raw ctrl bodies; empty reads No conv
   flood = { ...flood, lines: [...flood.lines, ...lines] };
   const tail = taggedEventRows(flood, 120, 6).map(rowText).join('\n');
   assert.match(tail, /×4/, 'repeated lines collapse with count');
-  assert.equal((tail.match(/no-candidate/g) ?? []).length, 1, 'one collapsed line');
+  // T07 (tui-ux-pass-1): event kinds read as words (`no candidate`).
+  assert.equal((tail.match(/no candidate/g) ?? []).length, 1, 'one collapsed line');
 });
 
 test('MC2 round 2: history shows one row per live worker plus Architect; labels carry task ids (round 2 item 6)', () => {

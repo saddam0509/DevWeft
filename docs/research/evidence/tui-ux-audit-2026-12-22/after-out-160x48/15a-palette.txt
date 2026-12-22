@@ -1,0 +1,48 @@
+◆ DevWeft / Mission Control                          Project all projects · ai/integration ◐ 0 running · ◆ 0 review · ● 1 done · ✖ 1 failed ● connected 11:30 PM
+[1 Overview] 2 Tasks 2  3 Agents 0  4 Providers 1  5 Review 0  6 Specs 0  7 Files 0                                       /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│0                    │0                     │0                     │1                     │0                     │1/1                   │—                    │
+│workers 0            │none waiting          │none waiting          │retries used up       │▲ 0 vs yesterday      │last 1 reviews        │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+palette: (type to search)
+▸ Approve task (approve)
+  Integrate into ai/integration (integrate)
+  Review task (review)
+  Retry task (retry)
+  Pause task (pause)
+  Switch project (switch-project)
+  Open project (open-project)
+  Idea & Spec chat (idea)
+  Filter tasks (filter)
+  Search (global) (search)
+  Setup wizard (setup)
+  Settings (settings)
+  Learn missions (learn)
+  Design companions (companions)
+  Packs & install profiles (packs)
+  Store recovery (recovery)
+  Architect plan (architect)
+  Quit (quit)
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE           all projects│ARCHITECT SESSION · TASK T1                                 attached · steer with Enter│PROVIDERS                free-only│
+│▾ all projects                     │conversation unavailable                                                               │○ omniroute unknown               │
+│  ▸ Architect · standby            │22:41  knowledge synced ×2                                                             │├────────────────────────────────┤│
+│◆ needs you (1)                    │22:42  knowledge synced ×2                                                             │RESOURCES                         │
+│▸ ✖ t1  failed  alpha/ Feature  11h│├─────────────────────────────────────────────────────────────────────────────────────┤│cpu   █░░░░░░░░░ 7% · load 0.6    │
+│  ↳ omniroute/coding-free-fallbac… │WORKER STATE HISTORY                                               00:00 — 23:30 · live│mem   ████░░░░ 50% · 15.4G / 30.5G│
+│▾ ◐ Workers (0)                    │(no worker events in window)                                                           │workers cap 1↔2                   │
+│▸ ○ Waiting (2)                    │                 00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00         │disk  █████████░ 90% · 45.5G free │
+│  alpha · m01                      │█ Running  █ Review  █ Waiting  █ Verified  █ Failed  ░ Idle / unknown                 │events ▁▁▁▁▁▁▁▁▁▁▁▁               │
+│▸ ● Archived (0)                   │├─────────────────────────────────────────────────────────────────────────────────────┤│Temp --  launch policy: ok        │
+│├─────────────────────────────────┤│NEXT ACTION                                                                            │├────────────────────────────────┤│
+│OPENSPEC CHANGES             0 open│▸ Inspect 1 blocked/failed task                                                        │RUNS                              │
+│(no open changes)                  │├─────────────────────────────────────────────────────────────────────────────────────┤│free 3                            │
+│├─────────────────────────────────┤│NEEDS ATTENTION                                                                       1│paid 0                            │
+│VIEWS                              │✖ failed  t1    Feature  11h                                                           │agent time —                      │
+│[1 Overview]  2 Tasks  3 Agents    │                                                                                       │├────────────────────────────────┤│
+│4 Providers  5 Review  6 Specs     │                                                                                       │SANDBOX / LEASE                   │
+│7 Files                            │                                                                                       │Lease holder —                    │
+└───────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────┘
+›                                                                                                                                     :new-task  :approve  :spec
+↑↓ select · Enter run · Esc close palette

@@ -149,6 +149,8 @@ export interface TuiProviderRow {
   quotaUsedPct: number | null;
   /** Quota window reset (ISO); only a quota/paused provider shows it (round 2 item 7). */
   resetAt?: string | null;
+  /** T08: registered and enabled/disabled (from the registry); absent ⇒ not in the registry reading. */
+  enabled?: boolean;
 }
 
 /** Architect lease row from the dashboard (R-I03); expiresAt/renewedAt are not shown. */
@@ -644,6 +646,7 @@ export type TuiAction =
   | { type: 'companion-pick-cancel' }
   | { type: 'packs-cancel' }
   | { type: 'recovery-cancel' }
+  | { type: 'info-panel-close' }
   | { type: 'architecture-cancel' }
   | { type: 'open-project-cancel' }
   | { type: 'idea-cancel' }
@@ -902,8 +905,10 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; architectureOpen?: boolean | undefined; openProjectOpen?: boolean | undefined; ideaOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; architectureOpen?: boolean | undefined; openProjectOpen?: boolean | undefined; ideaOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined; infoPanelOpen?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
+    // T09: the Setup/Settings panel opens from the palette — deepest overlay.
+    if (mc?.infoPanelOpen) return { type: 'info-panel-close' };
     // learning-paths task 5.2 (R-P02ae): the Learn mission overlay
     // closes first (it opens from the palette, so it is the deepest).
     if (mc?.learnMissionOpen) return { type: 'learn-mission-cancel' };
@@ -982,6 +987,9 @@ export function tuiActionForKey(input: string, key: {
     return { type: 'none' };
   }
   if (mc?.recoveryOpen) return { type: 'none' };
+  // T09/T10: `q` closes the Setup/Settings panel (like Help) rather than
+  // vanishing; the next `q` quits.
+  if (mc?.infoPanelOpen) return input === 'q' ? { type: 'info-panel-close' } : { type: 'none' };
   if (mc?.architectureOpen) return { type: 'none' };
   if (mc?.openProjectOpen) return { type: 'none' };
   if (mc?.ideaOpen) return { type: 'none' };
@@ -1684,6 +1692,8 @@ export interface TuiModelState {
   /** Store recovery overlay: open flag, rendered lines (null until loaded)
    *  and an honest message. Read-only — restoring is a CLI action. */
   recoveryOpen: boolean;
+  /** T09: palette Setup/Settings panel (null = closed); lines null while loading. */
+  infoPanel: TuiInfoPanel | null;
   recoveryLines: string[] | null;
   recoveryMessage: string | null;
   /** Architect plan overlay: open flag, rendered lines (null until loaded)
@@ -1847,6 +1857,7 @@ export function createTuiModel(): TuiModelState {
     packsMessage: null,
     packsProfileIndex: 0,
     recoveryOpen: false,
+    infoPanel: null,
     recoveryLines: null,
     recoveryMessage: null,
     architectureOpen: false,
@@ -2906,6 +2917,28 @@ export function setRecoveryContent(
   return { ...state, recoveryLines: lines, recoveryMessage: message };
 }
 
+/** T09: the palette Setup/Settings panel. */
+export interface TuiInfoPanel {
+  kind: 'setup' | 'settings';
+  lines: readonly string[] | null;
+  message: string | null;
+}
+
+/** T09: open the Setup or Settings panel (content loads after). */
+export function openInfoPanel(state: TuiModelState, kind: TuiInfoPanel['kind']): TuiModelState {
+  return { ...state, infoPanel: { kind, lines: null, message: null } };
+}
+
+/** T09: fill the panel when it is still open on the same kind (a late reply never reopens it). */
+export function setInfoPanelContent(state: TuiModelState, kind: TuiInfoPanel['kind'], lines: readonly string[] | null, message: string | null = null): TuiModelState {
+  if (state.infoPanel?.kind !== kind) return state;
+  return { ...state, infoPanel: { kind, lines: lines === null ? null : lines.map((l) => sanitize(l)).slice(0, 40), message: message === null ? null : sanitize(message) } };
+}
+
+export function closeInfoPanel(state: TuiModelState): TuiModelState {
+  return state.infoPanel === null ? state : { ...state, infoPanel: null };
+}
+
 export function cancelRecovery(state: TuiModelState): TuiModelState {
   return state.recoveryOpen ? { ...state, recoveryOpen: false } : state;
 }
@@ -3852,8 +3885,14 @@ export function awaySummaryText(before: ReadonlyMap<string, string>, after: read
  */
 export function needsYouTasks(tasks: readonly TuiTaskRow[]): TuiTaskRow[] {
   // §08 (R-I01): finished (approved-merge/integrated) work is archived, never
-  // floated as needing the user; only live review/escalation states lane here.
-  return tasks.filter((t) => t.status === 'awaiting-review' || t.status === 'escalated');
+  // floated as needing the user. T04: the same states NEXT ACTION counts
+  // (review, failed, blocked, escalated) — one source of truth.
+  return tasks.filter((t) => needsYouStatus(t.status));
+}
+
+/** T04: a task the person must act on — review it, or inspect why it failed or is blocked. */
+export function needsYouStatus(status: string): boolean {
+  return status === 'awaiting-review' || status === 'failed' || status === 'blocked' || status === 'escalated';
 }
 
 /**
@@ -4158,16 +4197,28 @@ export function historyRows(state: TuiModelState, width: number, budget: number,
   const ticks: string[] = [];
   for (let h = 0; h <= 24; h += 3) ticks.push(fmt(dayStart.getTime() + h * 3_600_000));
   out.push({ segs: truncateSegs([{ text: `${' '.repeat(labelW + 1)}${ticks.join('  ')}`, tone: 'dim' }], width) });
-  // Legend chips (G, mockup `.legend span`): framed glyph + word, never
-  // colour alone (D5/D3).
-  const legend: Array<[TuiHistoryState, string]> = [['running', 'Running'], ['review', 'Review'], ['waiting', 'Waiting'], ['verified', 'Verified'], ['failed', 'Failed'], ['idle', 'Idle / unknown']];
-  const legendSegs: TuiSeg[] = [];
-  legend.forEach(([s, word], i) => {
-    if (i > 0) legendSegs.push({ text: ' ', tone: 'idle' });
-    const glyph = s === 'idle' ? '░' : '█';
-    legendSegs.push(...framedChip(`${ascii ? historyGlyph(s, ascii) : glyph} ${word}`, historyTone(s), ascii));
-  });
-  out.push({ segs: truncateSegs(legendSegs, width) });
+  // Legend (G): glyph + word, never colour alone (D5/D3). T06: plain
+  // glyphs (no `▢` frame) and the chips wrap onto a second row instead of
+  // overrunning a narrow pane; `Idle / unknown` shortens to `Idle` first.
+  const legendWords = (idle: string): Array<[TuiHistoryState, string]> => [['running', 'Running'], ['review', 'Review'], ['waiting', 'Waiting'], ['verified', 'Verified'], ['failed', 'Failed'], ['idle', idle]];
+  const chipText = (st: TuiHistoryState, word: string): string => `${ascii ? historyGlyph(st, ascii) : st === 'idle' ? '░' : '█'} ${word}`;
+  const legendW = (items: Array<[TuiHistoryState, string]>): number => items.reduce((n, [st, w], i) => n + (i > 0 ? 2 : 0) + displayWidth(chipText(st, w)), 0);
+  const legend = legendW(legendWords('Idle / unknown')) <= width ? legendWords('Idle / unknown') : legendWords('Idle');
+  let legendSegs: TuiSeg[] = [];
+  let legendRowW = 0;
+  for (const [st, word] of legend) {
+    const text = chipText(st, word);
+    const w = displayWidth(text);
+    if (legendRowW > 0 && legendRowW + 2 + w > width) {
+      out.push({ segs: truncateSegs(legendSegs, width) });
+      legendSegs = [];
+      legendRowW = 0;
+    }
+    if (legendRowW > 0) { legendSegs.push({ text: '  ', tone: 'idle' }); legendRowW += 2; }
+    legendSegs.push({ text, tone: historyTone(st) });
+    legendRowW += w;
+  }
+  if (legendSegs.length > 0) out.push({ segs: truncateSegs(legendSegs, width) });
   // Drill-down (D5): the focused segment's source events (ids + times).
   const focus = state.historyFocus;
   if (focus !== null) {
@@ -4243,16 +4294,12 @@ export function kpiTiles(state: TuiModelState): Array<{ label: string; value: st
     return best;
   })();
   const failedN = counts === null ? null : (counts.failed ?? 0);
-  const oldestFailed = ((): { attempt: number } | null => {
-    // The held row's own attempt is the only retry signal the client has;
-    // there is no max-attempts field, so `retry n` stays bare.
-    let worst: { attempt: number } | null = null;
-    for (const t of state.tasks) {
-      if (t.status !== 'failed' && t.status !== 'blocked' && t.status !== 'rejected') continue;
-      if (worst === null || t.attempt > worst.attempt) worst = { attempt: t.attempt };
-    }
-    return worst;
-  })();
+  // T03: `failed` is terminal (retries used up); only a `retryable` task
+  // has a retry queued, so only that state may claim one.
+  const retryQueued = counts?.retryable ?? 0;
+  // T03: a missing review-queue reading falls back to the per-status count
+  // the header counters read, so the card never says `—` beside `◆0`.
+  const reviewN = reviewQ !== null ? reviewQ.count : counts === null ? null : (counts['awaiting-review'] ?? 0);
   const trend = integrations?.trend ?? [];
   const todayN = integrations === null ? null : integrations.today;
   const yesterdayN = trend.length >= 2 ? (trend[trend.length - 2]?.count ?? null) : null;
@@ -4263,9 +4310,9 @@ export function kpiTiles(state: TuiModelState): Array<{ label: string; value: st
     // Round-4 item 6: unknown capacity drops the dangling "of —" —
     // "workers 4 of — slots" is nonsense; the count still reads.
     { label: 'Running', value: workers === null ? count('running') : String(workers.active), sub: workers === null ? 'no data' : workers.capacity === null ? `workers ${workers.active}` : `of ${workers.capacity} worker slots`, tone: 'running' },
-    { label: 'In review', value: reviewQ === null ? '—' : String(reviewQ.count), sub: reviewQ === null || reviewQ.oldestAgeMs === null ? 'no data' : `oldest ${briefDurationLabel(reviewQ.oldestAgeMs)}`, tone: 'review' },
-    { label: 'Waiting', value: waitingN === null ? '—' : String(waitingN), sub: oldestWaiting !== null ? `${sanitize(oldestWaiting.id)} dependency` : 'no data', tone: 'warn' },
-    { label: 'Failed', value: count('failed'), sub: failedN === null ? 'no data' : failedN === 0 ? 'no failures' : oldestFailed !== null && oldestFailed.attempt >= 1 ? `retry ${oldestFailed.attempt} queued` : 'no data', tone: 'failed' },
+    { label: 'In review', value: num(reviewN), sub: reviewN === null ? 'no data' : reviewN === 0 ? 'none waiting' : reviewQ !== null && reviewQ.oldestAgeMs !== null ? `oldest ${briefDurationLabel(reviewQ.oldestAgeMs)}` : `${reviewN} to review`, tone: 'review' },
+    { label: 'Waiting', value: waitingN === null ? '—' : String(waitingN), sub: waitingN === null ? 'no data' : waitingN === 0 ? 'none waiting' : oldestWaiting !== null ? `oldest ${sanitize(oldestWaiting.id)}` : `${waitingN} waiting`, tone: 'warn' },
+    { label: 'Failed', value: count('failed'), sub: retryQueued > 0 ? `${retryQueued} retry queued` : failedN === null ? 'no data' : failedN === 0 ? 'no failures' : 'retries used up', tone: 'failed' },
     { label: 'Integrated today', value: num(todayN), sub: todayN === null || yesterdayN === null ? 'no data' : `▲ ${todayN - yesterdayN} vs yesterday`, tone: 'done' },
     { label: 'First-pass rate', value: firstPass === null ? '—' : `${firstPass.passed}/${firstPass.decided}`, sub: firstPass === null ? 'no data' : `last ${firstPass.decided} reviews`, tone: 'cyan' },
     { label: 'Free quota', value: firstRow === undefined || firstRow.remaining === null || firstRow.remaining === undefined ? '—' : `${firstRow.remaining}${firstRow.unit ? ` ${firstRow.unit}` : ''}`, sub: quotaReset !== null ? `resets ${quotaReset}` : quotaSub, tone: 'ready' },
@@ -4367,28 +4414,24 @@ export function kpiStripRows(state: TuiModelState, width: number): TuiRow[] {
  * ready); the `/ search …` field sits plain at right. */
 export function viewTabRow(state: TuiModelState, width: number): TuiRow {
   const counts = tabCountsFor(state);
+  // T02: every tab is a fixed cell — ` 1 Overview ` idle, `[1 Overview]`
+  // selected — so no tab moves when the selection changes and the
+  // selection reads without colour. Labels shorten in steps until all
+  // seven tabs fit the width (80 columns included).
+  const tiers: ReadonlyArray<Partial<Record<TuiViewId, string>>> = [
+    {},
+    { providers: 'Prov', review: 'Rev' },
+    { tasks: 'Task', agents: 'Agt', providers: 'Prov', review: 'Rev', specs: 'Spec', files: 'File' },
+  ];
+  const countText = (n: number | null | undefined): string => n === null || n === undefined ? '' : ` ${n > 999 ? '999+' : n}`;
+  const cellsFor = (short: Partial<Record<TuiViewId, string>>): string[] => TUI_VIEW_ORDER.map((v, i) => `${i + 1} ${short[v] ?? TUI_VIEW_LABELS[v]}${countText(counts[v])}`);
+  const cellsW = (cells: readonly string[]): number => cells.reduce((n, c) => n + displayWidth(c) + 2, 0);
+  const cells = tiers.map(cellsFor).find((c) => cellsW(c) <= width) ?? cellsFor(tiers[tiers.length - 1] as Partial<Record<TuiViewId, string>>);
   const segs: TuiSeg[] = [];
   TUI_VIEW_ORDER.forEach((v, i) => {
-    // Round-4 item 2: two columns between tabs — one space let a count
-    // butted against the next label ("4 Providers 4 5 Review"), reading
-    // as run-together text.
-    if (i > 0) segs.push({ text: '  ', tone: 'dim' });
-    const active = v === state.view;
-    const count = counts[v];
-    const label = `${i + 1} ${TUI_VIEW_LABELS[v]}`;
-    if (active) {
-      // Round-4 item 2: the active tab is the mockup `.tab.on` — raised
-      // `#18243B` field, ready underline, bold ready text, with a
-      // one-column field pad either side so label and count never butt
-      // the neighbours. No "[ ]" bracket text (round 2's textual
-      // stand-in); under NO_COLOR/ASCII the bold label + count still
-      // stand out textually (underline/field are colour-gated).
-      segs.push({ text: ` ${label} `, tone: 'ready', bold: true, bg: 'raised', underline: true });
-      if (count !== null && count !== undefined) segs.push({ text: `${count} `, tone: 'ready', bold: true, bg: 'raised', underline: true });
-    } else {
-      segs.push({ text: label, tone: 'secondary' });
-      if (count !== null && count !== undefined) segs.push({ text: ` ${count}`, tone: 'dim' });
-    }
+    const text = cells[i] as string;
+    if (v === state.view) segs.push({ text: `[${text}]`, tone: 'ready', bold: true, bg: 'raised', underline: true });
+    else segs.push({ text: ` ${text} `, tone: 'secondary' });
   });
   const searchTxt = state.searching ? `/ ${state.searchText || 'search tasks…'}` : '/  search tasks, specs, files, agents…';
   // Round-4 item 3: a plain "/ query" field at the right of the tab row —
@@ -5032,7 +5075,7 @@ export function providerStatusText(healthy: boolean | null): string {
 export function nextActionLine(state: TuiModelState): string {
   const n = (pred: (s: string) => boolean): number => state.tasks.filter((t) => pred(t.status)).length;
   const review = n((s) => s === 'awaiting-review');
-  const bad = n((s) => s === 'failed' || s === 'blocked');
+  const bad = n((s) => needsYouStatus(s) && s !== 'awaiting-review');
   const running = n((s) => s === 'running' || s === 'leased');
   const ready = n((s) => s === 'ready' || s === 'queued');
   const pl = (c: number, w: string): string => `${c} ${w}${c === 1 ? '' : 's'}`;
@@ -5188,6 +5231,22 @@ export function boardSummaryLine(state: TuiModelState): string {
   }
   const base = TASK_GROUP_ORDER.map((l) => `${l} ${counts.get(l) ?? 0}`).join(' · ');
   return state.tasksTotal === null ? base : `${base} · ${tasksPageLabel(state)}`;
+}
+
+/**
+ * T12: fit a `A 1 · B 0 · …` summary into `width` by whole items, never
+ * mid-word: zero counts drop first, then trailing items become `+N more`.
+ */
+export function fitSummaryLine(text: string, width: number): string {
+  if (displayWidth(text) <= width) return text;
+  const items = text.split(' · ');
+  const kept = items.filter((i) => !/ 0$/.test(i));
+  const nonZero = kept.length > 0 ? kept : ['No tasks'];
+  for (let n = nonZero.length; n > 0; n -= 1) {
+    const line = n === nonZero.length ? nonZero.join(' · ') : `${nonZero.slice(0, n).join(' · ')} · +${nonZero.length - n} more`;
+    if (displayWidth(line) <= width) return line;
+  }
+  return nonZero[0] as string;
 }
 
 /** Task age from createdAt/updatedAt (CORRECTION 1 item 4): `2m`, `1h 5m`, or `?`. */
@@ -5622,12 +5681,12 @@ export function treeGroupRows(state: TuiModelState, width: number, nowMs: number
   const firstProject = tasks[0]?.projectId;
   const projectMeta = state.projectName ?? state.projectId ?? (tasks.length > 0 && multiProjectCount(tasks) === 1 ? firstProject : undefined) ?? 'all projects';
   out.push(sectionTitleRow('PROJECT TREE', sanitize(projectMeta ?? 'all projects'), width, treeFocused));
-  out.push({ segs: truncateSegs([{ text: `▾ ${sanitize(project)}`, tone: 'name', bold: true }], width) });
+  out.push({ segs: truncateSegs([{ text: `${TUI_ASCII ? '-' : '▾'} ${sanitize(project)}`, tone: 'name', bold: true }], width) });
   const arch = state.architects.find((a) => a.live) ?? state.architects[0];
   const archState = arch === undefined ? 'idle' : arch.live ? 'running' : 'idle';
   const archRowSegs: TuiSeg[] = [
     { text: '  ', tone: 'idle' },
-    { text: '▸ ', tone: 'ready', bold: true },
+    { text: TUI_ASCII ? '> ' : '▸ ', tone: 'ready', bold: true },
     { text: 'Architect · ', tone: 'plain' },
     { text: archState === 'running' ? 'running' : arch === undefined ? 'standby' : 'idle', tone: statusTone(archState), bold: true },
   ];
@@ -5648,10 +5707,9 @@ export function treeGroupRows(state: TuiModelState, width: number, nowMs: number
     const prefix = nameProject ? `${sanitize(t.projectId)}/ ` : '';
     const withPrefix = sanitize(`${prefix}${bareTitle}`);
     const head: TuiSeg[] = [
-      { text: selected ? '▸ ' : '  ', tone: 'accent' },
-      // §08 narrow fallback: below 80 cols the ASCII symbol replaces the
-      // Unicode dot so the glyph+word stays legible on dumb terminals.
-      { text: `${width < 80 ? statusAscii(t.status) : statusDot(t.status)} `, tone, bold: true },
+      { text: selected ? (TUI_ASCII ? '> ' : '▸ ') : '  ', tone: 'accent' },
+      // T05: one glyph set — the ASCII symbols only under DEVWEFT_ASCII.
+      { text: `${TUI_ASCII ? statusAscii(t.status) : statusDot(t.status)} `, tone, bold: true },
       { text: sanitize(t.id), tone: 'name', bold: true },
       { text: '  ', tone: 'idle' },
       { text: statusWord(t.status), tone, bold: true },
@@ -5693,7 +5751,9 @@ export function treeGroupRows(state: TuiModelState, width: number, nowMs: number
     // NEEDS ATTENTION in the centre pane).
     for (const t of need.slice(0, 5)) taskRow(t, multiProject);
   }
-  const group = (id: string, label: string, pred: (t: TuiTaskRow) => boolean, symbol: string, tone: TuiSeg['tone']): void => {
+  // T05: `symbol` is the ASCII group mark (DEVWEFT_ASCII); otherwise the
+  // Unicode status dot of `statusFor` — never both in one tree.
+  const group = (id: string, label: string, pred: (t: TuiTaskRow) => boolean, symbol: string, tone: TuiSeg['tone'], statusFor: string): void => {
     const items = tasks.filter(pred);
     // Round 2 item 4: Waiting and Archived collapse to a one-line summary by
     // default (expand with Enter via toggleTreeGroup); live Workers always
@@ -5704,8 +5764,8 @@ export function treeGroupRows(state: TuiModelState, width: number, nowMs: number
     const groupFocused = id === 'workers' ? treeFocused : false;
     out.push({
       segs: truncateSegs([
-        { text: `${collapsed ? '▸' : '▾'} `, tone: groupFocused ? 'accent' : 'label', bold: true },
-        { text: `${symbol} `, tone, bold: true },
+        { text: `${TUI_ASCII ? (collapsed ? '+' : '-') : collapsed ? '▸' : '▾'} `, tone: groupFocused ? 'accent' : 'label', bold: true },
+        { text: `${TUI_ASCII ? symbol : statusDot(statusFor)} `, tone, bold: true },
         { text: `${label} (${items.length})`, tone: groupFocused ? 'accent' : 'name', bold: true },
       ], width),
     });
@@ -5735,12 +5795,12 @@ export function treeGroupRows(state: TuiModelState, width: number, nowMs: number
       for (const t of list) taskRow(t, multiProject);
     }
   };
-  group('workers', 'Workers', (t) => t.status === 'running' || t.status === 'leased' || t.status === 'checkpointed', '>', 'running');
+  group('workers', 'Workers', (t) => t.status === 'running' || t.status === 'leased' || t.status === 'checkpointed', '>', 'running', 'running');
   // Waiting = everything not running and not archived: review/blocked/
   // escalated (needs you), ready/queued (eligible), failed (inspect),
   // reviewed (integrate). Empty groups still render with their count (§08).
-  group('waiting', 'Waiting', (t) => !isArchivedTask(t) && !(t.status === 'running' || t.status === 'leased' || t.status === 'checkpointed'), '?', 'review');
-  group('archived', 'Archived', (t) => isArchivedTask(t), 'v', 'done');
+  group('waiting', 'Waiting', (t) => !isArchivedTask(t) && !(t.status === 'running' || t.status === 'leased' || t.status === 'checkpointed'), '?', 'review', 'ready');
+  group('archived', 'Archived', (t) => isArchivedTask(t), 'v', 'done', 'integrated');
   // OpenSpec changes (D1 left pane): name + progress + a/b, below the task
   // groups behind a section divider (round 3 item 2); the honest empty
   // state rides when the seam is unwired.
@@ -5863,7 +5923,7 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
     const head: TuiSeg[] = [
       { text: selected ? '▸ ' : '  ', tone: 'accent' },
       // §08 narrow fallback (R-I01): below 80 cols the ASCII symbol replaces the Unicode dot.
-      { text: `${width < 80 ? statusAscii(task.status) : statusDot(task.status)} `, tone, bold: true },
+      { text: `${TUI_ASCII ? statusAscii(task.status) : statusDot(task.status)} `, tone, bold: true },
       { text: sanitize(task.id), tone: 'name', bold: true },
       { text: ' ', tone: 'idle' },
       { text: statusWord(task.status), tone, bold: true },
@@ -5928,7 +5988,7 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
   const task = detailTaskFor(state);
   if (task === undefined) return [{ segs: [{ text: '(no task selected)', tone: 'dim' }] }];
   const title: TuiSeg[] = [
-    { text: `${width < 80 ? statusAscii(task.status) : statusDot(task.status)} `, tone: statusTone(task.status), bold: true },
+    { text: `${TUI_ASCII ? statusAscii(task.status) : statusDot(task.status)} `, tone: statusTone(task.status), bold: true },
     { text: sanitize(task.id), tone: 'name', bold: true },
     { text: '  ', tone: 'idle' },
     { text: `[${statusWord(task.status)}]`, tone: statusTone(task.status), bold: true },
@@ -6135,16 +6195,6 @@ export function sectionDividerRow(width: number, ascii = TUI_ASCII): TuiRow {
   return { segs: truncateSegs([{ text: `${g.ml}${g.h.repeat(Math.max(0, w - 2))}${g.mr}`, tone: 'border' }], w) };
 }
 
-/** Framed chip (legend, G / mockup `.legend span`): `[■ Running]`. */
-export function framedChip(text: string, tone: TuiSeg['tone'], ascii = TUI_ASCII): TuiSeg[] {
-  const open = ascii ? '[' : '▢';
-  const close = ascii ? ']' : '▢';
-  return [
-    { text: open, tone: 'border' },
-    { text: text, tone },
-    { text: close, tone: 'border' },
-  ];
-}
 
 /**
  * Events stream rows (documenting the slice behind the folded line).
@@ -6207,7 +6257,10 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
     { text: '◆ ', tone: 'cyan', bold: true },
     { text: 'DevWeft', tone: 'name', bold: true },
   ];
-  const selectedTask = state.tasks.find((t) => t.id === state.selectedTaskId);
+  // T11: the branch names a task the person chose — focused, opened, or
+  // highlighted in the Tasks view — never the default first row.
+  const chosenId = state.focusedTaskId ?? (state.detailOpen || state.view === 'tasks' ? state.selectedTaskId : null);
+  const selectedTask = chosenId === null ? undefined : state.tasks.find((t) => t.id === chosenId);
   const branchTxt = selectedTask?.branch ? sanitize(selectedTask.branch) : '';
   const holderTxt = architectHeaderText(state, true);
   const epochTxt = architectHeaderText(state, false);
@@ -6558,9 +6611,8 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'stan
   return [{ segs: truncateSegs(rows !== undefined ? appendModeLine(compactSegs, state, width, rows) : compactSegs, width) }];
 }
 
-/** Tagged event line (R-U05b review F): derives `[kind]` from the held
- * line's own fields only — `tone ok` → integrated/verified, `warn` →
- * dependency, `task` naming a review → review. Raw controller transition
+/** Session-pane event lines (R-U05b review F; T07): `HH:MM  sentence`,
+ * toned from the held line's own fields only. Raw controller transition
  * payloads (`ctrl … -> …`) are filtered OUT of the Overview feed (they
  * stay in the detail timeline / history table, where they belong). */
 export function taggedEventRows(state: TuiModelState, width: number, maxRows: number): TuiRow[] {
@@ -6577,17 +6629,17 @@ export function taggedEventRows(state: TuiModelState, width: number, maxRows: nu
     if (seen.length >= maxRows) break;
     const text = sanitize(l.text);
     if (/^ctrl\b/.test(text) || /^\s*ctrl\s/.test(text) || text.includes(' -> ')) continue;
-    let tag = '[event]';
+    // T07: a readable sentence led by its time — no `[event]` tag, no raw
+    // dotted kind; the folded scheduler counter becomes one short line.
     let tone: TuiSeg['tone'] = 'plain';
-    if (l.tone === 'ok') { tag = '[verified]'; tone = 'done'; }
-    else if (l.tone === 'warn') { tag = '[dependency]'; tone = 'warn'; }
-    else if (/review/i.test(text)) { tag = '[review]'; tone = 'done'; }
-    else if (/integrat/i.test(text)) { tag = '[integrated]'; tone = 'done'; }
-    else if (l.tone === 'task') { tag = '[task]'; tone = 'running'; }
-    else if (l.tone === 'muted') { tag = '[note]'; tone = 'dim'; }
+    if (l.tone === 'ok' || /review|integrat/i.test(text)) tone = 'done';
+    else if (l.tone === 'warn') tone = 'warn';
+    else if (l.tone === 'task') tone = 'running';
+    else if (l.tone === 'muted') tone = 'dim';
     const when = typeof l.at === 'number' && Number.isFinite(l.at) ? fmt(l.at) : '';
-    const segs: TuiSeg[] = [{ text: `${tag} `, tone, bold: true }, { text, tone: 'plain' }];
-    if (when !== '') segs.push({ text: ` · ${when}`, tone: 'dim' });
+    const segs: TuiSeg[] = [];
+    if (when !== '') segs.push({ text: `${when}  `, tone: 'dim' });
+    segs.push({ text: l.tone === 'muted' ? schedulerSentence(l) : readableEventText(text), tone });
     seen.push({ segs: truncateSegs(segs, width) });
   }
   seen.reverse();
@@ -6612,6 +6664,18 @@ export function taggedEventRows(state: TuiModelState, width: number, maxRows: nu
     }
   }
   return collapsed;
+}
+
+/** T07: `· t1 no-eligible-candidate` → `t1 no eligible candidate`; bare
+ * lowercase event kinds read as words, ids/branches/paths stay verbatim. */
+export function readableEventText(text: string): string {
+  return text.replace(/^[·\s]+/, '').split(' ').map((w) => (/^[a-z]+(?:[.-][a-z]+)+$/.test(w) ? w.replace(/[.-]/g, ' ') : w)).join(' ');
+}
+
+/** T07: the folded scheduler counter as one human line (internal notes stay in the events log). */
+function schedulerSentence(l: TuiLine): string {
+  const to = l.capacityNote?.split('↔')[1];
+  return to !== undefined && /^\d+$/.test(to) ? `Scheduler set worker slots to ${to}` : 'Scheduler adjusted worker slots';
 }
 
 function textsEqual(a: readonly TuiSeg[], b: readonly TuiSeg[]): boolean {
@@ -6796,7 +6860,7 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
   }
   if (state.view === 'tasks') {
     title('Tasks');
-    dim(boardSummaryLine(state));
+    dim(fitSummaryLine(boardSummaryLine(state), width));
     const groups = groupedTasks(state);
     if (groups.length === 0) {
       dim('(no tasks)');
@@ -6834,14 +6898,21 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
   }
   if (state.view === 'providers') {
     title('Providers');
-    if (state.providers.length === 0) dim(state.dashboardUnavailable ? 'dashboard-unavailable (fixtures)' : '-- no reading yet');
+    if (state.providers.length === 0) dim(state.dashboardUnavailable ? 'dashboard-unavailable (fixtures)' : state.dashboardArrived ? 'No providers registered — add one: devweft providers add <id>' : 'loading providers…');
     for (const p of state.providers) {
       const extra = p as TuiProviderRow & { resetAt?: string | null; source?: string | null; verifiedAt?: string | null };
       const reset = extra.resetAt ? new Date(extra.resetAt) : null;
       const resetLocal = reset ? reset.toLocaleString([], { hour12: false }) : '--';
       const resetUtc = reset ? reset.toISOString().replace('T', ' ').slice(0, 19) + 'Z' : '--';
       const age = extra.verifiedAt ? relativeAgeLabel(Date.parse(extra.verifiedAt), nowMs) : '--';
-      line([{ text: `${sanitize(p.id)} ${providerStatusText(p.healthy)} · Reset ${resetLocal} / ${resetUtc} UTC · source ${sanitize(extra.source ?? '--')} · verified ${age}`, tone: 'plain' }]);
+      // T08: a registered provider with no reading yet reads its registry
+      // state plainly instead of a row of `--` fields.
+      const registered = p.enabled === undefined ? '' : ` · ${p.enabled ? 'enabled' : 'disabled'}`;
+      if (p.healthy === null && p.quotaUsedPct === null && !extra.resetAt && !extra.verifiedAt) {
+        line([{ text: `${sanitize(p.id)}${registered} · health not checked yet`, tone: 'plain' }]);
+        continue;
+      }
+      line([{ text: `${sanitize(p.id)}${registered === '' ? '' : `${registered} ·`} ${providerStatusText(p.healthy)} · Reset ${resetLocal} / ${resetUtc} UTC · source ${sanitize(extra.source ?? '--')} · verified ${age}`, tone: 'plain' }]);
     }
     return out.slice(0, b);
   }
@@ -6849,7 +6920,7 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
     title('Review');
     const awaiting = filteredTasks(state).filter((t) => t.status === 'awaiting-review');
     if (awaiting.length === 0) dim('Nothing awaiting review');
-    for (const t of awaiting) line([{ text: `${statusAscii(t.status)} ${sanitize(t.id)} ${sanitize(t.title ?? t.objective ?? '')} — ${taskNextAction(t.status)}`, tone: 'plain' }]);
+    for (const t of awaiting) line([{ text: `${TUI_ASCII ? statusAscii(t.status) : statusDot(t.status)} ${sanitize(t.id)} ${sanitize(t.title ?? t.objective ?? '')} — ${taskNextAction(t.status)}`, tone: 'plain' }]);
     const diff = state.reviewDiff;
     if (diff !== null && diff.files.length > 0) {
       const file = diff.files[Math.min(state.reviewFileIndex, diff.files.length - 1)] as TuiReviewFileDiff;
@@ -7151,6 +7222,16 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     } else {
       overlay.push('loading packs…');
     }
+    overlay.push('Esc back');
+  }
+
+  // T09: palette Setup / Settings panel.
+  if (state.infoPanel !== null) {
+    const panel = state.infoPanel;
+    overlay.push(panel.kind === 'setup' ? 'Setup — local checks' : 'Settings');
+    if (panel.lines !== null) for (const l of panel.lines) overlay.push(`  ${l}`);
+    else overlay.push(panel.message ?? (panel.kind === 'setup' ? 'running setup checks…' : 'loading settings…'));
+    if (panel.lines !== null && panel.message !== null) overlay.push(panel.message);
     overlay.push('Esc back');
   }
 
@@ -8017,6 +8098,7 @@ export interface TuiMouseHitInput {
 export function closeDeepestOverlay(state: TuiModelState): TuiModelState {
   if (state.learnMissionOpen) return cancelLearnMission(state);
   if (state.companionsOpen) return cancelCompanionsPicker(state);
+  if (state.infoPanel !== null) return closeInfoPanel(state);
   if (state.recoveryOpen) return cancelRecovery(state);
   if (state.architectureOpen) return cancelArchitecture(state);
   if (state.openProjectOpen) return cancelOpenProject(state);
@@ -8055,7 +8137,7 @@ export function mouseActionForEvent(
   const rowText = (i: number): string => frame[i]?.segs.map((s) => s.text).join('') ?? '';
   const anyOverlay = state.helpOpen || state.paletteOpen || state.filtering || state.searching || state.searchOpen
     || state.detailOpen || state.projectPickerOpen || state.companionsOpen || state.learnMissionOpen
-    || state.packsOpen || state.recoveryOpen || state.architectureOpen || state.openProjectOpen || state.newTaskOpen;
+    || state.packsOpen || state.recoveryOpen || state.infoPanel !== null || state.architectureOpen || state.openProjectOpen || state.newTaskOpen;
   if (anyOverlay) {
     const text = rowText(r);
     if (text.includes('Esc')) return { type: 'overlay-close' };

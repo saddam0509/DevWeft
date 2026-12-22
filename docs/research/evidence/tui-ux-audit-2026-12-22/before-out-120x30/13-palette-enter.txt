@@ -1,0 +1,30 @@
+◆ DevWeft     Project all projects · task/t1-t1 ◐ 0 running · ◆ 0 review · ● 1 done · ✖ 1 failed ● connected 10:33:44 PM
+1 Overview  2 Tasks 2  3 Agents 0  4 Providers 0  5 Review 0  6 Specs 0   7 Files 0
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│0               │—                │0               │1               │0               │1/1             │—              │
+│workers 0       │no data          │no data         │retry 3 queued  │▲ 0 vs yesterday│last 1 reviews  │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recip…
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      all projects│Files — project files                                                                  │
+│▾ all projects                │(no tracked files)                                                                     │
+│  ▸ Architect · standby       │                                                                                       │
+│▾ > Workers (0)               │                                                                                       │
+│▸ ? Waiting (2)               │                                                                                       │
+│  m01 · alpha                 │                                                                                       │
+│▸ v Archived (0)              │                                                                                       │
+│├────────────────────────────┤│                                                                                       │
+│OPENSPEC CHANGES        0 open│                                                                                       │
+│(no open changes)             │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 288 · truecolor · reduced-motion off · 120×30

@@ -238,12 +238,35 @@ export function dashboardSourceFrom(
   return {
     getDashboard: async () => {
       const res = await request('GET', '/v1/dashboard');
-      if (res.ok) return res.value;
+      if (res.ok) return withRegisteredProviders(res.value, await request('GET', '/v1/providers?limit=100').catch(() => null));
       // The API's canonical 404 text (api.ts errorMessageFor('not-found')).
       if (res.message === 'not found') return null;
       throw new Error(res.message);
     },
   };
+}
+
+/**
+ * T08: the dashboard's `providers` carry only providers with a reading; the
+ * registry (`GET /v1/providers`, `{rows}`) names every registered one. Merge
+ * by id so view 4 lists each registered provider with its enabled state —
+ * unread health stays `null` (unknown), never invented. A failed registry
+ * read leaves the dashboard untouched.
+ */
+export function withRegisteredProviders(dashboard: unknown, registry: { ok: true; value: unknown } | { ok: false; message: string } | null): unknown {
+  if (dashboard === null || typeof dashboard !== 'object' || registry === null || !registry.ok) return dashboard;
+  const rows = (registry.value as { rows?: unknown } | null)?.rows;
+  const providers = (dashboard as { providers?: unknown }).providers;
+  if (!Array.isArray(rows) || !Array.isArray(providers)) return dashboard;
+  const merged: Array<Record<string, unknown>> = providers.map((p) => ({ ...(p as Record<string, unknown>) }));
+  for (const r of rows as Array<{ id?: unknown; enabled?: unknown }>) {
+    if (typeof r?.id !== 'string') continue;
+    const enabled = typeof r.enabled === 'boolean' ? r.enabled : null;
+    const known = merged.find((p) => p['id'] === r.id);
+    if (known !== undefined) known['enabled'] = enabled;
+    else merged.push({ id: r.id, healthy: null, quotaUsedPct: null, enabled });
+  }
+  return { ...(dashboard as Record<string, unknown>), providers: merged };
 }
 
 /** Files-list reading: verbatim entries + cursor, or a refusal notice. */

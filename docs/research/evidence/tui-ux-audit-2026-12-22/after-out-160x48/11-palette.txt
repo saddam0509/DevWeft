@@ -1,0 +1,48 @@
+ 1 Overview  2 Tasks 2  3 Agents 0  4 Providers 1  5 Review 0  6 Specs 0 [7 Files 0]                                      /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│0                    │0                     │0                     │1                     │0                     │1/1                   │—                    │
+│workers 0            │none waiting          │none waiting          │retries used up       │▲ 0 vs yesterday      │last 1 reviews        │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+palette: (type to search)
+▸ Approve task (approve)
+  Integrate into ai/integration (integrate)
+  Review task (review)
+  Retry task (retry)
+  Pause task (pause)
+  Switch project (switch-project)
+  Open project (open-project)
+  Idea & Spec chat (idea)
+  Filter tasks (filter)
+  Search (global) (search)
+  Setup wizard (setup)
+  Settings (settings)
+  Learn missions (learn)
+  Design companions (companions)
+  Packs & install profiles (packs)
+  Store recovery (recovery)
+  Architect plan (architect)
+  Quit (quit)
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE           all projects│Files — project files                                                                  │PROVIDERS                free-only│
+│▾ all projects                     │(no tracked files)                                                                     │○ omniroute unknown               │
+│  ▸ Architect · standby            │                                                                                       │├────────────────────────────────┤│
+│◆ needs you (1)                    │                                                                                       │RESOURCES                         │
+│▸ ✖ t1  failed  alpha/ Feature  11h│                                                                                       │cpu   █░░░░░░░░░ 9% · load 0.7    │
+30m│  ↳ omniroute/coding-free-fallbac… │                                                                                       │mem   ████░░░░ 51% · 15.4G / 30.
+5G│
+│▾ ◐ Workers (0)                    │                                                                                       │workers cap 1↔2                   │
+│▸ ○ Waiting (2)                    │                                                                                       │disk  █████████░ 90% · 45.5G free │
+│  alpha · m01                      │                                                                                       │events ▁▁▁▁▁▁▁▁▁▁▁▁               │
+│▸ ● Archived (0)                   │                                                                                       │Temp --  launch policy: ok        │
+│├─────────────────────────────────┤│                                                                                       │├────────────────────────────────┤│
+│OPENSPEC CHANGES             0 open│                                                                                       │RUNS                              │
+│(no open changes)                  │                                                                                       │free 3                            │
+│├─────────────────────────────────┤│                                                                                       │paid 0                            │
+│VIEWS                              │                                                                                       │agent time —                      │
+│1 Overview  2 Tasks  3 Agents      │                                                                                       │├────────────────────────────────┤│
+│4 Providers  5 Review  6 Specs     │                                                                                       │SANDBOX / LEASE                   │
+│[7 Files]                          │                                                                                       │Lease holder —                    │
+└───────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────┘
+›                                                                                                                                     :new-task  :approve  :spec
+↑↓ select · Enter run · Esc close palette

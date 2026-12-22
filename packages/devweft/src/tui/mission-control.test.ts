@@ -125,7 +125,7 @@ test('archived separation (scenario: Archived group renders last, separately)', 
   assert.ok(tree.indexOf('run1') > 0 && tree.indexOf('run1') < archIdx, 'active above Archived');
   assert.ok(tree.indexOf('rev1') > 0 && tree.indexOf('rev1') < archIdx, 'awaiting-review above Archived');
   assert.ok(tree.indexOf('fin1') > archIdx, 'integrated sits below the Archived heading');
-  assert.match(viewText(state, 140, NOW, 40), /▸ v Archived \(1\)/, 'default collapsed summary line');
+  assert.match(viewText(state, 140, NOW, 40), /▸ ● Archived \(1\)/, 'default collapsed summary line');
 });
 
 test('ASCII fallback + verified states (scenario: Narrow ASCII fallback keeps glyph plus word)', () => {
@@ -141,30 +141,23 @@ test('ASCII fallback + verified states (scenario: Narrow ASCII fallback keeps gl
   assert.equal(statusWord('no-such-state'), 'unknown', 'unrecognised states never read as healthy/idle');
   const state = mcState();
   const overlay = viewText(toggleTreeOverlay(state), 70, NOW, 24);
-  const narrow = overlay;
-  // At 70 cols the tree truncates the meta tail: the ASCII glyph+word still
-  // leads the row (`> run1 running`, `? rev1 review`, `v fin1 done`).
-  // Framed panes (review B/E): the ASCII glyph+word leads the row inside
-  // the `│` frame; the selected row keeps its `▸ ` marker before the glyph.
-  // Round 2 item 4: Archived starts collapsed (`▸ v Archived (1)`); expand
-  // it to read the `v fin1 done` row.
-  assert.match(overlay, /> run1\s+running/);
-  assert.match(overlay, /\? rev1\s+review/);
-  assert.match(overlay, /▸ v Archived \(1\)/, 'Archived collapsed by default at narrow widths');
+  // T05 (tui-ux-pass-1): one glyph set — a narrow terminal keeps the
+  // Unicode glyph + word; the ASCII symbols apply only under DEVWEFT_ASCII
+  // (TUI_ASCII), never beside Unicode expanders.
+  assert.match(overlay, /◐ run1\s+running/);
+  assert.match(overlay, /◆ rev1\s+review/);
+  assert.match(overlay, /▸ ● Archived \(1\)/, 'Archived collapsed by default at narrow widths');
   const expanded = viewText(toggleTreeOverlay(setTreeOpen(state, 'archived', true)), 70, NOW, 24);
-  assert.match(expanded, /v fin1\s+done/);
-  assert.match(overlay, /▸ > run1/, 'selected row keeps its marker before the ASCII glyph');
-  // The header counts keep their Unicode glyphs at every width; the tree rows
-  // (the status-glyph surface §03 governs) use ASCII at narrow widths.
-  assert.doesNotMatch(narrow, /◐ run1/, 'tree rows use the ASCII running symbol at narrow width');
+  assert.match(expanded, /● fin1\s+done/);
+  assert.match(overlay, /▸ ◐ run1/, 'selected row keeps its marker before the glyph');
+  assert.doesNotMatch(overlay, /[>?v] (run1|rev1|Workers|Waiting|Archived)/, 'no ASCII letters beside Unicode glyphs');
   const wide = viewText(state, 140, NOW, 40);
   assert.match(wide, /◐/);
   assert.doesNotMatch(wide, /> running/, 'no ASCII fallback at wide width');
-  // Tree rows carry the narrow fallback too (width < 80 selects ASCII).
   const rows = treeRows(state, 70, NOW).map((r) => r.segs.map((s) => s.text).join(''));
   const joined = rows.join('\n');
-  assert.match(joined, /> run1/);
-  assert.match(joined, /\? rev1/);
+  assert.match(joined, /◐ run1/);
+  assert.match(joined, /◆ rev1/);
 });
 
 test('keymap/help consistency (scenario: Documented bindings are exactly the acted-on bindings)', () => {

@@ -733,8 +733,8 @@ test('all projects: both groups and needs-you lane from both (CORRECTION 2 item 
     assert.match(lane, /alpha/);
     assert.match(lane, /beta/);
     // Round 2 item 4: a2 (ready) sits behind the collapsed Waiting summary
-    // (`▸ ? Waiting (3)` + `alpha · beta`); the running b2 lists live.
-    assert.match(frame, /▸ \? Waiting \(3\)/);
+    // (`▸ ○ Waiting (3)` + `alpha · beta`); the running b2 lists live.
+    assert.match(frame, /▸ ○ Waiting \(3\)/);
     assert.match(frame, /b2/);
   } finally {
     inst.unmount();
@@ -778,7 +778,7 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
     // The next poll (120 ms) surfaces it; the deadline only bites under load.
     frame = await waitForFrame(h, /late-task/, 'next poll surfaces late-task');
     assert.match(frame, /late-task/, 'the next poll surfaces the externally-planned task');
-    assert.match(frame, /▾ > Workers \(1\)/, 'selection stays on t1 by id (Workers now lists the running late-task)');
+    assert.match(frame, /▾ ◐ Workers \(1\)/, 'selection stays on t1 by id (Workers now lists the running late-task)');
   } finally {
     inst.unmount();
   }
@@ -814,6 +814,42 @@ test('palette setup runs the walk seam and shows its line without secrets (m12 s
     const out = stripAnsi(h.output());
     assert.match(out, /available after update/);
     assert.ok(!out.includes('sk-'), 'no secret material rendered');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('T09/T10: palette setup and settings open their panels, Esc closes, q quits (tui-ux-pass-1)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(120, 30);
+  let exited = false;
+  const inst = renderTui({
+    events: fakeSource(),
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    setup: { runSetupWalk: async () => ['Discovery: 2 agent(s) installed', 'Recipes: 5 recipe(s)'] },
+    settings: { getSettings: async () => ({ configPath: '/tmp/cfg-T09', dataPath: '/tmp/data-T09' }) },
+    scopes: ['local'],
+    onExit: () => { exited = true; },
+  }, { stdout: h.stdout, stdin: h.stdin });
+  const type = async (keys: string): Promise<void> => { for (const k of keys) { h.write(k); await tick(30); } };
+  try {
+    await waitForOutput(h.output, /connected/, 'initial frame');
+    await type(':setup');
+    h.write('\r');
+    await waitForOutput(h.output, /Recipes: 5 recipe\(s\)/, 'setup panel lists one line per step');
+    assert.match(stripAnsi(h.output()), /Setup — local checks/);
+    h.write('\u001b');
+    await tick(150);
+    await type(':settings');
+    h.write('\r');
+    await waitForOutput(h.output, /config \/tmp\/cfg-T09/, 'settings panel shows the config path');
+    h.write('\u001b');
+    await tick(150);
+    h.write('q');
+    const deadline = performance.now() + 10_000;
+    while (!exited && performance.now() < deadline) await tick(10);
+    assert.equal(exited, true, 'q quits after palette use');
   } finally {
     inst.unmount();
   }
@@ -1090,4 +1126,28 @@ test('n dialog: blank change refuses locally, no request sent (R-U03b 4.2)', { s
   } finally {
     inst.unmount();
   }
+});
+
+test('T08: registered providers join the dashboard reading; view 4 and its tab count list them (tui-ux-pass-1)', { skip: inkMissing }, async () => {
+  const { dashboardRowsFromUnknown } = await import('./app.ts');
+  const { dashboardSourceFrom, withRegisteredProviders } = await import('./dashboard.ts');
+  const { setDashboard, setActiveView, createTuiModel, tabCountsFor, mainViewRows, rowText } = await import('./model.ts');
+  const NOW = Date.parse('2026-12-11T10:00:00Z');
+  const calls: string[] = [];
+  const source = dashboardSourceFrom(async (_method, path) => {
+    calls.push(path);
+    if (path === '/v1/dashboard') return { ok: true as const, value: { agents: [], providers: [], taskCounts: {}, recentEscalations: [], freeRuns: 0, paidRuns: 0 } };
+    return { ok: true as const, value: { rows: [{ id: 'omniroute', kind: 'openai-compatible', enabled: true }], total: 1 } };
+  });
+  const value = await source.getDashboard();
+  assert.deepEqual(calls, ['/v1/dashboard', '/v1/providers?limit=100']);
+  const rows = dashboardRowsFromUnknown(value);
+  assert.ok(rows !== null);
+  const state = setActiveView(setDashboard(createTuiModel(), rows.agents, rows.providers), 'providers');
+  assert.equal(tabCountsFor(state).providers, 1);
+  const view = mainViewRows(state, 80, 12, NOW).map(rowText).join('\n');
+  assert.match(view, /omniroute · enabled · health not checked yet/);
+  assert.doesNotMatch(view, /no reading yet/);
+  // A failed registry read leaves the dashboard reading untouched.
+  assert.equal((withRegisteredProviders({ providers: [] }, { ok: false, message: "down" }) as { providers: unknown[] }).providers.length, 0);
 });

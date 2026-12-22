@@ -1,0 +1,48 @@
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│0                    │—                     │0                     │1                     │0                     │1/1                   │—                    │
+│workers 0            │no data               │no data               │retry 3 queued        │▲ 0 vs yesterday      │last 1 reviews        │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+palette: setup
+▸ Setup wizard (setup)
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE           all projects│Files — project files                                                                  │PROVIDERS                free-only│
+│▾ all projects                     │(no tracked files)                                                                     │-- no reading yet                 │
+│  ▸ Architect · standby            │                                                                                       │├────────────────────────────────┤│
+│▾ > Workers (0)                    │                                                                                       │RESOURCES                         │
+│▸ ? Waiting (2)                    │                                                                                       │cpu   ████░░░░░░ 43% · load 3.45  │
+│  alpha · m01                      │                                                                                       │mem   ████░░░░ 55% · 16.7G / 30.5G│
+│▸ v Archived (0)                   │                                                                                       │workers cap 1↔2                   │
+│├─────────────────────────────────┤│                                                                                       │disk  █████████░ 90% · 47.1G free │
+│OPENSPEC CHANGES             0 open│                                                                                       │events ▁▁▁▁▁▁▂▁▂▁▁▁               │
+│(no open changes)                  │                                                                                       │Temp --  launch policy: ok        │
+│├─────────────────────────────────┤│                                                                                       │├────────────────────────────────┤│
+│VIEWS                              │                                                                                       │RUNS                              │
+│1 Overview  2 Tasks  3 Agents      │                                                                                       │free 3                            │
+│4 Providers  5 Review  6 Specs     │                                                                                       │paid 0                            │
+│[7 Files]                          │                                                                                       │agent time —                      │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │SANDBOX / LEASE                   │
+39m
+│                                   │                                                                                       │Lease holder —                    │
+│                                   │                                                                                       │sandbox --                        │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │LAST UPDATE                       │
+│                                   │                                                                                       │0s ago · event #290               │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+└────────────��──────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────
+┘
+› setup                                                                                                                               :new-task  :approve  :spec
+↑↓ select · Enter run · Esc close palette

@@ -1,0 +1,30 @@
+ 1 Overview  2 Tasks 2  3 Agents 0  4 Providers 1  5 Review 0  6 Specs 0 [7 Files 0]
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│0               │0                │0               │1               │0               │1/1             │—              │
+│workers 0       │none waiting     │none waiting    │retries used up │▲ 0 vs yesterday│last 1 reviews  │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+palette: setup
+▸ Setup wizard (setup)
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      all projects│Files — project files                                                                  │
+│▾ all projects                │(no tracked files)                                                                     │
+│  ▸ Architect · standby       │                                                                                       │
+│◆ needs you (1)               │                                                                                       │
+│▸ ✖ t1  failed  Feature    11h│                                                                                       │
+│  ↳ omniroute/coding-free-fa… │                                                                                       │
+│97m▾ ◐ Workers (0)               │
+  │
+│▸ ○ Waiting (2)               │                                                                                       │
+│  alpha · m01                 │                                                                                       │
+│▸ ● Archived (0)              │                                                                                       │
+│├────────────────────────────┤│                                                                                       │
+│OPENSPEC CHANGES        0 open│                                                                                       │
+│(no open changes)             │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› setup                                                                                       :new-task  :approve  :spec
+↑↓ select · Enter run · Esc close palette

@@ -2285,6 +2285,22 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
     work = [t for t in tasks if t.get("title") != cfg["lease_title"]]
     held = {t["owner"]: t for t in work if t.get("state") == "in_progress" and t.get("owner")}
 
+    # a worker holds one task at a time (WORKER-PROCEDURE step 2); a second claim (e.g. a
+    # `claim` without an id) blocks other dispatch entries. The architect's REVIEW claims are exempt.
+    claims: dict[str, list[str]] = {}
+    for t in work:
+        if t.get("state") == "in_progress" and t.get("owner") and t["owner"] != architect \
+                and not t.get("title", "").startswith("REVIEW"):
+            claims.setdefault(t["owner"], []).append(t["id"])
+    for owner, ids in claims.items():
+        if len(ids) > 1:
+            ids = sorted(ids)
+            name = (sessions.get(owner) or {}).get("name", "unknown session")
+            findings.append({"key": f"multi-claim:{owner}:{','.join(ids)}", "kind": "multi-claim",
+                             "session": owner, "task": ids[0],
+                             "text": (f"worker {name} ({owner}) holds {len(ids)} claims ({', '.join(ids)}); "
+                                      f"a worker holds one task. Have it release the ones that are not its own.")})
+
     # -- workers holding tasks
     for owner, t in held.items():
         s = sessions.get(owner)

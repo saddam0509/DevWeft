@@ -180,6 +180,20 @@ class Supervision(unittest.TestCase):
         self.assertFalse(alive("i", "codex"))  # unrelated tool in the same tree
         self.assertTrue(alive("g", "cursor"))  # legacy cursor alias still recognised
 
+    def test_worker_holding_two_claims_is_reported_once_per_set(self):
+        s = [sess("arch", tool="claude"), sess("w1")]
+        r, st = assess(s, [LEASE, task("T1", "w1"), task("T2", "w1")])
+        mc = [f for f in r["findings"] if f["kind"] == "multi-claim"]
+        self.assertEqual(len(mc), 1)
+        self.assertEqual(mc[0]["key"], "multi-claim:w1:T1,T2")
+        r, _ = assess(s, [LEASE, task("T1", "w1")])
+        self.assertNotIn("multi-claim", kinds(r))
+
+    def test_architect_review_claims_are_not_multi_claim(self):
+        s = [sess("arch", tool="claude")]
+        r, _ = assess(s, [LEASE, task("R1", "arch", title="REVIEW R1"), task("R2", "arch", title="REVIEW R2")])
+        self.assertNotIn("multi-claim", kinds(r))
+
     def test_waiting_and_idle_thresholds(self):
         for status, kind in (("waiting", "worker-waiting"), ("finished", "worker-idle-holding"), ("idle", "worker-idle-holding")):
             r, st = assess([sess("arch", tool="claude"), sess("w1", status)], [LEASE, task("T1", "w1")], now=1000)

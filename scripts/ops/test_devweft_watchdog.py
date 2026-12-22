@@ -5724,6 +5724,16 @@ class DispatchExecutor(unittest.TestCase):
         self.assertIn("task release T1", self._fixture_lines("sent.jsonl")[0]["text"])
         self.assertEqual(entry["revives"], 1)
 
+    def test_requeued_launch_after_earlier_launch_uses_continuation_prompt(self):
+        wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        entry = self._entry(state="queued", launches=1, sessions=["old1"], model_mismatches=1)
+        w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                   [entry], {}, self._cfg(), self.lease, 2000.0)
+        spawned = self._fixture_lines("spawned.jsonl")
+        self.assertEqual(len(spawned), 1)
+        self.assertIn("Continue the work already in this worktree", json.dumps(spawned[0]))
+
     def test_launch_prompt_names_claim_command(self):
         self.assertIn("agent-manager task claim T9", w._dispatch_worker_prompt("T9", "arch1"))
 

@@ -2960,7 +2960,8 @@ def _apply_dispatch_decision(decision: dict, entries: list[dict], state: dict, c
                 _kill_stale_entry_sessions(entry, sessions)
                 _dispatch_ensure_worktree(entry, cfg)
                 name = _dispatch_launch_name(entry)
-                if kind == "relaunch":
+                # Any earlier launch (release, or a spawn model-mismatch retry) may have left saved work.
+                if kind == "relaunch" or int(entry.get("launches") or 0) > 0:
                     prompt = _dispatch_continue_prompt(str(impl))
                 else:
                     prompt = _dispatch_worker_prompt(str(impl), holder)

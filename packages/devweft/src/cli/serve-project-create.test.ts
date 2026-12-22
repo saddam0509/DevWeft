@@ -193,14 +193,7 @@ test('without --target-branch the repo\'s default branch is detected and recorde
     // Verify the default branch is 'develop'
     const branchResult = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoPath, encoding: 'utf8' });
     assert.equal(branchResult.status, 0, `git rev-parse failed: ${branchResult.stderr}`);
-    let branch: string;
-    if (typeof branchResult.stdout === 'string') {
-      branch = branchResult.stdout.trim();
-    } else if (Buffer.isBuffer(branchResult.stdout)) {
-      branch = branchResult.stdout.toString().trim();
-    } else {
-      branch = '';
-    }
+    const branch = branchResult.stdout.trim();
     assert.equal(branch, 'develop', `Expected 'develop' but got '${branch}'`);
     // Register the project WITHOUT specifying targetBranch
     const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'repo-dev', repositoryPath: repoPath } });

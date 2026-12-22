@@ -138,8 +138,12 @@ test('n then Enter posts the note and shows the queued line; 4xx message shows i
     await wait(/owner {2}earlier/);
     // D6 single Enter rule: first Enter focuses t1's session, second Enter
     // opens the steer composer (`n` is the new-task picker now).
-    buf = ''; stdin.write('\r');
+    // The session pane already shows `SESSION t1`, so this Enter changes no
+    // visible cell and an idle TUI no longer resends an unchanged frame
+    // (tui-idle-no-repaint): keep the buffer and let the focus commit.
+    stdin.write('\r');
     await wait(/SESSION t1/);
+    await tick(250);
     buf = ''; stdin.write('\r');
     await wait(/steer t1 › /);
     buf = ''; stdin.write('go left');

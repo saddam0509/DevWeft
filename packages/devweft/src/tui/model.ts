@@ -3775,7 +3775,23 @@ export function focusMcPane(state: TuiModelState, pane: TuiMcPaneId): TuiModelSt
 
 /** Set machine gauges (addendum; cli/tui.ts samples at most every 2 s). */
 export function setMachine(state: TuiModelState, machine: TuiMachineReading | null): TuiModelState {
-  return { ...state, machine };
+  // tui-idle-no-repaint: a sample that reads the same on screen keeps the
+  // state object, so jitter below display precision never repaints.
+  return sameJson(machineShown(state.machine), machineShown(machine)) ? state : { ...state, machine };
+}
+
+/** The machine fields at the precision the RESOURCES rows print them.
+ * shortcut: compares the printed percent, not the gauge cell boundary; a
+ * sub-percent move that flips one bar cell waits for the next visible change. */
+function machineShown(m: TuiMachineReading | null): unknown {
+  if (m === null) return null;
+  const temp = (m as TuiMachineReading & { tempC?: number | null }).tempC;
+  return [
+    pctText(m.cpuPct), m.load1 === null || !Number.isFinite(m.load1) ? null : m.load1.toFixed(1),
+    pctText(m.memUsedPct), sizeText(m.memUsedMb), sizeText(m.memTotalMb), pctText(m.swapPct),
+    pctText(m.diskUsedPct), sizeText(m.diskFreeMb), sizeText(m.diskTotalMb),
+    typeof temp === 'number' && Number.isFinite(temp) ? Math.round(temp) : null,
+  ];
 }
 
 /** Set the scheduler capacity note (round 4 item 4): a known `A↔B` pair
@@ -4973,8 +4989,7 @@ export function setDashboard(
   providers: readonly TuiProviderRow[],
   extra?: { runs?: TuiRunsReading | null; architects?: readonly TuiArchitectRow[]; overview?: TuiOverview | null; taskCounts?: TuiTaskCounts | null; nowMs?: number },
 ): TuiModelState {
-  return {
-    ...state,
+  const data = {
     agents: [...agents],
     providers: [...providers],
     dashboardArrived: true,
@@ -4983,13 +4998,29 @@ export function setDashboard(
     ...(extra?.overview !== undefined ? { overview: extra.overview } : {}),
     ...(extra?.taskCounts !== undefined ? { taskCounts: extra.overview === null ? null : extra.taskCounts } : {}),
     ...(extra?.architects !== undefined ? { architects: [...extra.architects] } : {}),
-    ...(extra?.nowMs !== undefined ? { lastUpdateMs: extra.nowMs } : {}),
   };
+  // tui-idle-no-repaint: a poll that returns the same dashboard keeps the
+  // state object, so an idle refresh triggers no React render or frame write.
+  const unchanged = (Object.keys(data) as (keyof typeof data)[]).every((k) => sameJson(state[k], data[k]));
+  const next = unchanged ? state : { ...state, ...data };
+  return extra?.nowMs !== undefined ? setLastUpdate(next, extra.nowMs) : next;
 }
 
-/** Record a successful tasks refresh (LAST UPDATE, R-I03). */
+/** LAST UPDATE reads `just now` for this long (tui-idle-no-repaint). */
+export const TUI_LAST_UPDATE_JUST_NOW_MS = 60_000;
+
+/** Record a successful tasks refresh (LAST UPDATE, R-I03). A refresh within
+ * half the `just now` window keeps the state object: the label cannot
+ * change, so the 5 s poll does not repaint an idle screen. */
 export function setLastUpdate(state: TuiModelState, nowMs: number): TuiModelState {
+  const last = state.lastUpdateMs;
+  if (last !== null && nowMs >= last && nowMs - last < TUI_LAST_UPDATE_JUST_NOW_MS / 2) return state;
   return { ...state, lastUpdateMs: nowMs };
+}
+
+/** Structural equality for small JSON-shaped poll payloads. */
+function sameJson(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Honest provider status copy (R-I03): never "healthy"/"active". */
@@ -5046,12 +5077,14 @@ export function architectHeaderText(state: TuiModelState, withHolder: boolean): 
 
 /** LAST UPDATE label (R-I03): relative time, `—` before the first refresh. */
 export function lastUpdateLabel(state: TuiModelState, nowMs: number): string {
-  return state.lastUpdateMs === null ? '—' : relativeAgeLabel(state.lastUpdateMs, nowMs);
+  if (state.lastUpdateMs === null) return '—';
+  // Second-resolution text here would repaint an idle screen every second.
+  return nowMs - state.lastUpdateMs < TUI_LAST_UPDATE_JUST_NOW_MS ? 'just now' : relativeAgeLabel(state.lastUpdateMs, nowMs);
 }
 
 /** Mark the dashboard as unavailable (M9-06 feature detection). */
 export function setDashboardUnavailable(state: TuiModelState): TuiModelState {
-  return { ...state, dashboardUnavailable: true };
+  return state.dashboardUnavailable ? state : { ...state, dashboardUnavailable: true };
 }
 
 /** Format an ISO instant as elapsed text (M9-06). */
@@ -5498,7 +5531,7 @@ export function machineRows(state: TuiModelState, nowMs: number, sparkCells: num
     return { segs: essentials ? (noteW <= width ? withNote : base) : (noteW <= width ? withNote : baseW <= width ? base : truncateSegs(withNote, width)) };
   };
   const cpuPct = m === null ? null : m.cpuPct;
-  const load = m !== null && m.load1 !== null && Number.isFinite(m.load1) ? `load ${m.load1.toFixed(2)}` : '';
+  const load = m !== null && m.load1 !== null && Number.isFinite(m.load1) ? `load ${m.load1.toFixed(1)}` : '';
   const rows: TuiRow[] = [
     row('cpu', cpuPct, load, false),
     row('mem', m === null ? null : m.memUsedPct, m === null ? '' : `${sizeText(m.memUsedMb)} / ${sizeText(m.memTotalMb)}`, false),
@@ -6159,7 +6192,8 @@ function plainRow(text: string, tone: TuiSeg['tone'] = 'plain'): TuiRow {
  * counters, then truncate the project. Pill + clock never truncate.
  */
 export function headerRow(state: TuiModelState, width: number, nowMs: number): TuiRow {
-  const time = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // Minute clock (tui-idle-no-repaint): seconds would repaint every second.
+  const time = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const project = sanitize(state.projectName ?? state.projectId ?? 'all projects');
   const pill = connectionPillSegs(state);
   // Review C: full wordmark `◆ DevWeft / Mission Control` at ≥140; below

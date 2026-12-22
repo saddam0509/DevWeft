@@ -619,11 +619,19 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   stateRef.current = state;
 
-  // Throttled clock: header/footer repaint no faster than once a second,
-  // and never when reduced motion has frozen the ticker.
+  // Clock (tui-idle-no-repaint): sample once a second but advance `now` only
+  // when the frame it would paint differs from the painted one, so time
+  // text repaints exactly as often as it visibly changes (the minute clock
+  // once a minute; hidden labels never). Reduced motion freezes the ticker.
+  const paintedFrame = useRef('');
+  const frameInputs = useRef({ cols: 1, rows: 1 });
   useEffect(() => {
     if (state.reducedMotion) return;
-    const timer = setInterval(() => setNow(props.now ? props.now() : Date.now()), 1000);
+    const timer = setInterval(() => {
+      const next = props.now ? props.now() : Date.now();
+      const { cols: c, rows: r } = frameInputs.current;
+      if (JSON.stringify(frameRows(stateRef.current, c, r, next)) !== paintedFrame.current) setNow(next);
+    }, 1000);
     return () => clearInterval(timer);
   }, [props.now, state.reducedMotion]);
 
@@ -2223,6 +2231,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const toneProps = TUI_THEME_PROPS(state.theme, state.noColor);
   const cols = Math.max(1, columns | 0);
   const frame = frameRows(state, cols, rows, now);
+  paintedFrame.current = JSON.stringify(frame);
+  frameInputs.current = { cols, rows };
   const palette = TUI_PALETTE[state.theme];
 
   // Paint the model's exact frame verbatim (one `<Text>` per segment;

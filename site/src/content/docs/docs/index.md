@@ -15,7 +15,7 @@ DevWeft takes that job:
 
 - **One task list.** A single controller keeps every task, its state and its history in a local database.
 - **Agents in parallel.** Workers run at the same time, as many as your machine can handle, and never two on the same files.
-- **Clear roles.** An architect plans and reviews. Workers build. The controller is the only thing that starts or stops an agent.
+- **Clear roles.** An architect (Claude Code by default, Codex as backup) plans and reviews. Workers, running through OpenCode, build. The controller is the only thing that starts or stops an agent.
 - **Free-only by default.** A model is used only when your reviewed list shows it's free. Unknown prices count as paid.
 - **Your merge, your call.** Work lands on task branches. Merging into your main branch is always your own Git step.
 

@@ -1,5 +1,21 @@
-// Home page widgets: tab sets, the four-step explainer, the terminal
-// recording and the copy button.
+// Home page widgets: tab sets with a sliding indicator, the four-step
+// explainer, the terminal recording, the copy button, in-view diagrams,
+// card tilt and screenshot parallax. All motion rests under reduced motion.
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Slide the list's .seg-ink under the selected tab. */
+function ink(list: HTMLElement, btn: HTMLElement) {
+  const bar = list.querySelector<HTMLElement>('.seg-ink');
+  if (!bar) return;
+  list.classList.add('has-ink');
+  bar.style.setProperty('--ink-x', `${btn.offsetLeft}px`);
+  bar.style.setProperty('--ink-w', `${btn.offsetWidth}px`);
+  // Keep the chosen tab in view when the row scrolls sideways (phones).
+  if (list.scrollWidth > list.clientWidth) {
+    list.scrollTo({ left: btn.offsetLeft - (list.clientWidth - btn.offsetWidth) / 2, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
+}
 
 function tabs(group: HTMLElement, onChange?: (i: number) => void) {
   const list = group.querySelector<HTMLElement>('[role="tablist"]')!;
@@ -13,6 +29,7 @@ function tabs(group: HTMLElement, onChange?: (i: number) => void) {
       if (panel) panel.hidden = !on;
     });
     if (focus) btns[i].focus();
+    ink(list, btns[i]);
     onChange?.(i);
   };
   btns.forEach((b, i) => {
@@ -23,6 +40,9 @@ function tabs(group: HTMLElement, onChange?: (i: number) => void) {
       if (e.key in keys) { e.preventDefault(); select(keys[e.key], true); }
     });
   });
+  const current = () => Math.max(0, btns.findIndex((b) => b.getAttribute('aria-selected') === 'true'));
+  ink(list, btns[current()]);
+  new ResizeObserver(() => ink(list, btns[current()])).observe(list);
   return { select, btns };
 }
 
@@ -67,8 +87,10 @@ function video(fig: HTMLElement) {
     if (loaded) return;
     loaded = true;
     for (const [attr, type] of [['data-src-webm', 'video/webm'], ['data-src-mp4', 'video/mp4']] as const) {
+      const src = v.getAttribute(attr);
+      if (!src) continue; // the recording ships as WebM only; the poster covers players without it
       const s = document.createElement('source');
-      s.src = v.getAttribute(attr)!;
+      s.src = src;
       s.type = type;
       v.append(s);
     }
@@ -107,7 +129,51 @@ function copy(group: HTMLElement) {
   });
 }
 
+/** Add .play once an element comes into view (diagrams that animate in CSS). */
+function plays() {
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('play'); io.unobserve(e.target); }
+  }, { threshold: 0.3 });
+  document.querySelectorAll('[data-play]').forEach((el) => io.observe(el));
+}
+
+/** A small tilt toward the pointer, on fine pointers only. */
+function tilt() {
+  if (reduceMotion() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((el) => {
+    el.addEventListener('pointermove', (e) => {
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      el.style.setProperty('--tilt', `${-y} ${x} 0 ${Math.hypot(x, y) * 4}deg`);
+    });
+    el.addEventListener('pointerleave', () => el.style.removeProperty('--tilt'));
+  });
+}
+
+/** Screenshot frames drift a little against the scroll (frames, never text). */
+function parallax() {
+  if (reduceMotion()) return;
+  const els = [...document.querySelectorAll<HTMLElement>('[data-parallax]')];
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const vh = window.innerHeight;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > vh) continue;
+      const t = (r.top + r.height / 2 - vh / 2) / vh; // -1..1 around the centre
+      el.style.setProperty('--py', `${(t * -18).toFixed(1)}px`);
+    }
+  };
+  window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+}
+
 export function initHome() {
+  plays();
+  tilt();
+  parallax();
   document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((g) => { tabs(g); copy(g); });
   const s = document.querySelector<HTMLElement>('[data-steps]');
   if (s) steps(s);

@@ -28,11 +28,11 @@ cd DevWeft
 npm ci --ignore-scripts
 npm run web:build
 
-# A short name for the DevWeft command
-alias dw="node $PWD/packages/devweft/src/main.ts"
+# Gives this terminal the devweft command
+alias devweft="node $PWD/packages/devweft/src/main.ts"
 
-dw version
-dw doctor
+devweft version
+devweft doctor
 ```
 
 </TabItem>
@@ -44,31 +44,33 @@ cd DevWeft
 npm ci --ignore-scripts
 npm run web:build
 
-# A short name for the DevWeft command (this window only)
+# Gives this window the devweft command
 $DevWeftMain = Join-Path $PWD 'packages\devweft\src\main.ts'
-function dw { node $DevWeftMain @args }
+function devweft { node $DevWeftMain @args }
 
-dw version
-dw doctor
+devweft version
+devweft doctor
 ```
 
 </TabItem>
 </Tabs>
 
-`dw version` should print `devweft 0.1.0`. `dw doctor` shows where DevWeft keeps its data, which sandbox levels your machine supports, and the state of your reviewed model list.
+`devweft version` should print `devweft 0.1.0`. `devweft doctor` shows where DevWeft keeps its data, which sandbox levels your machine supports, and the state of your reviewed model list.
 
-The `dw` short name lasts only for the current terminal. Add the line to your shell profile to keep it.
+There is no installer yet, so the alias gives your terminal the `devweft` command that a release will install. It lasts only for the current terminal: add the line to your shell profile (for example `~/.bashrc`) to keep it.
+
+A single-file build of DevWeft exists for packagers (`npm run sea`, which needs Node.js 26), but no download is published yet.
 
 ## Start DevWeft
 
 ```bash
-dw start
+devweft start
 ```
 
-`dw start` starts the controller if it isn't running, prints a one-time link to the web UI and opens it in your browser. Use `dw start --tui` for the terminal UI instead.
+`devweft start` starts the controller if it isn't running, prints a one-time link to the web UI and opens it in your browser. Use `devweft start --tui` for the terminal UI instead.
 
 <Aside>
-The web UI link works once. If you see an "expired" page, run `dw ui` for a fresh link.
+The web UI link works once. If you see an "expired" page, run `devweft ui` for a fresh link.
 </Aside>
 
 ## Next

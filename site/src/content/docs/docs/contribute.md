@@ -14,7 +14,7 @@ DevWeft is built in the open and welcomes help, especially from people trying it
 
 ## Reporting a problem
 
-Open an [issue](https://github.com/saddam0509/DevWeft/issues) with what you ran, what you expected and what happened. Attach the output of `dw doctor --bundle` if you can, and check it first for anything private.
+Open an [issue](https://github.com/saddam0509/DevWeft/issues) with what you ran, what you expected and what happened. Attach the output of `devweft doctor --bundle` if you can, and check it first for anything private.
 
 Security problems go privately, through the [security policy](https://github.com/saddam0509/DevWeft/security/policy).
 

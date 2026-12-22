@@ -24,9 +24,9 @@ Neither one ever adds a paid model you didn't list. If nothing on a list can run
 ## Give a role its models
 
 ```bash
-dw roles show                 # what each role uses now
-dw roles set coder opencode/free-coder ollama/qwen2.5-coder --free-only --tools
-dw roles preview              # who would run right now, and why
+devweft roles show                 # what each role uses now
+devweft roles set coder opencode/free-coder ollama/qwen2.5-coder --free-only --tools
+devweft roles preview              # who would run right now, and why
 ```
 
 The models after the role name are its **chain**, written as `provider/model`. The first one is the one you'd like. When it can't run, DevWeft tries the next one, in order.
@@ -45,9 +45,9 @@ Each role can have its own rules:
 | `--budget n` | Skip models whose price per million tokens (input plus output) is above `n`, and any with an unknown price |
 | `--tools` | Only models that can call tools |
 
-`dw roles disable tester` turns a role off and `dw roles enable tester` turns it back on. A role with an empty chain uses DevWeft's own ranking of the models you've allowed.
+`devweft roles disable tester` turns a role off and `devweft roles enable tester` turns it back on. A role with an empty chain uses DevWeft's own ranking of the models you've allowed.
 
-`dw roles preview` prints, for each role, the model that would run now and the reason each one after it was skipped. Check it after any change.
+`devweft roles preview` prints, for each role, the model that would run now and the reason each one after it was skipped. Check it after any change.
 
 ### What each chain does today
 
@@ -70,8 +70,8 @@ The architecture lives in `architecture.json` in DevWeft's config folder. Withou
 Each entry is a **tier**: one agent with three models, from light to deep. For Claude Code that's a Haiku, a Sonnet and an Opus model. A tier is only used if its models are among the ones you've allowed.
 
 ```bash
-dw architect status                    # the plan for a standard task
-dw architect status --weight heavy     # the plan for a heavy task
+devweft architect status                    # the plan for a standard task
+devweft architect status --weight heavy     # the plan for a heavy task
 ```
 
 The Web UI shows the same plan under **Settings → General → Architect plan**.
@@ -92,9 +92,9 @@ So a typo fix runs on the light model, and a database migration runs on the deep
 
 Agent CLIs print a line when an account runs out, for example `You've hit your session limit · resets 3:45pm`. Some of these end with a question or an offer to upgrade, which can leave a tool waiting for an answer nobody gives.
 
-DevWeft reads these lines for Claude Code, Codex, Cursor, Grok and Antigravity, including the ones that look like a question. When it sees one, it:
+DevWeft reads these lines for Claude Code, Codex, Gemini CLI, Cursor, Grok and Antigravity, including the ones that look like a question. When it sees one, it:
 
-1. pauses that account until the reset time in the message,
+1. pauses that account until the reset time in the message, and puts the task back to ready without using one of its retries; its next try goes to the next allowed model on its role's list,
 2. moves the architect role to the first backup that can run, and notes when the primary comes back,
 3. hands the role back by itself once the reset time has passed.
 
@@ -112,9 +112,9 @@ Instead of setting each role by hand, you can start from one of five starter set
 | `offline-private` | Ollama or LM Studio only, nothing leaves your computer | free-only | 2 |
 | `omniroute-gateway` | Every role through OmniRoute on your computer | unchanged | 2 |
 | `magpie-gateway` | Your API keys through Magpie on your computer | budget | 2 |
-| `subscription-power-user` | Claude Code, Codex or Cursor plans you already pay for | budget | 4 |
+| `subscription-power-user` | Claude Code and Codex plans you already pay for, as architect and reviewer; workers still run through OpenCode | budget | 4 |
 
-Run `dw recipe plan <id>` to see every change first, then `dw recipe apply <id>`. Models are added only when you pass `--confirm-overlay`, and you can change any value afterwards.
+Run `devweft recipe plan <id>` to see every change first, then `devweft recipe apply <id>`. Models are added only when you pass `--confirm-overlay`, and you can change any value afterwards.
 
 ## Related
 

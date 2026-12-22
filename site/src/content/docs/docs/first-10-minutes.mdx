@@ -9,7 +9,7 @@ import setup from '../../../assets/setup-detect.png';
 
 This walkthrough uses a throwaway data folder and a throwaway Git repository. Nothing here touches your real projects, and nothing calls a paid model.
 
-It assumes you have [built DevWeft](../install/) and have the `dw` short name in your terminal. The commands are for Linux, macOS and WSL2.
+It assumes you have [built DevWeft](../install/) and have the `devweft` command (the alias from Install) in your terminal. The commands are for Linux, macOS and WSL2.
 
 <Steps>
 
@@ -22,19 +22,19 @@ It assumes you have [built DevWeft](../install/) and have the `dw` short name in
    git add . && git commit -m init && cd -
    ```
 
-   Use the same `DEVWEFT_HOME` and `dw` alias in every terminal you open for this walkthrough. A new terminal without them starts a fresh, empty home.
+   Use the same `DEVWEFT_HOME` and `devweft` alias in every terminal you open for this walkthrough. A new terminal without them starts a fresh, empty home.
 
 2. **Start the controller**
 
    ```bash
-   dw serve
+   devweft serve
    ```
 
    Leave it running. It prints the sandbox level it will use (`L1` on Linux with bubblewrap) and a local address. In a second terminal, check it and open the web UI:
 
    ```bash
-   dw status    # version and task counts
-   dw ui        # prints a one-time link for your browser
+   devweft status    # version and task counts
+   devweft ui        # prints a one-time link for your browser
    ```
 
 3. **Run the setup wizard**
@@ -45,15 +45,15 @@ It assumes you have [built DevWeft](../install/) and have the `dw` short name in
      <Image src={setup} alt="Setup wizard, Detect step: agent CLIs, gateways and local model servers found on this machine" widths={[640, 1280]} />
    </figure>
 
-   The same scan from the terminal: `dw setup detect`.
+   The same scan from the terminal: `devweft setup detect`.
 
 4. **Add the project and plan a task**
 
    ```bash
-   dw project add demo /tmp/dw-repo
-   dw task plan --project demo --id t1 --change demo \
+   devweft project add demo /tmp/dw-repo
+   devweft task plan --project demo --id t1 --change demo \
      --objective "Add a greeting" --acceptance "README greets"
-   dw logs --events -f    # follow what happens; Ctrl-C to stop
+   devweft logs --events -f    # follow what happens; Ctrl-C to stop
    ```
 
    The task moves from `draft` to `ready`, and then **waits**. That's expected: under the default free-only policy no model may run until you've told DevWeft which one is free. That's the next guide.
@@ -61,7 +61,7 @@ It assumes you have [built DevWeft](../install/) and have the `dw` short name in
 </Steps>
 
 <Aside type="tip" title="Starting from nothing">
-`dw project add demo /tmp/new-app --create` makes the folder, runs `git init` with a first commit, and registers it in one step.
+`devweft project add demo /tmp/new-app --create` makes the folder, runs `git init` with a first commit, and registers it in one step.
 </Aside>
 
 ## Your data is protected
@@ -69,9 +69,9 @@ It assumes you have [built DevWeft](../install/) and have the `dw` short name in
 DevWeft copies its database before every upgrade. You can check it and practise a recovery at any time:
 
 ```bash
-dw store check        # health, sizes, snapshots
-dw backup snapshots   # the automatic copies
-dw backup rehearse    # test an upgrade on a copy; live data untouched
+devweft store check        # health, sizes, snapshots
+devweft backup snapshots   # the automatic copies
+devweft backup rehearse    # test an upgrade on a copy; live data untouched
 ```
 
 ## Next

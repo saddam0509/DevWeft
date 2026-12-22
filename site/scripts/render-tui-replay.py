@@ -3,7 +3,7 @@ in docs/research/evidence/tui-mission-control-v2-2026-12-15 (demo data).
 
 Frames are drawn with PIL using DejaVu Sans Mono (the font of the original
 capture). Box-drawing and block characters are drawn as shapes so the grid
-stays seamless. Output: PNG frames + poster; ffmpeg builds the MP4.
+stays seamless. Output: PNG frames + poster; encode the WebM (VP8) with ffmpeg from the frames.
 """
 import os, re, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -50,17 +50,6 @@ def load(name):
 
 overview = load("mission-control-160x44.txt")
 files = load("mission-control-160x44-files.txt")
-# The overview text capture stops after row 34; the PNG of the same run shows
-# the rest. Rows 34-44 match the Files capture except the VIEWS list and the
-# footer counter, so rebuild them from there with the overview's values.
-tail = files[33:44]
-fix = []
-for l in tail:
-    l = l.replace("1 Overview  2 Tasks  3 Agents   ", "[1 Overview]  2 Tasks  3 Agents ")
-    l = l.replace("[7 Files]  ", "7 Files    ")
-    l = l.replace("received 369", "received 362")
-    fix.append(l)
-overview = overview[:33] + fix
 assert len(overview) == ROWS, len(overview)
 # The legend swatch glyphs render as stray boxes in the capture; drop them.
 overview = [l.replace("\u25a2", " ") for l in overview]
@@ -316,7 +305,7 @@ def base_overview(clock, rows_shown=ROWS):
     key = ("o", clock, rows_shown)
     if key not in _cache:
         img = Image.new("RGB", (W, H), C["bg"])
-        chrome(img, "Terminal: dw tui")
+        chrome(img, "Terminal: devweft tui")
         lines = with_clock(overview, clock)
         draw_screen(img, lines, classify(lines), "1 Overview", rows_shown=rows_shown)
         _cache[key] = img
@@ -327,7 +316,7 @@ def base_files(clock, sel):
     key = ("f", clock, sel)
     if key not in _cache:
         img = Image.new("RGB", (W, H), C["bg"])
-        chrome(img, "Terminal: dw tui")
+        chrome(img, "Terminal: devweft tui")
         lines = with_select(with_clock(files, clock), sel)
         cl = classify(lines)
         for r in range(9, 21):
@@ -433,7 +422,7 @@ def clock_at(i):
 
 # Whole terminal in view the entire time: no zoom, no captions.
 # 0.0 - 0.6 s: start it from a shell
-add(base_shell("dw tui"), n=6, badge=("Enter", "open Mission Control"))
+add(base_shell("devweft tui"), n=6, badge=("Enter", "open Mission Control"))
 # 0.6 - 0.9 s: the screen paints
 for rows in (15, 30, 44):
     add(base_overview("12:15:23 PM", rows_shown=rows))

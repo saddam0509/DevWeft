@@ -7,13 +7,13 @@ DevWeft is a small program that runs on your computer and acts as the manager of
 
 ## The parts
 
-**The controller.** `dw serve` starts it. It is the only part that writes to DevWeft's database (a SQLite file in your data folder), so two commands can never tread on each other. Every other command, the web UI and the terminal UI talk to it over a local address that only your machine can reach.
+**The controller.** `devweft serve` starts it. It is the only part that writes to DevWeft's database (a SQLite file in your data folder), so two commands can never tread on each other. Every other command, the web UI and the terminal UI talk to it over a local address that only your machine can reach.
 
 **Tasks.** A task has an objective and acceptance criteria you can check, such as "README greets". Tasks belong to a project, which is a Git repository you registered.
 
-**Agents.** DevWeft doesn't contain its own AI. It starts the coding agents you already use, such as OpenCode, Claude Code or Codex, and the models you have set up for them. Your agents keep their own sign-ins.
+**Agents.** DevWeft doesn't contain its own AI. Task workers run through [OpenCode](https://opencode.ai), which reaches the model you chose: a free gateway, a free tier, a local model or a paid one. You can also register another command-line agent with `devweft agents add <id> -- <command>`; DevWeft runs it in the same sandbox, but hasn't tested it. Claude Code, Codex, Gemini CLI, Grok and Cursor are detected on your machine, and their limit messages are recognised. Your agents keep their own sign-ins.
 
-**Roles.** You can give one agent the architect role, to plan and review, and use others as workers. `dw roles show` lists them. If the architect hits a usage limit, a backup you configured takes over and hands back when the limit resets. DevWeft never switches you to a paid model or another account on its own. See [Roles, models and fallback](../roles-and-fallback/).
+**Roles.** The architect plans and reviews; by default that is Claude Code, with Codex as its backup. Workers build. `devweft roles show` lists them. If the architect hits a usage limit, a backup you configured takes over and hands back when the limit resets. DevWeft never switches you to a paid model or another account on its own. See [Roles, models and fallback](../roles-and-fallback/).
 
 ## A task's life
 
@@ -31,7 +31,7 @@ If an agent crashes or quits without reporting, the task is retried with a fresh
 
 ## Working in parallel
 
-DevWeft runs as many agents at once as your computer can take, judged from its memory, processor and current load (`dw device` shows the estimate). It never lets two agents work on the same files at the same time. When an agent asks a real question, the task is marked as needing your input rather than left hanging.
+DevWeft runs as many agents at once as your computer can take, judged from its memory, processor and current load (`devweft device` shows the estimate). It never lets two agents work on the same files at the same time. When an agent asks a real question, the task is marked as needing your input rather than left hanging.
 
 ## Usage limits
 

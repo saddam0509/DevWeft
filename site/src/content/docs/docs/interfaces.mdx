@@ -8,13 +8,13 @@ import tasks from '../../../assets/tasks.png';
 import detail from '../../../assets/task-detail.png';
 import tui from '../../../assets/mission-control.png';
 
-DevWeft has three ways in, and they all talk to the same controller: the command line (`dw …`), a web UI called **Control Center**, and a terminal UI called **Mission Control**. Use whichever suits you; you can switch at any time.
+DevWeft has three ways in, and they all talk to the same controller: the command line (`devweft …`), a web UI called **Control Center**, and a terminal UI called **Mission Control**. Use whichever suits you; you can switch at any time.
 
 ## Control Center (web)
 
 ```bash
-dw start          # starts the controller if needed and opens the browser
-dw ui             # a fresh one-time sign-in link, if you need another
+devweft start          # starts the controller if needed and opens the browser
+devweft ui             # a fresh one-time sign-in link, if you need another
 ```
 
 The web UI listens only on your own machine. Each link works once.
@@ -37,7 +37,7 @@ Open a task to see its timeline, the diff, the evidence the agent left and the r
 ## Mission Control (terminal)
 
 ```bash
-dw tui --project demo     # or: dw start --tui
+devweft tui --project demo     # or: devweft start --tui
 ```
 
 <figure class="dw-shot">
@@ -62,4 +62,4 @@ The top row counts running, in review, waiting and failed tasks, what was integr
 | `t` | Change theme |
 | `q` | Quit |
 
-Actions such as approve, review and integrate ask you to confirm in two steps. Piped into another program (`dw tui | cat`), Mission Control prints plain lines and exits instead of drawing the live view.
+Actions such as approve, review and integrate ask you to confirm in two steps. Piped into another program (`devweft tui | cat`), Mission Control prints plain lines and exits instead of drawing the live view.

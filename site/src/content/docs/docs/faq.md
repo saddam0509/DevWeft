@@ -9,7 +9,7 @@ Yes. DevWeft is open source under the Apache 2.0 licence and needs no account. T
 
 ### Does it come with an AI model?
 
-No. It runs the coding agents you already have, such as OpenCode, Claude Code or Codex, with the models you have set up for them.
+No. Task workers run through OpenCode, with the models you have set up for it: free, local or paid. Claude Code and Codex can lead as architect and reviewer.
 
 ### Will it spend my money?
 

@@ -82,13 +82,13 @@ export const setups: Setup[] = [
     facts: [
       ['Spending', 'Budget'],
       ['Workers at once', 'Up to 4'],
-      ['Agents', 'Claude Code, Codex, Cursor'],
+      ['Architect', 'Claude Code, backup Codex'],
       ['Unknown prices', 'Stay off until you confirm'],
     ],
     roles: [
-      ['Every role', 'Ranked across the agents you have'],
-      ['Coder, tester', 'Must support tool calls'],
+      ['Architect, reviewer', 'The plans you already pay for'],
+      ['Coder, tester', 'OpenCode workers, must support tool calls'],
     ],
-    note: 'You review each plan\u2019s terms and approve it model by model when you apply the setup.',
+    note: 'Your subscriptions plan and review; the workers run through OpenCode. You review each plan\u2019s terms and approve it model by model when you apply the setup.',
   },
 ];

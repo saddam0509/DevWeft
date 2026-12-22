@@ -24,7 +24,7 @@ You install these yourself. DevWeft finds them on your computer and runs them, u
 | [Magpie](https://github.com/yetone/magpie) | Gateway on your computer, used by the Magpie starter setup | MIT |
 | [models.dev](https://models.dev/) | Model and price catalogue, fetched only if you turn catalogue refresh on | MIT |
 
-Each agent's own terms decide how you may use your account with it. For example, Anthropic allows you to sign in to the unchanged Claude Code app with your own plan, and sets plan limits for ordinary use by one person. DevWeft never handles your sign-in to these tools. An API key you add with `dw key add` goes to your system's key store.
+Each agent's own terms decide how you may use your account with it. For example, Anthropic allows you to sign in to the unchanged Claude Code app with your own plan, and sets plan limits for ordinary use by one person. DevWeft never handles your sign-in to these tools. An API key you add with `devweft key add` goes to your system's key store.
 
 ## Optional add-ons
 

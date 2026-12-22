@@ -8,9 +8,10 @@ export const href = (path = '') => {
 };
 
 export const mainNav = [
+  { label: 'The method', path: '#method' },
   { label: 'How it works', path: '#how' },
-  { label: 'See it run', path: '#see' },
-  { label: 'Starter setups', path: '#setups' },
+  { label: 'Limits', path: '#limits' },
+  { label: 'Learn', path: '#learn' },
   { label: 'Docs', path: 'docs/' },
 ];
 

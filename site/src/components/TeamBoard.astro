@@ -1,8 +1,10 @@
 ---
-// Hero illustration: an architect hands four tasks to three workers,
-// one provider hits its limit, its task moves on, and you approve
-// each result. Static markup shows the finished state; board.ts plays
-// it when the page is in view. Names and timings are an example.
+// Hero illustration: the architect (Claude Code, backup Codex) plans four
+// tasks; three OpenCode workers build them on free and local models; the
+// free tier hits its limit, its task moves to the next model, the architect
+// hands over to its backup and back, and you approve each result.
+// Static markup shows the finished state; board.ts plays the story when the
+// board is in view. Names, models and timings are an example.
 const tasks = [
   { id: 't1', title: 'Search index' },
   { id: 't2', title: 'Search API' },
@@ -10,21 +12,23 @@ const tasks = [
   { id: 't4', title: 'Tests' },
 ];
 const lanes = [
-  { id: 'codex', name: 'Codex', kind: 'Your plan', cls: 'paid' },
-  { id: 'opencode', name: 'OpenCode', kind: 'Free route', cls: 'free' },
-  { id: 'ollama', name: 'Ollama', kind: 'On your laptop', cls: 'local' },
+  { id: 'route', kind: 'Free route', model: 'omniroute/free-coder', cls: 'free' },
+  { id: 'tier', kind: 'Free tier', model: 'free-tier/coder', cls: 'free' },
+  { id: 'local', kind: 'Local', model: 'ollama/qwen2.5-coder', cls: 'local' },
 ];
 ---
-<figure class="board" data-board aria-labelledby="board-cap">
+<figure class="board glass-panel" data-board aria-labelledby="board-cap">
   <figcaption id="board-cap" class="sr-only">
-    Illustration of DevWeft at work: you give a goal; the architect, Claude Code, splits it into four tasks;
-    Codex, a free OpenCode route and a local Ollama model build them at the same time; the free route reaches its
-    limit, so its task moves to Ollama; each finished task waits for your approval before it counts as verified.
+    Illustration of DevWeft at work. You ask for search in a notes app. The architect, Claude Code, plans four small tasks
+    with checks. Three OpenCode workers build them at the same time: one on a free gateway route, one on a free tier and one
+    on a local Ollama model. The free tier reaches its usage limit, so DevWeft pauses it and moves its task to the next model
+    in the coder chain. Claude Code then reaches its own limit and Codex, its backup, takes over as architect until the reset.
+    Each finished task waits for your approval before it counts as verified.
   </figcaption>
 
   <div class="board-bar">
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span class="board-title mono">notes-app · add search</span>
+    <span class="board-title mono">notes-app · add-search</span>
     <span class="label-illus">Illustration</span>
     <button class="board-btn" type="button" data-board-toggle aria-label="Pause the illustration" hidden>
       <svg class="i-pause" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>
@@ -39,12 +43,12 @@ const lanes = [
         <span class="who">You</span>
         <p>Add search to the notes app</p>
       </div>
-      <div class="arch">
+      <div class="arch" data-arch>
         <div class="arch-h">
           <span class="arch-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></span>
-          <div><strong>Architect</strong><span>Claude Code</span></div>
+          <div><strong data-arch-name>Claude Code</strong><span data-arch-role>Architect · backup: Codex</span></div>
         </div>
-        <p class="arch-state" data-arch-state>Planned 4 small tasks</p>
+        <p class="arch-state" data-arch-state>4 tasks verified</p>
         <ol class="plan" data-plan>
           {tasks.map((t) => (
             <li data-t={t.id} class="is-done">
@@ -58,14 +62,15 @@ const lanes = [
     </section>
 
     <section class="b-col b-work">
-      <h3 class="b-h">Workers <span>side by side</span></h3>
+      <h3 class="b-h">Workers <span>OpenCode, side by side</span></h3>
       {lanes.map((l) => (
         <div class={`lane lane-${l.cls}`} data-lane={l.id}>
           <div class="lane-h">
-            <span class="prov">{l.name}</span>
+            <span class="prov">OpenCode</span>
             <span class={`kind kind-${l.cls}`}>{l.kind}</span>
-            <span class="lane-st" data-lane-st>{l.id === 'opencode' ? '! Limit reached' : '- Idle'}</span>
+            <span class="lane-st" data-lane-st>- Idle</span>
           </div>
+          <span class="lane-model mono">{l.model}</span>
           <div class="slot" data-slot></div>
         </div>
       ))}
@@ -91,7 +96,7 @@ const lanes = [
   </div>
 
   <div class="board-log" aria-hidden="true">
-    <span class="log-dot"></span>
+    <span class="log-dot" data-log-dot></span>
     <span class="mono" data-log>All 4 tasks verified after your review</span>
   </div>
 </figure>

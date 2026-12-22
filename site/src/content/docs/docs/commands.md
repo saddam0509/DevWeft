@@ -1,72 +1,72 @@
 ---
 title: Command cheat sheet
-description: The dw commands you'll use most, grouped by job.
+description: The devweft commands you'll use most, grouped by job.
 ---
 
-`dw` is the short name from [Install](../install/) for `devweft`. Run `dw help` for the full list, or `dw <command> --help` for one command.
+Until there is an installer, the `devweft` command comes from the alias in [Install](../install/). Run `devweft help` for the full list, or `devweft <command> --help` for one command.
 
 ## Start and check
 
 | Command | What it does |
 |---|---|
-| `dw start [--tui] [--no-open]` | Start the controller if needed and open the web UI (or the terminal UI) |
-| `dw serve` | Run the controller in this terminal |
-| `dw ui` | Print a fresh one-time link for the web UI |
-| `dw tui [--project <id>]` | Open Mission Control in the terminal |
-| `dw status` | Version and task counts |
-| `dw doctor` | Check the setup: sandbox, config, overlay, paths |
-| `dw version` | Print the version |
+| `devweft start [--tui] [--no-open]` | Start the controller if needed and open the web UI (or the terminal UI) |
+| `devweft serve` | Run the controller in this terminal |
+| `devweft ui` | Print a fresh one-time link for the web UI |
+| `devweft tui [--project <id>]` | Open Mission Control in the terminal |
+| `devweft status` | Version and task counts |
+| `devweft doctor` | Check the setup: sandbox, config, overlay, paths |
+| `devweft version` | Print the version |
 
 ## Projects and tasks
 
 | Command | What it does |
 |---|---|
-| `dw project add <id> <path> [--create]` | Register a Git repository (or create one) |
-| `dw project list` | List projects |
-| `dw task plan --project <id> --id <task> --change <name> --objective "…" --acceptance "…"` | Plan a task |
-| `dw tasks --project <id>` | List tasks |
-| `dw task status <task>` | One task's state |
-| `dw task review <task>` | Record your review |
-| `dw task checkout <task>` | Show where the task's branch is |
-| `dw task retry <task>` / `pause` / `cancel` | Control a task |
-| `dw logs --events -f` | Follow task events |
-| `dw logs --task <task> -f` | Follow one agent's output |
+| `devweft project add <id> <path> [--create]` | Register a Git repository (or create one) |
+| `devweft project list` | List projects |
+| `devweft task plan --project <id> --id <task> --change <name> --objective "…" --acceptance "…"` | Plan a task |
+| `devweft tasks --project <id>` | List tasks |
+| `devweft task status <task>` | One task's state |
+| `devweft task review <task>` | Record your review |
+| `devweft task checkout <task>` | Show where the task's branch is |
+| `devweft task retry <task>` / `pause` / `cancel` | Control a task |
+| `devweft logs --events -f` | Follow task events |
+| `devweft logs --task <task> -f` | Follow one agent's output |
 
 ## Models and agents
 
 | Command | What it does |
 |---|---|
-| `dw setup detect` | Find agent CLIs, gateways and local model servers on this machine |
-| `dw config set allowedRunners '["provider/model"]'` | Allow a model |
-| `dw overlay add <provider/model> …` | Record a model's price and the evidence for it |
-| `dw roles show` | Which models each role uses |
-| `dw roles set <role> <model…>` | Give a role its models, first choice first (`--free-only`, `--budget n`, `--tools`) |
-| `dw roles preview` | Who would run now, and why the others were skipped |
-| `dw recipe list` | The five starter setups |
-| `dw recipe plan <id>` | Every change a starter setup would make, before it makes any |
-| `dw recipe apply <id> [--confirm-overlay]` | Apply it. Models are added only with `--confirm-overlay` |
-| `dw architect status [--weight heavy]` | The active architect, its backup and the model step for a task size |
-| `dw key add` | Store an API key in your system's key store |
-| `dw device` | Your hardware and how many agents it can run |
+| `devweft setup detect` | Find agent CLIs, gateways and local model servers on this machine |
+| `devweft config set allowedRunners '["provider/model"]'` | Allow a model |
+| `devweft overlay add <provider/model> …` | Record a model's price and the evidence for it |
+| `devweft roles show` | Which models each role uses |
+| `devweft roles set <role> <model…>` | Give a role its models, first choice first (`--free-only`, `--budget n`, `--tools`) |
+| `devweft roles preview` | Who would run now, and why the others were skipped |
+| `devweft recipe list` | The five starter setups |
+| `devweft recipe plan <id>` | Every change a starter setup would make, before it makes any |
+| `devweft recipe apply <id> [--confirm-overlay]` | Apply it. Models are added only with `--confirm-overlay` |
+| `devweft architect status [--weight heavy]` | The active architect, its backup and the model step for a task size |
+| `devweft key add` | Store an API key in your system's key store |
+| `devweft device` | Your hardware and how many agents it can run |
 
 ## Data and recovery
 
 | Command | What it does |
 |---|---|
-| `dw store check` | Database health, sizes and snapshots |
-| `dw backup create [<file>]` | Make a backup |
-| `dw backup snapshots` | List the automatic pre-upgrade copies |
-| `dw backup rehearse` | Try an upgrade on a copy |
-| `dw backup restore <file>` | Restore (stop the controller first) |
-| `dw store export <dir>` | Export everything as JSON Lines |
+| `devweft store check` | Database health, sizes and snapshots |
+| `devweft backup create [<file>]` | Make a backup |
+| `devweft backup snapshots` | List the automatic pre-upgrade copies |
+| `devweft backup rehearse` | Try an upgrade on a copy |
+| `devweft backup restore <file>` | Restore (stop the controller first) |
+| `devweft store export <dir>` | Export everything as JSON Lines |
 
 ## Learning
 
 | Command | What it does |
 |---|---|
-| `dw learn paths` | The learning paths and which are ready |
-| `dw learn status` | Progress in the current mission |
-| `dw learn aids` | Hints for the current step |
+| `devweft learn paths` | The learning paths and which are ready |
+| `devweft learn status` | Progress in the current mission |
+| `devweft learn aids` | Hints for the current step |
 
 ## Useful options
 

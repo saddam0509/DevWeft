@@ -1,5 +1,6 @@
-// Plays the hero illustration (TeamBoard.astro). Without JS, or with
-// reduced motion, the board keeps its finished state.
+// Plays the hero illustration (TeamBoard.astro): plan, parallel work, a
+// worker limit and fallback, an architect hand-over and hand-back, review.
+// Without JS, or with reduced motion, the board keeps its finished state.
 
 type Step = [number, () => void];
 
@@ -12,7 +13,7 @@ const ST: Record<string, [string, string]> = {
   ok: ['v Verified', 'st-ok'],
 };
 const TITLES: Record<string, string> = { t1: 'Search index', t2: 'Search API', t3: 'Search box', t4: 'Tests' };
-const LOOP_MS = 15000;
+const LOOP_MS = 17000;
 const MAX_LOOPS = 3;
 
 export function initBoard(root: HTMLElement) {
@@ -116,6 +117,16 @@ export function initBoard(root: HTMLElement) {
     tally.style.width = `${done * 25}%`;
   };
 
+  const archName = $('[data-arch-name]');
+  const archRole = $('[data-arch-role]');
+  const logDot = $('[data-log-dot]');
+  const tone = (t: '' | 'warn' | 'ok') => { logDot.dataset.tone = t; };
+  const architect = (backup: boolean) => {
+    archName.textContent = backup ? 'Codex' : 'Claude Code';
+    archRole.textContent = backup ? 'Backup architect · Claude Code paused' : 'Architect · backup: Codex';
+    arch.classList.toggle('on-backup', backup);
+  };
+
   const reset = () => {
     done = 0;
     verified.textContent = '0';
@@ -127,51 +138,68 @@ export function initBoard(root: HTMLElement) {
       li.classList.remove('is-done');
     });
     lanes.forEach((_, id) => lane(id, '- Idle', 'idle'));
+    architect(false);
     archState.textContent = 'Reading your goal';
     arch.classList.add('thinking');
+    tone('');
     say('You asked: add search to the notes app');
   };
 
   const steps: Step[] = [
     [0, reset],
-    [700, () => { archState.textContent = 'Planning the work'; }],
-    [1000, () => plan('t1', 'ready')],
-    [1250, () => plan('t2', 'ready')],
-    [1500, () => plan('t3', 'ready')],
-    [1750, () => plan('t4', 'after')],
-    [2000, () => {
-      archState.textContent = 'Planned 4 small tasks';
+    [700, () => { archState.textContent = 'Writing the spec'; }],
+    [1100, () => plan('t1', 'ready')],
+    [1350, () => plan('t2', 'ready')],
+    [1600, () => plan('t3', 'ready')],
+    [1850, () => plan('t4', 'after')],
+    [2100, () => {
+      archState.textContent = 'Spec and 4 small tasks, each with a check';
       arch.classList.remove('thinking');
-      say('Architect planned 4 tasks. t4 waits until t1 is done');
+      say('Claude Code planned 4 tasks. t4 waits until t1 is done');
     }],
-    [2600, () => {
-      start('codex', 't1', 4200);
-      start('opencode', 't2', 2200, 55);
-      start('ollama', 't3', 3000);
-      say('3 tasks started at once, each in its own Git clone');
+    [2800, () => {
+      start('route', 't1', 4200);
+      start('tier', 't2', 2200, 55);
+      start('local', 't3', 3000);
+      say('3 OpenCode workers start at once, each in its own Git clone');
     }],
-    [4800, () => {
-      lane('opencode', '! Limit reached', 'paused');
+    [5000, () => {
+      lane('tier', '! Limit reached', 'paused');
       plan('t2', 'wait');
       chip('t2')?.classList.add('stalled');
-      say('OpenCode reached its usage limit, so DevWeft pauses it');
+      tone('warn');
+      say('The free tier hit its limit. DevWeft pauses it until the reset');
     }],
-    [5600, () => { finish('ollama', 't3'); say('t3 is done and waits for your review'); }],
-    [6200, () => {
+    [5800, () => { finish('local', 't3'); tone(''); say('t3 is done and waits for review'); }],
+    [6400, () => {
       chip('t2')?.classList.remove('stalled');
-      move('t2', 'ollama', 3000);
-      say('t2 tries again on Ollama, the next model on its list');
+      move('t2', 'local', 3000);
+      say('t2 moves to the next model in the coder chain. No retry used');
     }],
-    [6800, () => { finish('codex', 't1'); plan('t4', 'ready'); say('t1 is done, so t4 is ready to start'); }],
-    [7300, () => start('codex', 't4', 2800)],
-    [7700, () => { approve('t3'); say('You approved t3'); }],
-    [8500, () => { approve('t1'); say('You approved t1'); }],
-    [9200, () => finish('ollama', 't2')],
-    [10100, () => { finish('codex', 't4'); say('All work is done. 2 tasks wait for your review'); }],
-    [10900, () => { approve('t2'); say('You approved t2'); }],
-    [11700, () => {
+    [7000, () => { finish('route', 't1'); plan('t4', 'ready'); say('t1 is done, so t4 can start'); }],
+    [7500, () => start('route', 't4', 3000)],
+    [8100, () => {
+      architect(true);
+      archState.textContent = 'Codex leads until the reset';
+      tone('warn');
+      say('Claude Code hit its session limit. Codex, the backup, takes over');
+    }],
+    [8900, () => { approve('t3'); tone(''); say('You approved t3'); }],
+    [9600, () => { approve('t1'); say('You approved t1'); }],
+    [10300, () => finish('local', 't2')],
+    [10900, () => { lane('tier', '- Idle', 'idle'); tone('ok'); say('The free tier reset. It is back in the chain'); }],
+    [11500, () => { finish('route', 't4'); tone(''); say('All work is done. 2 tasks wait for your review'); }],
+    [12200, () => { approve('t2'); say('You approved t2'); }],
+    [12900, () => {
+      architect(false);
+      archState.textContent = 'Back on the primary';
+      tone('ok');
+      say('Claude Code is back after its reset and takes the role back');
+    }],
+    [13700, () => {
       approve('t4');
-      archState.textContent = 'All 4 tasks verified';
+      archState.textContent = '4 tasks verified';
+      tone('ok');
       say('All 4 tasks verified after your review');
     }],
   ];

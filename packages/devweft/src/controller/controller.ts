@@ -108,7 +108,9 @@ function ownerFor(candidate: Candidate): string {
  */
 export function createController(store: Store, options: ControllerOptions = {}): Controller {
   const now = options.now ?? Date.now;
-  const candidates: readonly Candidate[] = options.candidates ?? [];
+  const candidatesOption = options.candidates ?? [];
+  const currentCandidates = (): readonly Candidate[] =>
+    typeof candidatesOption === 'function' ? candidatesOption() : candidatesOption;
   const projects = new Map<string, ProjectSettings>((options.projects ?? []).map((p) => [p.id, p]));
   const policy: SpendPolicy = options.policy ?? { spend: 'free-only', approvedUnknown: new Set<string>() };
   const leaseTtlMs = options.leaseTtlMs ?? DEFAULT_TTL_MS;
@@ -1531,7 +1533,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
   }
 
   /**
-   * The provider that failed/limited this task's last attempt, derived from
+   * The candidate owner (provider/model/account) that failed/limited this task's last attempt, derived from
    * store evidence (D5). Evidence, newest first:
    *  1. the latest crash/limit/sandbox exit transition (`worker-loss`,
    *     `limit-pause`, `sandbox-unavailable`) — clean-exit-without-report
@@ -1545,13 +1547,12 @@ export function createController(store: Store, options: ControllerOptions = {}):
    * attempt-exit evidence) or checkpointed resume, where the full
    * eligible pass applies unchanged.
    */
-  function failedProviderFor(row: TaskRow): string | null {
+  function failedOwnerFor(row: TaskRow): string | null {
     if ((row.attempt ?? 0) <= 0) return null;
     const events = store.listEvents({ projectId: row.projectId });
-    const providerOf = (owner: string): string | null => owner.split('/')[0] ?? null;
 
     // 1 + 2: track the latest exit evidence and the latest lease grant.
-    let lastExitProvider: string | null = null;
+    let lastExitOwner: string | null = null;
     let lastLeaseOwner: string | null = null;
     let lastExitAt = -1;
     let lastLeaseAt = -1;
@@ -1571,7 +1572,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
         // expiry / checkpoint-release transitions are not attempt failures
         // either (no worker ever reported an outcome).
         (p.reason === 'worker-loss' || p.reason === 'limit-pause' || p.reason === 'sandbox-unavailable')) {
-        lastExitProvider = lastLeaseOwner ? providerOf(lastLeaseOwner) : null;
+        lastExitOwner = lastLeaseOwner;
         lastExitAt = e.id;
       } else if (e.kind === 'attempt-exited') {
         // Dispatcher-recorded exits: only crash/limit/sandbox outcomes
@@ -1581,17 +1582,17 @@ export function createController(store: Store, options: ControllerOptions = {}):
         const exitReason = typeof p.reason === 'string' ? p.reason : '';
         if (typeof p.owner === 'string' && p.owner !== '' &&
           (exitReason === 'crashed' || exitReason === 'limit' || exitReason === 'sandbox-unavailable' || exitReason === 'worker-loss')) {
-          lastExitProvider = providerOf(p.owner);
+          lastExitOwner = p.owner;
           lastExitAt = e.id;
         }
       }
     }
-    if (lastExitProvider !== null && lastExitAt > 0) return lastExitProvider;
+    if (lastExitOwner !== null && lastExitAt > 0) return lastExitOwner;
     // Fallback: the latest lease grant counts only when an exit transition
     // follows it without a newer lease — i.e. the last attempt's provider.
     // A bare lease grant with no exit evidence (first attempt, expiry
     // sweep, checkpoint resume) keeps today's full eligible pass (D5).
-    if (lastLeaseOwner && lastExitAt > lastLeaseAt) return providerOf(lastLeaseOwner);
+    if (lastLeaseOwner && lastExitAt > lastLeaseAt) return lastLeaseOwner;
     return null;
   }
 
@@ -1672,10 +1673,18 @@ export function createController(store: Store, options: ControllerOptions = {}):
     // Recovery leasing (D5): after a failed/limited attempt, only eligible
     // different-provider candidates apply (ADR-021). First attempts and
     // checkpointed resumes keep today's full eligible pass.
-    const failedProvider = failedProviderFor(row);
-    const pool: readonly Candidate[] = failedProvider
+    const candidates = currentCandidates();
+    const failedOwner = failedOwnerFor(row);
+    const failedProvider = failedOwner === null ? null : (failedOwner.split('/')[0] ?? null);
+    let pool: readonly Candidate[] = failedProvider
       ? recoveryCandidates({ provider: failedProvider }, candidates, ctx)
       : candidates;
+    // Pause expiry resumes leasing (controller-recovery): with no
+    // different-provider candidate, the failed account itself is eligible
+    // again once its recorded pause has passed — never another account.
+    if (failedProvider && pool.length === 0) {
+      pool = candidates.filter((c) => ownerFor(c) === failedOwner && c.account?.pausedUntil !== undefined);
+    }
     let firstReasons: string[] = [];
     let chosen: Candidate | null = null;
     for (const candidate of pool) {

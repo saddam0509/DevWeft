@@ -25,7 +25,7 @@ export function freeToolEntry() {
 
 export function harness(options: {
   now?: number;
-  candidates?: Candidate[];
+  candidates?: ControllerOptions['candidates'];
   projects?: NonNullable<Parameters<typeof createController>[1]>['projects'];
   maxConcurrentGlobal?: number;
   maxConcurrentPerProject?: number;

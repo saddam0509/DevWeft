@@ -512,6 +512,11 @@ interface LiveAttempt {
    */
   stopSignalRecorded?: boolean;
   /**
+   * runtime-limit-pause-respected: the stop paused at least one account until
+   * a named reset, so this attempt's exit is a limit pause (no retry consumed).
+   */
+  limitPaused?: boolean;
+  /**
    * parallel-worker-guard: one `worker-needs-input` event per attempt when the
    * worker asks a real question. A provider limit is never this state.
    */
@@ -1242,6 +1247,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
             pausedUntil,
             resetSource: `runner-output:${signal.kind}`,
           });
+          rec.limitPaused = true;
         } catch { /* the account vanished; the event below still records the stop */ }
       }
       try {
@@ -1315,11 +1321,16 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         const reported = await handle.taskComplete.catch(() => false);
         // The stop may have landed while awaiting the report; re-check.
         if (rec.ownerStopped) return;
+        // A stopped agent that exits on its own after pausing an account is a
+        // limit pause, not worker loss: the retry budget is untouched.
+        const reason = rec.limitPaused === true && (exit.reason === 'completed' || exit.reason === 'crashed')
+          ? 'limit'
+          : exit.reason as ExecutionExitReason;
         controller.applyAttemptExit({
           taskId,
           owner: lease.owner,
           token: lease.token,
-          reason: exit.reason as ExecutionExitReason,
+          reason,
           ...(exit.stopReason !== undefined ? { stopReason: exit.stopReason as StopReason } : {}),
           reported,
         });
@@ -1999,7 +2010,8 @@ function controllerOptionsFor(config: Config, projects: ProjectSettings[], candi
  * Until the candidate pipeline rebuild (task 1) lands, the handler's
  * current candidates are the pool; at integration this function is
  * repointed at the pipeline's architect-role candidates and nothing else
- * in the wiring changes. A candidate without an account id keeps its
+ * in the wiring changes. The worker scheduler reads its pool through this
+ * join too (runtime-limit-pause-respected). A candidate without an account id keeps its
  * embedded account state; an absent stored account yields no account
  * reason (per `eligible()`), never an invented sign-in.
  */
@@ -2390,9 +2402,12 @@ export class ServeHandler implements TaskCommandHandler {
       });
       return { workers: rec.workers, reasons: rec.reasons };
     };
+    const scheduled = this.schedulerCandidates(candidates);
     return createController(this.store, {
       policy,
-      candidates: this.schedulerCandidates(candidates),
+      // Live account state per lease attempt: a limit pause recorded at run
+      // time (provider-stop-detected) must block the paused account at once.
+      candidates: () => architectCandidates(this.store, scheduled),
       // R-U03b: project roots for specsync (change metadata + checkbox
       // sync read/write the registered repository tree). The store row
       // is the controller's fallback; this map is a startup snapshot of

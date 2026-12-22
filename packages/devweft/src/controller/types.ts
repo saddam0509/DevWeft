@@ -93,8 +93,12 @@ export interface ProjectSettings {
 export interface ControllerOptions {
   /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
   now?: (() => number) | undefined;
-  /** Injected candidate list evaluated by `eligible()`; order is the pick order. */
-  candidates?: readonly Candidate[] | undefined;
+  /**
+   * Injected candidate list evaluated by `eligible()`; order is the pick order.
+   * An accessor is read on every lease attempt, so live account state (a
+   * limit pause recorded while a task runs) reaches eligibility.
+   */
+  candidates?: (readonly Candidate[] | (() => readonly Candidate[])) | undefined;
   /** Known projects and their settings. Unlisted projects get default (no-consent) settings. */
   projects?: readonly ProjectSettings[] | undefined;
   /** Spend policy for eligibility. Default free-only with no unknown-price approvals. */

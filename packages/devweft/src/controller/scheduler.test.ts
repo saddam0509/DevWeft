@@ -314,6 +314,36 @@ test('recovery: limit-paused task with only same-provider accounts stays ready a
   } finally { h.cleanup(); }
 });
 
+// runtime-limit-pause-respected: a pause recorded while the task runs must
+// reach the scheduler (live candidates accessor), and a single-provider task
+// resumes on the paused account once its reset passes.
+test('runtime limit pause: live candidates see a pause recorded after the lease; resumes on the same account after the reset', () => {
+  const reset = 1_700_000_000_000 + 3_600_000;
+  let pausedUntil: number | undefined;
+  const live = () => [freeWorkerCandidate({
+    provider: 'prov-p', model: 'm1',
+    account: { id: 'acct-p', signedIn: true, ...(pausedUntil !== undefined ? { pausedUntil } : {}) },
+  })];
+  const h = harness({ candidates: live, maxAttempts: 3 });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    h.controller.tick();
+    const first = h.store.currentLease('t1');
+    assert.ok(first);
+    h.controller.markRunning('t1', first.owner, first.token);
+    pausedUntil = reset; // the run-time stop pauses the account
+    h.controller.applyAttemptExit({ taskId: 't1', owner: first.owner, token: first.token, reason: 'limit', reported: false });
+    assert.equal(h.store.getTask('t1')?.status, 'ready', 'limit pause consumes no retry');
+    h.controller.tick();
+    h.controller.tick();
+    assert.equal(h.store.currentLease('t1'), null, 'no relaunch on the paused account before the reset');
+    h.setNow(reset + 1);
+    const r = h.controller.tick();
+    assert.deepEqual(r.leased, ['t1'], 'resumes once pausedUntil passes');
+    assert.equal(h.store.currentLease('t1')?.owner, 'prov-p/m1/acct-p', 'same account, never another');
+  } finally { h.cleanup(); }
+});
+
 test('leader failure isolation: a throwing leadership reconcile still leases ready work (task 5.2)', () => {
   const h = harness({ candidates: [freeWorkerCandidate()] });
   try {

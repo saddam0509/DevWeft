@@ -73,10 +73,11 @@ writeFileSync(join(roots.config, 'config.json'), JSON.stringify({
   } finally { store.close(); }
 }
 
-const builtPack = buildApartmentFixturePack().packDir;
+const { packDir: builtPack } = buildApartmentFixturePack();
 const packsParent = join(HOME, 'missions');
 mkdirSync(packsParent, { recursive: true });
 cpSync(builtPack, join(packsParent, MISSION), { recursive: true });
+rmSync(dirname(builtPack), { recursive: true, force: true });
 
 const uiDistDir = join(REPO, 'packages/web/dist');
 if (!existsSync(join(uiDistDir, 'index.html'))) {

@@ -1,0 +1,72 @@
+// DevWeft website: Astro + Starlight, static output.
+// SITE_URL and BASE_PATH let one source build for any free host:
+//   GitHub Pages project site: SITE_URL=https://<user>.github.io BASE_PATH=/DevWeft
+//   Cloudflare Pages or a custom domain: SITE_URL=https://<domain> BASE_PATH=/
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+const site = process.env.SITE_URL ?? 'https://saddam0509.github.io';
+const base = process.env.BASE_PATH ?? '/DevWeft';
+const repo = 'https://github.com/saddam0509/DevWeft';
+
+export default defineConfig({
+  site,
+  base,
+  trailingSlash: 'always',
+  integrations: [
+    starlight({
+      title: 'DevWeft',
+      description:
+        'Run several AI coding agents as one team on your own computer. Free models first, every change reviewed, nothing merged without you.',
+      logo: {
+        dark: './src/assets/lockup-on-dark.svg',
+        light: './src/assets/lockup-on-light.svg',
+        replacesTitle: true,
+      },
+      favicon: '/favicon.svg',
+      social: [{ icon: 'github', label: 'DevWeft on GitHub', href: repo }],
+      editLink: { baseUrl: `${repo}/edit/main/site/` },
+      lastUpdated: false,
+      customCss: ['./src/styles/brand.css'],
+      components: {
+        Header: './src/components/DocsHeader.astro',
+        Footer: './src/components/DocsFooter.astro',
+      },
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: `${site}${base.replace(/\/$/, '')}/app-icon-512.png` } },
+        { tag: 'meta', attrs: { name: 'theme-color', content: '#090E1C' } },
+      ],
+      sidebar: [
+        {
+          label: 'Start here',
+          items: [
+            { label: 'What is DevWeft?', slug: 'docs' },
+            { label: 'Install', slug: 'docs/install' },
+            { label: 'Your first 10 minutes', slug: 'docs/first-10-minutes' },
+            { label: 'Run a real agent', slug: 'docs/first-real-agent' },
+          ],
+        },
+        {
+          label: 'Understand it',
+          items: [
+            { label: 'How it works', slug: 'docs/how-it-works' },
+            { label: 'Roles, models and fallback', slug: 'docs/roles-and-fallback' },
+            { label: 'Safety and spending', slug: 'docs/safety' },
+            { label: 'Web UI and terminal UI', slug: 'docs/interfaces' },
+            { label: 'Learn missions', slug: 'docs/learn' },
+          ],
+        },
+        {
+          label: 'Reference',
+          items: [
+            { label: 'Command cheat sheet', slug: 'docs/commands' },
+            { label: 'Status and known limits', slug: 'docs/status' },
+            { label: 'FAQ', slug: 'docs/faq' },
+            { label: 'Contribute', slug: 'docs/contribute' },
+            { label: 'Credits and licences', slug: 'docs/credits' },
+          ],
+        },
+      ],
+    }),
+  ],
+});

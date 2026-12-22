@@ -10,13 +10,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 \"packages/devweft/src/**/*.test.ts\" && npm run test --workspace=@devweft/web && npm run test --workspace=@devweft/website && node --test --test-concurrency=1 \"scripts/*.test.ts\"",
+    "test": "node --test --test-concurrency=1 \"packages/devweft/src/**/*.test.ts\" && npm run test --workspace=@devweft/web && node --test --test-concurrency=1 \"scripts/*.test.ts\"",
     "check": "node scripts/check-boundaries.ts && npm test",
     "web:build": "npm run build --workspace=@devweft/web",
     "web:size": "node scripts/web-bundle-size.ts",
     "web:test": "npm run test --workspace=@devweft/web",
-    "website:build": "npm run build --workspace=@devweft/website",
-    "website:test": "npm run test --workspace=@devweft/website",
+    "website:build": "npm run build --prefix site",
+    "website:test": "npm run check --prefix site",
     "typecheck": "node scripts/typecheck.ts",
     "lint": "oxlint --deny-warnings packages/*/src scripts",
     "release:check": "node scripts/release.ts check",

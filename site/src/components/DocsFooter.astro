@@ -1,0 +1,24 @@
+---
+// Starlight footer: edit link and pagination, then the site footer links.
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { footerColumns, href } from '../data/site';
+const year = new Date().getFullYear();
+---
+
+<Default />
+<div class="dw-docs-footer">
+  <nav aria-label="Footer">
+    {footerColumns.flatMap((c) => c.links).map((l) => (
+      <a href={'url' in l ? l.url : href(l.path)}>{l.label}</a>
+    ))}
+  </nav>
+  <p>© {year} DevWeft contributors · Apache-2.0 · No cookies, no tracking.</p>
+</div>
+
+<style>
+  .dw-docs-footer { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--sl-color-gray-5); font-size: var(--sl-text-sm); }
+  .dw-docs-footer nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  .dw-docs-footer a { color: var(--sl-color-gray-2); text-decoration: none; }
+  .dw-docs-footer a:hover { color: var(--sl-color-white); text-decoration: underline; }
+  .dw-docs-footer p { color: var(--sl-color-gray-3); margin-top: 1rem; }
+</style>

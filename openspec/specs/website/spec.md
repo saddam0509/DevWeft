@@ -64,7 +64,7 @@ The landing page and every explainer route SHALL make only claims consistent wit
 
 #### Scenario: CTAs resolve from a dist-only hosted build
 
-- **WHEN** the production website build output (`packages/website/dist/`) is served alone — without the repository checkout, local Markdown files, or repo-relative asset paths — and either CTA href is resolved
+- **WHEN** the production website build output (`site/dist/`) is served alone — without the repository checkout, local Markdown files, or repo-relative asset paths — and either CTA href is resolved
 - **THEN** the Get started CTA resolves to its public in-repository documentation URL on `github.com` and does not resolve to a same-origin 404 path such as `/README.md` or `/docs/operations/FIRST-10-MINUTES.md`
 
 #### Scenario: Relative or non-repo CTA hrefs are rejected
@@ -164,7 +164,7 @@ The marketing site SHALL expose distinct navigable routes (or equivalent hash ro
 
 #### Scenario: Navigation reaches each explainer without leaving the marketing origin
 
-- **WHEN** a visitor activates each primary nav link from the built site served alone from `packages/website/dist/`
+- **WHEN** a visitor activates each primary nav link from the built site served alone from `site/dist/`
 - **THEN** each link resolves inside the marketing origin (path or hash) and does not 404
 
 #### Scenario: Unverified capability claims are rejected
@@ -178,7 +178,7 @@ The marketing package SHALL ship a `DESIGN.md` that locks the shared brand desig
 
 #### Scenario: DESIGN.md documents the locked tokens
 
-- **WHEN** `packages/website/docs/DESIGN.md` is read
+- **WHEN** `site/README.md` is read
 - **THEN** it lists the brand primitive hex values, dark/light background, surface, ink, muted and accent values, display/body/mono font stacks with approved fallbacks, radius and spacing steps, and an explicit ban on third-party font CDNs and analytics — and no longer bans violet brand accents
 
 #### Scenario: No third-party font or analytics network calls in source
@@ -301,7 +301,7 @@ The production marketing SPA SHALL NOT render a PlaceholderPage (or equivalent �
 
 #### Scenario: Every DESIGN.md hash route resolves to a real page
 
-- **WHEN** each hash listed in `packages/website/docs/DESIGN.md` is activated in the built SPA
+- **WHEN** each route listed in `site/README.md` is activated in the built site
 - **THEN** the document shows that route’s dedicated page content and does not show a generic placeholder panel labelled as unfinished scaffolding
 
 #### Scenario: Placeholder module is absent from the package

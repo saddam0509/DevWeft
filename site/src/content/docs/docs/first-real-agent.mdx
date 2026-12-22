@@ -1,0 +1,109 @@
+---
+title: Run a real agent
+description: Let one agent you have checked is free pick up a small task, then review its work yourself.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+This is the step where a real AI model writes code. Do it on the scratch repository from [your first 10 minutes](../first-10-minutes/), not on a project you care about.
+
+<Aside type="caution" title="Only use a model you have checked is free">
+DevWeft starts no model unless you have told it, with evidence, what the model costs. If you say a model costs nothing, it will believe you. Check the price on the provider's own page first, and remember that free tiers and quotas change.
+</Aside>
+
+## Before you start
+
+- DevWeft is built and `devweft serve` runs, as in [Install](../install/).
+- You have one agent CLI working on its own, for example [OpenCode](https://opencode.ai) signed in to a free model or a local model server. DevWeft uses the agent's own sign-in; it never asks for your password.
+- You know the model's id as your agent names it. The examples below use `provider/model`; put your own in its place.
+
+<Steps>
+
+1. **Allow the model**
+
+   ```bash
+   devweft config set allowedRunners '["provider/model"]'
+   devweft config get allowedRunners
+   ```
+
+   This alone does nothing yet. A model also needs a price record.
+
+2. **Record what it costs and why you believe it**
+
+   With `devweft serve` running:
+
+   ```bash
+   devweft overlay add provider/model --access free-tier \
+     --cost-input 0 --cost-output 0 --context 32000 --tools \
+     --trains-on-prompts unknown \
+     --evidence "Provider pricing page checked on 2026-12-22: model listed as free"
+   ```
+
+   DevWeft asks you to confirm that you reviewed the evidence. `--access` is one of `local`, `api-key`, `free-tier` or `subscription-cli`. Leave the cost out and the price stays unknown, and unknown counts as paid.
+
+3. **Check the setup**
+
+   ```bash
+   devweft doctor
+   ```
+
+   Look for your entry in the overlay section, and for the sandbox level. On Linux, `L1` should list the agent's paths.
+
+4. **Restart the controller and plan a small task**
+
+   Stop `devweft serve` with Ctrl-C and start it again, then:
+
+   ```bash
+   devweft task plan --project demo --id t2 --change demo \
+     --objective "Add a CONTRIBUTING.md with one paragraph" \
+     --acceptance "CONTRIBUTING.md exists and explains how to open an issue"
+   devweft logs --events -f          # the task's states
+   devweft logs --task t2 -f         # what the agent prints
+   ```
+
+5. **Watch it work**
+
+   The task moves `ready → leased → running`. The agent runs inside the sandbox, works in its own copy of the repository on its own branch, commits, and reports back. The task then stops at `awaiting-review`. If the agent exits without reporting, DevWeft tries again, at most three attempts in all, and then marks the task `failed` and tells you.
+
+6. **Review and merge it yourself**
+
+   ```bash
+   devweft task review t2        # record your review
+   devweft task checkout t2      # shows where to look at the branch
+   ```
+
+   Look at the diff in the web UI or with Git. If you like it, merge the branch into `main` with your own Git commands. DevWeft never merges into a protected branch for you: `devweft task approve-merge` always refuses on purpose.
+
+</Steps>
+
+## If the task just waits
+
+A task that stays `ready` and never launches almost always means the model isn't eligible yet. Check, in order:
+
+1. `devweft config get allowedRunners` names the exact model id.
+2. `devweft doctor` shows your overlay entry with a cost of zero.
+3. You restarted `devweft serve` after the changes.
+
+DevWeft is an early preview, so if all three look right and the task still waits, please [open an issue](https://github.com/saddam0509/DevWeft/issues) with the output of `devweft doctor --bundle`.
+
+
+## Use a free gateway you already run
+
+If you route models through a gateway such as OmniRoute, Magpie, free-llm-api, DSH or new-api, DevWeft can use it. `devweft setup detect` finds OmniRoute, Magpie, Ollama and LM Studio on their usual ports and in your OpenCode config. Any other gateway with an OpenAI-compatible endpoint can be added by hand. With `devweft serve` running:
+
+```bash
+devweft providers add my-gateway --kind custom --base-url http://127.0.0.1:8080/v1
+devweft providers test my-gateway      # one list-models call, reports ok or failed
+devweft providers list
+```
+
+Use `--kind local` for a server on your own computer, such as LM Studio on `http://127.0.0.1:1234/v1`. If the gateway needs a key, store it first with `devweft key add` and pass its name with `--key`; DevWeft never takes a key on the command line.
+
+Two things to know:
+
+- Workers reach models through OpenCode, so the gateway must also be set up as a provider in OpenCode's own config.
+- Adding a gateway doesn't make its models free. Each model still needs its price record (step 2 above), and an unknown price counts as paid.
+
+## Next
+
+Learn [how DevWeft works](../how-it-works/) and [what keeps your code safe](../safety/).

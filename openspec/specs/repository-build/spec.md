@@ -6,7 +6,7 @@ How the repository builds, tests and enforces module boundaries: tests run on No
 ## Requirements
 
 ### Requirement: Core tests run on Node 24 with no installed packages
-The repository SHALL run the `packages/devweft` core unit tests (`packages/devweft/src/**/*.test.ts`, plus `scripts/*.test.ts`) with no package installation step on Node 24 or later, by running TypeScript sources directly with `node --test`; workspace package tests (`packages/web`, `packages/website`, Ink/React surfaces in `packages/devweft`) SHALL require `npm ci` first. (ADR-016; ADR-029; ADR-039; DW-022)
+The repository SHALL run the `packages/devweft` core unit tests (`packages/devweft/src/**/*.test.ts`, plus `scripts/*.test.ts`) with no package installation step on Node 24 or later, by running TypeScript sources directly with `node --test`; workspace package tests (`packages/web`, `site/`, Ink/React surfaces in `packages/devweft`) SHALL require `npm ci` first. (ADR-016; ADR-029; ADR-039; DW-022)
 
 #### Scenario: Fresh clone runs the tests
 - **WHEN** a contributor runs a `packages/devweft` core unit test directly with `node --test` in a fresh clone on Node 24 without `npm install`

@@ -1,0 +1,65 @@
+---
+title: Web and terminal UI
+description: Control Center in your browser and Mission Control in your terminal.
+---
+
+import { Image } from 'astro:assets';
+import tasks from '../../../assets/tasks.png';
+import detail from '../../../assets/task-detail.png';
+import tui from '../../../assets/mission-control.png';
+
+DevWeft has three ways in, and they all talk to the same controller: the command line (`devweft …`), a web UI called **Control Center**, and a terminal UI called **Mission Control**. Use whichever suits you; you can switch at any time.
+
+## Control Center (web)
+
+```bash
+devweft start          # starts the controller if needed and opens the browser
+devweft ui             # a fresh one-time sign-in link, if you need another
+```
+
+The web UI listens only on your own machine. Each link works once.
+
+The first page, **Overview**, counts verified tasks, running agents, work ready for your review, and blocked tasks; each count opens the matching list. The sidebar groups the rest: projects, tasks and reviews, agents, providers, knowledge, activity and settings. On a phone, a bar along the bottom holds the main pages.
+
+<figure class="dw-shot">
+  <Image src={tasks} alt="Control Center Tasks page listing demo tasks with their state and attempt count" widths={[640, 1280, 1900]} />
+  <figcaption>Tasks update live as agents work. Screenshots come from a demo project with sample tasks.</figcaption>
+</figure>
+
+Open a task to see its timeline, the diff, the evidence the agent left and the raw record.
+
+<figure class="dw-shot">
+  <Image src={detail} alt="A task open beside the list: its state Awaiting review, timeline, acceptance criteria, the controller's log and a box to steer the agent" widths={[640, 1280, 1920]} />
+</figure>
+
+**Settings → Setup** runs the setup wizard, which finds the agent CLIs, gateways and local model servers already on your machine.
+
+## Mission Control (terminal)
+
+```bash
+devweft tui --project demo     # or: devweft start --tui
+```
+
+<figure class="dw-shot">
+  <Image src={tui} alt="Mission Control at 160 by 44 on a demo home: counts across the top, the project tree on the left, the architect session, worker history and reviews in the middle, and providers and resources on the right" widths={[640, 1280, 1964]} />
+  <figcaption>Mission Control on a demo home with sample tasks, at 160 columns.</figcaption>
+</figure>
+
+The top row counts running, in review, waiting and failed tasks, what was integrated today and the first-pass review rate. Below it, the project tree sits on the left, the selected session with worker history and the tasks that need you in the middle, and providers, machine resources and runs on the right. At 120 to 159 columns the right pane hides behind `T`; below 120 columns you get one pane at a time.
+
+| Key | What it does |
+|---|---|
+| `?` | Show every key |
+| `1` to `7` | Overview, Tasks, Agents, Providers, Review, Specs, Files |
+| `Tab` / `Shift-Tab` | Move between panes |
+| `↑` `↓` or `k` `j` | Move the selection |
+| `Enter` | Focus a session and steer it |
+| `/` | Search tasks, specs, files and agents |
+| `f` | Filter |
+| `:` or `Ctrl-K` | Commands and the palette |
+| `n` | New task |
+| `r` | Review the selected task |
+| `t` | Change theme |
+| `q` | Quit |
+
+Actions such as approve, review and integrate ask you to confirm in two steps. Piped into another program (`devweft tui | cat`), Mission Control prints plain lines and exits instead of drawing the live view.

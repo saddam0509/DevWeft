@@ -2343,6 +2343,9 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
                 findings.append({"key": f"worker-waiting:{owner}", "kind": "worker-waiting", "task": t["id"], "session": owner,
                                  "text": f"worker {name} has waited for input for {int(waited / 60)} min while holding {tag}."})
         elif st in REST_STATES:
+            pw = (state.get("provider_wait") or {}).get(owner)
+            if pw and not pw.get("expired"):
+                continue  # provider error on screen: provider_error_waits() nudges it
             rested = persist(f"rest:{owner}")
             if rested >= cfg["stall_s"]:
                 findings.append({"key": f"worker-idle-holding:{owner}", "kind": "worker-idle-holding", "task": t["id"], "session": owner,
@@ -2683,6 +2686,10 @@ def dispatch_decision(snapshot: dict, tasks: list[dict], entries: list[dict], st
         if tstate == "in_progress" and est == "launched":
             holder = task.get("owner")
             hs = sessions.get(holder) if holder else None
+            pw = (state.get("provider_wait") or {}).get(holder) if holder else None
+            if pw and not pw.get("expired"):
+                defer(impl, f"claim holder {holder} hit a provider error: nudged, not revived")
+                continue
             if holder and _dispatch_ended(hs):
                 ended_at = _dispatch_session_ended_since(state, holder, now)
                 if ended_at is None:
@@ -2930,12 +2937,15 @@ def provider_error_waits(sessions: list[dict], tasks: list[dict], state: dict, n
     waits = state.setdefault("provider_wait", {})
     owners = {t.get("owner") for t in tasks if t.get("state") == "in_progress"
               and t.get("owner") and not t.get("title", "").startswith("REVIEW")}
+    # errored, or finished/idle after the failover plugin switched model but the
+    # re-queued prompt never ran (seen after a failed compaction, 2026-12-22)
     errored = {s["id"] for s in sessions if s.get("id") in owners
-               and s.get("status") == "errored" and s.get("running")}
+               and s.get("status") in ("errored", "finished", "idle") and s.get("running")}
     for sid in list(waits):
         if sid not in errored:
             waits.pop(sid)  # recovered (or gone): the episode ends
     done: list[tuple] = []
+    status = {s["id"]: s.get("status") for s in sessions}
     for sid in sorted(errored):
         rec = waits.get(sid)
         if rec and now - rec["since"] >= PROVIDER_WAIT_MAX_S:
@@ -2944,7 +2954,9 @@ def provider_error_waits(sessions: list[dict], tasks: list[dict], state: dict, n
                 log("provider-wait-expired", session=sid, waited_s=int(now - rec["since"]))
             continue
         screen = am_read_screen(sid) or ""
-        tail = "\n".join(screen.splitlines()[-30:])
+        # a finished/idle holder counts only if the error is its last output (else it is a real finish)
+        depth = 30 if status.get(sid) == "errored" else 12
+        tail = "\n".join(screen.splitlines()[-depth:])
         if not PROVIDER_ERROR_RE.search(tail):
             waits.pop(sid, None)
             continue

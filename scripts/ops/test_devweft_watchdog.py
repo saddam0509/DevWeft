@@ -203,6 +203,13 @@ class Supervision(unittest.TestCase):
         r, _ = assess(s, [LEASE, task("T1", "w1")], st)
         self.assertIn("worker-failed", kinds(r))
 
+    def test_provider_wait_suppresses_idle_holding(self):
+        s = [sess("arch", tool="claude"), sess("w1", "finished")]
+        st = {"provider_wait": {"w1": {"since": 0.0, "last_nudge": 0.0, "nudges": 1}}}
+        r, st = assess(s, [LEASE, task("T1", "w1")], st, now=0)
+        r, _ = assess(s, [LEASE, task("T1", "w1")], st, now=1301)
+        self.assertNotIn("worker-idle-holding", kinds(r))
+
     def test_waiting_and_idle_thresholds(self):
         for status, kind in (("waiting", "worker-waiting"), ("finished", "worker-idle-holding"), ("idle", "worker-idle-holding")):
             r, st = assess([sess("arch", tool="claude"), sess("w1", status)], [LEASE, task("T1", "w1")], now=1000)
@@ -6258,6 +6265,20 @@ class ProviderErrorWaits(unittest.TestCase):
         st = {"provider_wait": {"w2": {"since": 1.0, "last_nudge": 1.0, "nudges": 1}}}
         w.provider_error_waits([sess("w1", "errored", running=True), sess("w2", "working", running=True)],
                                [task("T1", "w1"), task("T2", "w2")], st, 1000.0, send=True)
+        self.assertEqual(st["provider_wait"], {})
+        self.assertEqual(self._sent(), [])
+
+    def test_finished_holder_with_provider_error_is_nudged(self):
+        (self.fx / "screen-w1.txt").write_text("Error: [413]: Request too large\nSwitched model to FreeLLMAPI Auto Router\n")
+        st = {}
+        w.provider_error_waits([sess("w1", "finished", running=True)], [task("T1", "w1")], st, 1000.0, send=True)
+        self.assertIn("w1", st["provider_wait"])
+        self.assertEqual(len(self._sent()), 1)
+
+    def test_finished_holder_with_old_provider_error_is_a_real_finish(self):
+        (self.fx / "screen-w1.txt").write_text("Error: [413]: Request too large\n" + "report line\n" * 20)
+        st = {}
+        w.provider_error_waits([sess("w1", "finished", running=True)], [task("T1", "w1")], st, 1000.0, send=True)
         self.assertEqual(st["provider_wait"], {})
         self.assertEqual(self._sent(), [])
 

@@ -22,7 +22,9 @@ npm run check   # builds the site, then checks every internal link and anchor
 
 | Path | What it is |
 |---|---|
-| `src/content/docs/index.mdx` | The home page |
+| `src/pages/index.astro` | The home page (layout in `src/layouts/Landing.astro`, styles in `src/styles/site.css` and `home.css`, scripts in `src/scripts/`) |
+| `src/components/TeamBoard.astro` | The hero illustration of a team at work |
+| `src/data/setups.ts` | The starter setups, kept in step with `packages/devweft/recipes/*.json` |
 | `src/content/docs/docs/*.md(x)` | The docs pages |
 | `astro.config.mjs` | Site title, sidebar, links |
 | `src/styles/brand.css` | Brand colours and fonts (from `brand.tokens.json`) |

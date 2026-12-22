@@ -192,7 +192,7 @@ The task stays `ready` until a runner is eligible: add one to `allowedRunners` w
 
 **First 10 minutes:** [docs/operations/FIRST-10-MINUTES.md](docs/operations/FIRST-10-MINUTES.md) walks a fresh clone from a scratch `DEVWEFT_HOME` through `dw serve`, the setup/discovery wizard and one safe fake-runner task — no paid model call needed. Open the web UI with the one-time link from `dw ui`; a reused link shows an expired page, so run `dw ui` again for a fresh one.
 
-![Setup Detect step: detected agent cards with paths, sign-in state and model counts, under the five-step wizard strip](packages/website/public/product/setup-detect-1440-dark.png)
+![Setup Detect step: detected agent cards with paths, sign-in state and model counts, under the five-step wizard strip](site/src/assets/setup-detect.png)
 
 Full walkthrough: [docs/operations/MANUAL-TEST-GUIDE.md](docs/operations/MANUAL-TEST-GUIDE.md).
 Eligibility setup for real agents: [docs/operations/RELEASE-0.1-RUNBOOK.md](docs/operations/RELEASE-0.1-RUNBOOK.md).
@@ -291,7 +291,7 @@ OpenSpec workflow: see [AGENTS.md](AGENTS.md).
 - [Research methodology](docs/research/EVALUATION.md)
 - [Roadmap](ROADMAP.md)
 - [Agent instructions](AGENTS.md)
-- [Website publishing (free static hosts)](packages/website/docs/DEPLOY.md) — owner-operated; the marketing site (`npm run website:build` → `packages/website/dist/`) is not embedded in the SEA binary
+- [Website (free static hosting)](site/README.md) — owner-operated; the marketing site (`npm run website:build` → `site/dist/`) is not embedded in the SEA binary
 
 Licence: Apache-2.0 — see [LICENSE](LICENSE). Third-party notices:
 `THIRD-PARTY-NOTICES.md` (run `dw about --licences` for the shipped list).

@@ -632,7 +632,7 @@ test('inspector resources and runs: gauges, cap line, providers (scenario: Inspe
   assert.match(text, /RESOURCES/);
   assert.match(text, /cpu/);
   assert.match(text, /42%/);
-  assert.match(text, /load 3\.40/);
+  assert.match(text, /load 3\.4\b/);
   assert.match(text, /RUNS/);
   assert.match(text, /free/);
   assert.match(text, /paid/);
@@ -1199,7 +1199,7 @@ test('setDashboard records runs, architects and last update (R-I03)', () => {
     architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }],
     nowMs: 8_000,
   });
-  assert.equal(lastUpdateLabel(s, 10_000), '2s ago');
+  assert.equal(lastUpdateLabel(s, 10_000), 'just now');
   const text = runsRows(s, 10_000).map(rowText).join('\n');
   assert.match(text, /free 4/);
   assert.match(text, /paid 0/);
@@ -1209,7 +1209,7 @@ test('setDashboard records runs, architects and last update (R-I03)', () => {
   // `resets HH:MM · excluded` when no quota figure exists).
   assert.match(insp, /● omniroute signed in/);
   assert.match(insp, /○ x unknown/);
-  assert.match(insp, /LAST UPDATE\n2s ago/);
+  assert.match(insp, /LAST UPDATE\njust now/);
   assert.doesNotMatch(insp, /healthy|active/);
 });
 

@@ -87,7 +87,7 @@ One row per scenario in [SCENARIO-CATALOGUE.md](SCENARIO-CATALOGUE.md). Status: 
 | K05 | not run | | | |
 | L01 | not run | | | |
 | L02 | not run | | | |
-| M01 | blocked | bba47f2 | 2026-12-22 | fresh project `m01` (--create) + task `hello` reaches ready; no eligible candidate (not-listed, no-tool-calls) even after restart; R-V05 E2E passes only without a gateway → R-V11 |
+| M01 | pass (live) | 1048684 | 2026-12-22 | installed build; real OpenCode 2.6.6 on omniroute/coding-free-fallback: `hello` leased → running → awaiting-review; agent committed README.md (29966e0) in the task checkout and reported via task_complete; reviewed pass. Fixed on the way: overlay rescue for a 401 gateway (9fdb765), recipe attestation stamp (8641b35), OpenCode 2.6 range (1048684), explicit review verdict (c04fb9b). Attempt 1 refused by the version gate (expected, counted) |
 | M02 | not run | | | |
 | M03 | not run | | | |
 | M04 | not run | | | |

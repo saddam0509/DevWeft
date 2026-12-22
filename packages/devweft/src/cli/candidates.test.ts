@@ -12,7 +12,7 @@ import type { EligibilityContext, ReviewedOverlayEntry } from '../models/index.t
 import { addAccount, recordSignIn, recordLimitPause, clearLimitPause } from '../accounts/index.ts';
 import type { Gateway, GatewayRouteRequest } from '../gateway/index.ts';
 import type { ListingSource } from '../listing/index.ts';
-import { buildCandidates } from './candidates.ts';
+import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import { ServeHandler } from './serve.ts';
 
 // M2-08a task 1.3: candidate pipeline over an in-memory store with stub
@@ -486,6 +486,10 @@ test('Gateway resolveRoute throws and overlay entry has toolCall=true in allowed
   assert.deepEqual(candidate.entry.cost, { input: 0, output: 0 }, 'entry should have finite cost from overlay entry');
   assert.equal(candidate.entry.tool_call, true, 'entry should have tool_call from overlay entry');
   assert.equal(candidate.gatewayRoute?.eligible, false, 'gateway route should remain ineligible (threw)');
+  // web-ux-pass-1 U13: the Models view verdict is the scheduler's, rescue included.
+  assert.deepEqual(candidateVerdicts(result.candidates, 'free-only', NOW), [
+    { provider: 'omniroute', model: 'my-alias', eligible: true, reasons: [], toolCall: true },
+  ]);
 });
 
 // R-V11 Item 3b: Gateway returns a paid/ineligible member → stays not-listed despite overlay

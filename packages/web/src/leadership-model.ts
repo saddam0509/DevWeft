@@ -8,7 +8,7 @@
 import { statusToneOf } from './status-tone.ts';
 
 /** The honest placeholder for a field the API does not report. */
-export const NOT_REPORTED = '— not reported';
+export const NOT_REPORTED = '—';
 
 /** Plain event label for a stored leadership event kind. */
 export function leadershipEventLabel(event: string): string {

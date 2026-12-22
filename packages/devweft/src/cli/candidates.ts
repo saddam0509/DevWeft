@@ -11,7 +11,7 @@ import type { Config } from '../config/index.ts';
 import type { Gateway } from '../gateway/index.ts';
 import type { ListingResult, ListingSource } from '../listing/index.ts';
 import { accountStateFor } from '../accounts/index.ts';
-import { resolveCandidate, resolveGatewayRoute } from '../models/index.ts';
+import { eligible, resolveCandidate, resolveGatewayRoute } from '../models/index.ts';
 import type { ReviewedOverlayEntry } from '../models/index.ts';
 import type {
   Account,
@@ -512,4 +512,33 @@ export async function buildCandidates(
   const ranked: BuiltCandidate[] = [...rankedEligible, ...ineligible];
 
   return { candidates, ranked, events };
+}
+
+/**
+ * Per-runner verdicts for the Models view (web-ux-pass-1 U13): `eligible()`
+ * over the scheduler's own candidates, so the gateway overlay rescue above
+ * is applied once and only here.
+ */
+export function candidateVerdicts(
+  candidates: readonly Candidate[],
+  spendPolicy: unknown,
+  now: number = Date.now(),
+): Array<{ provider: string; model: string; eligible: boolean; reasons: string[]; toolCall: boolean }> {
+  const ctx: EligibilityContext = {
+    role: 'worker',
+    minContext: 0,
+    now,
+    policy: { spend: spendPolicy === 'budget' ? 'budget' : 'free-only', approvedUnknown: new Set<string>() },
+    project: { trainingConsent: false },
+  };
+  return candidates.map((candidate) => {
+    const verdict = eligible(candidate, ctx);
+    return {
+      provider: candidate.provider,
+      model: candidate.model,
+      eligible: verdict.eligible,
+      reasons: [...verdict.reasons],
+      toolCall: candidate.entry.tool_call === true,
+    };
+  });
 }

@@ -5,6 +5,7 @@
 // renders props only. Every server-supplied string is a React text
 // child (inert), the key field is type=password, and no secret is ever
 // a prop — only the returned last-4 fingerprint.
+import { absoluteTime, relativeTime } from './time.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import {
@@ -310,12 +311,13 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
   return [
     section('agents', 'Agents detected', table(['Agent', 'Version', 'Path', 'Status', 'Models'], agentRows), 'agents'),
     // R-H01 gloss at point of use: what "gateway" means, here.
-    section('gateways', 'Gateways on this machine — services that connect DevWeft to model providers', table(['Gateway', 'URL', 'Status', 'Models', ''], gatewayRows), 'gateways'),
-    section('local', 'Local model servers', table(['Server', 'URL', 'Status', 'Models', ''], localRows), 'local servers'),
+    section('gateways', 'Gateways on this machine — services that connect DevWeft to model providers', table(['Gateway', 'URL', 'Status', 'Models', 'Action'], gatewayRows), 'gateways'),
+    section('local', 'Local model servers', table(['Server', 'URL', 'Status', 'Models', 'Action'], localRows), 'local servers'),
     h(
       'p',
       { key: 'device', className: 'ov-note' },
-      `Device: ${report.device.cpuCores} cores · ${report.device.memoryGb} GB${report.device.gpu ? ` · ${report.device.gpu}` : ''} · recommended workers ${report.device.recommendedWorkers}. Scanned ${report.scannedAt}.`,
+      `Device: ${report.device.cpuCores} cores · ${report.device.memoryGb} GB${report.device.gpu ? ` · ${report.device.gpu}` : ''} · recommended workers ${report.device.recommendedWorkers}. `,
+      h('time', { dateTime: report.scannedAt, title: absoluteTime(report.scannedAt) }, `Scanned ${relativeTime(report.scannedAt)}.`),
     ),
   ];
 }

@@ -9,7 +9,7 @@ import type { LearningAidsView, LearningExplanationView } from './learning.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 import type { KnowledgeSearchRow } from './knowledge-search.ts';
 import type { RegistryEntryView, SkillPathView } from './skill-registry.ts';
-import type { OverlayRowView } from './models-catalogue.ts';
+import type { OverlayRowView, ModelVerdictView } from './models-catalogue.ts';
 
 export type { KnowledgeSearchRow } from './knowledge-search.ts';
 export type { RegistryEntryView, RegistryIntakeView, SkillPathView } from './skill-registry.ts';
@@ -1227,6 +1227,11 @@ export interface CatalogueModelEntryView {
  *  the Models page joins the whole set (opus review fix 2). */
 export async function listCatalogueModels(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<CatalogueModelEntryView>>> {
   return getAllPages<CatalogueModelEntryView>('/v1/models', page);
+}
+
+/** `GET /v1/model-verdicts` (read scope): the scheduler's eligibility per allowed runner. */
+export async function listModelVerdicts(): Promise<ApiResult<PageResult<ModelVerdictView>>> {
+  return getAllPages<ModelVerdictView>('/v1/model-verdicts');
 }
 
 /** Reviewed overlay rows narrowed for the catalogue join (R-N04). Without an

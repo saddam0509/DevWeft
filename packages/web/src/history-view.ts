@@ -2,6 +2,7 @@
 // node --test. Inline SVG; every segment carries a text label (in the
 // bar when wide, always in <title> and the data table), never colour
 // alone. No animation.
+import { describeReasonText } from './failure-reason.ts';
 import { createElement, useState, type ReactElement, type ReactNode } from 'react';
 import { BAND_LABELS, bandOf, stateSegments, type Band, type HistoryTransition } from './history-model.ts';
 import { STATE_LABELS } from './dashboard.ts';
@@ -168,7 +169,7 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
             h('td', { 'data-label': 'Time' }, h('time', { dateTime: new Date(t.at).toISOString() }, absoluteTime(t.at))),
             h('td', { 'data-label': 'Task', className: 'task-id' }, p.onOpenTask ? h('button', { type: 'button', className: btnClass('ghost'), onClick: () => p.onOpenTask?.(t.taskId) }, t.taskId) : t.taskId),
             h('td', { 'data-label': 'Transition' }, `${labelOf(t.from)} → ${labelOf(t.to)}`),
-            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, t.reason ?? '—'))))),
+            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, t.reason ? describeReasonText(t.reason) : '—'))))),
         (p.total ?? (p.tableRows ?? list).length) > (p.tableRows ?? list).length && p.onPageChange && p.onPageSizeChange
           ? h(Pager, {
               key: 'pager',

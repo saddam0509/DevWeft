@@ -284,3 +284,22 @@ export function overlayEntryBody(form: OverlayFormInput): {
     confirmation: { reviewedBy: 'owner', acknowledged: true, evidence: form.evidence.trim() },
   };
 }
+
+/** The scheduler's own verdict for one allowed runner (`GET /v1/model-verdicts`). */
+export interface ModelVerdictView {
+  provider: string;
+  model: string;
+  eligible: boolean;
+  reasons: string[];
+  toolCall?: boolean;
+}
+
+/** The scheduler's verdict replaces the catalogue-only check for the models it covers (U13). */
+export function withVerdicts(rows: readonly CatalogueRow[], verdicts: readonly ModelVerdictView[]): CatalogueRow[] {
+  const byKey = new Map(verdicts.map((v) => [`${v.provider}/${v.model}`, v] as const));
+  return rows.map((row) => {
+    const v = byKey.get(`${row.provider}/${row.model}`);
+    if (!v) return row;
+    return { ...row, eligible: v.eligible, reasons: [...v.reasons], ...(v.toolCall === true ? { toolCall: true } : {}) };
+  });
+}

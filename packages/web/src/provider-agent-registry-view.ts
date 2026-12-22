@@ -5,6 +5,7 @@
 // wired to its named action (test/enable/disable/edit/delete); nothing
 // decorative renders. State is icon + word, never colour alone, and a
 // disabled provider carrying running work shows the count as text.
+import { tildePath } from './settings.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import type { AgentRecordView, ProviderRecordView } from './api.ts';
@@ -310,7 +311,7 @@ export function AgentsRegistrySection(props: AgentsRegistrySectionProps): ReactE
       h(
         'td',
         { className: 'gp-ellipsis gp-mono', title: exe ?? undefined },
-        exe ?? h('span', { className: 'gp-muted' }, '—'),
+        exe === undefined ? h('span', { className: 'gp-muted' }, '—') : tildePath(exe),
       ),
       h('td', null, row.sandboxLevel ?? '—'),
       h(

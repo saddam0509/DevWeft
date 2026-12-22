@@ -80,6 +80,7 @@ import { pluginCommandBody, sendPluginDecisionOnce, type PluginCommand } from '.
 import { PluginsView } from './plugins-view.ts';
 import {
   getCatalogueStatus,
+  listModelVerdicts,
   listSkillIntakes,
   listCatalogueModels,
   listOverlayRowsCatalogue,
@@ -140,6 +141,8 @@ import {
   overlayEntryBody,
   validateOverlayForm,
   withOverlayAccess,
+  withVerdicts,
+  type ModelVerdictView,
   type CatalogueFilter,
   type OverlayFormInput,
   type OverlayFormIssues,
@@ -148,6 +151,7 @@ import { ModelsView } from './models-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
+import { logLine } from './log-line.ts';
 import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
@@ -251,8 +255,7 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
       if (batch.length === 0) return;
       const events = batch;
       batch = [];
-      // Fixed 8-char clock prefix, rendered muted below.
-      const formatted = events.map((e) => `${Number.isFinite(e.createdAt) ? new Date(e.createdAt).toTimeString().slice(0, 8) : '--:--:--'}  ${e.kind} ${e.actor} ${e.id}`);
+      const formatted = events.map(logLine);
       const prevTotal = linesRef.current.length;
       const nextLines = [...linesRef.current, ...formatted].slice(-100_000);
       linesRef.current = nextLines;
@@ -1185,6 +1188,7 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
 function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [models, setModels] = useState<{ provider: string; model: string; entry: Record<string, unknown> }[] | null>(null);
   const [overlay, setOverlay] = useState<{ provider: string; model: string | null; access: string; trainsOnPrompts?: boolean | undefined; verifiedBy?: string | undefined; source: string }[]>([]);
+  const [verdicts, setVerdicts] = useState<ModelVerdictView[]>([]);
   const [snapshotAt, setSnapshotAt] = useState<number | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
@@ -1200,15 +1204,18 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [overlayOpen, setOverlayOpen] = useState(false);
 
   const reload = useCallback(async () => {
-    const [modelsResult, overlayResult, statusResult] = await Promise.all([
+    const [modelsResult, overlayResult, verdictResult] = await Promise.all([
       listCatalogueModels(),
       listOverlayRowsCatalogue(),
-      getCatalogueStatus(),
+      listModelVerdicts(),
     ]);
+    setVerdicts(verdictResult.ok ? verdictResult.value.rows : []);
+    // No catalogue rows means no snapshot: asking would only log a 404.
+    const statusResult = modelsResult.ok && modelsResult.value.rows.length > 0 ? await getCatalogueStatus() : null;
     if (modelsResult.ok) { setModels(modelsResult.value.rows); setFailure(null); }
     else { setModels([]); setFailure(modelsResult.failure); }
     setOverlay(overlayResult.ok ? overlayResult.value.rows : []);
-    setSnapshotAt(statusResult.ok ? statusResult.value.snapshotAt : null);
+    setSnapshotAt(statusResult?.ok ? statusResult.value.snapshotAt : null);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
@@ -1219,8 +1226,8 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   }, [onNotice]);
 
   const rows = useMemo(
-    () => (models === null ? null : filterCatalogueRows(catalogueRows(withOverlayAccess(models, overlay)), filter)),
-    [models, overlay, filter],
+    () => (models === null ? null : filterCatalogueRows(withVerdicts(catalogueRows(withOverlayAccess(models, overlay)), verdicts), filter)),
+    [models, overlay, verdicts, filter],
   );
 
   const onRefresh = useCallback(async () => {

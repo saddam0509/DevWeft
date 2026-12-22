@@ -23,6 +23,7 @@ import {
 } from './dashboard.ts';
 import { taskTitle, workstreamRows } from './tasks-model.ts';
 import { statusToneOf } from './status-tone.ts';
+import { describeReasonText } from './failure-reason.ts';
 import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
@@ -52,6 +53,26 @@ export function OverviewStats({ metrics, onDrill }: {
           key: m.key,
           className: `ov-stat ov-stat-${m.key} br-glass`,
         }, h('span', { className: 'ov-label' }, m.label), h('strong', { className: 'ov-value' }, m.display))));
+}
+
+/** 14-day integrations as one bar per day (U02); SVG attributes, so no inline style. */
+export function TrendBars({ trend }: { trend: ReadonlyArray<{ day: string; count: number }> }): ReactElement {
+  const total = trend.reduce((sum, t) => sum + t.count, 0);
+  const max = Math.max(1, ...trend.map((t) => t.count));
+  const summary = `${trend.length} day${trend.length === 1 ? '' : 's'}, ${total} integration${total === 1 ? '' : 's'}`;
+  // No bars to compare: one quiet line instead of a strip of empty baselines.
+  if (total === 0) return h('p', { className: 'ov-label ov-trend-empty' }, `No integrations in the last ${trend.length} day${trend.length === 1 ? '' : 's'}`);
+  return h('figure', { className: 'ov-trend' },
+    h('svg', {
+      className: 'ov-trend-bars', role: 'img', 'aria-label': `Integrations trend: ${summary}`,
+      viewBox: `0 0 ${Math.max(1, trend.length) * 10} 32`, preserveAspectRatio: 'none',
+    }, trend.map((t, i) => {
+      // Empty days keep a 1-unit baseline so every day is visible.
+      const height = t.count === 0 ? 1 : Math.max(3, (t.count / max) * 32);
+      return h('rect', { key: t.day, x: i * 10 + 1, y: 32 - height, width: 8, height, rx: 1, className: t.count === 0 ? 'ov-bar-empty' : 'ov-bar' },
+        h('title', null, `${t.day}: ${t.count}`));
+    })),
+    h('figcaption', { className: 'ov-label' }, summary));
 }
 
 export function DependencyFlow({ stages, onDrill }: {
@@ -87,7 +108,9 @@ export function DependencyFlow({ stages, onDrill }: {
   const implementLive = stages.some((s) => s.key === 'implement' && s.active);
   return h('div', { className: 'ov-panel br-glass', role: 'group', 'aria-labelledby': 'ov-flow-heading' },
     h('h3', { id: 'ov-flow-heading', className: 'ov-label ov-caps' }, 'Dependency flow'),
-    h('div', { className: implementLive ? 'ov-flow br-flow-live' : 'ov-flow' }, nodes));
+    h('div', { className: implementLive ? 'ov-flow br-flow-live' : 'ov-flow' }, nodes),
+    h('p', { className: 'ov-flow-state ov-muted' },
+      stages.some((s) => s.active) ? `${stages.find((s) => s.active)!.label} in progress` : 'Nothing in progress'));
 }
 
 export function WorkstreamTable({
@@ -138,7 +161,7 @@ export function WorkstreamTable({
       ))),
     ),
     onViewAll
-      ? h('button', { type: 'button', className: btnClass('secondary'), onClick: onViewAll }, `View all ${total} tasks`)
+      ? h('button', { type: 'button', className: btnClass('secondary'), onClick: onViewAll }, `View all ${total} task${total === 1 ? '' : 's'}`)
       : null,
   );
 }
@@ -155,7 +178,7 @@ export function RecentActivity({ events, onOpenTask }: {
       ' · ',
       h('button', { type: 'button', className: 'ov-task-link ov-task-id', onClick: () => onOpenTask(e.taskId) }, e.taskId),
       ' · ',
-      h('span', null, e.reason),
+      h('span', null, describeReasonText(e.reason)),
     ))));
 }
 

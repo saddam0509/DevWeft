@@ -1,5 +1,12 @@
 # DevWeft — session handover
 
+## 2026-12-22 — Claude takes the lease (epoch 19); recheck of the 12-16..12-21 work
+- Lease: handover from OpenCode backup `b0d52d27` after its hold expired; `architect` `92f67aac` epoch 19, instructions matched. Failover order unchanged (Claude → Codex → Grok → Gemini → OpenCode).
+- Local branches fast-forwarded: `docs/foundation` @ `c8d4d7f`, `website` @ `db82df8` (worktree `DevWeft-worktrees/website-foundation`, was clean).
+- Recheck: typecheck/lint/boundaries/OpenSpec 73/73 green; web 802/0, website 207/0, scripts 93/0; devweft 3941 pass / 2 fail. Note `npm test` chains packages with `&&`, so a devweft failure skips the later suites — run them separately when it fails.
+- Failing: `cli/journey-e2e.test.ts` (parallel stand-in workers never both commit) and `cli/tui-learn-pty.test.ts` (PTY `open-palette` step, empty stdout). Deterministic here. Next step: open IMPL tasks for both, then archive the six complete OpenSpec changes (see PROJECT-STATUS).
+- Moved local leftovers to `~/DevWeft-local-artifacts/2026-12-16/` (not deleted). Graph refreshed and committed.
+
 ## 2026-12-21 — gaps: provider/agent add, start from scratch, own templates
 - Branch `task/gaps-providers-scratch-templates`; three OpenSpec changes archived (`cli-register-provider-agent`, `project-start-from-scratch`, `custom-task-templates`).
 - User templates live in `<dataRoot>/task-templates.json` (`task-templates/user.ts`, re-exported by `task-templates/index.ts` because the boundary check forbids deeper imports). Bundled ids stay read-only (409).

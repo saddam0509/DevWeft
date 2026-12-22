@@ -1,5 +1,14 @@
 # DevWeft — project status
 
+**Latest (2026-12-22 — Claude primary architect, epoch 19, `92f67aac`; independent recheck @ `c8d4d7f`):**
+- **Lease:** OpenCode backup hold expired 06:47Z; cooperative handover `b0d52d27` → `architect` (epoch 19), instructions digest `34fd75de…` acked, `lease check` matched. Untracked local leftovers (11 `dw-*.png`, `.devweft/config.json`, dated 12-16) moved out of the repo to `~/DevWeft-local-artifacts/2026-12-16/` to clear the dirty-tree guard.
+- **Synced (ff-only):** `docs/foundation` `1320cf9` → `c8d4d7f` (54 commits: store recovery, architect tiers/plan, pack storage/trust/install profiles, production pilot, CLI provider/agent add, scratch projects, task templates, TUI/web/Windows fixes); `website` `7027e9a` → `db82df8` (675 commits). Several commits came from outside the architect workflow (authors `sam7`, `t`, `DevWeft Coding Agent`).
+- **Recheck (Linux):** typecheck 0; lint 0; boundaries ok; `openspec validate --all --strict` 73/73; web 802 pass / 0 fail / 5 skip; website 207/0/2; scripts 93/0/3; devweft 3941 pass / **2 fail** / 26 skip (3969). `npm run check` is therefore **red**.
+- **Defects (reproduce in isolation, not load):** (1) `cli/journey-e2e.test.ts:61` — two stand-in workers never both commit "together" within 90 s (serve up on loopback, sandbox L1); (2) `cli/tui-learn-pty.test.ts:149` — real PTY step `open-palette` fails with empty stdout. Both introduced by incoming commits (`ee465bb`, `2847736`); prior evidence was from another sandbox. Need IMPL tasks.
+- **Graphify:** refreshed locally (`graphify update .`, 32 727 nodes) — the 12-21 "not installed" gap is closed on this machine.
+- **Open OpenSpec changes (14):** complete but unarchived — `install-profiles`, `learning-path-catalogue`, `m6-student-workflow-packaging`, `module-boundary-and-paging-labels`, `pack-trust-boundaries`, `store-pre-migration-snapshot`; nearly done — `architect-tiers` 65/67, `parallel-worker-guard` 24/25, `store-recovery-and-portability` 23/24, `web-tui-ux-polish` 7/8, `website-guided-walkthroughs` 7/8, `website-v2-story` 14/16, `website-visual-review` 16/18; not started — `offline-model-integration` 0/3.
+- **Next:** fix the two E2E defects; review and archive the six complete changes; close the near-done tails; reconcile ROADMAP completion matrix and OWNER-ACTIONS (OA-32/30/34/36/9 decided 2026-12-18).
+
 **Latest (2026-12-21 — owner answers to the audit, OpenSpec `module-boundary-and-paging-labels`):**
 - Module boundaries fixed: `node scripts/check-boundaries.ts` now exits 0 (was 10 violations). CLI uses `tui/pure.ts`; `ideation/index.ts` re-exports the seam; the ideation test no longer imports the controller harness.
 - Web UI: the pager reads "25 of 42 items" on a partial page; the first Projects tab is now "All projects" (R-H19 holds with no test exception).

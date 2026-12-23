@@ -110,12 +110,12 @@ export function tasksEmptyCopy(projectId: string): TasksEmptyCopy {
   if (projectId) {
     return {
       message: `No tasks in ${projectId} yet`,
-      hint: `devweft task plan --project ${projectId} "<title>"`,
+      hint: 'Use New task to describe one, or plan several from an idea in Chat & spec.',
     };
   }
   return {
     message: 'No projects yet',
-    hint: 'devweft project add <name> <path>',
+    hint: 'Open Projects and use Open / register project to add one.',
   };
 }
 

@@ -119,11 +119,11 @@ test('age source prefers updatedAt, then createdAt', () => {
 test('contextual empty-state copy names the project and its CLI (correction 3)', () => {
   assert.deepEqual(tasksEmptyCopy('demo'), {
     message: 'No tasks in demo yet',
-    hint: 'devweft task plan --project demo "<title>"',
+    hint: 'Use New task to describe one, or plan several from an idea in Chat & spec.',
   });
   assert.deepEqual(tasksEmptyCopy(''), {
     message: 'No projects yet',
-    hint: 'devweft project add <name> <path>',
+    hint: 'Open Projects and use Open / register project to add one.',
   });
 });
 
@@ -139,7 +139,7 @@ test('loadTasks with no project selected issues no fetch and returns the empty l
   // guidance (tasksEmptyCopy('')) instead of a raw API failure.
   assert.deepEqual(tasksEmptyCopy(''), {
     message: 'No projects yet',
-    hint: 'devweft project add <name> <path>',
+    hint: 'Open Projects and use Open / register project to add one.',
   });
 });
 

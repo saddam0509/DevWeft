@@ -12,7 +12,8 @@ import {
   type IdeationDetailView,
   type IdeationSessionView,
 } from './ideation.ts';
-import { listModels } from './api.ts';
+import { getDiscovery, listAgents, listProviders } from './api.ts';
+import { chatRoutes, type ChatRoute } from './chat-routes.ts';
 
 export function IdeationPanel({ projectId }: { projectId?: string }) {
   const [sessions, setSessions] = useState<IdeationSessionView[] | null>(null);
@@ -30,11 +31,29 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
   const [command, setCommand] = useState('opencode run');
   const [costClass, setCostClass] = useState<'free' | 'paid' | 'unknown'>('free');
   const [policy, setPolicy] = useState<'free-only' | 'any'>('free-only');
-  const [catalogueModels, setCatalogueModels] = useState<{ provider: string; model: string }[]>([]);
+  const [routes, setRoutes] = useState<ChatRoute[] | null>(null);
+  const [route, setRoute] = useState('custom');
+
+  const pickRoute = (value: string, list: readonly ChatRoute[] = routes ?? []) => {
+    setRoute(value);
+    const r = list.find((x) => x.value === value);
+    if (!r) return;
+    setAdapter(r.adapter);
+    if (r.baseUrl !== undefined) setBaseUrl(r.baseUrl);
+    if (r.command !== undefined) setCommand(r.command);
+    setCostClass(r.costClass);
+    setModel(r.models[0] ?? '');
+  };
 
   useEffect(() => {
-    void listModels().then((res) => { if (res.ok) setCatalogueModels(res.value.slice(0, 200)); });
+    void Promise.all([listProviders(), listAgents(), getDiscovery()]).then(([p, a, d]) => {
+      const list = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : []);
+      setRoutes(list);
+      if (list[0]) pickRoute(list[0].value, list);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const picked = routes?.find((r) => r.value === route);
 
   const loadSessions = useCallback(async () => {
     const res = await listIdeationSessions();
@@ -136,46 +155,36 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
           <label>Title
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Billing export idea" />
           </label>
-          <label>Adapter
-            <select className="input" value={adapter} onChange={(e) => setAdapter(e.target.value as typeof adapter)}>
-              <option value="http-openai">HTTP OpenAI-compatible</option>
-              <option value="http-anthropic">HTTP Anthropic-compatible</option>
-              <option value="native-cli">Native agent CLI</option>
-            </select>
-          </label>
-          <label>Catalogue model
-            <select
-              className="input"
-              value=""
-              onChange={(e) => {
-                const pick = e.target.value;
-                if (pick === '') return;
-                const cut = pick.indexOf('::');
-                const provider = cut >= 0 ? pick.slice(0, cut) : '';
-                const picked = cut >= 0 ? pick.slice(cut + 2) : pick;
-                setModel(picked);
-                if (provider.toLowerCase().includes('anthropic')) setAdapter('http-anthropic');
-                else if (provider.toLowerCase().includes('openai')) setAdapter('http-openai');
-              }}
-            >
-              <option value="">Pick provider / model (optional)</option>
-              {catalogueModels.map((m) => (
-                <option key={`${m.provider}::${m.model}`} value={`${m.provider}::${m.model}`}>{m.provider} / {m.model}</option>
-              ))}
+          <label>Provider
+            <select className="input" value={route} onChange={(e) => pickRoute(e.target.value)}>
+              {(routes ?? []).map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              <option value="custom">Custom endpoint…</option>
             </select>
           </label>
           <label>Model
-            <input className="input" value={model} onChange={(e) => setModel(e.target.value)} placeholder="free-model-id" />
+            <input className="input" list="chat-models" value={model} onChange={(e) => setModel(e.target.value)} placeholder="model id" />
+            <datalist id="chat-models">{(picked?.models ?? []).map((m) => <option key={m} value={m} />)}</datalist>
           </label>
-          {adapter === 'native-cli' ? (
-            <label>Command
-              <input className="input" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="opencode run" />
-            </label>
-          ) : (
-            <label>Base URL
-              <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://127.0.0.1:8080/v1" />
-            </label>
-          )}
+          {route === 'custom' ? (
+            <>
+              <label>Adapter
+                <select className="input" value={adapter} onChange={(e) => setAdapter(e.target.value as typeof adapter)}>
+                  <option value="http-openai">HTTP OpenAI-compatible</option>
+                  <option value="http-anthropic">HTTP Anthropic-compatible</option>
+                  <option value="native-cli">Native agent CLI</option>
+                </select>
+              </label>
+              {adapter === 'native-cli' ? (
+                <label>Command
+                  <input className="input" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="opencode run" />
+                </label>
+              ) : (
+                <label>Base URL
+                  <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://127.0.0.1:8080/v1" />
+                </label>
+              )}
+            </>
+          ) : null}
           <label>Cost class
             <select className="input" value={costClass} onChange={(e) => setCostClass(e.target.value as typeof costClass)}>
               <option value="free">free</option>
@@ -190,7 +199,11 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
             </select>
           </label>
         </div>
-        <p className="note">For HTTP adapters, set the API key in the server environment variable <code>DEVWEFT_IDEATION_API_KEY</code>; keys are never stored.</p>
+        <p className="note">
+          {routes !== null && routes.length === 0
+            ? <>No provider or agent is connected yet: add one on <a href="#/connections/providers">Connections</a>, or use a custom endpoint.</>
+            : <>Keys come from the provider's connection (<a href="#/connections/keys">Connections → Keys</a>) and never reach the browser.</>}
+        </p>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void onCreate()}>
           {busy ? 'Working…' : 'Start chat'}
         </button>
@@ -269,7 +282,7 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
                     Validate &amp; Sync Tasks
                   </button>
                 </div>
-                <p className="note">BRS is written to docs/requirements/&lt;slug&gt;.md inside the registered project. OpenSpec files go to openspec/changes/&lt;slug&gt;/ and must pass strict validation before tasks sync. Task sync uses the OpenSpec sync contract and refuses a dirty Git working tree, so commit newly drafted files before running Validate &amp; Sync Tasks.</p>
+                <p className="note">BRS is written to docs/requirements/&lt;slug&gt;.md inside the registered project. A drafted OpenSpec change must pass strict validation; it is committed to ai/integration (it reaches your main branch when you merge), and Validate &amp; Sync Tasks creates one task per line of its tasks.md.</p>
               </fieldset>
             </>
           )}

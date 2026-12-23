@@ -101,6 +101,8 @@ export function policyRefusal(config: IdeationConfig): string | null {
 export interface IdeationDeps {
   fetchImpl?: typeof fetch;
   runCli?: (argv: string[], prompt: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string }>;
+  /** Key bound to the registered provider whose base URL this is (vault, by reference); null when none. */
+  resolveApiKey?: (baseUrl: string) => string | null;
 }
 
 function runCliDefault(argv: string[], prompt: string): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
@@ -149,7 +151,7 @@ export async function requestIdeationReply(
   }
 
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const apiKey = process.env.DEVWEFT_IDEATION_API_KEY ?? '';
+  const apiKey = deps.resolveApiKey?.(config.baseUrl ?? '') ?? process.env.DEVWEFT_IDEATION_API_KEY ?? '';
   const turns: IdeationTurn[] = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
   let url: string;
   let headers: Record<string, string> = { 'content-type': 'application/json' };

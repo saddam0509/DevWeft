@@ -165,6 +165,7 @@ import { TaskPage } from './task-page.tsx';
 import { SessionTerminal } from './session-terminal.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
+import { MergeStep } from './merge-step.tsx';
 import { IdeationPanel } from './ideation-panel.tsx';
 import { AgentsPage, ProjectsPage } from './projects-agents-pages.tsx';
 import { SettingsView } from './settings-view.tsx';
@@ -493,6 +494,7 @@ function ApprovalsView({
   const canReviewLocally = scopes.includes('local');
   const pending = (tasks ?? []).filter((t) => t.status === 'awaiting-review');
   const reviewed = (tasks ?? []).filter((t) => t.status === 'reviewed');
+  const integrated = (tasks ?? []).filter((t) => t.status === 'integrated');
 
   // Diff summary per pending item (M5-02): counts for the confirmation,
   // from the same read route the viewer uses. One fetch per item.
@@ -613,6 +615,7 @@ function ApprovalsView({
     <ApprovalsTable
       pending={pending}
       reviewed={reviewed}
+      integrated={integrated}
       canReviewLocally={canReviewLocally}
       confirming={confirming}
       inFlight={inFlight}
@@ -2008,7 +2011,7 @@ function TasksView({
         <section className="panel tasks-panel" aria-labelledby="tasks-heading">
           <h2 id="tasks-heading">Tasks</h2>
           {newTaskButton}
-          <EmptyStateView message={copy.message} hint={copy.hint} />
+          <EmptyStateView message={copy.message} body={copy.hint} />
         </section>
         {newTaskDialog}
       </>
@@ -2186,7 +2189,7 @@ function TaskSheetActions({
   const isReviewable = task.status === 'awaiting-review' || task.status === 'reviewed';
   const actions = taskActions(task.status, scopes, { attempt: task.attempt });
   const hasLifecycle = actions.length > 0 || showEdit;
-  if (!isReviewable && !hasLifecycle) return null;
+  if (!isReviewable && !hasLifecycle && task.status !== 'integrated') return null;
   const local = scopes.includes('local');
   if (!local) {
     return (
@@ -2467,6 +2470,7 @@ function TaskSheetActions({
           <button type="button" className="btn btn-primary" aria-label={`Integrate into ai/integration ${task.id}`} title="Integrate into ai/integration" onClick={() => beginConfirm('integrate')}>Integrate</button>
         )
       ) : null}
+      {task.status === 'integrated' ? <MergeStep taskId={task.id} projectId={task.projectId} onDone={onDone} /> : null}
       {refusal && !showEdit ? <p role="alert" className="review-refusal">{refusal}</p> : null}
     </>
   );

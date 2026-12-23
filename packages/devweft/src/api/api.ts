@@ -1025,6 +1025,7 @@ const ROUTES: readonly Route[] = [
   { method: 'PUT', segments: ['v1', 'roles'], scope: 'local', kind: 'command' },
   // WFN-01/ORC-12: write one validated user config key; the handler gates
   // to a local human and reloads the running controller.
+  { method: 'GET', segments: ['v1', 'config'], scope: 'read', kind: 'command' },
   { method: 'PUT', segments: ['v1', 'config', ':key'], scope: 'local', kind: 'command' },
   // --- M9-05 starter recipes + confirmed overlay writes (ADR-041
   // decisions 3–4; DW-005) ---
@@ -1890,7 +1891,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     path: string,
     principal: Principal,
     scopes: readonly Scope[],
-    method: 'POST' | 'DELETE' | 'PUT' = 'POST',
+    method: 'POST' | 'DELETE' | 'PUT' | 'GET' = 'POST',
   ): Promise<void> {
     if (!internals.handlers) {
       writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
@@ -4998,7 +4999,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             // DELETE /v1/projects/:id is the one non-POST route that
             // delegates to the handler (M8-04); its route kind is `command`.
             // PUT /v1/roles (M9-04) delegates the same way.
-            await handleCommand(req, res, url.pathname, principal, scopes, method === 'DELETE' ? 'DELETE' : method === 'PUT' ? 'PUT' : 'POST');
+            await handleCommand(req, res, url.pathname, principal, scopes, method === 'DELETE' ? 'DELETE' : method === 'PUT' ? 'PUT' : method === 'GET' ? 'GET' : 'POST');
             return;
           }
         }

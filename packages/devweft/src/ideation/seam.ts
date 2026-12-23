@@ -3,10 +3,11 @@
 // Injected into createApiServer as `ideation`; absent seams answer 501.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IdeationSeam, SeamOutcome } from '../api/index.ts';
 import type { SyncResult } from '../specsync/index.ts';
+import { commitSpecFiles, committedTasksText } from '../specsync/index.ts';
 import type {
   CreateIdeationSessionInput,
   IdeationMessageRow,
@@ -185,14 +186,20 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.content ?? '';
         const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
         const summary = (lastAssistant !== '' ? lastAssistant : lastUser).trim();
-        const existing = existsSync(join(root, 'openspec', 'changes', slug));
+        const inTree = existsSync(join(root, 'openspec', 'changes', slug));
+        // web-only-journey: a drafted change lives on ai/integration (like a
+        // New task stub), so it reaches main with the person's merge.
+        const committedTasks = inTree ? null : committedTasksText(root, slug);
+        const existing = inTree || committedTasks !== null;
         if (existing && !syncRequested) {
           return { status: 409, body: { error: { code: 'conflict', message: `OpenSpec change already exists: openspec/changes/${slug}` } } };
         }
         const scaffold = existing
-          ? { dir: join(root, 'openspec', 'changes', slug), relativePath: `openspec/changes/${slug}`, files: [] }
+          ? { dir: join(root, 'openspec', 'changes', slug), relativePath: `openspec/changes/${slug}`, files: [] as string[] }
           : scaffoldOpenSpecChange({ projectRoot: root, slug, title: session.title, summary });
-        const validation = await validate(root, slug);
+        const validation = committedTasks !== null
+          ? { ok: true, output: 'validated when drafted (committed on ai/integration)' } as OpenSpecValidationResult
+          : await validate(root, slug);
         if (!validation.ok) {
           return {
             status: 422,
@@ -203,6 +210,20 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
             },
           };
         }
+        // Taken before publishing removes the working-tree copy.
+        const taskItems = committedTasks !== null ? taskItemsFromText(committedTasks) : readOpenSpecTaskItems(root, slug);
+        if (scaffold.files.length > 0) {
+          const rels = scaffold.files.map((f) => `${scaffold.relativePath}/${f}`);
+          const published = commitSpecFiles(root, rels.map((rel) => ({ relPath: rel, content: readFileSync(join(root, rel), 'utf8') })),
+            `ideation: draft ${slug} (DevWeft)`, { dirtyExemptPaths: rels });
+          const isGit = existsSync(join(root, '.git'));
+          // Identical untracked copies would block the later merge of ai/integration;
+          // a refused publish removes the draft too (the chat can redraft it).
+          if (published.status !== 'refused' || isGit) rmSync(scaffold.dir, { recursive: true, force: true });
+          if (published.status === 'refused' && isGit) {
+            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the drafted change' }, change: scaffold.relativePath, validation } };
+          }
+        }
         if (!syncRequested) {
           return { status: 200, body: { change: scaffold.relativePath, validation, synced: false } };
         }
@@ -212,7 +233,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         const createdTasks: Array<{ id: string; specItemId: string; title: string }> = [];
         const updatedTasks: Array<{ id: string; specItemId: string; title: string }> = [];
         const tasks = [...deps.store.listTasks(projectId)];
-        for (const item of readOpenSpecTaskItems(root, slug)) {
+        for (const item of taskItems) {
           const linked = tasks.find((t) => t.changeName === slug && t.specItemId === item.id);
           if (linked) {
             if ((linked.title ?? '') !== item.title) {
@@ -265,4 +286,15 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
       }
     },
   };
+}
+
+/** Dotted-decimal task items from a committed tasks.md (same rules as readOpenSpecTaskItems). */
+function taskItemsFromText(text: string): Array<{ id: string; title: string; ticked: boolean }> {
+  const items: Array<{ id: string; title: string; ticked: boolean }> = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*-\s+\[([ xX])\]\s+(\S+)\s+(.*)$/.exec(line);
+    if (!match || !/^[0-9]+(\.[0-9]+)*$/.test(match[2] as string)) continue;
+    items.push({ id: match[2] as string, title: (match[3] as string).replace(/\s*<!--[^>]*-->\s*$/, '').trim() || (match[2] as string), ticked: match[1] !== ' ' });
+  }
+  return items;
 }

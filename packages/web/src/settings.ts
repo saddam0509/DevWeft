@@ -136,7 +136,7 @@ export function doctorStatusWord(status: DoctorCheckView['status']): string {
 
 /** The Settings note: repository settings are read-only (ADR-028). */
 export const SETTINGS_READONLY_NOTE =
-  'Repository and protected settings are read-only here and can only be changed from the terminal (ADR-028).';
+  'Spend, sandbox, network and gateway settings change only from the terminal (`devweft config set`), so a browser session can never widen them.';
 
 // shortcut: the browser is never told $HOME, so the home is inferred from
 // the usual Linux/macOS layouts; if the doctor report gains a home field, use it.

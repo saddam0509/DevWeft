@@ -156,6 +156,6 @@ export function lockedCopy(): string {
 export function vaultEmptyCopy(): { message: string; hint: string } {
   return {
     message: 'No keys in the vault yet',
-    hint: 'devweft key add <provider> --label <label>',
+    hint: 'Use Add a key to store a provider key; it is kept in the vault and never shown again.',
   };
 }

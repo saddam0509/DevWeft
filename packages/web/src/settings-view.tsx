@@ -13,6 +13,8 @@
 // tab strip lives here. The Security section's pairing/revoke
 // mutations are local-scope server-side and the issued code is never
 // stored.
+import { RunSettings } from './run-settings.tsx';
+import { sessionScopes } from './api.ts';
 import { useEffect, useState } from 'react';
 import { getDiscovery, getDoctor } from './api.ts';
 import type { FailureState } from './failure.ts';
@@ -43,6 +45,8 @@ export function SettingsView({
   const [device, setDevice] = useState<SettingsDeviceView | null>(null);
   const [deviceLoaded, setDeviceLoaded] = useState(false);
   const [doctor, setDoctor] = useState<DoctorState>({ kind: 'loading' });
+  const [canWrite, setCanWrite] = useState(false);
+  useEffect(() => { void sessionScopes().then((s) => setCanWrite(s.includes('local'))); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,6 +168,7 @@ export function SettingsView({
         </>
       )}
 
+      <RunSettings canWrite={canWrite} />
       <p role="note" className="ov-note">{SETTINGS_READONLY_NOTE}</p>
     </section>
   );

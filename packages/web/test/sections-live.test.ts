@@ -20,6 +20,7 @@ import { dependencyAvailable } from './deps.ts';
 import {
   AREAS,
   LIVE_SECTION_IDS,
+  PLACEHOLDER_SECTION_IDS,
   SECTION_IDS,
   isLiveSection,
 } from '../src/sections.ts';
@@ -202,6 +203,18 @@ test('vault view renders its live container, never coming-next copy', { skip: av
 // limit, see evidence-panel.test.ts). Pin its live mount and its
 // explicit unavailable states at source level instead; the model
 // behaviour behind them is covered by settings.test.ts.
+test('sessions routes to the SessionTerminal boundary, not a placeholder (3.3)', async () => {
+  // The session route is the one sanctioned boundary (ADR-044): it mounts
+  // the explicit not-available placeholder instead of a coming-next stub.
+  const main = srcText('main.tsx');
+  assert.match(main, /if \(section === 'sessions'\) return <SessionTerminal \/>/);
+  const session = srcText('session-terminal.tsx');
+  assert.match(session, /export function SessionTerminal/);
+  assert.match(session, /Live sessions are not available yet/);
+  assert.doesNotMatch(session, /<input|<textarea|<button/);
+  assert.deepEqual([...PLACEHOLDER_SECTION_IDS], ['sessions']);
+});
+
 test('settings view mounts live with explicit unavailable states, never coming-next copy (source pin)', () => {
   const view = srcText('settings-view.tsx');
   assert.match(view, /export function SettingsView/);

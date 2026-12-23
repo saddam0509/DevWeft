@@ -50,3 +50,29 @@ test('stylesheet declares no more than ten font sizes (spec: font sizes stay wit
   const sizes = new Set([...css.matchAll(/font-size:\s*([^;}]+)/g)].map((m) => m[1]!.trim()));
   assert.ok(sizes.size <= 10, [...sizes].join(', '));
 });
+
+test('padding/margin/gap use only the 4/8 grid scale (tokens.css: space-0..space-16)', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const SPACING_SCALE = [0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64];
+  // Off-scale raw px values in padding/margin/gap must not appear; every
+  // value is either 0, a var(--space-*) token, or a value on the 4/8 grid.
+  const violations: string[] = [];
+  const lines = css.split('\n');
+  for (const [index, line] of lines.entries()) {
+    const lineNo = index + 1;
+    for (const prop of ['padding', 'margin', 'gap']) {
+      const match = new RegExp(`${prop}:\\s*([^;}]+)`).exec(line);
+      if (!match) continue;
+      const value = match[1]!;
+      if (value.includes('var(--space')) continue; // token, on scale by definition
+      for (const pxMatch of value.matchAll(/(-?\d+)px/g)) {
+        const px = parseInt(pxMatch[1]!, 10);
+        // ±1px are hairline offsets (sr-only clip, tab underline overlap), not spacing.
+        if (Math.abs(px) !== 1 && !SPACING_SCALE.includes(Math.abs(px))) {
+          violations.push(`line ${lineNo}: ${prop}: ${value.trim()} (raw ${px}px off-scale)`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(violations, [], 'off-scale padding/margin/gap values');
+});

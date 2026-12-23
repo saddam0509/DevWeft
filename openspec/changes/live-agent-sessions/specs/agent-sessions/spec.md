@@ -78,6 +78,12 @@ The system SHALL set a session's status to `waiting` when the screen shows the C
 - **WHEN** a running session's screen shows only a shell prompt like `$ _` with no spinner
 - **THEN** the session record remains `running` and no `session-waiting` event is emitted
 
+#### Scenario: Status updates without a viewer
+
+- **WHEN** sessions exist with status `running` or `waiting` and no subscriber views the screen (`screen()` is not called)
+- **THEN** the watcher (controller-owned, every ~2s) captures each session's screen (ANSI-stripped) and updates its status between `running` and `waiting` as the screen changes, and from `running|waiting` to `exited` when the pane dies; status changes are emitted on the global event stream as `session-waiting`/`session-running`/`session-exited` events with the same shape as other session events
+- **AND AFTER** the screen changes away from a prompt, the status returns to `running` (or stays `running` if it was already running)
+
 ### Requirement: Session worktrees and merge-back
 
 The system SHALL create a session worktree at `<repo>-worktrees/<slug>` on branch `dw/<slug>`, slug `^[a-z0-9][a-z0-9-]{0,47}$`. Merge-back SHALL make a `--no-ff` merge commit into a chosen branch with plumbing only. It SHALL refuse a dirty worktree, a target checked out in any worktree, and a conflict, and SHALL name the paths. (ADR-044, ADR-028; PRD DW-014)

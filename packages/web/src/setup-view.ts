@@ -153,11 +153,9 @@ function stepNav(props: SetupWizardViewProps): ReactElement {
   const index = wizardSteps().indexOf(props.step);
   const states = setupStepStates(index, props.skipped, props.progress.done);
   const items = states.map((s) => {
-    // Future steps are not reachable yet: disabled with a visible
-    // reason, never an enabled no-op (3.11). Completed/skipped steps
-    // stay navigable; the current step is a plain label.
-    const reachable = s.state === 'done' || s.state === 'skipped' || s.state === 'current';
-    const reason = reachable ? undefined : 'Finish the current step to unlock this step.';
+    // Every step is optional (Skip exists on each), so every step is
+    // reachable (web-visual-polish): earlier steps revisit, later steps
+    // jump ahead. The current step is a plain label.
     return h(
       'li',
       { key: s.id },
@@ -165,13 +163,10 @@ function stepNav(props: SetupWizardViewProps): ReactElement {
         'button',
         {
           type: 'button',
-          className: 'setup-step-nav-item',
+          className: `setup-step-nav-item setup-step-nav-${s.state}`,
           'aria-current': s.state === 'current' ? 'step' : undefined,
-          'aria-label': reachable
-            ? `${s.label} (${s.state})`
-            : `${s.label} (${s.state}) — ${reason}`,
-          disabled: !reachable || s.state === 'current',
-          title: reason,
+          'aria-label': `${s.label} (${s.state})`,
+          disabled: s.state === 'current',
           onClick: () => props.onGoToStep(s.id),
         },
         h('span', { className: `setup-step-state setup-step-${s.state}`, 'aria-hidden': 'true' },

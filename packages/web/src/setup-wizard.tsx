@@ -297,10 +297,19 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
     // (The earlier `Math.max(p.stepIndex, index)` form pinned the
     // view at the furthest step, so an enabled earlier step did
     // nothing when clicked.)
-    setProgress((p) => ({ ...p, currentStepIndex: index }));
+    // Forward jumps (web-visual-polish): every step is optional, so a
+    // later step opens too; unvisited steps in between count as skipped.
+    if (index > progress.stepIndex) {
+      setSkipped((prev) => {
+        const next = new Set(prev);
+        for (let i = progress.stepIndex; i < index; i += 1) next.add(SETUP_STEP_ORDER[i]!);
+        return next;
+      });
+    }
+    setProgress((p) => viewProgressAtStep(p, id));
     setConfirmingApply(false);
     setConfirmingInstall(null);
-  }, [setProgress]);
+  }, [progress.stepIndex, setProgress]);
 
   const advance = useCallback((markSkipped: boolean) => {
     setSkipped((prev) => {

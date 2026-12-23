@@ -374,7 +374,7 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
                           Delete <strong>{name}</strong>? Its messages are removed. Saved BRS and OpenSpec files in the project are kept.
                         </p>
                         <div className="chat-confirm-actions">
-                          <button type="button" className="btn btn-sm btn-danger-outline" autoFocus onClick={() => void remove(s.id)}>
+                          <button type="button" className="btn btn-destructive btn-sm" autoFocus onClick={() => void remove(s.id)}>
                             <Trash2 size={14} aria-hidden="true" /> Delete
                           </button>
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(null)}>Cancel</button>

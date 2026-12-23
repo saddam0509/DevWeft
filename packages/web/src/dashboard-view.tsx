@@ -177,7 +177,7 @@ export function DashboardView({
         <h1 className="page-title">Overview</h1>
         <p>{failure.message}</p>
         {failure.retryable ? (
-          <button type="button" onClick={() => { setReloadNonce((n) => n + 1); setFailure(null); }}>
+          <button className="btn btn-secondary" type="button" onClick={() => { setReloadNonce((n) => n + 1); setFailure(null); }}>
             Retry
           </button>
         ) : null}

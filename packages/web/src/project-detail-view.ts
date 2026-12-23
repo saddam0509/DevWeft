@@ -485,7 +485,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
         h('p', null, `Push ${preview.filter((r) => r.refused === null).length} branch(es) to ${remote.url}?`),
         h('div', { className: 'prj-actions' },
           h('button', { type: 'button', className: btnClass('primary'), disabled: busy !== null, onClick: () => props.onPushConfirm?.() }, busy === 'push' ? 'Pushing…' : 'Confirm push'),
-          h('button', { type: 'button', onClick: () => props.onPushCancel?.(), disabled: busy !== null }, 'Cancel')) ));
+          h('button', { className: 'btn btn-secondary', type: 'button', onClick: () => props.onPushCancel?.(), disabled: busy !== null }, 'Cancel')) ));
     } else {
       gitChildren.push(h('button', {
         key: 'pb', type: 'button', className: btnClass('primary'),
@@ -508,7 +508,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
         type: 'button', className: btnClass('primary'), disabled: prReason !== null || busy !== null,
         title: prReason ?? undefined, onClick: () => props.onGithubOpenPr?.(),
       }, busy === 'github' ? 'Working…' : 'Open pull request'),
-      h('button', {
+      h('button', { className: 'btn btn-secondary',
         type: 'button', disabled: issuesReason !== null || busy !== null,
         title: issuesReason ?? undefined, onClick: () => props.onGithubReadIssues?.(),
       }, 'Read issues')));
@@ -532,7 +532,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
         h('p', null, 'Disconnect this remote? Local branches and commits are kept; DevWeft just forgets the remote record.'),
         h('div', { className: 'prj-actions' },
           h('button', { type: 'button', className: btnClass('destructive'), disabled: busy !== null, onClick: () => props.onDisconnect?.() }, busy === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'),
-          h('button', { type: 'button', onClick: () => props.onDisconnectCancel?.(), disabled: busy !== null }, 'Cancel')) ));
+          h('button', { className: 'btn btn-secondary', type: 'button', onClick: () => props.onDisconnectCancel?.(), disabled: busy !== null }, 'Cancel')) ));
     } else {
       gitChildren.push(h('button', {
         key: 'db', type: 'button', className: btnClass('destructive'),
@@ -583,7 +583,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     h('button', { type: 'button', className: btnClass('primary'), disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('import') }, obBusy ? 'Importing…' : 'Import')));
   obChildren.push(card('skip', 'Skip for now',
     h('p', { className: 'note prj-note' }, 'Record the choice and start nothing. You can onboard later any time.'),
-    h('button', { type: 'button', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('skip') }, 'Skip for now')));
+    h('button', { className: 'btn btn-secondary', type: 'button', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('skip') }, 'Skip for now')));
   obChildren.push(h('p', { key: 'mn', className: 'note prj-note' }, manualOnboardingNote()));
   const result = props.onboardingResult;
   if (result) {

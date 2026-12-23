@@ -153,7 +153,7 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
         ' Also write the reviewed overlay entries (your explicit confirmation)'),
       h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), autoFocus: true, disabled: props.applying === true, onClick: () => props.onConfirmApply?.() },
         props.applying ? 'Applying…' : 'Confirm apply'),
-      h('button', { key: 'cancel', type: 'button', disabled: props.applying === true, onClick: () => props.onCancelApply?.() }, 'Cancel'),
+      h('button', { className: 'btn btn-secondary', key: 'cancel', type: 'button', disabled: props.applying === true, onClick: () => props.onCancelApply?.() }, 'Cancel'),
     ];
     children.push(h('div', { key: 'confirm', className: 'apply-confirm' }, confirmChildren));
   } else if (props.plan && props.scopes.includes('local')) {
@@ -170,7 +170,7 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
       ),
     );
   }
-  children.push(h('button', { key: 'close', type: 'button', onClick: () => props.onCloseDetail?.() }, 'Close details'));
+  children.push(h('button', { className: 'btn btn-secondary', key: 'close', type: 'button', onClick: () => props.onCloseDetail?.() }, 'Close details'));
   return h('div', { className: 'recipe-detail', role: 'group', 'aria-label': `Details for ${detail.id}` }, children);
 }
 
@@ -207,7 +207,7 @@ function importBlock(props: RecipesViewProps): ReactElement {
       ),
       h('button', { key: 'import', type: 'button', className: btnClass('primary'), disabled: props.importing === true, onClick: () => props.onImport?.() },
         props.importing ? 'Importing…' : 'Import this recipe'),
-      h('button', { key: 'dismiss', type: 'button', disabled: props.importing === true, onClick: () => props.onDismissImport?.() }, 'Dismiss'),
+      h('button', { className: 'btn btn-secondary', key: 'dismiss', type: 'button', disabled: props.importing === true, onClick: () => props.onDismissImport?.() }, 'Dismiss'),
     );
   }
   if (props.importFailure) {

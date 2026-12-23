@@ -201,7 +201,7 @@ function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: ()
       <h2>{failure.kind === 'unreachable' ? 'Controller unreachable' : failure.kind === 'not-admitted' ? 'Not admitted' : failure.kind === 'empty' ? 'Empty' : 'Request failed'}</h2>
       <p>{failure.message}</p>
       {failure.retryable && onRetry ? (
-        <button type="button" onClick={onRetry}>Retry</button>
+        <button className="btn btn-secondary" type="button" onClick={onRetry}>Retry</button>
       ) : null}
     </section>
   );
@@ -2076,7 +2076,7 @@ function TasksView({
                 >
                   Confirm request changes
                 </button>{' '}
-                <button type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
+                <button className="btn btn-secondary" type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
               </p>
             </>
           ) : (
@@ -2093,7 +2093,7 @@ function TasksView({
               >
                 Confirm {confirmingLifecycle.action.action === 'delete' ? 'delete' : confirmingLifecycle.action.label.toLowerCase()}
               </button>{' '}
-              <button type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
+              <button className="btn btn-secondary" type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
             </p>
           )}
         </div>
@@ -2102,7 +2102,7 @@ function TasksView({
       {lifecycleToast ? (
         <div className="lc-toast" role="status">
           <span>{lifecycleToast}</span>{' '}
-          <button type="button" aria-label="Dismiss notification" onClick={() => setLifecycleToast(null)}>×</button>
+          <button className="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Dismiss notification" onClick={() => setLifecycleToast(null)}>×</button>
         </div>
       ) : null}
       {newTaskDialog}
@@ -2381,7 +2381,7 @@ function TaskSheetActions({
             >
               {inFlight ? 'Sending…' : 'Confirm request changes'}
             </button>{' '}
-            <button type="button" disabled={inFlight} onClick={() => { setConfirmLifecycle(null); setRequestNote(''); }}>Cancel</button>
+            <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={() => { setConfirmLifecycle(null); setRequestNote(''); }}>Cancel</button>
           </p>
         </>
       ) : (
@@ -2394,7 +2394,7 @@ function TaskSheetActions({
           >
             {inFlight ? 'Sending…' : confirmLifecycle.action === 'delete' ? 'Confirm delete' : `Confirm ${confirmLifecycle.label.toLowerCase()}`}
           </button>{' '}
-          <button type="button" disabled={inFlight} onClick={() => setConfirmLifecycle(null)}>Cancel</button>
+          <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={() => setConfirmLifecycle(null)}>Cancel</button>
         </p>
       )}
     </div>
@@ -2432,7 +2432,7 @@ function TaskSheetActions({
         <button type="submit" className="btn btn-primary" disabled={editSaving}>
           {editSaving ? 'Saving…' : 'Save changes'}
         </button>
-        <button type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Cancel</button>
+        <button className="btn btn-secondary" type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Cancel</button>
       </div>
     </ModalDialog>
   ) : null;
@@ -2450,7 +2450,7 @@ function TaskSheetActions({
         <button type="button" className="btn btn-primary" autoFocus disabled={inFlight} onClick={confirmCurrent}>
           {inFlight ? 'Recording…' : 'Confirm'}
         </button>
-        <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
+        <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
         {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
       </>
     );
@@ -2464,7 +2464,7 @@ function TaskSheetActions({
         task.status === 'awaiting-review' ? (
           <>
             <button type="button" className="btn btn-primary" aria-label={`Pass review ${task.id}`} onClick={() => beginConfirm('pass')}>Pass review</button>
-            <button type="button" aria-label={`Fail review ${task.id}`} onClick={() => beginConfirm('fail')}>Fail review</button>
+            <button className="btn btn-danger-outline" type="button" aria-label={`Fail review ${task.id}`} onClick={() => beginConfirm('fail')}>Fail review</button>
           </>
         ) : (
           <button type="button" className="btn btn-primary" aria-label={`Integrate into ai/integration ${task.id}`} title="Integrate into ai/integration" onClick={() => beginConfirm('integrate')}>Integrate</button>

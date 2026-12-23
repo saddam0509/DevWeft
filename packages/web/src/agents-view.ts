@@ -86,7 +86,7 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
   } else if (sup === null) {
     workers = incidents = p.failure
       ? h('div', { role: 'status' }, h('p', null, p.failure.message),
-          p.failure.retryable && p.onRetry ? h('button', { type: 'button', onClick: p.onRetry }, 'Retry') : null)
+          p.failure.retryable && p.onRetry ? h('button', { className: 'btn btn-secondary', type: 'button', onClick: p.onRetry }, 'Retry') : null)
       : h('p', { className: 'ov-muted', role: 'status' }, 'Loading…');
   } else {
     workers = sup.running.length === 0

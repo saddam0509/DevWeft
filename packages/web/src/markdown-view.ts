@@ -80,7 +80,7 @@ export function MermaidDiagram({ source }: { source: string }): ReactElement {
       { className: 'diagram-toolbar' },
       h(
         'button',
-        {
+        { className: 'btn btn-ghost',
           type: 'button',
           'aria-pressed': view === 'source',
           onClick: () => setView(view === 'source' ? 'diagram' : 'source'),

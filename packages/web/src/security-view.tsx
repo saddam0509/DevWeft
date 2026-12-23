@@ -173,7 +173,7 @@ export function SecurityView() {
           <p className="sec-code" aria-label="One-time pairing code">{issued.code}</p>
           <p role="status" className="ov-muted">{pairingCountdownLabel(issued, nowMs)}</p>
           <p className="ov-muted">Single-use. Enter it on the remote device before it expires.</p>
-          <button type="button" onClick={onCloseCode}>Close</button>
+          <button className="btn btn-secondary" type="button" onClick={onCloseCode}>Close</button>
         </div>
       ) : null}
       {issueFailure !== null ? (
@@ -207,12 +207,12 @@ export function SecurityView() {
                             >
                               {revokingHash === s.idHash ? 'Revoking…' : 'Confirm revoke'}
                             </button>{' '}
-                            <button type="button" onClick={() => setConfirmHash(null)} disabled={revokingHash !== null}>
+                            <button className="btn btn-secondary btn-sm" type="button" onClick={() => setConfirmHash(null)} disabled={revokingHash !== null}>
                               Cancel
                             </button>
                           </span>
                         ) : (
-                          <button type="button" onClick={() => { setConfirmHash(s.idHash); setRevokeFailure(null); }}>
+                          <button className="btn btn-danger-outline btn-sm" type="button" onClick={() => { setConfirmHash(s.idHash); setRevokeFailure(null); }}>
                             Revoke
                           </button>
                         )

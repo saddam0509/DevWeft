@@ -118,7 +118,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
         inFlight ? ' ' : null,
         confirmLabel),
       ' ',
-      h('button', { type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
+      h('button', { className: 'btn btn-secondary', type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
     ));
 
   const pendingRows: ReactElement[] = [];
@@ -169,7 +169,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
             onClick: () => props.onConfirmRequestChanges(t.id, note),
           }, inFlight ? 'Sending…' : 'Confirm request changes'),
           ' ',
-          h('button', { type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
+          h('button', { className: 'btn btn-secondary btn-sm', type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
         )),
       );
     }

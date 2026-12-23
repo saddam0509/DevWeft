@@ -61,12 +61,12 @@ export function DeviceView() {
         ) : state.kind === 'malformed' ? (
           <>
             <p role="alert" className="fail">Device profile unavailable (malformed response).</p>
-            <button type="button" onClick={refresh}>Retry</button>
+            <button className="btn btn-secondary" type="button" onClick={refresh}>Retry</button>
           </>
         ) : state.kind === 'unavailable' ? (
           <>
             <p role="alert" className="fail">Device profile unavailable: {state.failure.message}</p>
-            <button type="button" onClick={refresh}>Retry</button>
+            <button className="btn btn-secondary" type="button" onClick={refresh}>Retry</button>
           </>
         ) : (
           <>

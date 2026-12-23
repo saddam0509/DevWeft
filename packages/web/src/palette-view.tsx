@@ -237,7 +237,7 @@ export function CommandPalette({
             aria-controls={results.length > 0 ? 'palette-list' : undefined}
             onChange={(e) => { setQuery(e.target.value); setHighlight(0); }}
           />
-          <button type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={close}>
+          <button className="btn btn-ghost btn-icon btn-sm" type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>

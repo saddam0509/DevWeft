@@ -198,7 +198,7 @@ export function NewTaskDialog({
         : null,
       h(
         'button',
-        { type: 'button', disabled: submitting, onClick: onClose },
+        { className: 'btn btn-secondary', type: 'button', disabled: submitting, onClick: onClose },
         'Cancel',
       ),
     ),

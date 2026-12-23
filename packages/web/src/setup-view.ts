@@ -327,7 +327,7 @@ function detectStep(props: SetupWizardViewProps): ReactElement {
       props.canWrite
         ? h(
             'button',
-            {
+            { className: 'btn btn-secondary',
               key: 'rescan',
               type: 'button',
               disabled: props.discoveryLoading,
@@ -455,7 +455,7 @@ function planView(props: SetupWizardViewProps): ReactElement | null {
     }
     confirmChildren.push(
       h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), disabled: props.planLoading, onClick: props.onConfirmApply }, props.planLoading ? 'Applying…' : 'Confirm apply'),
-      h('button', { key: 'cancel', type: 'button', onClick: props.onCancelApply }, 'Cancel'),
+      h('button', { className: 'btn btn-secondary', key: 'cancel', type: 'button', onClick: props.onCancelApply }, 'Cancel'),
     );
     children.push(h('div', { key: 'confirm', className: 'setup-confirm', role: 'group', 'aria-label': 'Confirm recipe apply' }, confirmChildren));
   } else {
@@ -515,7 +515,7 @@ function recipeStep(props: SetupWizardViewProps): ReactElement {
         props.selectedRecipeId === r.id
           ? h(
               'button',
-              {
+              { className: 'btn btn-secondary',
                 type: 'button',
                 disabled: props.planLoading || !props.canWrite,
                 onClick: () => props.onPlanRecipe(r.id),
@@ -617,7 +617,7 @@ function keyStep(props: SetupWizardViewProps): ReactElement {
     const testChildren: ReactNode[] = [
       h(
         'button',
-        {
+        { className: 'btn btn-secondary',
           key: 'test',
           type: 'button',
           disabled: !props.canWrite || props.testingId === selected.id,
@@ -638,7 +638,7 @@ function keyStep(props: SetupWizardViewProps): ReactElement {
     children.push(
       h(
         'button',
-        { key: 'vault', type: 'button', onClick: props.onOpenVault },
+        { className: 'btn btn-secondary', key: 'vault', type: 'button', onClick: props.onOpenVault },
         'Manage keys in the Vault',
       ),
     );
@@ -693,7 +693,7 @@ function pluginStep(props: SetupWizardViewProps): ReactElement {
           cardChildren.push(
             h(
               'button',
-              {
+              { className: 'btn btn-secondary',
                 key: `install-${row.agent}`,
                 type: 'button',
                 onClick: () => props.onBeginInstall(offer.id, row.agent),
@@ -724,7 +724,7 @@ function pluginStep(props: SetupWizardViewProps): ReactElement {
     }
     dialogChildren.push(
       h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), onClick: props.onConfirmInstall }, 'Confirm install'),
-      h('button', { key: 'cancel', type: 'button', onClick: props.onCancelInstall }, 'Cancel'),
+      h('button', { className: 'btn btn-secondary', key: 'cancel', type: 'button', onClick: props.onCancelInstall }, 'Cancel'),
     );
     children.push(
       h(
@@ -787,7 +787,7 @@ function profileStep(props: SetupWizardViewProps): ReactElement {
       selectedId === p.id
         ? h(
             'button',
-            {
+            { className: 'btn btn-secondary',
               type: 'button',
               disabled: props.profilePlanLoading || !props.canWrite,
               onClick: () => props.onPlanProfile?.(p.id),
@@ -835,7 +835,7 @@ function profileStep(props: SetupWizardViewProps): ReactElement {
           h('div', { key: 'confirm', className: 'setup-confirm', role: 'group', 'aria-label': 'Confirm profile apply' },
             h('p', { key: 'prompt' }, `Apply profile ${plan.profileName}? Approval required before any mutation.`),
             h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), disabled: props.profilePlanLoading, onClick: props.onConfirmApplyProfile }, props.profilePlanLoading ? 'Applying…' : 'Confirm apply'),
-            h('button', { key: 'cancel', type: 'button', onClick: props.onCancelApplyProfile }, 'Cancel'),
+            h('button', { className: 'btn btn-secondary', key: 'cancel', type: 'button', onClick: props.onCancelApplyProfile }, 'Cancel'),
           ),
         );
       } else {

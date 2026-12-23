@@ -93,9 +93,9 @@ function chainRow(
   if (editable) {
     children.push(
       h('span', { key: 'handle', className: 'chain-handle', draggable: true, 'aria-hidden': 'true', title: 'Drag to reorder', onDragStart: (e: DragEvent) => { e.dataTransfer?.setData('text/plain', String(index)); handlers.onDragStart?.(role, index); } }, '⠿'),
-      h('button', { key: 'up', type: 'button', 'aria-label': `Move ${model} up in the ${role} chain`, disabled: index === 0, onClick: () => handlers.onMove?.(role, index, -1) }, 'Move up'),
-      h('button', { key: 'down', type: 'button', 'aria-label': `Move ${model} down in the ${role} chain`, disabled: index === assignment.chain.length - 1, onClick: () => handlers.onMove?.(role, index, 1) }, 'Move down'),
-      h('button', { key: 'remove', type: 'button', 'aria-label': `Remove ${model} from the ${role} chain`, onClick: () => handlers.onRemove?.(role, index) }, 'Remove'),
+      h('button', { className: 'btn btn-ghost', key: 'up', type: 'button', 'aria-label': `Move ${model} up in the ${role} chain`, disabled: index === 0, onClick: () => handlers.onMove?.(role, index, -1) }, 'Move up'),
+      h('button', { className: 'btn btn-ghost', key: 'down', type: 'button', 'aria-label': `Move ${model} down in the ${role} chain`, disabled: index === assignment.chain.length - 1, onClick: () => handlers.onMove?.(role, index, 1) }, 'Move down'),
+      h('button', { className: 'btn btn-ghost', key: 'remove', type: 'button', 'aria-label': `Remove ${model} from the ${role} chain`, onClick: () => handlers.onRemove?.(role, index) }, 'Remove'),
     );
   }
   return h(
@@ -162,7 +162,7 @@ export function roleEditor(
         value: inputValue,
         onChange: (e: { target: { value: string } }) => handlers.onChainInput?.(role, e.target.value),
       }),
-      h('button', { key: 'add-typed', type: 'button', 'aria-label': `Add the typed model to the ${role} chain`, disabled: inputValue.trim() === '', onClick: () => handlers.onAdd?.(role, inputValue) }, 'Add model'),
+      h('button', { className: 'btn btn-secondary', key: 'add-typed', type: 'button', 'aria-label': `Add the typed model to the ${role} chain`, disabled: inputValue.trim() === '', onClick: () => handlers.onAdd?.(role, inputValue) }, 'Add model'),
     ];
     chainChildren.push(h('div', { key: 'add', className: 'chain-add' }, addChildren));
   }
@@ -297,9 +297,9 @@ export function RolesView(props: RolesViewProps): ReactElement {
     body.push(
       h('div', { key: 'guard', className: 'unsaved-guard', role: 'alertdialog', 'aria-label': 'Unsaved changes' },
         h('p', null, 'You have unsaved role changes. Save them, or reset to the saved roles, before leaving.'),
-        h('button', { type: 'button', onClick: props.onStay }, 'Stay and keep editing'),
-        h('button', { type: 'button', onClick: props.onReset }, 'Reset to saved'),
-        h('button', { type: 'button', onClick: props.onLeave }, 'Leave without saving'),
+        h('button', { className: 'btn btn-secondary', type: 'button', onClick: props.onStay }, 'Stay and keep editing'),
+        h('button', { className: 'btn btn-secondary', type: 'button', onClick: props.onReset }, 'Reset to saved'),
+        h('button', { className: 'btn btn-danger-outline', type: 'button', onClick: props.onLeave }, 'Leave without saving'),
       ),
     );
   }

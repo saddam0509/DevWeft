@@ -33,7 +33,7 @@ export function registryFailurePanel(failure: FailureState, onRetry: () => void)
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { className: 'btn btn-secondary', key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }

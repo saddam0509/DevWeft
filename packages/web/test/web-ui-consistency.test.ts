@@ -2,7 +2,7 @@
 // the task conversation has room to read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const src = (f: string): string => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
@@ -82,4 +82,24 @@ test('standalone pages title with h1; tab pages keep h2 under their area h1', ()
   for (const [file, id] of [['settings-view.tsx', 'settings-heading'], ['agents-view.ts', 'agents-heading'], ['providers-view.ts', 'providers-heading']] as const) {
     assert.match(src(file), new RegExp(`<h2[^>]*id="${id}"|h\\('h2', \\{[^}]*id: '${id}'`), `${file}: #${id} stays an h2 under the area title`);
   }
+});
+
+test('every button carries a class (no reliance on the bare-button fallback style)', () => {
+  const dir = new URL('../src/', import.meta.url);
+  const bare: string[] = [];
+  for (const file of readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && f !== 'shell.tsx')) {
+    const s = readFileSync(new URL(file, dir), 'utf8');
+    const scan = (re: RegExp, open: string, close: string, startDepth: number, endsAtDepth0: (c: string) => boolean): void => {
+      for (const m of s.matchAll(re)) {
+        let i = (m.index ?? 0) + m[0].length;
+        let d = startDepth;
+        const from = i;
+        while (i < s.length && !(d === 0 && endsAtDepth0(s[i] as string))) { if (s[i] === open) d++; else if (s[i] === close) d--; i++; }
+        if (!s.slice(from, i).includes('className')) bare.push(`${file}:${s.slice(0, m.index).split('\n').length}`);
+      }
+    };
+    scan(/h\(\s*'button',\s*\{/g, '{', '}', 1, () => true);
+    scan(/<button\b/g, '{', '}', 0, (c) => c === '>');
+  }
+  assert.deepEqual(bare, []);
 });

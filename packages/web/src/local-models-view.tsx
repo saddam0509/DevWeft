@@ -58,12 +58,12 @@ export function LocalModelsView() {
         ) : state.kind === 'malformed' ? (
           <>
             <p role="alert" className="fail">Local model recommendations unavailable (malformed response).</p>
-            <button type="button" onClick={refresh}>Retry</button>
+            <button className="btn btn-secondary" type="button" onClick={refresh}>Retry</button>
           </>
         ) : state.kind === 'unavailable' ? (
           <>
             <p role="alert" className="fail">Local model recommendations unavailable: {state.failure.message}</p>
-            <button type="button" onClick={refresh}>Retry</button>
+            <button className="btn btn-secondary" type="button" onClick={refresh}>Retry</button>
           </>
         ) : state.rows.length === 0 ? (
           <p className="ov-muted">{LOCAL_MODELS_NONE_FOUND}</p>

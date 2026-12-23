@@ -1,5 +1,11 @@
 # DevWeft — project status
 
+**Latest (2026-12-23 evening — owner design review, agent progress board, web terminal):**
+- **Owner feedback acted on:** web Overview rebuilt project-first (colour state tiles, KPI line, "Agents at work" board); task page with lifecycle stepper, chips, facts card, visible tabs; TUI back to the navy-black canvas with blue accents, chat coloured per kind (agy/OpenCode style), Progress view on key `4`. OpenSpec `agent-progress-board`.
+- **Web session terminal:** Agents → Sessions lists live sessions and opens them in an xterm terminal (stream, keys, resize, kill/revive); Overview session cards open it. OpenSpec `web-session-terminal`; `@xterm/xterm` 6.0.0 + `@xterm/addon-fit` 0.11.0 (MIT, owner-approved class). tmux now keeps a trailing `;` literal.
+- **Recheck fixes:** Activity Event/Actor columns were 1px wide; heading focus ring after navigation; rail ignored registered providers; TUI session focus kept a task tab, task rows showed ids not titles, header lacked blocked count; a committed `packages/web/node_modules` self-link broke npm (exit 216).
+- **Checks:** devweft 4095/0 (27 skip) before the terminal merge; web 852/0; `openspec validate --all --strict` 77/77. All verified in Chrome and a real PTY on an isolated home.
+
 **Latest (2026-12-23 afternoon — usability overhaul integrated; Chrome + TUI E2E):**
 - **Integrated:** TUI workspace and follow-ups, web premium shell, live sessions, orchestration hardening, web live sync, brand fonts (OA-47 approved by the owner).
 - **E2E (owner's Chrome + real PTY):** full loop passes: web registers project and provider, creates a task; a free-route worker implements it; review and integrate from the web; TUI and web stay in sync both ways. Found and fixed: web did not update live, worker socket path overflow with endless re-lease, trust prompts not shown as waiting. Evidence: `docs/research/evidence/critical-review-2026-12-23/e2e-chrome/`.

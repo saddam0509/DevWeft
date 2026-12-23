@@ -162,9 +162,19 @@ function SessionPane({ sessionId, onBack }: { sessionId: string; onBack: () => v
 
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let last: string | null = null;
+    let sent = '';
     const refit = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => { fit.fit(); sendSize(); }, 150);
+      timer = setTimeout(() => {
+        // Mid-transition the panel can be collapsed; a later resize event fits it.
+        if (el.clientWidth < 200) return;
+        fit.fit();
+        // Repaint at the new size so no cell from the old size stays on screen.
+        if (last !== null) term.write(screenBytes(last));
+        const size = `${term.cols}x${term.rows}`;
+        if (size !== sent) { sent = size; sendSize(); }
+      }, 250);
     };
     const resize = new ResizeObserver(refit);
     // Cell size is measured from the font, so wait for it before the first fit.
@@ -200,7 +210,6 @@ function SessionPane({ sessionId, onBack }: { sessionId: string; onBack: () => v
       return true;
     });
 
-    let last: string | null = null;
     const source = new EventSource(sessionPath(sessionId, '/stream'));
     source.addEventListener('frame', (ev) => {
       const frame = JSON.parse((ev as MessageEvent<string>).data) as { screen: string; status: string };

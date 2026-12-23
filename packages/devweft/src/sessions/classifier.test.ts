@@ -134,3 +134,27 @@ test('a Claude-style prompt that ends in option rows is still waiting', () => {
   const screen = ['● Update(src/a.ts)', '', ' Do you want to make this edit to a.ts?', ' ❯ 1. Yes', '   2. Yes, allow all edits during this session', '   3. No, and tell Claude what to do differently (esc)', '', ' Esc to cancel'].join('\n');
   assert.equal(classifySessionWaiting(screen), true);
 });
+
+test('first-run folder trust screens count as waiting (Claude Code, Antigravity — captured in the 2026-12-23 E2E)', () => {
+  const claude = [
+    'Trust this folder?',
+    '/tmp/x/notes-app',
+    'Files here can run code without asking. Learn more',
+    '❯ No, exit',
+    '  Yes, I trust this folder',
+    'enter to confirm · esc to cancel',
+  ].join('\n');
+  const agy = [
+    'Accessing workspace:',
+    '/tmp/x/notes-app',
+    'Do you trust the contents of this project?',
+    'Antigravity CLI requires permission to read, edit, and execute files here.',
+    '> Yes, I trust this folder',
+    '  No, exit',
+    '  ↑/↓ Navigate · enter Confirm',
+    '                                     Gemini Helium · high',
+  ].join('\n');
+  assert.equal(classifySessionWaiting(claude), true);
+  assert.equal(classifySessionWaiting(agy), true);
+  assert.equal(classifySessionWaiting('Edited index.html\nAll tests pass.'), false);
+});

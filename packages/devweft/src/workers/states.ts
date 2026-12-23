@@ -25,6 +25,9 @@ const INPUT_PATTERNS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
   { pattern: /(?:do you want|would you like|should i)\b[^?]*\?/i, reason: 'asks the user a question' },
   { pattern: /which (?:branch|file|option|approach)\b[^?]*\?/i, reason: 'asks the user to choose' },
   { pattern: /\ballow\b[^?]*\b(?:edit|run|access|command)\b[^?]*\?/i, reason: 'permission request' },
+  // Agent CLIs' first-run folder trust screens (Claude Code, Antigravity) and their menu footers.
+  { pattern: /\btrust (?:this folder|this project|the contents of this (?:project|folder))\b/i, reason: 'folder trust prompt' },
+  { pattern: /\benter to (?:confirm|select)\b|↑\/↓[^\n]*\benter\b/i, reason: 'menu awaiting a choice' },
 ];
 
 function bounded(text: string): string {

@@ -87,9 +87,10 @@ test('shell landmarks: header, labelled navs, main (M11-02)', () => {
   // R-H20: topbar/sidebar carry the .br-glass utilities; landmarks unchanged.
   assert.match(shell, /<header className="topbar br-glass-bar">/);
   // R-H16: the sidebar moved to the JSX-free nav.ts.
-  assert.match(src('nav.ts'), /'nav',\s*\{ className: 'sidebar br-glass', 'aria-label': 'Primary' \}/);
+  // web-premium-shell: the sidebar is opaque (glass only on the top bar).
+  assert.match(src('nav.ts'), /'nav',\s*\{\s*className:[^,]*'sidebar[^,]*,\s*'aria-label': 'Primary'/);
   // M12-01: <main> now carries the skip-link target id + tabindex.
-  assert.match(shell, /<main id="main-content"(?:\s+ref=\{mainRef\})?\s+className="shell-main br-main br-view-enter"[^>]*>/);
+  assert.match(shell, /<main id="main-content"(?:\s+ref=\{mainRef\})?\s+className=\{`shell-main [^`]*`\}[^>]*>/);
   const bottom = src('bottom-bar.ts');
   assert.match(bottom, /'aria-label': 'Primary mobile'/, 'phone nav labelled distinctly from sidebar nav');
 });
@@ -100,8 +101,10 @@ test('shell landmarks: header, labelled navs, main (M11-02)', () => {
 // focus — the pairing is pinned at source level like the landmarks.
 test('skip link targets #main-content and main carries that id (M12-01)', () => {
   const shell = src('shell.tsx');
-  assert.match(shell, /<a className="skip-link" href="#main-content">Skip to main content<\/a>/);
-  assert.match(shell, /<main id="main-content"(?:\s+ref=\{mainRef\})?\s+className="shell-main br-main br-view-enter"[^>]*tabIndex=\{-1\}/);
+  // The hash router owns location.hash, so the link focuses <main>
+  // directly instead of navigating to `#main-content`.
+  assert.match(shell, /<a className="skip-link" href="#main-content" onClick=\{[^}]*mainRef\.current\?\.focus\(\)[^>]*>Skip to main content<\/a>/);
+  assert.match(shell, /<main id="main-content"(?:\s+ref=\{mainRef\})?\s+className=\{`shell-main [^`]*`\}[^>]*tabIndex=\{-1\}/);
   // The skip link precedes every other shell control (first tab stop):
   // it must appear before the TopBar and Sidebar in AppShell.
   const appShell = shell.slice(shell.indexOf('export function AppShell'));
@@ -156,8 +159,8 @@ test('labelled generic containers carry a role so the name is exposed (M11-02)',
   check('vault-view.ts', /role: 'group', 'aria-labelledby': 'vault-keys-heading'|h\('div', \{[^}]*'aria-labelledby': 'vault-keys-heading'[^}]*role: 'group'/, 'vault keys panel div needs role group');
   check('recipes-view.ts', /h\('div', \{ className: 'recipe-detail', role: 'group'/, 'recipe detail div needs role group');
   check('tasks-view.ts', /h\('div', \{ className: 'diff-viewer', role: 'group'/, 'tasks-view diff viewer needs role group');
-  check('tasks-sheet.tsx', /<div className="diff-viewer" role="group"/, 'task-sheet diff viewer needs role group');
-  check('workstream-view.ts', /className: 'ov-panel br-glass', role: 'group'/, 'dependency flow panel div needs role group');
+  check('task-page.tsx', /<div className="diff-table" role="table" aria-label=/, 'task page diff table needs a role and name');
+  check('workstream-view.ts', /className: 'ov-panel[^']*', role: 'group'/, 'dependency flow panel div needs role group');
   assert.deepEqual(violations, []);
 });
 

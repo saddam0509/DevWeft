@@ -8,11 +8,11 @@
 // from a row button.
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { TaskSummary } from './api.ts';
-import { stateMeta, stateTone } from './dashboard.ts';
-import { statusToneOf } from './status-tone.ts';
+import { StatusBadge } from './state-chip.ts';
 import { nextFollowUpId, taskAgeSource, taskTitle } from './tasks-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
-import { btnClass, RowMenu, type RowMenuItem } from './primitives-view.ts';
+import { btnClass, EmptyStateView, RowMenu, type RowMenuItem } from './primitives-view.ts';
+import { CheckCheck } from 'lucide-react';
 
 const h = createElement;
 
@@ -47,6 +47,8 @@ export interface ApprovalsTableProps {
   /** Row kebab state (container-owned; absent ⇒ menus closed). */
   openMenuId?: string | null;
   onToggleMenu?: (id: string | null) => void;
+  /** Open the task page (Changes tab) for a row. */
+  onOpenTask?: (taskId: string) => void;
 }
 
 /** Row kebab (3.2/D6) carrying the opener items for one approvals row. */
@@ -90,11 +92,12 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     const title = taskTitle(t);
     const label = title === t.id ? t.id : `${t.id} · ${title}`;
     return h('tr', { key: t.id },
-      h('td', { className: 'gp-ellipsis', title: label }, label),
-      h('td', null, h('span', { className: `ov-tone-${stateTone(t.status)} br-state-cell br-state-${statusToneOf(t.status).tone}` },
-        h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, statusToneOf(t.status).symbol),
-        ' ',
-        stateMeta(t.status).label)),
+      h('td', { className: 'gp-ellipsis cell-task', title: label },
+        props.onOpenTask
+          ? h('button', { type: 'button', className: 'link-quiet row-link', onClick: () => props.onOpenTask?.(t.id) },
+              h('span', { className: 'mono cell-id' }, t.id), title === t.id ? null : h('span', { className: 'cell-title' }, title))
+          : label),
+      h('td', null, h(StatusBadge, { state: t.status, blockedReason: t.blockedReason ?? null })),
       h('td', { className: 'gp-muted' }, h('time', {
         dateTime: absolute === '' ? undefined : new Date(source as string | number).toISOString(),
         title: absolute || undefined,
@@ -125,7 +128,15 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     if (props.onOpenRequestChanges) {
       pendingItems.push({ label: `Request changes ${t.id}`, onSelect: () => props.onOpenRequestChanges?.(t.id) });
     }
-    pendingRows.push(row(t, idle ? rowMenu(t.id, pendingItems, openId === t.id, inFlight, setOpenId) : null));
+    // WUX-44: the verdicts sit inline; the kebab keeps the rarer action.
+    const inline = idle
+      ? h('span', { className: 'row-inline-actions' },
+          props.onOpenTask ? h('button', { type: 'button', className: btnClass('ghost', 'btn-sm'), onClick: () => props.onOpenTask?.(t.id) }, 'View changes') : null,
+          h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: inFlight, 'aria-label': `Pass review ${t.id}`, onClick: () => props.onOpenReview(t.id, 'pass') }, 'Pass'),
+          h('button', { type: 'button', className: btnClass('ghost', 'btn-sm btn-danger-text'), disabled: inFlight, 'aria-label': `Fail review ${t.id}`, onClick: () => props.onOpenReview(t.id, 'fail') }, 'Fail'),
+          rowMenu(t.id, pendingItems.slice(2), openId === t.id, inFlight, setOpenId))
+      : null;
+    pendingRows.push(row(t, inline));
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review') {
       const verdict = confirming.verdict;
       pendingRows.push(confirmRow(`${t.id}-confirm`,
@@ -167,7 +178,9 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     const reviewedItems: RowMenuItem[] = [
       { label: `Integrate into ai/integration ${t.id}`, onSelect: () => props.onOpenIntegrate(t.id) },
     ];
-    reviewedRows.push(row(t, idle ? rowMenu(t.id, reviewedItems, openId === t.id, inFlight, setOpenId) : null));
+    reviewedRows.push(row(t, idle
+      ? h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: inFlight, 'aria-label': reviewedItems[0]!.label, onClick: () => props.onOpenIntegrate(t.id) }, 'Integrate')
+      : null));
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate') {
       reviewedRows.push(confirmRow(`${t.id}-confirm`,
         `Integrate ${t.id} into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`,
@@ -180,13 +193,16 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     h('div', { key, className: 'gp-wrap' }, h('table', { className: 'gp-table gp-approvals br-row-in' }, head(), h('tbody', null, rows)));
 
   return h('section', { className: 'panel gp-page', 'aria-labelledby': 'approvals-heading' },
-    h('h2', { id: 'approvals-heading' }, 'Approvals'),
-    h('p', { className: 'gp-sub' }, 'Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and integration into ai/integration are separate local actions.'),
+    h('div', { className: 'page-header' },
+      h('div', { className: 'page-header-title' },
+        h('h1', { id: 'approvals-heading', className: 'page-title' }, 'Reviews'),
+        h('p', { className: 'page-lede' }, 'Pass or fail finished work, then integrate it into ai/integration. Protected-branch merge is not available here: the owner with git merges protected branches (ADR-028).'))),
     props.notice ? h('p', { role: 'status' }, props.notice) : null,
     props.refusal ? h('p', { role: 'alert', className: 'review-refusal' }, props.refusal) : null,
     canReviewLocally ? null : h('p', { className: 'gp-sub' }, 'Your session cannot review or integrate into ai/integration (needs local scope). Items are shown for review only.'),
-    pending.length === 0 ? h('p', { className: 'gp-empty' }, 'Nothing awaiting review.') : table('pending', pendingRows),
-    reviewed.length > 0 ? h('p', { className: 'gp-label' }, 'Reviewed') : null,
+    h('h2', { className: 'section-title' }, 'Awaiting review', h('span', { className: 'count-badge' }, String(pending.length))),
+    pending.length === 0 ? h(EmptyStateView, { icon: CheckCheck, message: 'Nothing awaiting review', body: 'Tasks that finish implementation appear here for a verdict.' }) : table('pending', pendingRows),
+    reviewed.length > 0 ? h('h2', { className: 'section-title' }, 'Ready to integrate', h('span', { className: 'count-badge' }, String(reviewed.length))) : null,
     reviewed.length > 0 ? table('reviewed', reviewedRows) : null,
     props.diff ?? null,
   );

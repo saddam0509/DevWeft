@@ -32,6 +32,8 @@ export type SectionId =
   | 'security'
   | 'device'
   | 'local'
+  | 'integrations'
+  | 'sessions'
   | 'about';
 
 export const SECTION_IDS: readonly SectionId[] = [
@@ -57,58 +59,72 @@ export const SECTION_IDS: readonly SectionId[] = [
   'security',
   'device',
   'local',
+  'integrations',
+  'sessions',
   'about',
 ];
 
 /**
- * The nine navigation areas (R-H16, DESIGN §06; brand guide §03 Web
- * UI mock; Learn added as the ninth by ADR-041 amendment 1): the
- * sidebar lists exactly these, in this order. Every SectionId
+ * Navigation areas (web-premium-shell; WEB-UX-REVIEW §4): the sidebar
+ * shows them in three groups — Project (scoped to the selected
+ * project), Workspace, and the bottom System group. Every SectionId
  * belongs to exactly one area; an area with several sections shows
- * them as tabs (first section = the area's landing tab). No endpoint
- * changes — areas are the presentation of the shell sections (the
- * Settings area gained real security, device and local-models
- * sections in R-N05; Learn sits after Knowledge per amendment 1).
+ * them as underline tabs below the page header (first = landing tab).
  */
 export type AreaId =
   | 'overview'
-  | 'projects'
-  | 'tasks-reviews'
+  | 'tasks'
+  | 'reviews'
+  | 'chat'
+  | 'activity'
   | 'agents'
-  | 'providers'
+  | 'connections'
   | 'knowledge'
   | 'learn'
-  | 'activity'
-  | 'settings';
+  | 'projects'
+  | 'settings'
+  | 'setup';
+
+export type AreaGroup = 'project' | 'workspace' | 'system';
 
 export interface Area {
   id: AreaId;
   label: string;
+  group: AreaGroup;
   sections: readonly SectionId[];
 }
 
 export const AREAS: readonly Area[] = [
-  { id: 'overview', label: 'Overview', sections: ['dashboard'] },
-  { id: 'projects', label: 'Projects', sections: ['projects', 'idea'] },
-  { id: 'tasks-reviews', label: 'Tasks & reviews', sections: ['tasks', 'approvals'] },
-  { id: 'agents', label: 'Agents', sections: ['agents', 'roles'] },
-  { id: 'providers', label: 'Providers', sections: ['providers', 'accounts', 'models', 'vault'] },
-  { id: 'knowledge', label: 'Knowledge', sections: ['knowledge', 'skills', 'plugins', 'recipes'] },
-  { id: 'learn', label: 'Learn', sections: ['learn'] },
-  { id: 'activity', label: 'Activity', sections: ['logs'] },
-  { id: 'settings', label: 'Settings', sections: ['setup', 'settings', 'security', 'device', 'local', 'about'] },
+  { id: 'overview', label: 'Overview', group: 'project', sections: ['dashboard'] },
+  { id: 'tasks', label: 'Tasks', group: 'project', sections: ['tasks'] },
+  { id: 'reviews', label: 'Reviews', group: 'project', sections: ['approvals'] },
+  { id: 'chat', label: 'Chat & spec', group: 'project', sections: ['idea'] },
+  { id: 'activity', label: 'Activity', group: 'project', sections: ['logs'] },
+  { id: 'agents', label: 'Agents', group: 'workspace', sections: ['agents', 'roles', 'sessions'] },
+  { id: 'connections', label: 'Connections', group: 'workspace', sections: ['providers', 'accounts', 'models', 'vault'] },
+  { id: 'knowledge', label: 'Knowledge', group: 'workspace', sections: ['knowledge', 'skills', 'plugins', 'recipes'] },
+  { id: 'learn', label: 'Learn', group: 'workspace', sections: ['learn'] },
+  { id: 'projects', label: 'Projects', group: 'workspace', sections: ['projects'] },
+  { id: 'settings', label: 'Settings', group: 'system', sections: ['settings', 'security', 'device', 'local', 'integrations', 'about'] },
+  { id: 'setup', label: 'Setup', group: 'system', sections: ['setup'] },
 ];
+
+export const AREA_GROUP_LABELS: Record<AreaGroup, string> = {
+  project: 'Project',
+  workspace: 'Workspace',
+  system: 'System',
+};
 
 /** The area a section lives in (every SectionId has exactly one). */
 export function areaOf(id: SectionId): Area {
   return AREAS.find((a) => a.sections.includes(id)) ?? AREAS[0]!;
 }
 
-/** Phone bottom bar: the first four areas; More lists the rest. */
-export const BOTTOM_BAR_PRIMARY: readonly AreaId[] = AREAS.slice(0, 4).map((a) => a.id);
+/** Phone bottom bar: four primary areas; More lists the rest. */
+export const BOTTOM_BAR_PRIMARY: readonly AreaId[] = ['overview', 'tasks', 'reviews', 'agents'];
 
 /** Areas reachable through the More sheet / palette on phones. */
-export const BOTTOM_BAR_REST: readonly AreaId[] = AREAS.slice(4).map((a) => a.id);
+export const BOTTOM_BAR_REST: readonly AreaId[] = AREAS.map((a) => a.id).filter((id) => !BOTTOM_BAR_PRIMARY.includes(id));
 
 /**
  * Every shipped SectionId is live (M12 #104): a future section added
@@ -116,6 +132,7 @@ export const BOTTOM_BAR_REST: readonly AreaId[] = AREAS.slice(4).map((a) => a.id
  * (with its own fixture) — until then no placeholder view ships.
  */
 export const LIVE_SECTION_IDS: readonly SectionId[] = [
+  'integrations',
   'dashboard',
   'tasks',
   'providers',
@@ -140,6 +157,12 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'device',
   'local',
 ];
+
+/**
+ * Deliberate non-live sections (ADR-044): `sessions` mounts the
+ * SessionTerminal placeholder until the sessions API lands.
+ */
+export const PLACEHOLDER_SECTION_IDS: readonly SectionId[] = ['sessions'];
 
 export function isLiveSection(id: SectionId): boolean {
   return LIVE_SECTION_IDS.includes(id);

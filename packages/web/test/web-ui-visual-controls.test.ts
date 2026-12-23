@@ -31,7 +31,7 @@ test('styles.css ships one btn family on brand tokens (2.1)', () => {
   assert.match(css, /\.btn-primary\s*\{[^}]*background:\s*var\(--btn-primary-bg\)/);
   assert.match(css, /\.btn-secondary\s*\{/);
   assert.match(css, /\.btn-ghost\s*\{/);
-  assert.match(css, /\.btn-destructive\s*\{/);
+  assert.match(css, /\.btn-destructive\s*[,{]/);
   for (const legacy of ['.gp-action', '.gp-link', '.gp-text-button', '.prj-primary', '.prj-danger-btn', '.prj-register-btn', '.kn-btn-secondary', '.sec-primary', '.ov-more', '.task-link', '.prj-open-link']) {
     assert.doesNotMatch(css, new RegExp(`${legacy.replace(/[.]/g, '\\.').replace(/-/g, '\\-')}\\s*[,{]`), `${legacy} must be deleted from styles.css`);
   }
@@ -108,7 +108,7 @@ test('Field without error renders no alert and no dangling describedby error id'
 
 // ---------------------------------------------------------------- 2.5 empty
 
-test('shared EmptyState centres the logo mark, one message, optional hint, ≤1 primary (2.5)', SKIP, async () => {
+test('shared EmptyState centres a decorative icon, one message, optional hint, ≤1 primary (2.5)', SKIP, async () => {
   const html = await renderEl('../src/primitives-view.ts', 'EmptyStateView', {
     message: 'No accounts yet.',
     hint: 'devweft account list',
@@ -116,7 +116,9 @@ test('shared EmptyState centres the logo mark, one message, optional hint, ≤1 
     onAction: () => undefined,
   });
   assert.match(html, /class="empty-state"[^>]*role="status"/);
-  assert.match(html, /class="empty-logo"[^>]*><img[^>]*aria-hidden="true"/);
+  // WUX-27: a decorative icon, never the brand logo.
+  assert.match(html, /class="empty-icon" aria-hidden="true"><svg/);
+  assert.doesNotMatch(html, /<img/);
   assert.match(html, /No accounts yet\./);
   assert.match(html, /<code>devweft account list<\/code>/);
   assert.equal((html.match(/btn btn-primary/g) ?? []).length, 1);
@@ -125,7 +127,7 @@ test('shared EmptyState centres the logo mark, one message, optional hint, ≤1 
 test('EmptyStateView without action renders no button', SKIP, async () => {
   const html = await renderEl('../src/primitives-view.ts', 'EmptyStateView', { message: 'Nothing here.' });
   assert.doesNotMatch(html, /<button/);
-  assert.match(html, /empty-logo/);
+  assert.match(html, /class="empty-icon" aria-hidden="true"/);
 });
 
 // ---------------------------------------------------------------- 2.4 modal
@@ -170,7 +172,7 @@ test('RowMenu kebab: aria-haspopup=menu, aria-expanded from state, Esc closes (D
     open: false,
     items: [{ label: 'Sign in' }],
   });
-  assert.match(html, /class="btn btn-ghost lc-menu-button"/);
+  assert.match(html, /class="btn btn-ghost btn-sm btn-icon lc-menu-button"/);
   assert.match(html, /aria-haspopup="menu"/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-label="More actions for runner-1"/);
@@ -195,7 +197,7 @@ test('RowMenu disabled item carries its reason as title and visible text (D9b)',
     items: [{ label: 'Test', disabled: true, reason: 'Needs local scope.' }],
   });
   assert.match(html, /disabled[^>]*title="Needs local scope\."/);
-  assert.match(html, /Test — Needs local scope\./);
+  assert.match(html, /<span class="lc-menu-label">Test<\/span><span class="lc-menu-reason">Needs local scope\.<\/span>/);
 });
 
 // ---------------------------------------------------------------- accounts (3.2)
@@ -242,15 +244,15 @@ test('accounts: row actions are a kebab; pause opens its own modal (3.2)', SKIP,
   assert.match(paused, /Pause runner-1|Pause until/);
 });
 
-test('accounts empty state uses the shared centred-logo empty state (3.2/2.5)', SKIP, async () => {
+test('accounts empty state uses the shared empty state (3.2/2.5)', SKIP, async () => {
   const html = await renderEl('../src/accounts-view.ts', 'AccountsView', {
     rows: [], failure: null, canWrite: true, busyId: null, notice: null, stale: false,
     now: Date.now(), onRetry: () => undefined, onSignIn: () => undefined, onSignOut: () => undefined,
     onPause: () => undefined, onClearPause: () => undefined, onOpenPause: () => undefined,
     addOpen: false, pauseFor: null, addFailure: null, onAdd: () => undefined, onCloseAdd: () => undefined,
   });
-  assert.match(html, /empty-logo/);
-  assert.match(html, /empty-state/);
+  assert.match(html, /class="empty-state" role="status"/);
+  assert.match(html, /class="empty-icon" aria-hidden="true"/);
 });
 
 // ---------------------------------------------------------------- vault (3.3)

@@ -76,3 +76,12 @@ export function statusToneOf(status: string): StatusTone {
 export function statusToneClass(status: string): string {
   return `br-state-${statusToneOf(status).tone}`;
 }
+
+/**
+ * The one human label for a status (WUX-07): a held task reads
+ * "On hold" everywhere, any other block reads "Blocked".
+ */
+export function statusLabel(status: string, blockedReason?: string | null): string {
+  if (status === 'blocked' && typeof blockedReason === 'string' && blockedReason.startsWith('owner-hold')) return 'On hold';
+  return statusToneOf(status).label;
+}

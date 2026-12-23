@@ -1710,3 +1710,48 @@ export async function browseDirectories(path?: string | null): Promise<ApiResult
   if (!result.ok) return result;
   return { ok: true, value: result.value as BrowseResultView };
 }
+
+// --- Agent transcript (web-premium-shell; backend route pending). The
+// route may not exist yet: 404/501 is "not available", never an error.
+export interface TranscriptLine {
+  at: string | number | null;
+  role: string;
+  text: string;
+}
+
+export type TranscriptResult =
+  | { ok: true; lines: TranscriptLine[] }
+  | { ok: false; missing: true }
+  | { ok: false; missing: false; message: string };
+
+/** Normalise the (not yet frozen) transcript payload into lines. Pure. */
+export function parseTranscript(value: unknown): TranscriptLine[] {
+  const obj = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+  const text = typeof value === 'string' ? value : typeof obj.transcript === 'string' ? obj.transcript : typeof obj.text === 'string' ? obj.text : null;
+  if (text !== null) return text.split('\n').map((t) => ({ at: null, role: '', text: t }));
+  const rows = Array.isArray(value) ? value : Array.isArray(obj.rows) ? obj.rows : Array.isArray(obj.entries) ? obj.entries : Array.isArray(obj.lines) ? obj.lines : [];
+  return rows.flatMap((r): TranscriptLine[] => {
+    if (typeof r === 'string') return [{ at: null, role: '', text: r }];
+    if (typeof r !== 'object' || r === null) return [];
+    const e = r as Record<string, unknown>;
+    const t = typeof e.text === 'string' ? e.text : typeof e.content === 'string' ? e.content : typeof e.line === 'string' ? e.line : null;
+    if (t === null) return [];
+    const at = typeof e.at === 'string' || typeof e.at === 'number' ? e.at : typeof e.createdAt === 'string' || typeof e.createdAt === 'number' ? e.createdAt : null;
+    const role = typeof e.role === 'string' ? e.role : typeof e.stream === 'string' ? e.stream : '';
+    return [{ at, role, text: t }];
+  });
+}
+
+/** `GET /v1/tasks/:id/transcript` (read scope, when the controller has it). */
+export async function getTaskTranscript(taskId: string): Promise<TranscriptResult> {
+  try {
+    const res = await fetch(`/v1/tasks/${encodeURIComponent(taskId)}/transcript`, { headers: { accept: 'application/json' } });
+    if (res.status === 404 || res.status === 501) return { ok: false, missing: true };
+    if (!res.ok) return { ok: false, missing: false, message: `Transcript request failed (${res.status}).` };
+    const type = res.headers.get('content-type') ?? '';
+    const body: unknown = type.includes('json') ? await res.json() : await res.text();
+    return { ok: true, lines: parseTranscript(body) };
+  } catch {
+    return { ok: false, missing: false, message: 'Controller unreachable.' };
+  }
+}

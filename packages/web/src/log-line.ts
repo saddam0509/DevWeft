@@ -5,7 +5,7 @@ import { describeFailureReason, describeOneReason } from './failure-reason.ts';
 
 const words = (code: string): string => code.replace(/[.-]/g, ' ');
 
-function summary(kind: string, payload: unknown): string {
+export function eventSummary(kind: string, payload: unknown): string {
   const p = (payload ?? {}) as Record<string, unknown>;
   const text = (v: unknown): string => (typeof v === 'string' ? v : '');
   const reason = text(p['reason']) === '' ? '' : ` (${describeOneReason(text(p['reason']))})`;
@@ -30,5 +30,5 @@ function summary(kind: string, payload: unknown): string {
 /** Fixed 8-character clock prefix, then the task id (if any) and the summary. */
 export function logLine(e: StoredEventView): string {
   const clock = Number.isFinite(e.createdAt) ? new Date(e.createdAt).toTimeString().slice(0, 8) : '--:--:--';
-  return `${clock}  ${e.taskId ? `${e.taskId}  ` : ''}${summary(e.kind, e.payload)}`;
+  return `${clock}  ${e.taskId ? `${e.taskId}  ` : ''}${eventSummary(e.kind, e.payload)}`;
 }

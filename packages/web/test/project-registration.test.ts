@@ -91,6 +91,6 @@ test('registration is single-flight and scope-gated before any POST (m12 task 1.
 
 test('the registration form CSS spans the topbar row without inline styles', () => {
   const styles = src('styles.css');
-  assert.match(styles, /\.modal-dialog-content\s*\{[^}]*max-height:/, 'registration renders in the shared modal (3.6)');
+  assert.match(styles, /\.modal-dialog-content, \.new-task-content\s*\{[^}]*max-height:\s*85vh/, 'registration renders in the shared modal (3.6)');
   assert.doesNotMatch(styles, /project-register-form/, 'the inline topbar form rule is gone');
 });

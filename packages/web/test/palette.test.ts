@@ -28,7 +28,7 @@ test('empty query lists sections and actions (scenario: Palette opens on shortcu
 });
 
 test('query filters sections by label (scenario: Palette opens on shortcut and navigates)', () => {
-  const results = buildPaletteResults({ query: 'app', tasks: [] });
+  const results = buildPaletteResults({ query: 'rev', tasks: [] }); // Approvals is labelled Reviews (web-premium-shell)
   assert.deepEqual(results.filter((r) => r.kind === 'section').map((r) => r.id), ['approvals']);
 });
 

@@ -344,7 +344,7 @@ export interface TaskSheetProps {
   /** Lifecycle events for this task (evidence). */
   events: readonly StoredEventView[];
   now?: number;
-  onClose: () => void;
+  onClose?: () => void;
   /** Action buttons rendered by the container (approve/reject flows stay in main.tsx). */
   children?: ReactNode;
   /** M11-01 learning data; absent/off hides the embedded aids panel. */
@@ -358,6 +358,8 @@ export interface TaskSheetProps {
   conversation?: ReactNode;
   /** R-N16: rendered contract Markdown with diagrams, when one is present. */
   diagramContent?: ReactNode;
+  /** Task-page tab to render (web-premium-shell); 'all' renders every section. */
+  tab?: 'all' | 'overview' | 'changes' | 'activity' | 'evidence';
 }
 
 /**
@@ -366,7 +368,8 @@ export interface TaskSheetProps {
  * lifecycle timeline, diff, evidence, and the caller's actions.
  * All task text is inert.
  */
-export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource, conversation, diagramContent }: TaskSheetProps): ReactElement {
+export function TaskSheet({ task, diff, diffContent, events, now, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource, conversation, diagramContent, tab = 'all' }: TaskSheetProps): ReactElement {
+  const show = (t: 'overview' | 'changes' | 'activity' | 'evidence'): boolean => tab === 'all' || tab === t;
   const stamp = now ?? Date.now();
   const timeline = taskTimeline(task);
   const age = taskAgeSource(task);
@@ -397,33 +400,8 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
 
   return h(
     'div',
-    { className: 'sheet-root' },
-    h('div', { className: 'sheet-overlay', 'aria-hidden': 'true', onClick: onClose }),
-    h(
-      'div',
-      {
-        className: 'sheet-content br-glass',
-        role: 'dialog',
-        'aria-modal': 'true',
-        'aria-labelledby': 'task-sheet-heading',
-      },
-      h(
-        'div',
-        { className: 'sheet-head' },
-        h(
-          'div',
-          null,
-          h('h2', { id: 'task-sheet-heading', className: 'br-sheet-title', title: taskTitle(task) }, taskTitle(task)),
-          taskTitle(task) === task.id ? null : h('p', { className: 'sheet-subtitle' }, task.id),
-        ),
-        h(StateChip, { state: task.status }),
-        h(
-          'button',
-          { type: 'button', 'aria-label': 'Close task detail', className: 'sheet-close', onClick: onClose },
-          h(X, { size: 18, 'aria-hidden': 'true' }),
-        ),
-      ),
-      h(
+    { className: 'task-sections', 'data-tab': tab },
+      show('overview') ? h(
         'dl',
         { className: 'sheet-facts' },
         h('div', { className: 'sheet-fact' },
@@ -437,14 +415,14 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
           h('dd', null, taskIsStandalone(task)
             ? h('span', { className: 'cell-empty', title: STANDALONE_WARNING, 'aria-label': STANDALONE_WARNING }, 'standalone')
             : h('span', { className: 'change-chip' }, taskChangeLabel(task)))),
-      ),
-      taskIsStandalone(task)
+      ) : null,
+      show('overview') && taskIsStandalone(task)
         ? h('p', { className: 'change-warning', role: 'status' }, STANDALONE_WARNING)
         : null,
-      reviewNote
+      show('overview') && reviewNote
         ? h('p', { className: 'review-note', role: 'status' }, reviewNote)
         : null,
-      h(
+      !show('evidence') ? null : h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-timeline' },
         h('h3', { id: 'task-sheet-timeline' }, 'Lifecycle timeline'),
@@ -476,7 +454,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
             )
           : null,
       ),
-      contract.length === 0
+      !show('overview') ? null : contract.length === 0
         ? h('section', { className: 'sheet-section contract', 'aria-labelledby': 'task-sheet-contract' },
             h('h3', { id: 'task-sheet-contract' }, 'Task contract'),
             h('p', null, 'No contract recorded'))
@@ -493,8 +471,8 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
                     ? h('p', null, c.lines[0])
                     : h('ul', null, c.lines.map((l, i) => h('li', { key: i }, l))))),
           ),
-      conversation ?? null,
-      diagramContent
+      show('activity') ? conversation ?? null : null,
+      show('overview') && diagramContent
         ? h(
             'section',
             { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diagram' },
@@ -502,7 +480,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
             diagramContent,
           )
         : null,
-      h(
+      !show('changes') ? null : h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diff' },
         h('h3', { id: 'task-sheet-diff' }, 'Diff'),
@@ -513,10 +491,10 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
             ? h('p', null, 'No changes on the task branch yet.')
             : h('div', { className: 'diff-viewer', role: 'group', 'aria-label': `Diff for ${task.id}` }, diff)),
       ),
-      h(
+      !show('activity') ? null : h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-evidence' },
-        h('h3', { id: 'task-sheet-evidence' }, 'Evidence'),
+        h('h3', { id: 'task-sheet-evidence' }, 'Events'),
         events.length === 0
           ? h('p', null, 'No events yet for this task.')
           : h(
@@ -563,15 +541,14 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
               }),
             ),
       ),
-      h(LearningPanel, {
+      !show('evidence') ? null : h(LearningPanel, {
         aids: learningAids ?? null,
         explanations: learningExplanations ?? [],
         gitAction,
         failedCheckId: failedCheckId ?? failedCheckIdFromEvents(events),
       }),
-      children
+      children && show('overview')
         ? h('section', { className: 'sheet-section sheet-actions', 'aria-label': 'Task actions' }, children)
         : null,
-    ),
   );
 }

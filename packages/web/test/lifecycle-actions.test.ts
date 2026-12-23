@@ -101,7 +101,8 @@ test('cancelled chip: status-tone authority — idle tone, neutral class, "-" sy
   assert.deepEqual(statusToneOf('cancelled'), { tone: 'idle', symbol: '-', label: 'Cancelled' });
   const chip = src('state-chip.ts');
   assert.match(chip, /statusToneOf/);
-  assert.doesNotMatch(chip, /from 'lucide-react'|return X;|stateIcon/);
+  // WUX-07: one badge = tone icon + the shared label (never colour alone).
+  assert.match(chip, /statusLabel/);
 });
 
 test('postTaskCommand sends lifecycle bodies verbatim and returns follow-up fields', async () => {
@@ -172,7 +173,7 @@ test('rendered tasks: row menu button + items, cancelled chip, on-hold label', {
   assert.match(html, /aria-haspopup="menu"/);
   assert.match(html, /aria-label="More actions for t1"/);
   assert.match(html, /Cancelled/);
-  assert.match(html, /state-neutral/);
+  assert.match(html, /br-state-idle/);
   assert.match(html, /On hold/);
   assert.doesNotMatch(html, /! On hold/, 'the chip symbol is the only "!"');
 });
@@ -209,17 +210,10 @@ test('main.tsx sheet: confirm for cancel/delete, edit form with cycle surface, i
   assert.match(main, /confirmDelete|delete.*confirm|Confirm delete/);
 });
 
-test('styles.css appends one .lc- block at the end and redefines nothing', () => {
+test('styles.css styles the lifecycle controls inside its cascade layers', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  const marker = 'f7d3b67e task-lifecycle-controls';
-  assert.ok(css.includes(marker), 'control comment present');
-  // Up to the next appended feature block (`/* <8-hex task id> ...`), or the end of the file.
-  const at = css.indexOf(marker);
-  const next = css.slice(at + marker.length).search(/\/\* [0-9a-f]{8} /);
-  const block = next < 0 ? css.slice(at) : css.slice(at, at + marker.length + next);
-  assert.match(block, /\.lc-toast\s*\{/);
-  assert.match(block, /\.lc-menu\s*\{/);
-  assert.match(block, /\.lc-actions\s*\{/);
-  // No pre-existing prefix classes redefined inside the block.
-  assert.doesNotMatch(block, /\.(?:tasks-table|sheet-|gp-|state-chip|filter-chip|btn-primary)\s*[,{]/);
+  assert.match(css, /@layer legacy, system;/);
+  assert.match(css, /\.lc-actions\s*[,{]/);
+  assert.match(css, /\.lc-menu[^{]*\{/);
+  assert.match(css, /\.lc-confirm\s*\{/);
 });

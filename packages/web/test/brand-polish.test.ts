@@ -48,23 +48,15 @@ test('wordmark gradient stops meet AA on each theme canvas', () => {
   }
 });
 
-test('glass tokens: dark 55% (stronger, owner 2026-12-14), light 72%, with blur and saturate', () => {
-  assert.equal(cssVarIn(darkBlock, 'glass'), 'rgb(17 26 44 / 0.55)');
-  assert.equal(cssVarIn(lightBlock, 'glass'), 'rgb(255 255 255 / 0.72)');
-  assert.equal(cssVarIn(darkBlock, 'glass-blur'), '20px');
-  assert.equal(cssVarIn(lightBlock, 'glass-blur'), '16px');
-  assert.equal(cssVarIn(darkBlock, 'glass-saturate'), '160%');
+test('glass tokens: only the top bar is glass (WUX-13), 80% with blur and saturate', () => {
+  assert.equal(cssVarIn(darkBlock, 'glass-bar'), 'rgb(9 14 28 / 0.8)');
+  assert.equal(cssVarIn(lightBlock, 'glass-bar'), 'rgb(255 255 255 / 0.8)');
+  assert.equal(cssVarIn(darkBlock, 'glass-blur'), '16px');
   assert.equal(cssVarIn(lightBlock, 'glass-saturate'), '140%');
   assert.equal(cssVarIn(lightBlock, 'dur-reveal'), '320ms');
-  // Composited glass panels keep AA text contrast in both themes.
-  const darkPanel = blendOver('#111a2c', 0.55, '#090e1c');
-  const darkPeak = blendOver('#111a2c', 0.55, blendOver('#2563eb', 0.32, '#090e1c'));
-  const lightPanel = blendOver('#ffffff', 0.72, '#f5f7fc');
-  assert.ok(contrastRatio('#f1f5ff', darkPanel) >= 4.5, 'dark text on dark glass');
-  assert.ok(contrastRatio('#8597b5', darkPanel) >= 4.5, 'dark muted on dark glass');
-  assert.ok(contrastRatio('#8597b5', darkPeak) >= 4.5, 'dark muted on dark glass over the glow peak');
-  assert.ok(contrastRatio('#101b30', lightPanel) >= 4.5, 'light text on light glass');
-  assert.ok(contrastRatio('#586a83', lightPanel) >= 4.5, 'light muted on light glass');
+  // Text on the composited bar keeps AA in both themes.
+  assert.ok(contrastRatio('#f1f5ff', blendOver('#090e1c', 0.8, '#ffffff')) >= 4.5, 'dark text on dark bar over white content');
+  assert.ok(contrastRatio('#101b30', blendOver('#ffffff', 0.8, '#090e1c')) >= 4.5, 'light text on light bar over dark content');
 });
 
 test('no hardcoded state hex remains in feature components', () => {
@@ -84,24 +76,19 @@ test('no hardcoded state hex remains in feature components', () => {
   }
 });
 
-test('reduced motion zeroes every br- animation and transition', () => {
-  const blockStart = stylesCss.indexOf('/* aa61b7c2');
-  assert.ok(blockStart >= 0, 'br- block appended at end of styles.css');
-  const block = stylesCss.slice(blockStart);
-  assert.match(block, /@media \(prefers-reduced-motion: reduce\)/);
-  const reduced = block.slice(block.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(reduced, /animation-duration:\s*0s\s*!important|animation:\s*none\s*!important/);
-  assert.match(reduced, /transition-duration:\s*0s\s*!important|transition:\s*none\s*!important/);
+test('reduced motion zeroes animation and transition durations', () => {
+  const reduced = stylesCss.slice(stylesCss.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(reduced, /animation-duration:\s*0\.01ms\s*!important/);
+  assert.match(reduced, /transition-duration:\s*0\.01ms\s*!important/);
 });
 
 test('glass fallbacks cover no-backdrop-filter, reduced transparency and forced colors', () => {
-  const block = stylesCss.slice(stylesCss.indexOf('/* aa61b7c2'));
   // Fallback fires only when neither the unprefixed nor the -webkit- form is supported (Chromium lacks the prefix).
-  assert.match(block, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
-  assert.doesNotMatch(block, /@supports not \(-webkit-backdrop-filter/);
-  assert.match(block, /prefers-reduced-transparency:\s*reduce/);
-  assert.match(block, /forced-colors:\s*active/);
-  assert.match(block, /@media print/);
+  assert.match(stylesCss, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
+  assert.doesNotMatch(stylesCss, /@supports not \(-webkit-backdrop-filter/);
+  assert.match(stylesCss, /prefers-reduced-transparency:\s*reduce/);
+  assert.match(stylesCss, /forced-colors:\s*active/);
+  assert.match(stylesCss, /@media print/);
 });
 
 test('brand icon exports exist, are square PNGs with transparent corners', () => {
@@ -134,9 +121,9 @@ test('top bar renders the icon and live-text wordmark inside the heading', async
   assert.match(brand, /devweft-icon-/, 'icon srcs point at the cropped exports');
   assert.match(brand, /className: 'br-wordmark'/);
   assert.match(brand, /className: 'br-wordmark-weft'/);
-  const lockup = shellTsx.slice(shellTsx.indexOf('<h1 className="br-brand-lockup">'));
-  assert.ok(lockup.startsWith('<h1 className="br-brand-lockup"><BrandIcon size={28} /><Wordmark /></h1>'),
-    'heading composes icon (28px) then wordmark');
+  // web-premium-shell: the lockup is a home link; the page owns the h1.
+  assert.match(shellTsx, /<a className="br-brand-lockup"[\s\S]{0,200}?aria-label="DevWeft home"[\s\S]{0,200}?>\s*<BrandIcon size=\{2[0-9]\} \/>\s*<Wordmark \/>\s*<\/a>/,
+    'home link composes icon then wordmark');
   assert.doesNotMatch(shellTsx, /<h1>DevWeft<\/h1>/, 'plain text brand replaced');
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { createElement } = await import('react');
@@ -151,8 +138,8 @@ test('top bar renders the icon and live-text wordmark inside the heading', async
   assert.match(html, />Weft</, 'live text “Weft”');
 });
 
-test('shell source carries the ambient layer and glass bar utilities', () => {
-  assert.match(shellTsx, /br-ambient/, 'ambient layer mounted');
+test('shell source drops the ambient layer and keeps the glass bar', () => {
+  assert.doesNotMatch(shellTsx, /br-ambient/, 'no decorative ambient layer (WUX: one calm canvas)');
   assert.match(shellTsx, /br-glass-bar/, 'top bar is glass');
   assert.match(shellTsx, /TOAST_DWELL_MS|5000/, 'toast dwell is 5s');
 });

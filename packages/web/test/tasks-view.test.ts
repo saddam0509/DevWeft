@@ -74,7 +74,7 @@ test('search narrows the rows; no match shows the empty state with a reset actio
   assert.match(html, /Clear search/);
 });
 
-test('the detail sheet is a right-side dialog with timeline, diff and evidence sections', { skip: available ? false : SKIP_MSG }, async () => {
+test('the task sections render timeline, diff and evidence for the task page (web-premium-shell)', { skip: available ? false : SKIP_MSG }, async () => {
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
   const mod = await import('../src/tasks-view.ts');
@@ -85,12 +85,13 @@ test('the detail sheet is a right-side dialog with timeline, diff and evidence s
     now: NOW,
     onClose: () => undefined,
   }));
-  assert.match(html, /role="dialog"/);
-  assert.match(html, /aria-modal="true"/);
-  assert.match(html, /Timeline|Lifecycle/);
-  assert.match(html, /Diff/);
-  assert.match(html, /Evidence/);
-  assert.match(html, /Close/);
+  // The sheet dialog became the task page (deep-linkable route); the
+  // sections render inline with every tab shown by default.
+  assert.doesNotMatch(html, /role="dialog"/);
+  assert.match(html, /class="task-sections" data-tab="all"/);
+  assert.match(html, /Lifecycle timeline/);
+  assert.match(html, />Diff</);
+  assert.match(html, />Events</);
 });
 
 test('the sheet shows the attempt-launched owner as the model; unassigned stays a muted dash', { skip: available ? false : SKIP_MSG }, async () => {
@@ -138,9 +139,8 @@ test('malicious task text renders inert (escaped, never raw HTML)', { skip: avai
 test('no status legend above the table; the state column labels each row (scenario: State column labels every row)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
   assert.doesNotMatch(html, /status-legend|Status guide/);
-  // R-H20: the chip leads with the §03 symbol glyph, then the icon + label.
-  // R-H20 correction: the §03 symbol IS the icon — no lucide svg beside it.
-  assert.match(html, /<td[^>]*data-label="State"[^>]*><span class="state-chip[^"]*"><span class="br-symbol"[^>]*>&gt;<\/span><span>Running<\/span>/);
+  // WUX-07: one StatusBadge everywhere — tone icon, then the shared label.
+  assert.match(html, /<td[^>]*data-label="State"[^>]*><span class="badge state-chip[^"]*"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Running<\/span>/);
   assert.match(html, /Awaiting review/);
 });
 
@@ -180,7 +180,7 @@ test('reviewed sheet carries the verified note and a done chip (scenario: Awaiti
   assert.match(reviewed, /Merging to a protected branch is yours to do in Git/);
   const chipMod = await import('../src/state-chip.ts');
   const chip = renderToStaticMarkup(React.createElement(chipMod.StateChip, { state: 'reviewed' }));
-  assert.match(chip, /state-done/);
+  assert.match(chip, /br-state-verified/);
   assert.match(chip, /Reviewed/);
 });
 
@@ -276,5 +276,4 @@ test('review sheet shows the contract, diff source, one title, no stray unknown 
   assert.doesNotMatch(html, /sheet-subtitle/);
   const empty = renderToStaticMarkup(React.createElement(mod.TaskSheet, { ...base, diff: '', task: { id: 't', projectId: 'p', status: 'draft', title: 'T' } }));
   assert.match(empty, /No contract recorded/);
-  assert.match(empty, /sheet-subtitle/);
 });

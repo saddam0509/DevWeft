@@ -12,9 +12,8 @@
 // sanitised SVG (R-N16) with the inert source view as fallback. Strict CSP unchanged: no inline
 // script/style (motion animates transform and opacity only), cookie
 // bootstrap unchanged, SSE retained.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { motion, useReducedMotion } from 'motion/react';
 import {
   applyRecipe,
   getDiscoveryModels,
@@ -150,12 +149,19 @@ import {
 import { ModelsView } from './models-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { type FailureState } from './failure.ts';
-import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
-import { logLine } from './log-line.ts';
+import { visibleRange } from './logwindow.ts';
+import { eventSummary } from './log-line.ts';
+import { absoluteTime, relativeTime } from './time.ts';
+import { Activity as ActivityIcon } from 'lucide-react';
 import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
-import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
+import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts } from './shell.tsx';
+import { nextConnection, RECONNECT_GRACE_MS, type ConnectionState } from './connection.ts';
+import { formatRoute, parseRoute, type Route, type TaskTab } from './router.ts';
+import type { SidebarCounts } from './nav.ts';
+import { TaskPage } from './task-page.tsx';
+import { SessionTerminal } from './session-terminal.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
 import { IdeationPanel } from './ideation-panel.tsx';
@@ -167,7 +173,6 @@ import { LocalModelsView } from './local-models-view.tsx';
 import { VaultContainer } from './vault-view.ts';
 import { ApprovalsTable, type ReviewConfirmation } from './approvals-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
-import { TaskSheetContainer } from './tasks-sheet.tsx';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
 import { NewTaskButton } from './task-dialog-view.ts';
 import type { LifecycleActionName, StateFilter, TaskAction } from './tasks-model.ts';
@@ -180,10 +185,9 @@ import { ProvidersHub } from './providers-hub.tsx';
 import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
-import { EmptyStateView, Field, ModalDialog, btnClass } from './primitives-view.ts';
+import { EmptyStateView, Field, ModalDialog, SegmentedControl, btnClass } from './primitives-view.ts';
 import { ErrorBoundary } from './error-boundary.tsx';
 import { Pager, type PagerPageSize } from './pager.ts';
-import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
 
 function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: () => void }) {
@@ -209,7 +213,7 @@ interface TasksState {
 function useTasks(
   projectId: string,
   onLoaded?: (tasks: TaskSummary[]) => void,
-  page?: { limit?: number; offset?: number },
+  page?: { limit?: number; offset?: number; status?: string; q?: string },
 ) {
   const [state, setState] = useState<TasksState>({ tasks: null, taskTotal: 0, failure: null, selected: null });
   // Latest load callback, read inside reload so a no-project reload
@@ -226,7 +230,8 @@ function useTasks(
       setState((s) => ({ ...s, tasks: result.value.rows, taskTotal: result.value.total, failure: null }));
       onLoadedRef.current?.(result.value.rows);
     } else setState((s) => ({ ...s, tasks: null, failure: result.failure }));
-  }, [projectId, page?.limit, page?.offset]);
+  // WUX-01: status and q are part of the request, so they are deps too.
+  }, [projectId, page?.limit, page?.offset, page?.status, page?.q]);
   useEffect(() => { void reload(); }, [reload]);
   return { ...state, reload, setSelected: (t: TaskSummary | null) => setState((s) => ({ ...s, selected: t })) };
 }
@@ -236,89 +241,94 @@ function useTasks(
 // tasks-view.ts, correction 1); its fetch/SSE/diff behaviours moved
 // there unchanged.
 
-const LOG_ROW_HEIGHT = 20;
-const narrowLog = (): boolean => window.matchMedia('(max-width: 720px)').matches;
+const LOG_ROW_HEIGHT = 36;
+type ActivityKind = 'all' | 'transition' | 'attempt' | 'review' | 'other';
+const ACTIVITY_KINDS: readonly { value: ActivityKind; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'transition', label: 'State changes' },
+  { value: 'attempt', label: 'Attempts' },
+  { value: 'review', label: 'Reviews' },
+  { value: 'other', label: 'Other' },
+];
+function activityKindOf(kind: string): Exclude<ActivityKind, 'all'> {
+  if (kind === 'transition' || kind === 'task-transition') return 'transition';
+  if (kind.startsWith('attempt')) return 'attempt';
+  if (kind.includes('review') || kind.includes('integration')) return 'review';
+  return 'other';
+}
 
-function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
-  const [lines, setLines] = useState<string[]>([]);
-  const [unseen, setUnseen] = useState(0);
+/**
+ * Activity (WUX-29): the live controller event stream as a table — time,
+ * kind, task link and summary — scoped to the selected project by
+ * default, with kind filters and a pause/follow toggle. Newest first,
+ * fixed 36 px rows, virtualised with preset spacer classes (no inline
+ * style). Event ids and raw payloads are never shown.
+ */
+function LogsView({ onSummary, projectId, onOpenTask }: { onSummary: (text: string) => void; projectId: string; onOpenTask: (taskId: string) => void }) {
+  const [events, setEvents] = useState<StoredEventView[]>([]);
+  const [paused, setPaused] = useState(false);
+  const [pending, setPending] = useState(0);
+  const [scope, setScope] = useState<'project' | 'all'>(projectId === '' ? 'all' : 'project');
+  const [kind, setKind] = useState<ActivityKind>('all');
   const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(400);
+  const [viewportHeight, setViewportHeight] = useState(600);
+  const [now, setNow] = useState(() => Date.now());
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const linesRef = useRef<string[]>([]);
-  const scrollTopRef = useRef(0);
-
-  const stickRef = useRef(true);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const bufferRef = useRef<StoredEventView[]>([]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   useEffect(() => {
     const source = new EventSource('/v1/events');
     let batch: StoredEventView[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastAnnounce = 0;
     const flush = () => {
       if (batch.length === 0) return;
-      const events = batch;
+      const fresh = batch;
       batch = [];
-      const formatted = events.map(logLine);
-      const prevTotal = linesRef.current.length;
-      const nextLines = [...linesRef.current, ...formatted].slice(-100_000);
-      linesRef.current = nextLines;
-      setLines(nextLines);
-      const el = containerRef.current;
-      if (el && narrowLog()) {
-        // Wrapped rows have no fixed height, so follow the measured bottom.
-        stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < LOG_ROW_HEIGHT * 2;
-        if (!stickRef.current) setUnseen((n) => n + formatted.length);
-      } else if (el) {
-        const next = nextScrollTopAfterAppend({
-          scrollTop: scrollTopRef.current,
-          viewportHeight: el.clientHeight,
-          rowHeight: LOG_ROW_HEIGHT,
-          prevTotal,
-          nextTotal: nextLines.length,
-        });
-        if (next !== scrollTopRef.current) {
-          el.scrollTop = next;
-          scrollTopRef.current = next;
-          setScrollTop(next);
-          setUnseen(0);
-        } else {
-          setUnseen((n) => n + formatted.length);
-        }
+      if (pausedRef.current) {
+        bufferRef.current.push(...fresh);
+        setPending(bufferRef.current.length);
+        return;
       }
-      onSummary(`${events.length} new event${events.length === 1 ? '' : 's'}`);
+      setEvents((prev) => [...prev, ...fresh].slice(-20_000));
+      // WUX-50: announce at most every 5 s, and only on this page.
+      const t = Date.now();
+      if (t - lastAnnounce > 5000) { lastAnnounce = t; onSummary(`${fresh.length} new event${fresh.length === 1 ? '' : 's'}`); }
     };
     source.onmessage = (ev) => {
-      try {
-        batch.push(JSON.parse(ev.data) as StoredEventView);
-      } catch { return; }
+      try { batch.push(JSON.parse(ev.data) as StoredEventView); } catch { return; }
       if (timer === null) timer = setTimeout(() => { timer = null; flush(); }, 250);
     };
     return () => { source.close(); if (timer !== null) clearTimeout(timer); };
   }, [onSummary]);
-
-  // A follow-scroll set during append is clamped by the browser while the
-  // spacers are still short; re-apply it once the taller content renders,
-  // or the window is computed for an offset the viewport never reached.
   useEffect(() => {
     const el = containerRef.current;
-    if (el && narrowLog()) {
-      if (stickRef.current) { el.scrollTop = el.scrollHeight; setUnseen(0); }
-    } else if (el && el.scrollTop !== scrollTopRef.current) el.scrollTop = scrollTopRef.current;
-  }, [lines]);
-
-  // shortcut: phone rows wrap, so they are not virtualised; only the newest
-  // 1000 render. Measure row heights if older lines are needed on a phone.
-  const range = narrowLog()
-    ? { start: Math.max(0, lines.length - 1000), end: lines.length }
-    : visibleRange({
-      total: lines.length,
-      scrollTop,
-      viewportHeight,
-      rowHeight: LOG_ROW_HEIGHT,
-      overscan: 10,
-    });
-  const visible = lines.slice(range.start, range.end);
-  // Spacer heights as binary-decomposed preset classes (chunk-k = 20px·2^k):
-  // exact for any row count, ≤18 divs, and no inline style (strict CSP).
+    if (!el) return undefined;
+    const measure = () => setViewportHeight(el.clientHeight);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  const resume = (): void => {
+    const buffered = bufferRef.current;
+    bufferRef.current = [];
+    setPending(0);
+    setPaused(false);
+    setEvents((prev) => [...prev, ...buffered].slice(-20_000));
+  };
+  const shown = useMemo(() => events
+    .filter((e) => scope === 'all' || projectId === '' || e.projectId === projectId)
+    .filter((e) => kind === 'all' || activityKindOf(e.kind) === kind)
+    .slice()
+    .reverse(), [events, scope, kind, projectId]);
+  const range = visibleRange({ total: shown.length, scrollTop, viewportHeight, rowHeight: LOG_ROW_HEIGHT, overscan: 10 });
+  const visible = shown.slice(range.start, range.end);
+  // Spacer heights as binary-decomposed preset classes (chunk-k = 36px·2^k).
   const spacer = (rows: number, keyPrefix: string) => {
     const out = [];
     let rest = rows;
@@ -330,30 +340,76 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
     }
     return out;
   };
-
   return (
-    <section className="panel" aria-labelledby="logs-heading">
-      <h2 id="logs-heading">Live logs</h2>
-      <p className="gp-sub">Controller events from this session, newest at the bottom.</p>
-      {unseen > 0 ? <p role="status" className="gp-sub">{unseen} new line{unseen === 1 ? '' : 's'} — scroll to the bottom to follow</p> : null}
-      <div
-        ref={containerRef}
-        className="log-viewport gp-log"
-        tabIndex={0}
-        aria-label="Log lines"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          scrollTopRef.current = el.scrollTop;
-          setScrollTop(el.scrollTop);
-          setViewportHeight(el.clientHeight);
-        }}
-      >
-        {narrowLog() ? null : spacer(range.start, 'top')}
-        {visible.map((line, i) => (
-          <div key={range.start + i} className="log-line"><span className="gp-muted">{line.slice(0, 8)}</span>{line.slice(8)}</div>
-        ))}
-        {spacer(lines.length - range.end, 'bot')}
-        {lines.length === 0 ? <p className="gp-log-empty" role="status">No log lines yet. Logs appear here while agents run.</p> : null}
+    <section className="activity-page" aria-labelledby="logs-heading">
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1 id="logs-heading" className="page-title">Activity</h1>
+          <p className="page-lede">Live controller events, newest first.</p>
+        </div>
+        <div className="page-header-primary">
+          {paused ? (
+            <button type="button" className="btn btn-primary" onClick={resume}>
+              Resume{pending > 0 ? ` · ${pending} new` : ''}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-secondary" onClick={() => setPaused(true)} aria-pressed="false">Pause</button>
+          )}
+        </div>
+      </div>
+      <div className="toolbar">
+        <SegmentedControl
+          label="Event scope"
+          value={scope}
+          options={projectId === '' ? [{ value: 'all', label: 'All projects' }] : [{ value: 'project', label: projectId }, { value: 'all', label: 'All projects' }]}
+          onChange={setScope}
+        />
+        <div className="chip-row" role="group" aria-label="Event kind">
+          {ACTIVITY_KINDS.map((k) => (
+            <button key={k.value} type="button" className={kind === k.value ? 'chip selected' : 'chip'} aria-pressed={kind === k.value} onClick={() => setKind(k.value)}>{k.label}</button>
+          ))}
+        </div>
+        <span className="toolbar-meta">{shown.length} event{shown.length === 1 ? '' : 's'}</span>
+      </div>
+      <div className="table-card activity-table" role="table" aria-label="Controller events">
+        <div role="rowgroup" className="activity-head">
+          <div role="row" className="activity-row">
+            <span role="columnheader">Time</span>
+            <span role="columnheader">Kind</span>
+            <span role="columnheader">Task</span>
+            <span role="columnheader">Event</span>
+            <span role="columnheader">Actor</span>
+          </div>
+        </div>
+        <div
+          ref={containerRef}
+          role="rowgroup"
+          className="log-viewport activity-body"
+          tabIndex={0}
+          aria-label="Event rows"
+          onScroll={(e) => { setScrollTop(e.currentTarget.scrollTop); setViewportHeight(e.currentTarget.clientHeight); }}
+        >
+          {spacer(range.start, 'top')}
+          {visible.map((e) => {
+            const k = activityKindOf(e.kind);
+            const abs = absoluteTime(e.createdAt);
+            return (
+              <div role="row" key={e.id} className="activity-row">
+                <span role="cell" className="cell-muted" title={abs || undefined}>{relativeTime(e.createdAt, now)}</span>
+                <span role="cell"><span className={`kind-chip kind-${k}`}>{ACTIVITY_KINDS.find((x) => x.value === k)?.label ?? k}</span></span>
+                <span role="cell">{e.taskId ? (
+                  <a className="mono link-quiet" href={formatRoute({ section: 'tasks', projectId: e.projectId ?? projectId, taskId: e.taskId })} onClick={(ev) => { if (!e.projectId || e.projectId === projectId) { ev.preventDefault(); onOpenTask(e.taskId!); } }}>{e.taskId}</a>
+                ) : <span className="cell-muted">—</span>}</span>
+                <span role="cell" className="cell-truncate" title={eventSummary(e.kind, e.payload)}>{eventSummary(e.kind, e.payload)}{scope === 'all' && e.projectId ? <span className="cell-muted"> · {e.projectId}</span> : null}</span>
+                <span role="cell" className="cell-muted cell-truncate mono">{e.actor}</span>
+              </div>
+            );
+          })}
+          {spacer(shown.length - range.end, 'bot')}
+          {shown.length === 0 ? (
+            <EmptyStateView icon={ActivityIcon} message="No events yet" body={events.length > 0 ? 'No events match these filters.' : 'Events appear here as agents and reviewers work.'} />
+          ) : null}
+        </div>
       </div>
     </section>
   );
@@ -408,10 +464,11 @@ export { MarkdownWithDiagrams };
  */
 
 function ApprovalsView({
-  projectId, onNotice,
+  projectId, onNotice, onOpenTask,
 }: {
   projectId: string;
   onNotice: (text: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }) {
   const { tasks, failure, reload } = useTasks(projectId);
   const [scopes, setScopes] = useState<readonly string[]>([]);
@@ -564,6 +621,7 @@ function ApprovalsView({
       onRequestChangesNoteChange={setRequestChangesNote}
       openMenuId={openMenuId}
       onToggleMenu={setOpenMenuId}
+      onOpenTask={onOpenTask}
       diff={pending.map((t) => (confirming?.taskId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
     />
   );
@@ -1763,13 +1821,17 @@ function setHas(set: ReadonlySet<string>, key: string): boolean {
 }
 
 function TasksView({
-  projectId, onTasksLoaded, focusTaskId, onNotice, initialFilter, newTaskOpen, onNewTaskOpenChange,
+  projectId, onTasksLoaded, onNotice, initialFilter, initialQuery = '', onQueryState, onOpenTask, newTaskOpen, onNewTaskOpenChange,
 }: {
   projectId: string;
   onTasksLoaded: (tasks: TaskSummary[]) => void;
-  /** Task whose detail sheet opens when the list loads (dashboard/palette deep link). */
-  focusTaskId?: string | null;
   onNotice?: (text: string) => void;
+  /** Seed for the search box (from `?q=` in the route). */
+  initialQuery?: string;
+  /** Mirror filter/search into the route query (replace, no history entry). */
+  onQueryState?: (query: Record<string, string>) => void;
+  /** Row click: open the task page. */
+  onOpenTask: (task: TaskSummary) => void;
   /**
    * State to seed the filter with (M10-05 correction: a dashboard
    * board "view in Tasks" click). Seeded once on mount — the normal
@@ -1787,19 +1849,31 @@ function TasksView({
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<PagerPageSize>(25);
   const [filter, setFilter] = useState<StateFilter>(initialFilter ?? 'all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  // WUX-01: debounce typing 200 ms, then refetch with `q`.
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query), 200);
+    return () => clearTimeout(t);
+  }, [query]);
+  const onQueryStateRef = useRef(onQueryState);
+  onQueryStateRef.current = onQueryState;
+  useEffect(() => {
+    onQueryStateRef.current?.({
+      ...(filter !== 'all' ? { state: filter } : {}),
+      ...(debouncedQuery.trim() !== '' ? { q: debouncedQuery.trim() } : {}),
+    });
+  }, [filter, debouncedQuery]);
   const pageArg = useMemo(
     () => ({
       limit: pageSize,
       offset: page * pageSize,
       ...(filter !== 'all' ? { status: filter } : {}),
-      ...(query.trim() !== '' ? { q: query.trim() } : {}),
+      ...(debouncedQuery.trim() !== '' ? { q: debouncedQuery.trim() } : {}),
     }),
-    [page, pageSize, filter, query],
+    [page, pageSize, filter, debouncedQuery],
   );
   const { tasks, taskTotal, failure, reload } = useTasks(projectId, onTasksLoaded, pageArg);
-  const [sheetTask, setSheetTask] = useState<TaskSummary | null>(null);
-  const [sheetEditOpen, setSheetEditOpen] = useState(false);
   // R-N01: row ⋯ menu (one open at a time), confirm + toast state.
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
@@ -1847,7 +1921,6 @@ function TasksView({
       setLifecycleToast(followUpId && action.action !== 'request-changes'
         ? `${action.label} sent for ${task.id}; new task ${followUpId}.`
         : `${action.label} sent for ${task.id}.`);
-      setSheetTask((prev) => (prev?.id === task.id ? (result.value.deleted ? null : { ...prev, status: result.value.status ?? prev.status }) : prev));
       void reload();
     } else {
       setLifecycleRefusal(result.serverMessage ?? result.failure.message);
@@ -1876,19 +1949,9 @@ function TasksView({
     });
   };
   const openSheetEdit = (task: TaskSummary): void => {
-    setSheetEditOpen(true);
-    setSheetTask(task);
     setOpenMenuTaskId(null);
+    onOpenTask(task);
   };
-
-  // Deep link (dashboard/palette): once the list loads, open that
-  // task's sheet so the handover lands on the same detail surface.
-  useEffect(() => {
-    if (!focusTaskId || !tasks) return;
-    const match = tasks.find((t) => t.id === focusTaskId);
-    if (match && sheetTask?.id !== match.id) setSheetTask(match);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusTaskId, tasks]);
 
   // M11-04: the New-task dialog is reachable from every Tasks state
   // (loading skeleton and empty state included), not just the table.
@@ -1955,7 +2018,7 @@ function TasksView({
         now={now}
         onFilterChange={(f) => { setFilter(f); setPage(0); }}
         onQueryChange={(q) => { setQuery(q); setPage(0); }}
-        onOpenTask={(t) => { setSheetEditOpen(false); setSheetTask(t); }}
+        onOpenTask={onOpenTask}
         onResetFilters={() => { resetFilters(); setPage(0); }}
         onNewTask={projectId !== '' ? () => onNewTaskOpenChange?.(true) : undefined}
         scopes={scopes}
@@ -2029,28 +2092,6 @@ function TasksView({
           <span>{lifecycleToast}</span>{' '}
           <button type="button" aria-label="Dismiss notification" onClick={() => setLifecycleToast(null)}>×</button>
         </div>
-      ) : null}
-      {sheetTask ? (
-        <TaskSheetContainer task={sheetTask} onClose={() => { setSheetTask(null); setSheetEditOpen(false); }}>
-          <TaskSheetActions
-            key={`${sheetTask.id}:${sheetTask.status}`}
-            task={sheetTask}
-            scopes={scopes}
-            editOpen={sheetEditOpen}
-            onEditOpenChange={setSheetEditOpen}
-            allTasks={tasks ?? []}
-            onNotice={onNotice ?? (() => undefined)}
-            onDone={() => { setSheetTask(null); setSheetEditOpen(false); void reload(); }}
-            onLifecycleDone={(text) => { setLifecycleToast(text); void reload(); }}
-            onInFlightChange={(key, flying) => {
-              setLifecycleInFlight((prev) => {
-                const next = new Set(prev);
-                if (flying) next.add(key); else next.delete(key);
-                return next;
-              });
-            }}
-          />
-        </TaskSheetContainer>
       ) : null}
       {newTaskDialog}
     </>
@@ -2422,34 +2463,196 @@ function TaskSheetActions({
   );
 }
 
+/** Hash-route state (WUX-09): the browser owns Back, refresh and deep links. */
+function useHashRoute(fallbackProject: () => string): [Route, (next: Partial<Route> & { section: SectionId }, opts?: { replace?: boolean }) => void] {
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash, fallbackProject()));
+  useEffect(() => {
+    const onHash = () => setRoute(parseRoute(window.location.hash, fallbackProject()));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const navigate = useCallback((next: Partial<Route> & { section: SectionId }, opts?: { replace?: boolean }) => {
+    const hash = formatRoute(next);
+    if (opts?.replace) {
+      window.history.replaceState(null, '', hash);
+      setRoute(parseRoute(hash, fallbackProject()));
+    } else if (window.location.hash !== hash) {
+      window.location.hash = hash;
+    } else {
+      setRoute(parseRoute(hash, fallbackProject()));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return [route, navigate];
+}
+
+/**
+ * App-level live connection (WUX-05): one `/v1/events` stream drives
+ * Connected / Reconnecting / Offline; a failed `/v1/version` probe or
+ * no reopen within the grace window shows Offline. Also reports task
+ * events so sidebar counts refresh.
+ */
+function useLiveConnection(onTaskEvent: () => void): { state: ConnectionState; retry: () => void } {
+  const [state, dispatch] = useReducer(nextConnection, 'checking' as ConnectionState);
+  const [epoch, setEpoch] = useState(0);
+  const onTaskEventRef = useRef(onTaskEvent);
+  onTaskEventRef.current = onTaskEvent;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
+    const probe = async (): Promise<void> => {
+      try {
+        const res = await fetch('/v1/version', { headers: { accept: 'application/json' } });
+        if (!closed) dispatch({ type: res.status >= 500 ? 'probe-fail' : 'probe-ok' });
+      } catch {
+        if (!closed) dispatch({ type: 'probe-fail' });
+      }
+    };
+    void probe();
+    const source = new EventSource('/v1/events');
+    source.onopen = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      dispatch({ type: 'open' });
+    };
+    source.onerror = () => {
+      dispatch({ type: 'error' });
+      if (source.readyState === EventSource.CLOSED) dispatch({ type: 'offline' });
+      if (!timer) timer = setTimeout(() => { timer = null; dispatch({ type: 'timeout' }); void probe(); }, RECONNECT_GRACE_MS);
+    };
+    source.onmessage = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.data) as { taskId?: unknown };
+        if (typeof parsed.taskId === 'string') onTaskEventRef.current();
+      } catch { /* malformed frame: ignore */ }
+    };
+    const onOffline = () => dispatch({ type: 'offline' });
+    const onOnline = () => void probe();
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      closed = true;
+      if (timer) clearTimeout(timer);
+      source.close();
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [epoch]);
+  const retry = useCallback(() => setEpoch((n) => n + 1), []);
+  return { state, retry };
+}
+
+/** Sidebar counts for the selected project (one source per number, WUX-06). */
+function useSidebarCounts(projectId: string, tick: number): SidebarCounts {
+  const [counts, setCounts] = useState<SidebarCounts>({});
+  useEffect(() => {
+    if (projectId === '') { setCounts({}); return undefined; }
+    let cancelled = false;
+    const handle = setTimeout(() => {
+      void Promise.all([
+        listTasks(projectId, { limit: 1 }),
+        listTasks(projectId, { limit: 1, status: 'awaiting-review' }),
+        listTasks(projectId, { limit: 1, status: 'running' }),
+        listTasks(projectId, { limit: 1, status: 'leased' }),
+      ]).then(([all, review, running, leased]) => {
+        if (cancelled) return;
+        setCounts({
+          tasks: all.ok ? all.value.total : null,
+          reviews: review.ok ? review.value.total : null,
+          running: running.ok && leased.ok ? running.value.total + leased.value.total : null,
+        });
+      });
+    }, tick === 0 ? 0 : 1500);
+    return () => { cancelled = true; clearTimeout(handle); };
+  }, [projectId, tick]);
+  return counts;
+}
+
+const SETUP_AUTO_KEY = 'devweft-setup-auto-opened';
+
+/** Task page route: the page plus the review/lifecycle actions. */
+function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice }: {
+  taskId: string;
+  tab: TaskTab;
+  projectId: string;
+  onTabChange: (tab: TaskTab) => void;
+  onBack: () => void;
+  onNotice: (text: string) => void;
+}) {
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [siblings, setSiblings] = useState<TaskSummary[]>([]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+  useEffect(() => {
+    if (projectId === '') return;
+    void listTasks(projectId, { limit: 100 }).then((r) => { if (r.ok) setSiblings(r.value.rows); });
+  }, [projectId]);
+  return (
+    <TaskPage
+      taskId={taskId}
+      tab={tab}
+      onTabChange={onTabChange}
+      onBack={onBack}
+      renderActions={(task, reload) => (
+        <TaskSheetActions
+          key={`${task.id}:${task.status}`}
+          task={task}
+          scopes={scopes}
+          editOpen={editOpen}
+          onEditOpenChange={setEditOpen}
+          allTasks={siblings}
+          onNotice={onNotice}
+          onDone={() => { setEditOpen(false); reload(); }}
+          onLifecycleDone={(text) => { onNotice(text); reload(); }}
+        />
+      )}
+    />
+  );
+}
+
+/** Full-screen Setup route (WUX-30) with a way back to the app. */
+function SetupRoute({ children, onExit }: { children: ReactNode; onExit: () => void }) {
+  return (
+    <div className="setup-route">
+      <header className="setup-route-head">
+        <div>
+          <p className="page-eyebrow">Setup</p>
+          <h1 className="page-title">Get DevWeft ready</h1>
+          <p className="page-lede">Connect an agent CLI or provider, choose roles, and run a first task. You can come back here any time from the sidebar.</p>
+        </div>
+        <button type="button" className="btn btn-secondary" onClick={onExit}>Skip for now</button>
+      </header>
+      {children}
+    </div>
+  );
+}
+
 function App() {
-  const [section, setSection] = useState<SectionId>('dashboard');
   // Correction 3: seed from the remembered choice; AppShell reconciles
   // it against the registry on load (stale → first project; none → '').
-  const [projectId, setProjectId] = useState<string>(() => readStoredProject() ?? '');
+  const [storedProject, setStoredProject] = useState<string>(() => readStoredProject() ?? '');
+  const storedRef = useRef(storedProject);
+  storedRef.current = storedProject;
+  const [route, navigate] = useHashRoute(() => storedRef.current);
+  const section = route.section;
+  const projectId = route.projectId !== '' ? route.projectId : storedProject;
   const [summary, setSummary] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMode, setPaletteMode] = useState<'palette' | 'search'>('palette');
   const [knownTasks, setKnownTasks] = useState<TaskSummary[] | null>(null);
-  const [connection, setConnection] = useState<ConnectionState>('checking');
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  // M10-05 correction: a dashboard board "view in Tasks" click asks
-  // for that state; consumed by TasksView as its initial filter below.
-  const [tasksStateRequest, setTasksStateRequest] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [projectsNonce, setProjectsNonce] = useState(0);
-  // M11-04: the New-task dialog is App-owned so the command palette
-  // can open it; it renders inside the Tasks view (which owns the
-  // list reload after a create).
+  const [countTick, setCountTick] = useState(0);
+  const lastTasksQuery = useRef<Record<string, string>>({});
+  const bumpCounts = useCallback(() => setCountTick((n) => n + 1), []);
+  const { state: connection, retry: retryConnection } = useLiveConnection(bumpCounts);
+  const counts = useSidebarCounts(projectId, countTick);
+  // M11-04: the New-task dialog is App-owned so the command palette can open it.
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  // m12 task 1.1: project registration is a local-scope write. The
-  // shell disables the action when this session lacks `local` (the
-  // controller still authorises every POST — presentation only).
+  // m12 task 1.1: project registration is a local-scope write.
   const [projectRegistrationDisabledReason, setProjectRegistrationDisabledReason] = useState<string | null>(
     'Checking session scope…',
   );
-  // R-N03: the Projects page Register button opens the switcher form
-  // (in AppShell) by bumping this nonce — one registration flow only.
   const [registrationRequest, setRegistrationRequest] = useState(0);
   useEffect(() => {
     let cancelled = false;
@@ -2464,91 +2667,62 @@ function App() {
     return () => { cancelled = true; };
   }, []);
 
-  // M10-04 unsaved-roles guard: the Roles container reports dirtiness
-  // upward; navigation away opens the container's guard banner instead
-  // of silently discarding the draft.
+  // M10-04 unsaved-roles guard: navigation away from a dirty Roles
+  // draft opens the guard banner instead of discarding it.
   const [rolesDirty, setRolesDirty] = useState(false);
   const [rolesGuardOpen, setRolesGuardOpen] = useState(false);
-  const [pendingSection, setPendingSection] = useState<SectionId | null>(null);
-  // Task the user asked to open while the guard was up (palette/dashboard).
-  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
-  // M12-01 deep-link: the Setup step a dashboard control asked for
-  // (e.g. TokenEconomizer → Agent plugins). Consumed by SetupWizard
-  // as `initialStep` on mount; cleared once spent so ordinary Setup
-  // visits resume at the durable progress step. Guarded navigation
-  // defers it via `pendingSetupStep` like `pendingTaskId`.
+  const [pendingRoute, setPendingRoute] = useState<(Partial<Route> & { section: SectionId }) | null>(null);
   const [setupStepRequest, setSetupStepRequest] = useState<SetupStepId | null>(null);
-  const [pendingSetupStep, setPendingSetupStep] = useState<SetupStepId | null>(null);
   const stableRolesDirty = useCallback((dirty: boolean) => setRolesDirty(dirty), []);
-  const selectSectionForce = useCallback((id: SectionId) => {
-    setSection(id);
-    setSelectedTaskId(null);
-    // A forced/internal navigation never inherits a stale dashboard
-    // "view in Tasks in state" request (M10-05) or setup deep-link.
-    setTasksStateRequest(null);
-    setSetupStepRequest(null);
-    setPendingSetupStep(null);
-    setRolesGuardOpen(false);
-    setPendingSection(null);
-    setPendingTaskId(null);
-    setRolesDirty(false);
-  }, []);
-  const selectSection = useCallback((id: SectionId) => {
-    if (rolesGuardNeeded(id, rolesDirty)) {
-      setPendingSection(id);
+
+  const go = useCallback((next: Partial<Route> & { section: SectionId }, opts?: { replace?: boolean }) => {
+    const target = { projectId, ...next };
+    if (section === 'roles' && rolesGuardNeeded(next.section, rolesDirty)) {
+      setPendingRoute(target);
       setRolesGuardOpen(true);
       return;
     }
-    selectSectionForce(id);
-  }, [rolesDirty, selectSectionForce]);
-  const { toasts, push: pushToast, pause: pauseToast, resume: resumeToast } = useToasts();
+    navigate(target, opts);
+  }, [navigate, projectId, rolesDirty, section]);
+  // Browser Back away from a dirty Roles draft: put Roles back and ask.
+  const lastSection = useRef(section);
+  useEffect(() => {
+    const prev = lastSection.current;
+    lastSection.current = section;
+    if (prev === 'roles' && section !== 'roles' && rolesDirty) {
+      setPendingRoute({ ...route });
+      navigate({ section: 'roles', projectId }, { replace: true });
+      setRolesGuardOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
+
+  const selectSection = useCallback((id: SectionId) => go({ section: id }), [go]);
+  const { toasts, push: pushToast, pause: pauseToast, resume: resumeToast, dismiss: dismissToast } = useToasts();
   const { theme, toggle: toggleTheme } = useTheme();
-  const reducedMotion = useReducedMotion() ?? false;
 
   const stableSummary = useCallback((text: string) => setSummary(text), []);
   const stableNotice = useCallback((text: string) => pushToast(text), [pushToast]);
-  // Global search (§4.2): a file hit opens Projects → project detail on
-  // its Files tab at that path. Spent once the detail page mounts it.
   const [projectFileRequest, setProjectFileRequest] = useState<{ projectId: string; path: string } | null>(null);
   const openProjectFile = useCallback((path: string) => {
     if (projectId === '') { pushToast(path); return; }
     setProjectFileRequest({ projectId, path });
-    selectSection('projects');
-  }, [projectId, selectSection, pushToast]);
-  // The request is spent by the detail page itself once it has opened
-  // the Files tab at the path (ProjectsPage reports back), so it cannot
-  // be cleared before the projects list has loaded and mounted it.
+    go({ section: 'projects' });
+  }, [projectId, go, pushToast]);
   const clearProjectFileRequest = useCallback(() => setProjectFileRequest(null), []);
   const stableTasksLoaded = useCallback((tasks: TaskSummary[]) => setKnownTasks(tasks), []);
 
-  // Seed the theme before first paint decisions (data-theme on <html>).
   useEffect(() => { initialTheme(); }, []);
 
-  // Connection probe: any HTTP response from /v1/version means the
-  // controller is reachable; a fetch rejection means unreachable.
-  // Re-probed on browser online/offline and after project loads.
-  const probe = useCallback(async () => {
-    try {
-      const res = await fetch('/v1/version', { headers: { accept: 'application/json' } });
-      setConnection(res.status >= 500 ? 'unreachable' : 'online');
-    } catch {
-      setConnection('unreachable');
-    }
-  }, []);
+  // Palette data: the selected project's recent tasks.
   useEffect(() => {
-    void probe();
-    const onOnline = () => void probe();
-    const onOffline = () => setConnection('unreachable');
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, [probe]);
+    if (projectId === '') { setKnownTasks(null); return; }
+    let cancelled = false;
+    void listTasks(projectId, { limit: 100 }).then((r) => { if (!cancelled && r.ok) setKnownTasks(r.value.rows); });
+    return () => { cancelled = true; };
+  }, [projectId]);
 
-  // Ctrl/Cmd-K opens the palette from anywhere (unchanged); `/` outside
-  // a text field opens the same dialog in global-search mode (§4.1).
+  // Ctrl/Cmd-K opens the palette; `/` outside a text field opens it in search mode.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -2572,86 +2746,33 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [paletteOpen]);
 
-  const openTask = useCallback((taskId: string) => {
-    // Review correction: palette/dashboard task navigation must honour
-    // the unsaved-roles guard instead of bypassing it with setSection.
-    if (rolesGuardNeeded('tasks', rolesDirty)) {
-      setPendingSection('tasks');
-      setPendingTaskId(taskId);
-      setRolesGuardOpen(true);
-      return;
-    }
-    setSelectedTaskId(taskId);
-    setTasksStateRequest(null);
-    setSection('tasks');
-    // D1: with no project selected there is no list to fetch (the
-    // Tasks view shows its no-project guidance); never issue the
-    // doomed project-less request.
-    if (knownTasks === null && projectId !== '') {
-      void listTasks(projectId, { limit: 100 }).then((r) => {
-        if (r.ok) setKnownTasks(r.value.rows);
-      });
-    }
-  }, [knownTasks, projectId, rolesDirty]);
+  const openTask = useCallback((taskId: string, status?: string) => {
+    const known = status ?? knownTasks?.find((t) => t.id === taskId)?.status;
+    go({ section: 'tasks', taskId, taskTab: known === 'awaiting-review' ? 'changes' : 'overview' });
+  }, [go, knownTasks]);
 
   const retryView = useCallback(() => {
     setReloadNonce((n) => n + 1);
-    setTasksStateRequest(null);
-    void probe();
-  }, [probe]);
+    retryConnection();
+  }, [retryConnection]);
 
-  // M11-04 palette action: New task honours the unsaved-roles guard
-  // like every other navigation, then lands on Tasks with the dialog
-  // open (the dialog itself needs a project; with none selected the
-  // Tasks view shows no create control and the hint copy stands).
   const openNewTask = useCallback(() => {
-    if (rolesGuardNeeded('tasks', rolesDirty)) {
-      setPendingSection('tasks');
-      setRolesGuardOpen(true);
-      return;
-    }
-    setSelectedTaskId(null);
-    setTasksStateRequest(null);
-    setSection('tasks');
+    go({ section: 'tasks' });
     setNewTaskOpen(true);
-  }, [rolesDirty]);
+  }, [go]);
 
-  const panelTransition = transitionFor(SPRING_PRESETS.panel!, reducedMotion);
-
-  // M12-01: the TokenEconomizer empty-state control. Same
-  // unsaved-roles guard as every other navigation — a dirty Roles
-  // draft defers the deep-link to the guard banner instead of
-  // silently discarding it; otherwise switch to Setup viewed on the
-  // Agent plugins step. The wizard preserves durable progress
-  // (see `viewProgressAtStep`).
   const openSetupStep = useCallback((step: SetupStepId) => {
-    if (rolesGuardNeeded('setup', rolesDirty)) {
-      setPendingSection('setup');
-      setPendingSetupStep(step);
-      setRolesGuardOpen(true);
-      return;
-    }
     setSetupStepRequest(step);
-    setSection('setup');
-  }, [rolesDirty]);
+    go({ section: 'setup' });
+  }, [go]);
 
   const viewInTasksInState = useCallback((state: string) => {
-    // Same unsaved-roles guard as openTask/selectSection: never bypass
-    // a dirty draft with a direct setSection (M10-04 correction). The
-    // dashboard is unreachable while the guard is up, so the guarded
-    // branch simply defers to the guard banner.
-    if (rolesGuardNeeded('tasks', rolesDirty)) {
-      setPendingSection('tasks');
-      setRolesGuardOpen(true);
-      return;
-    }
-    setTasksStateRequest(state);
-    setSection('tasks');
-  }, [rolesDirty]);
+    go({ section: 'tasks', query: { state } });
+  }, [go]);
 
-  // First-run banner (M10-03): discovery is probed once for the
-  // dashboard; while it loads or fails, no banner is shown (the pure
-  // decision lives in `firstRunBannerVisible`).
+  // First-run (M10-03, WUX-30): with no usable provider, Setup opens
+  // automatically once per browser; afterwards the Overview banner and
+  // the sidebar entry lead there.
   const [discoveryForBanner, setDiscoveryForBanner] = useState<DiscoveryReport | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -2662,17 +2783,29 @@ function App() {
     return () => { cancelled = true; };
   }, []);
   const showSetupBanner = firstRunBannerVisible(discoveryForBanner);
+  useEffect(() => {
+    if (!showSetupBanner || section === 'setup') return;
+    let opened = false;
+    try { opened = localStorage.getItem(SETUP_AUTO_KEY) === '1'; localStorage.setItem(SETUP_AUTO_KEY, '1'); } catch { opened = true; }
+    if (!opened && window.location.hash === '') navigate({ section: 'setup' }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSetupBanner]);
 
-  const selectProject = (id: string) => {
+  const selectProject = useCallback((id: string) => {
     const next = id.trim();
-    setTasksStateRequest(null);
-    setProjectId(next);
-    // Correction 3: remember the choice (empty = no selection,
-    // never overwrite the stored id with '').
+    setStoredProject(next);
     if (next) rememberProject(next);
     setKnownTasks(null);
-    void probe();
-  };
+    // Project-scoped page: move the URL to the same page of the new project.
+    if (route.projectId !== '' || formatRoute({ section, projectId: 'x' }).startsWith('#/p/')) {
+      if (next !== route.projectId) navigate({ section: route.taskId ? 'tasks' : section, projectId: next, query: {} }, { replace: route.projectId === '' || next === '' });
+    }
+  }, [navigate, route.projectId, route.taskId, section]);
+
+  const setTasksQuery = useCallback((query: Record<string, string>) => {
+    lastTasksQuery.current = query;
+    navigate({ section: 'tasks', projectId, query }, { replace: true });
+  }, [navigate, projectId]);
 
   const view = (() => {
     if (section === 'dashboard') {
@@ -2680,16 +2813,21 @@ function App() {
         <DashboardView
           key={`dash-${reloadNonce}-${projectId}`}
           projectId={projectId}
-          onOpenTask={openTask}
+          onOpenTask={(id) => openTask(id)}
           onViewTasksInState={viewInTasksInState}
           onOpenSetupStep={openSetupStep}
           onOpenProject={() => setRegistrationRequest((n) => n + 1)}
-          onStartIdea={() => setSection('idea')}
-          setupBanner={showSetupBanner ? { onOpenSetup: () => setSection('setup') } : null}
+          onStartIdea={() => go({ section: 'idea' })}
+          setupBanner={showSetupBanner ? { onOpenSetup: () => go({ section: 'setup' }) } : null}
         />
       );
     }
-    if (section === 'idea') return <IdeationPanel projectId={projectId} />;
+    if (section === 'idea') {
+      return route.sessionId
+        ? <SessionTerminal sessionId={route.sessionId} projectId={projectId} />
+        : <IdeationPanel projectId={projectId} />;
+    }
+    if (section === 'sessions') return <SessionTerminal />;
     if (section === 'projects') {
       return (
         <ProjectsPage
@@ -2699,45 +2837,48 @@ function App() {
           onOpenRegistration={() => setRegistrationRequest((n) => n + 1)}
           onToast={stableNotice}
           onProjectRemoved={() => setReloadNonce((n) => n + 1)}
-          onOpenTask={openTask}
+          onOpenTask={(id) => openTask(id)}
           fileRequest={projectFileRequest}
           onFileRequestSpent={clearProjectFileRequest}
         />
       );
     }
     if (section === 'agents') {
-      return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={openTask} projectId={projectId} />;
+      return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={(id) => openTask(id)} projectId={projectId} />;
     }
-    if (section === 'vault') {
-      return <VaultContainer onNotice={stableNotice} />;
-    }
+    if (section === 'vault') return <VaultContainer onNotice={stableNotice} />;
     if (section === 'providers') {
       return (
         <ProvidersHub
           key={`providers-${reloadNonce}`}
-          onOpenVault={() => setSection('vault')}
+          onOpenVault={() => go({ section: 'vault' })}
           onNotice={stableNotice}
         />
       );
     }
-    if (section === 'accounts') {
-      return (
-        <AccountsHub
-          key={`accounts-${reloadNonce}`}
-          onNotice={stableNotice}
-        />
-      );
-    }
+    if (section === 'accounts') return <AccountsHub key={`accounts-${reloadNonce}`} onNotice={stableNotice} />;
     if (section === 'setup') {
       return (
-        <SetupWizard
-          key={`setup-${reloadNonce}-${setupStepRequest ?? 'resume'}`}
-          initialStep={setupStepRequest ?? undefined}
-          // The request is spent on mount: clear it so a remount
-          // (reloadNonce) resumes at the durable step instead of
-          // re-jumping to the deep-linked one (M12-01).
-          onMounted={() => setSetupStepRequest(null)}
-          onOpenVault={() => setSection('vault')}
+        <SetupRoute onExit={() => go({ section: 'dashboard' })}>
+          <SetupWizard
+            key={`setup-${reloadNonce}-${setupStepRequest ?? 'resume'}`}
+            initialStep={setupStepRequest ?? undefined}
+            onMounted={() => setSetupStepRequest(null)}
+            onOpenVault={() => go({ section: 'vault' })}
+            onNotice={stableNotice}
+          />
+        </SetupRoute>
+      );
+    }
+    if (section === 'tasks' && route.taskId) {
+      return (
+        <TaskPageRoute
+          key={route.taskId}
+          taskId={route.taskId}
+          tab={route.taskTab ?? 'overview'}
+          projectId={projectId}
+          onTabChange={(tab) => navigate({ section: 'tasks', projectId, taskId: route.taskId, taskTab: tab }, { replace: true })}
+          onBack={() => go({ section: 'tasks', query: lastTasksQuery.current })}
           onNotice={stableNotice}
         />
       );
@@ -2745,19 +2886,21 @@ function App() {
     if (section === 'tasks') {
       return (
         <TasksView
-          key={`tasks-${reloadNonce}-${tasksStateRequest ?? 'all'}`}
+          key={`tasks-${reloadNonce}-${projectId}`}
           projectId={projectId}
           onTasksLoaded={stableTasksLoaded}
-          focusTaskId={selectedTaskId}
           onNotice={stableNotice}
-          initialFilter={normalizeStateFilter(tasksStateRequest)}
+          initialFilter={normalizeStateFilter(route.query.state ?? null)}
+          initialQuery={route.query.q ?? ''}
+          onQueryState={setTasksQuery}
+          onOpenTask={(t) => openTask(t.id, t.status)}
           newTaskOpen={newTaskOpen}
           onNewTaskOpenChange={setNewTaskOpen}
         />
       );
     }
-    if (section === 'logs') return <LogsView onSummary={stableSummary} />;
-    if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} />;
+    if (section === 'logs') return <LogsView onSummary={stableSummary} projectId={projectId} onOpenTask={(id) => openTask(id)} />;
+    if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} onOpenTask={(id) => openTask(id, 'awaiting-review')} />;
     if (section === 'settings') {
       return (
         <>
@@ -2770,14 +2913,8 @@ function App() {
     if (section === 'security') return <SecurityView />;
     if (section === 'device') return <DeviceView />;
     if (section === 'local') return <LocalModelsView />;
-    if (section === 'knowledge') {
-      return (
-        <>
-          <KnowledgeSearchContainer projectId={projectId} />
-          <DesignCompanionsContainer />
-        </>
-      );
-    }
+    if (section === 'integrations') return <DesignCompanionsContainer />;
+    if (section === 'knowledge') return <KnowledgeSearchContainer projectId={projectId} />;
     if (section === 'learn') return <LearnContainer projectId={projectId} />;
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
     if (section === 'models') return <ModelsContainer onNotice={stableNotice} />;
@@ -2789,39 +2926,21 @@ function App() {
           onDirtyChange={stableRolesDirty}
           guardOpen={rolesGuardOpen}
           onStay={() => {
-            // Staying discards any deferred destination (M12-01
-            // setup deep-link included), mirroring pendingTaskId.
             setRolesGuardOpen(false);
-            setPendingSection(null);
-            setPendingTaskId(null);
-            setPendingSetupStep(null);
+            setPendingRoute(null);
           }}
           onLeave={() => {
-            const next = pendingSection;
-            const task = pendingTaskId;
-            const setupStep = pendingSetupStep;
+            const next = pendingRoute;
             setRolesGuardOpen(false);
-            setPendingSection(null);
-            setPendingTaskId(null);
-            setPendingSetupStep(null);
+            setPendingRoute(null);
             setRolesDirty(false);
-            if (next) {
-              selectSectionForce(next);
-              // Honour the task the user actually asked to open.
-              if (task !== null) setSelectedTaskId(task);
-              // Honour a deferred M12-01 setup deep-link.
-              if (setupStep !== null) setSetupStepRequest(setupStep);
-            }
+            if (next) navigate(next);
           }}
         />
       );
     }
     if (section === 'recipes') return <RecipesContainer onNotice={stableNotice} />;
     if (section === 'about') return <AboutView />;
-    // Every SectionId is live (M12 #104): the switch above is
-    // exhaustive, so an unknown section falls through to null rather
-    // than a placeholder. The sections-live regression test pins
-    // SECTION_IDS ⊆ LIVE_SECTION_IDS and the per-section mounts.
     return null;
   })();
 
@@ -2830,29 +2949,25 @@ function App() {
       <AppShell
         section={section}
         onSelectSection={selectSection}
+        hrefFor={(id) => formatRoute({ section: id, projectId })}
         projectId={projectId}
         onSelectProject={selectProject}
         projectRegistrationDisabledReason={projectRegistrationDisabledReason}
         registrationRequest={registrationRequest}
         onProjectRegistered={() => setProjectsNonce((n) => n + 1)}
         connection={connection}
+        onRetryConnection={retryView}
         onOpenPalette={() => { setPaletteMode('search'); setPaletteOpen(true); }}
         theme={theme}
         onToggleTheme={toggleTheme}
+        counts={counts}
+        bareHeader={section === 'tasks' && route.taskId !== undefined}
+        fullscreen={section === 'setup'}
       >
-        {reducedMotion || selectedTaskId ? (
-          view
-        ) : (
-          <motion.div
-            key={section}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={panelTransition}
-          >
-            {view}
-          </motion.div>
-        )}
-        <p className="sr-only" role="status" aria-live="polite">{summary}</p>
+        <ErrorBoundary label={`${section} page`} key={`${section}-${route.taskId ?? ''}`}>
+          {view}
+        </ErrorBoundary>
+        {section === 'logs' ? <p className="sr-only" role="status" aria-live="polite">{summary}</p> : null}
       </AppShell>
       <CommandPalette
         open={paletteOpen}
@@ -2862,7 +2977,7 @@ function App() {
         projectId={projectId}
         actions={{
           goToSection: selectSection,
-          openTask,
+          openTask: (id: string) => openTask(id),
           toggleTheme,
           retryView,
           openNewTask,
@@ -2874,7 +2989,7 @@ function App() {
           },
         }}
       />
-      <ToastStack toasts={toasts} onPause={pauseToast} onResume={resumeToast} />
+      <ToastStack toasts={toasts} onPause={pauseToast} onResume={resumeToast} onDismiss={dismissToast} />
     </>
   );
 }

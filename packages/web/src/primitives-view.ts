@@ -7,9 +7,8 @@
 // presentational behaviour (focus trap, Esc, return-focus) is extracted
 // from `task-dialog.tsx` into `ModalDialog` below — the palette and
 // task sheet conform to the same contract without being rebuilt here.
-import { createElement, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
-import { X } from 'lucide-react';
-import { BrandIcon } from './brand.ts';
+import { createElement, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Copy, Inbox, MoreHorizontal, X, type LucideIcon } from 'lucide-react';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 
 const h = createElement;
@@ -200,7 +199,7 @@ export function ModalDialog({ labelledBy, title, onClose, children, onSubmit, cl
   const body = onSubmit
     ? h('form', {
         ref: (el: HTMLFormElement | null) => { rootRef.current = el; },
-        className: `modal-dialog-content br-glass ${className ?? ''}`.trim(),
+        className: `modal-dialog-content ${className ?? ''}`.trim(),
         role: 'dialog',
         'aria-modal': 'true',
         'aria-labelledby': labelledBy,
@@ -213,7 +212,7 @@ export function ModalDialog({ labelledBy, title, onClose, children, onSubmit, cl
         children)
     : h('div', {
         ref: (el: HTMLDivElement | null) => { rootRef.current = el; },
-        className: `modal-dialog-content br-glass ${className ?? ''}`.trim(),
+        className: `modal-dialog-content ${className ?? ''}`.trim(),
         role: 'dialog',
         'aria-modal': 'true',
         'aria-labelledby': labelledBy,
@@ -238,24 +237,63 @@ export function ModalDialogView(props: ModalDialogProps): ReactElement {
 
 export interface EmptyStateViewProps {
   message: string;
+  /** Optional one-line body under the title. */
+  body?: string;
   hint?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Lucide icon in the tinted circle (default Inbox). Never the brand logo (WUX-27). */
+  icon?: LucideIcon;
 }
 
 /**
- * Shared empty state (D5/2.5): centred brand logo mark, one message,
- * optional CLI hint in <code>, at most one primary action. Replaces the
- * hand-rolled blocks and the generic ListTodo icon.
+ * The one empty state (WUX-27): a 20 px icon in a 40 px tinted circle,
+ * a short title, an optional muted body, an optional CLI hint as a
+ * copyable code block, and at most one primary action.
  */
-export function EmptyStateView({ message, hint, actionLabel, onAction }: EmptyStateViewProps): ReactElement {
+export function EmptyStateView({ message, body, hint, actionLabel, onAction, icon }: EmptyStateViewProps): ReactElement {
   return h('div', { className: 'empty-state', role: 'status' },
-    h('span', { className: 'empty-logo', 'aria-hidden': 'true' }, h(BrandIcon, { size: 96 })),
-    h('p', null, message),
-    hint ? h('p', { key: 'hint', className: 'empty-hint' }, h('code', null, hint)) : null,
+    h('span', { className: 'empty-icon', 'aria-hidden': 'true' }, h((icon ?? Inbox) as never, { size: 20 })),
+    h('p', { className: 'empty-title' }, message),
+    body ? h('p', { key: 'body', className: 'empty-body' }, body) : null,
+    hint ? h(CodeHint, { key: 'hint', text: hint }) : null,
     actionLabel && onAction
       ? h('button', { key: 'action', type: 'button', className: btnClass('primary'), onClick: onAction }, actionLabel)
       : null);
+}
+
+/** A copyable command (WUX-27/53): mono block + Copy button. */
+export function CodeHint({ text }: { text: string }): ReactElement {
+  const [copied, setCopied] = useState(false);
+  return h('div', { className: 'code-hint empty-hint' },
+    h('code', null, text),
+    h('button', {
+      type: 'button',
+      className: btnClass('ghost', 'btn-sm btn-icon'),
+      'aria-label': copied ? 'Copied' : `Copy ${text}`,
+      title: copied ? 'Copied' : 'Copy',
+      onClick: () => {
+        void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {});
+      },
+    }, h(Copy as never, { size: 14, 'aria-hidden': 'true' })));
+}
+
+/** Segmented control (review §2): time ranges and small filters. */
+export function SegmentedControl<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}): ReactElement {
+  return h('div', { className: 'segmented', role: 'radiogroup', 'aria-label': label },
+    options.map((o) => h('button', {
+      key: o.value,
+      type: 'button',
+      role: 'radio',
+      'aria-checked': o.value === value ? 'true' : 'false',
+      className: o.value === value ? 'segmented-item selected' : 'segmented-item',
+      onClick: () => onChange(o.value),
+    }, o.label)));
 }
 
 // ------------------------------------------------------------------ kebab
@@ -285,7 +323,43 @@ export interface RowMenuProps {
  * menuitems disabled with `title` reason, Esc closes and refocuses the
  * button. Behaviour mirrors the tasks-page reference (`lc-menu`).
  */
-export function RowMenu({ label, open, items, disabled = false, onToggle, onClose }: RowMenuProps): ReactElement {
+export function RowMenu({ label, open, items, disabled = false, onToggle, onClose }: RowMenuProps): ReactElement | null {
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const [place, setPlace] = useState<{ top: number; right: number; up: boolean } | null>(null);
+  // Anchor the opaque popover to the trigger with fixed positioning so
+  // table overflow never clips it to a sliver (WUX-04). Measured after
+  // layout; flips upward near the viewport bottom.
+  useLayoutEffect(() => {
+    if (!open) { setPlace(null); return; }
+    const btn = wrapRef.current?.querySelector('button');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const up = r.bottom + 240 > window.innerHeight;
+    setPlace({ top: up ? r.top - 4 : r.bottom + 4, right: Math.max(8, window.innerWidth - r.right), up });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e: PointerEvent): void => {
+      if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) onClose?.();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') { onClose?.(); wrapRef.current?.querySelector<HTMLElement>('button')?.focus(); }
+    };
+    const onScroll = (): void => onClose?.();
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    // Focus the first enabled item for keyboard users.
+    const first = wrapRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])');
+    first?.focus();
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open, onClose]);
+  // Never render an empty menu (review §2, WUX-04).
+  if (items.length === 0) return null;
   const menuItems = items.map((item, i) =>
     h('button', {
       key: `${item.label}-${i}`,
@@ -296,27 +370,38 @@ export function RowMenu({ label, open, items, disabled = false, onToggle, onClos
       title: item.disabled ? item.reason : undefined,
       onClick: (e: { stopPropagation: () => void }) => {
         e.stopPropagation();
-        if (!disabled && !item.disabled) item.onSelect?.();
+        if (!disabled && !item.disabled) { item.onSelect?.(); onClose?.(); }
       },
-    }, item.disabled && item.reason ? `${item.label} — ${item.reason}` : item.label));
-  return h('span', { className: 'lc-menu-wrap row-menu' },
+    }, h('span', { className: 'lc-menu-label' }, item.label),
+    item.disabled && item.reason ? h('span', { className: 'lc-menu-reason' }, item.reason) : null));
+  const onMenuKey = (e: { key: string; preventDefault: () => void; stopPropagation: () => void; currentTarget: HTMLElement }): void => {
+    if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const els = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+    const at = els.indexOf(document.activeElement as HTMLElement);
+    const next = els[(at + (e.key === 'ArrowDown' ? 1 : -1) + els.length) % els.length];
+    next?.focus();
+  };
+  return h('span', { className: 'lc-menu-wrap row-menu', ref: wrapRef },
     h('button', {
       type: 'button',
-      className: btnClass('ghost', 'lc-menu-button'),
+      className: btnClass('ghost', 'btn-sm btn-icon lc-menu-button'),
       disabled,
       'aria-haspopup': 'menu',
       'aria-expanded': open ? 'true' : 'false',
       'aria-label': label,
+      title: label,
       onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onToggle?.(); },
-    }, '⋯'),
+    }, h(MoreHorizontal as never, { size: 16, 'aria-hidden': 'true' })),
     open
       ? h('div', {
-          className: 'lc-menu',
+          className: place?.up ? 'lc-menu menu-popover menu-up' : 'lc-menu menu-popover',
           role: 'menu',
           'aria-label': label,
-          onKeyDown: (e: { key: string; stopPropagation: () => void }) => {
-            if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); }
-          },
+          style: place ? { top: place.top, right: place.right } : { visibility: 'hidden' },
+          onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+          onKeyDown: onMenuKey,
         }, menuItems)
       : null);
 }

@@ -7477,10 +7477,12 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
     // The catalogue entry is a title, not a cursor row: mark it ◆ so only the real cursor is highlighted.
     if (l.startsWith('▸ ') && TUI_MISSION_CATALOGUE.some((e) => l.startsWith(`▸ ${sanitize(e.title)} (`))) l = `◆ ${l.slice(2)}`;
     if (l === 'learn missions:') l = 'Missions';
+    // The enrolment line becomes the Chapters heading: "Chapters · 0/10 verified/completed · path local".
+    else if (/^mission \S+ v\S+ · /.test(l)) { body.push({ text: '', style: { tone: 'plain' } }); l = `Chapters · ${l.split(' · ').slice(1).join(' · ')}`; }
     else if (l.startsWith('learning paths')) l = `Learning paths${l.includes('(') ? ` · ${l.slice(l.indexOf('(') + 1, l.lastIndexOf(')'))}` : ''}`;
     else if (!notes && /: not connected yet — /.test(l)) { notes = true; body.push({ text: '', style: { tone: 'plain' } }, { text: 'Not wired yet', style: { tone: 'accent', bold: true } }); }
     if ((l === 'Missions' || l.startsWith('Learning paths')) && body.length > 0) body.push({ text: '', style: { tone: 'plain' } });
-    for (const piece of eachLine(l, inner)) body.push({ text: piece, style: l === 'Missions' || l.startsWith('Learning paths') ? { tone: 'accent', bold: true } : learnLineTone(piece) });
+    for (const piece of eachLine(l, inner)) body.push({ text: piece, style: l === 'Missions' || l.startsWith('Learning paths') || l.startsWith('Chapters · ') ? { tone: 'accent', bold: true } : learnLineTone(piece) });
   }
   const bodyH = Math.max(1, height - 4);
   const cursor = body.reduce((at, r, i) => (r.text.startsWith('▸') ? i : at), 0);

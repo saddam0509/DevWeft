@@ -101,7 +101,7 @@ function runPty(home: string, steps: PtyStep[], label: string): PtySummary {
   writeFileSync(stepsPath, JSON.stringify(steps));
   const run = spawnSync(
     'python3',
-    [PTY_HELPER, '--rows', '70', '--cols', '160', '--steps', stepsPath, '--out', outPath, '--', process.execPath, MAIN, 'tui'],
+    [PTY_HELPER, '--rows', '70', '--cols', '160', '--steps', stepsPath, '--out', outPath, '--', process.execPath, MAIN, 'tui', '--classic'],
     {
       cwd: REPO_ROOT,
       timeout: 60_000,

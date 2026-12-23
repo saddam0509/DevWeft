@@ -972,6 +972,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const it = needsYou(s)[target.index];
         if (!it) return;
         if (it.id === 'review') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) taskConfirm(task, 'approve', 'review'); }
+        else if (it.id === 'integrate') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) taskConfirm(task, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); }
         else if (it.id === 'fill') { const task = centerTasks(s).find(missingDetail); if (task) setForm(editTaskForm(task)); }
         else run('center.merge');
         return;

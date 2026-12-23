@@ -80,6 +80,10 @@ test('agent rows: one per session or active task; other projects collapse; Ponyt
   assert.ok(agentItems(opened).some((i) => i.kind === 'agent' && i.row.projectId === 'todo-app'));
   assert.equal(counts(s).review, 1);
   assert.deepEqual(needsYou(s).map((n) => n.id), ['review', 'fill', 'merge']);
+  // A passed review waits for the person to integrate it, as the web's "Ready to integrate".
+  const reviewed = reduce(s, { type: 'patch', patch: { tasks: [...s.tasks!, { id: 'T-7', projectId: 'devweft', title: 'Passed one', status: 'reviewed', attempt: 1 }] } });
+  const item = needsYou(reviewed).find((n) => n.id === 'integrate');
+  assert.deepEqual([item?.taskId, item?.key, item?.label], ['T-7', 'i', 'integrate']);
 });
 
 test('client: quality 404 ⇒ unavailable; PUT sends { ponytail }; vault rows never carry a secret', async () => {

@@ -6,7 +6,8 @@
 // Pure helpers plus injectable adapters; zero new dependencies; no global
 // config mutation; never stores credentials (API keys come from env only).
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { basename } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
@@ -127,6 +128,86 @@ function runCliDefault(argv: string[], prompt: string, signal?: AbortSignal): Pr
   });
 }
 
+/**
+ * Streaming CLI runs (cli-chat-streaming): CLIs with a structured stream get
+ * their stream flag and a parser; any other CLI streams raw stdout chunks.
+ *  - claude -p: `--output-format stream-json --include-partial-messages --verbose`, text_delta events, final `result`.
+ *  - opencode run: `--format json`, one `text` event per finished text part.
+ */
+type CliStreamMode = 'claude' | 'opencode' | 'raw';
+export function cliStreamPlan(argv: readonly string[]): { argv: string[]; mode: CliStreamMode } {
+  const bin = basename(argv[0] ?? '');
+  if (bin === 'claude' && argv.includes('-p') && !argv.includes('--output-format')) {
+    return { argv: [...argv, '--output-format', 'stream-json', '--include-partial-messages', '--verbose'], mode: 'claude' };
+  }
+  if (bin === 'opencode' && argv[1] === 'run' && !argv.includes('--format')) return { argv: [...argv, '--format', 'json'], mode: 'opencode' };
+  return { argv: [...argv], mode: 'raw' };
+}
+
+/** One stdout line of a structured CLI stream → reply text to append (delta) and/or the final full text. */
+export function parseCliStreamLine(mode: 'claude' | 'opencode', line: string): { delta?: string; final?: string } {
+  let j: Record<string, unknown>;
+  try { j = JSON.parse(line) as Record<string, unknown>; } catch { return {}; }
+  if (mode === 'claude') {
+    const ev = j.event as { type?: string; delta?: { type?: string; text?: unknown } } | undefined;
+    if (j.type === 'stream_event' && ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') return { delta: ev.delta.text };
+    if (j.type === 'result' && typeof j.result === 'string') return { final: j.result };
+    return {};
+  }
+  const part = j.part as { text?: unknown } | undefined;
+  if (j.type === 'text' && typeof part?.text === 'string' && part.text !== '') return { delta: part.text };
+  return {};
+}
+
+function runCliStreaming(argv: readonly string[], prompt: string, onDelta: (text: string) => void, signal?: AbortSignal): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
+  return new Promise((resolvePromise) => {
+    if (argv.length === 0) { resolvePromise({ ok: false, message: 'empty native CLI command' }); return; }
+    const plan = cliStreamPlan(argv);
+    const child = spawn(plan.argv[0] as string, [...plan.argv.slice(1), prompt], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal ? { signal } : {}) });
+    let raw = '';
+    let text = '';
+    let final: string | null = null;
+    let pending = '';
+    let stderr = '';
+    const MAX = 2 * 1024 * 1024;
+    const timer = setTimeout(() => child.kill('SIGTERM'), 120_000);
+    const emit = (d: string): void => {
+      // OpenCode parts are separate blocks: keep them apart like the terminal shows them.
+      const piece = plan.mode === 'opencode' && text !== '' ? `\n\n${d}` : d;
+      text += piece;
+      onDelta(piece);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      if (raw.length < MAX) raw += chunk;
+      if (plan.mode === 'raw') { emit(chunk); return; }
+      pending += chunk;
+      let nl: number;
+      while ((nl = pending.indexOf('\n')) >= 0) {
+        const out = parseCliStreamLine(plan.mode, pending.slice(0, nl));
+        pending = pending.slice(nl + 1);
+        if (out.delta !== undefined) emit(out.delta);
+        if (out.final !== undefined) final = out.final;
+      }
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (c: string) => { if (stderr.length < 4000) stderr += c; });
+    child.on('error', (err) => { clearTimeout(timer); resolvePromise({ ok: false, message: `${argv[0]}: ${err.message}`.slice(0, 400) }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (pending !== '' && plan.mode !== 'raw') {
+        const out = parseCliStreamLine(plan.mode, pending);
+        if (out.delta !== undefined) emit(out.delta);
+        if (out.final !== undefined) final = out.final;
+      }
+      if (code !== 0) { resolvePromise({ ok: false, message: `${argv[0]}: ${(stderr || `exited with ${code}`).trim().slice(0, 400)}` }); return; }
+      // Structured stream with no text parsed (format changed?): fall back to the raw output.
+      const content = plan.mode === 'raw' ? raw : (final ?? (text !== '' ? text : raw));
+      resolvePromise({ ok: true, stdout: content });
+    });
+  });
+}
+
 function buildTranscript(messages: readonly IdeationTurn[]): string {
   return messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
 }
@@ -155,12 +236,15 @@ export async function requestIdeationReply(
     const runCli = deps.runCli ?? runCliDefault;
     const argv = (config.command ?? '').split(/\s+/).filter((s) => s !== '');
     const prompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${buildTranscript(messages)}\n\nRespond as the requirements analyst to the last USER message.`;
-    // shortcut: CLI stdout arrives as one delta at the end; stream chunks if a runner exposes them.
-    const res = await runCli(argv, prompt, stream?.signal);
+    // Streaming asks the CLI for its structured stream (cli-chat-streaming); a test runCli keeps the one-delta path.
+    let streamed = false;
+    const res = stream && !deps.runCli
+      ? await runCliStreaming(argv, prompt, (d) => { streamed = true; stream.onDelta(d); }, stream.signal)
+      : await runCli(argv, prompt, stream?.signal);
     if (!res.ok) return { ok: false, code: 'upstream-error', status: 502, message: res.message };
     const content = res.stdout.trim();
     if (content === '') return { ok: false, code: 'upstream-error', status: 502, message: 'native CLI returned an empty reply' };
-    stream?.onDelta(content);
+    if (!streamed) stream?.onDelta(content);
     return { ok: true, content };
   }
 

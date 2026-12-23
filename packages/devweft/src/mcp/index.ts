@@ -637,7 +637,12 @@ export function attemptSocketPath(runtimeRoot: string, attemptId: string): strin
     const rootHash = createHash('sha256').update(runtimeRoot).digest('hex').slice(0, 12);
     return `\\\\.\\pipe\\devweft-${rootHash}-${safeAttempt}`;
   }
-  return join(runtimeRoot, 'attempts', `${attemptId}.sock`);
+  const full = join(runtimeRoot, 'attempts', `${attemptId}.sock`);
+  // Unix socket paths are capped near 107 bytes (sun_path); long task ids or a deep
+  // DEVWEFT_HOME overflow it (listen EINVAL). Fall back to a short, stable hashed name.
+  // shortcut: a runtime root over ~80 bytes still overflows; move the root then.
+  if (Buffer.byteLength(full) <= 100) return full;
+  return join(runtimeRoot, 'attempts', `a-${createHash('sha256').update(attemptId).digest('hex').slice(0, 16)}.sock`);
 }
 
 export interface AttemptSocketServerOptions extends McpIdentity {

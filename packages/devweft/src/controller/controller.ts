@@ -1897,6 +1897,12 @@ export function createController(store: Store, options: ControllerOptions = {}):
       if (expired.length === 0) continue;
       if (current.status === 'leased') {
         transition(taskId, 'ready', { actor: 'scheduler', reason: 'lease-expiry-before-start' });
+        // A start that never happens (e.g. socket bind or sandbox refusal) must not loop forever:
+        // after the attempt budget, block it so the owner sees it and can release the hold.
+        if ((current.attempt ?? 0) >= maxAttempts) {
+          transition(taskId, 'blocked', { actor: 'scheduler', reason: 'start-refused-repeatedly' });
+          continue;
+        }
         result.returnedToReady.push(taskId);
       } else {
         transition(taskId, 'retryable', { actor: 'scheduler', reason: 'lease-expiry' });

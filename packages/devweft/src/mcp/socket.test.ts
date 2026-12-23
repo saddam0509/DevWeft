@@ -196,3 +196,14 @@ test('task_complete over the socket queues review through the controller', async
     assert.equal(w.store.getTask('t1')?.status, 'awaiting-review');
   } finally { await server.close(); w.cleanup(); }
 });
+
+test('attempt socket path stays under the unix sun_path limit for long task ids', () => {
+  if (process.platform === 'win32') return;
+  const root = '/tmp/devweft-home-with-a-fairly-deep-path/data/runtime';
+  const short = attemptSocketPath(root, 't1-1');
+  assert.equal(short, `${root}/attempts/t1-1.sock`, 'short ids keep the readable name');
+  const long = attemptSocketPath(root, 'add-search-to-the-notes-list-483316-1');
+  assert.ok(Buffer.byteLength(long) <= 100, long);
+  assert.equal(long, attemptSocketPath(root, 'add-search-to-the-notes-list-483316-1'), 'stable for the same attempt');
+  assert.notEqual(long, attemptSocketPath(root, 'add-search-to-the-notes-list-483316-2'), 'distinct per attempt');
+});

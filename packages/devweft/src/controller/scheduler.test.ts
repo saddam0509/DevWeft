@@ -905,6 +905,23 @@ test('leased expiry before start returns to ready and re-leases with a higher to
   h.cleanup();
 });
 
+test('a start that keeps failing before it runs is blocked after the attempt budget, not re-leased forever', () => {
+  const h = harness({ leaseTtlMs: 1000 });
+  h.controller.createTask(completeTaskInput('t1'));
+  let t = 1_700_000_000_000;
+  for (let i = 0; i < 10 && h.store.getTask('t1')?.status !== 'blocked'; i++) {
+    h.controller.tick(); // lease (never started: the dispatcher refused)
+    t += 5000; h.setNow(t);
+    h.controller.tick(); // expiry sweep
+  }
+  const row = h.store.getTask('t1');
+  assert.equal(row?.status, 'blocked');
+  assert.equal(row?.attempt, 3, 'default budget of 3 starts');
+  const last = h.store.listEvents({ taskId: 't1' }).filter((e) => e.kind === 'transition').at(-1);
+  assert.equal((last?.payload as { reason?: string }).reason, 'start-refused-repeatedly');
+  h.cleanup();
+});
+
 test('running expiry becomes retryable, then re-leases with attempt+1 and a higher token (scenario: Running to retryable on lease expiry)', () => {
   const h = harness({ leaseTtlMs: 1000 });
   h.controller.createTask(completeTaskInput('t1'));

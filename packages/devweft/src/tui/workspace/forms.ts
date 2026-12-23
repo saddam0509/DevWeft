@@ -77,7 +77,8 @@ export const providerForm = (raw: Record<string, unknown> | null): FormState => 
   { key: 'displayName', label: 'Name', kind: 'text', value: str(raw?.displayName) },
   { key: 'baseUrl', label: 'Base URL', kind: 'text', value: str(raw?.baseUrl), placeholder: 'http://127.0.0.1:20128/v1' },
   { key: 'keyId', label: 'Vault key id', kind: 'text', value: str(raw?.keyId), hint: 'from Vault (a key); blank = none' },
-  { key: 'models', label: 'Models', kind: 'text', value: Array.isArray(raw?.models) ? (raw.models as unknown[]).join(', ') : '', hint: 'comma separated' },
+  // The controller refuses a models field on a non-custom record, even an empty one.
+  ...(raw && raw.kind !== 'custom' ? [] : [{ key: 'models', label: 'Models', kind: 'text' as const, value: Array.isArray(raw?.models) ? (raw.models as unknown[]).join(', ') : '', hint: 'comma separated' }]),
 ], raw ? 'Save' : 'Add', raw ? { id: str(raw.id) } : {});
 
 export const agentRegForm = (raw: Record<string, unknown> | null): FormState => makeForm(raw ? 'agent-edit' : 'agent-add', raw ? `Edit agent CLI — ${str(raw.id)}` : 'Add agent CLI', [

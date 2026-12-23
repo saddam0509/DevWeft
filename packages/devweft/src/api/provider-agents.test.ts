@@ -379,6 +379,14 @@ test('agent level below the configured floor is refused naming the floor (scenar
   }, { sandboxFloor: 'L1' });
 });
 
+test('agent registered without a level gets the configured floor (the TUI and web add forms may omit it)', async () => {
+  await withServer(async ({ port, token, store, execPath }) => {
+    const res = await request(port, 'POST', '/v1/agents', { token, body: { id: 'a', kind: 'custom-cli', command: [execPath] } });
+    assert.equal(res.status, 201, res.body);
+    assert.equal(store.getAgent('a')?.sandboxLevel, 'L1');
+  }, { sandboxFloor: 'L1' });
+});
+
 // Re-review item 5: owner uid ∈ {process uid, 0}. A root-owned 0755
 // system install (/usr/local/bin/claude) registers fine; a group-writable
 // one does not (the writable rule applies regardless of owner); another

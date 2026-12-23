@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWsState, sessionForTask } from './store.ts';
 import type { WsSession } from './store.ts';
 import { bindingById, canRun } from './keymap.ts';
-import { newTaskForm, taskBody, validate } from './forms.ts';
+import { newTaskForm, providerForm, taskBody, validate } from './forms.ts';
 
 test('new-task body omits branch so the controller derives a valid one', () => {
   const form = newTaskForm(createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], clis: [] }));
@@ -29,4 +29,11 @@ test('an incomplete draft is never reported as started (the scheduler would not 
   const s = createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], tasks: [draft], screen: 'center' });
   assert.match(canRun(s, bindingById('center.start')) ?? '', /acceptance/);
   assert.equal(canRun({ ...s, tasks: [{ ...draft, acceptance: 'a' }] }, bindingById('center.start')), null);
+});
+
+test('editing a non-custom provider offers no models field (the controller refuses even an empty list)', () => {
+  const keys = (kind: string) => providerForm({ id: 'p', kind }).fields.map((f) => f.key);
+  assert.ok(!keys('local').includes('models'));
+  assert.ok(!keys('known').includes('models'));
+  assert.ok(keys('custom').includes('models'));
 });

@@ -588,7 +588,7 @@ export function handleProviderAgentsRequest(input: {
       }
       const cmd = validateCommand(body.command, statExecutable);
       if (!cmd.ok) return failure(400, 'bad-request', cmd.message);
-      const lvl = validateLevel(body.sandboxLevel ?? 'L0', seam.sandboxFloor);
+      const lvl = validateLevel(body.sandboxLevel ?? seam.sandboxFloor, seam.sandboxFloor);
       if (!lvl.ok) return failure(400, 'bad-request', lvl.message);
       const displayName = typeof body.displayName === 'string' && body.displayName !== '' ? body.displayName : null;
       let created: StoredAgentRecord;

@@ -378,6 +378,22 @@ function detectStep(props: SetupWizardViewProps): ReactElement {
   return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
 }
 
+type RoleRow = { role?: unknown; rules?: { freeOnly?: unknown; requireToolCalls?: unknown } };
+/** Roles diff in words: which roles become free-only / need tool calls (the raw JSON is unreadable). */
+export function rolesChangeText(from: unknown, to: unknown): string {
+  const rows = (v: unknown): RoleRow[] => (v !== null && typeof v === 'object' && Array.isArray((v as { assignments?: unknown }).assignments) ? (v as { assignments: RoleRow[] }).assignments : []);
+  const before = new Map(rows(from).map((r) => [String(r.role), r]));
+  const parts: string[] = [];
+  const list = (names: string[]): string => (names.length === rows(to).length && names.length > 1 ? 'all roles' : names.join(', '));
+  const changed = (key: 'freeOnly' | 'requireToolCalls', value: boolean): string[] =>
+    rows(to).filter((r) => r.rules?.[key] === value && before.get(String(r.role))?.rules?.[key] !== value).map((r) => String(r.role));
+  const free = changed('freeOnly', true);
+  const tools = changed('requireToolCalls', true);
+  if (free.length > 0) parts.push(`${list(free)}: free models only`);
+  if (tools.length > 0) parts.push(`${list(tools)}: must support tool calls`);
+  return parts.length > 0 ? parts.join(' · ') : 'role rules updated';
+}
+
 function planView(props: SetupWizardViewProps): ReactElement | null {
   const plan = props.plan;
   if (!plan) return null;
@@ -390,9 +406,9 @@ function planView(props: SetupWizardViewProps): ReactElement | null {
       ' ',
       h('code', null, c.key),
       ' ',
-      h('span', { className: 'setup-plan-from' }, formatPlanValue(c.from)),
-      ' → ',
-      h('span', { className: 'setup-plan-to' }, formatPlanValue(c.to)),
+      ...(c.kind === 'roles'
+        ? [h('span', { className: 'setup-plan-to' }, rolesChangeText(c.from, c.to))]
+        : [h('span', { className: 'setup-plan-from' }, formatPlanValue(c.from)), ' → ', h('span', { className: 'setup-plan-to' }, formatPlanValue(c.to))]),
     ),
   );
   const missingRows = plan.missing.map((m, i) =>

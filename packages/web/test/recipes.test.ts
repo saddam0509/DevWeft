@@ -130,3 +130,13 @@ test('parseRecipeImport refuses unparseable and non-object files explicitly (sce
   assert.equal(importRecipeObject('{not json'), null);
   assert.equal(importRecipeObject('[1]'), null);
 });
+
+test('rolesChangeText describes the roles diff in words, not JSON', async () => {
+  const { rolesChangeText } = await import('../src/setup-view.ts');
+  const role = (role: string, freeOnly: boolean, requireToolCalls: boolean) => ({ role, enabled: true, chain: [], rules: { freeOnly, budgetCeiling: null, requireToolCalls } });
+  const from = { version: 1, assignments: [role('architect', false, false), role('coder', false, false)] };
+  const to = { version: 1, assignments: [role('architect', true, false), role('coder', true, true)] };
+  assert.equal(rolesChangeText(from, to), 'all roles: free models only · coder: must support tool calls');
+  assert.equal(rolesChangeText(to, to), 'role rules updated');
+  assert.ok(!rolesChangeText(from, to).includes('{'));
+});

@@ -101,7 +101,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const client = props.client;
   const poll = props.pollMs ?? POLL;
   const lastClick = useRef<{ key: string; at: number } | null>(null);
-  const recipePlans = useRef<Record<string, string>>({});
+  const recipePlans = useRef<Record<string, { planId: string; changes: string[] }>>({});
   const kq = useRef('');
 
   useEffect(() => { if (columns !== state.cols || rows !== state.rows) dispatch({ type: 'resize', cols: columns, rows }); }, [columns, rows]);
@@ -639,14 +639,15 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'recipe.plan': if (row) void client.send('POST', `/v1/recipes/${rid}/plan`, {}).then((r) => {
         if (!r.ok) { toast(r.message, 'err'); return; }
         const plan = obj(r.value.plan);
-        if (typeof plan.planId === 'string') recipePlans.current[row.key] = plan.planId;
-        const steps = Array.isArray(plan.steps) ? plan.steps.length : Array.isArray(plan.actions) ? plan.actions.length : null;
-        toast(`plan ready for ${row.key}${steps !== null ? `: ${steps} step(s)` : ''} — a applies it`, 'ok');
+        const changes = (Array.isArray(plan.changes) ? plan.changes : []).map((c) => `${String(obj(c).kind)} ${String(obj(c).key)}`);
+        if (typeof plan.planId === 'string') recipePlans.current[row.key] = { planId: plan.planId, changes };
+        toast(`plan ready for ${row.key}: ${changes.length} change(s) — a shows them and applies`, 'ok');
       }); return;
       case 'recipe.apply': if (row) {
-        const planId = recipePlans.current[row.key];
-        if (!planId) { toast('plan it first (p), then apply', 'err'); return; }
-        confirm('Apply recipe?', [row.cells[0] ?? row.key, 'It changes this machine as the plan showed.'], { cmd: 'recipe-apply', args: { id: row.key, planId } });
+        const plan = recipePlans.current[row.key];
+        if (!plan) { toast('plan it first (p), then apply', 'err'); return; }
+        // Apply sends confirmOverlay, so the dialog has to name every change it consents to.
+        confirm('Apply recipe?', [row.cells[0] ?? row.key, ...(plan.changes.length > 0 ? plan.changes : ['nothing to change'])], { cmd: 'recipe-apply', args: { id: row.key, planId: plan.planId } });
       } return;
       case 'setup.refresh': void runHttp(http('POST', '/v1/setup/discovery/refresh', {}, 'discovery refreshed', 'setup')); return;
       default: return;
@@ -763,12 +764,12 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'provider-add': return send('POST', '/v1/providers', {
         id: value(f, 'id'), kind: value(f, 'kind'), ...(value(f, 'displayName') ? { displayName: value(f, 'displayName') } : {}),
         ...(value(f, 'baseUrl') ? { baseUrl: value(f, 'baseUrl') } : {}), ...(value(f, 'keyId') ? { keyId: value(f, 'keyId') } : {}),
-        // The controller accepts declared models on custom providers only.
-        ...(value(f, 'models') && value(f, 'kind') === 'custom' ? { models: list(value(f, 'models')) } : {}),
+        // Sent for every kind: the controller refuses models on non-custom ones, which beats dropping them silently.
+        ...(value(f, 'models') ? { models: list(value(f, 'models')) } : {}),
       }, `added provider ${value(f, 'id')}`, 'providers');
       case 'provider-edit': return send('PUT', `/v1/providers/${encodeURIComponent(f.context.id as string)}`, {
         ...(value(f, 'displayName') ? { displayName: value(f, 'displayName') } : {}), ...(value(f, 'baseUrl') ? { baseUrl: value(f, 'baseUrl') } : {}),
-        ...(value(f, 'keyId') ? { keyId: value(f, 'keyId') } : {}), models: list(value(f, 'models')),
+        ...(value(f, 'keyId') ? { keyId: value(f, 'keyId') } : {}), ...(f.fields.some((x) => x.key === 'models') ? { models: list(value(f, 'models')) } : {}),
       }, `saved ${f.context.id}`, 'providers');
       case 'agent-add': return send('POST', '/v1/agents', { id: value(f, 'id'), ...(value(f, 'displayName') ? { displayName: value(f, 'displayName') } : {}), command: value(f, 'command').split(/\s+/) }, `added agent ${value(f, 'id')}`, 'agents');
       case 'agent-edit': return send('PUT', `/v1/agents/${encodeURIComponent(f.context.id as string)}`, { ...(value(f, 'displayName') ? { displayName: value(f, 'displayName') } : {}), command: value(f, 'command').split(/\s+/) }, `saved ${f.context.id}`, 'agents');

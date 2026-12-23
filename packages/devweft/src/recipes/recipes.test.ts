@@ -129,6 +129,21 @@ test('plan reports missing requirements with fixes against a fake machine', () =
   assert.equal(satisfied.missing.length, 0);
 });
 
+test('an agent the discovery report found installed off PATH satisfies the recipe requirement', () => {
+  const agentReqs = freeStudent.requires.filter((r) => r.kind === 'agent' && !r.optional);
+  assert.ok(agentReqs.length > 0, 'free-student requires an agent');
+  const report = {
+    scannedAt: 't', gateways: [], localServers: [], envKeys: [],
+    device: { cpuCores: 8, memoryGb: 30, gpu: null, recommendedWorkers: 2 },
+    agents: agentReqs.map((r) => ({ id: r.id, name: r.id, installed: true, path: '~/.opencode/bin/opencode', version: '1', signedIn: null, models: [] })),
+  } as unknown as NonNullable<Parameters<typeof planRecipe>[1]['discovery']>;
+  const plan = planRecipe(freeStudent, machine({ discovery: report }), {});
+  for (const r of agentReqs) assert.ok(!plan.missing.some((m) => m.id === r.id), `${r.id} found by discovery is not missing`);
+  const notInstalled = { ...report, agents: report.agents.map((a) => ({ ...a, installed: false })) };
+  const plan2 = planRecipe(freeStudent, machine({ discovery: notInstalled }), {});
+  for (const r of agentReqs) assert.ok(plan2.missing.some((m) => m.id === r.id), `${r.id} not installed stays missing`);
+});
+
 test('unverified free claims fall back to unknown cost, never zero', () => {
   const synthetic: Recipe = {
     id: 'synthetic',

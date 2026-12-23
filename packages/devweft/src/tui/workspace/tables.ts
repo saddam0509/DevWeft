@@ -130,7 +130,7 @@ export function setupRows(body: unknown): TableRow[] {
   const o = obj(body);
   const out: TableRow[] = [];
   for (const [k, v] of Object.entries(o)) {
-    if (Array.isArray(v)) for (const [i, x] of v.entries()) { const e = obj(x); out.push(row(`${k}:${str(e.id ?? e.name ?? i)}`, [`${k} · ${str(e.displayName ?? e.name ?? e.id ?? i)}`, e.status ?? e.state ?? e.installed ?? e.found ?? e.version], x)); }
+    if (Array.isArray(v)) for (const [i, x] of v.entries()) { const e = obj(x); out.push(row(`${k}:${str(e.id ?? e.name ?? i)}`, [`${k} · ${str(e.displayName ?? e.name ?? e.id ?? i)}`, e.status ?? e.state ?? e.installed ?? e.found ?? (typeof e.reachable === 'boolean' ? (e.reachable ? 'reachable' : 'not reachable') : e.version)], x)); }
     else out.push({ key: k, cells: [k, v !== null && typeof v === 'object' ? flatten(v).map(([a, b]) => `${a}=${b}`).join(' · ') : show(v)], detail: flatten({ [k]: v }), raw: {} });
   }
   return out;

@@ -423,7 +423,9 @@ export function planRecipe(recipe: Recipe, machine: MachineState, options: PlanR
     // endpoint keeps the missing entry beside the recipe default URL.
     // Without a report, the caller's `present` set decides (the
     // pre-correction behaviour, kept for direct planner use).
-    const discovered = discoveredEndpoint(report, req.kind, req.id) !== null;
+    // An agent the Detect step found installed (even off PATH, e.g. ~/.opencode/bin) satisfies the requirement.
+    const discovered = discoveredEndpoint(report, req.kind, req.id) !== null
+      || (req.kind === 'agent' && (report?.agents ?? []).some((a) => a.id === req.id && a.installed));
     const fromDiscovery = report !== null && (req.kind === 'gateway' || req.kind === 'local-server');
     const satisfied = fromDiscovery ? discovered : (discovered || machine.present.has(`${req.kind}:${req.id}`));
     if (!satisfied) {

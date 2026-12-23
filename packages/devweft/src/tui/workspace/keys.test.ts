@@ -7,7 +7,7 @@ import { CONN_TABS, SET_TABS, agentItems, agentRows, counts, levelFor, needsYou,
 import type { WsState } from './store.ts';
 import { busyState } from './fixture.test-helper.ts';
 import { createWorkspaceClient } from './client.ts';
-import { flatten, vaultRows } from './tables.ts';
+import { flatten, setupRows, vaultRows } from './tables.ts';
 import { parseCpu, parseMem, parseNet } from './sysinfo.ts';
 import { PONYTAIL_PROMPTS, chatRoutes } from './app.ts';
 import { installFnKeyFilter, streamChatFor } from '../../cli/tui-workspace.ts';
@@ -124,3 +124,8 @@ test('sysinfo parsers read /proc text', () => {
 
 const _scopes: Scope[] = ['global'];
 void _scopes;
+
+test('setup rows say whether a local server or gateway is reachable', () => {
+  const states = setupRows({ localServers: [{ id: 'ollama', reachable: true }, { id: 'lmstudio', reachable: false }] }).map((r) => r.cells[1]);
+  assert.deepEqual(states, ['reachable', 'not reachable']);
+});

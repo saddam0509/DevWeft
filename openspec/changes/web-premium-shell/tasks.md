@@ -11,7 +11,7 @@
 
 - [x] 2.1 `packages/web/src/router.ts` + `useHashRoute`; `sections.ts` areas/groups; `main.tsx` drives section from the route. Check: `test/router.test.ts` (parse/format round trip, unknown route, query).
 - [x] 2.2 `packages/web/src/connection.ts` reducer + app-level stream; top bar status. Check: `test/connection.test.ts`. Tests: `test/shell-routing.test.ts`.
-- [ ] 2.3 Shell: `shell.tsx`, `nav.ts`, `bottom-bar.ts`, `project-switcher.ts`, `palette-view.tsx` (grouped, platform shortcut). Check: shell render tests.
+- [x] 2.3 Shell: `shell.tsx`, `nav.ts`, `bottom-bar.ts`, `project-switcher.ts`, `palette-view.tsx` (grouped, platform shortcut). Check: shell render tests.
 
 ## 3. Task page
 

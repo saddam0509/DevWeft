@@ -5,7 +5,7 @@
 // section table.
 
 import type { GlobalSearchKind, GlobalSearchResult, TaskSummary } from './api.ts';
-import { SECTION_IDS, areaOf, type SectionId } from './sections.ts';
+import { SECTION_IDS, areaOf, type SectionId, AREA_GROUP_LABELS, type AreaGroup, AREAS, type Area } from './sections.ts';
 
 export { SECTION_IDS, type SectionId };
 
@@ -20,6 +20,8 @@ export interface PaletteItem {
   searchKind?: GlobalSearchKind;
   /** Repository-relative path for file/spec rows (Files-view navigation). */
   path?: string;
+  /** Group label for 'section' kind rows (Project / Workspace / System). */
+  group?: string;
 }
 
 export type PaletteActionId = 'toggle-theme' | 'retry-view' | 'open-palette' | 'new-task';
@@ -84,14 +86,30 @@ export function sectionEyebrow(id: SectionId): string {
   return area.sections.length > 1 ? `${area.label} / ${page}` : `${group} / ${page}`;
 }
 
-function sectionItems(): PaletteItem[] {
-  return SECTION_IDS.map((id) => ({
-    id,
-    kind: 'section' as const,
-    label: SECTION_LABELS[id],
-    // Area / tab, so "keys" finds Vault and the user sees where it opens.
-    detail: `${areaOf(id).label} / ${tabLabel(id)}`,
-  }));
+/**
+ * Grouped section items: an area heading (Project / Workspace / System)
+ * leads each group's sections, mirroring the sidebar's three groups
+ * (nav.ts). A section carries its group so callers can keep a heading
+ * only when its group has a match.
+ */
+export function groupedSectionItems(): PaletteItem[] {
+  const items: PaletteItem[] = [];
+  const groups: AreaGroup[] = ['project', 'workspace', 'system'];
+  for (const group of groups) {
+    for (const area of AREAS.filter((a: Area) => a.group === group)) {
+      for (const id of area.sections) {
+        items.push({
+          id,
+          kind: 'section',
+          label: SECTION_LABELS[id as SectionId],
+          group,
+          // Area / tab, so \"keys\" finds Vault and the user sees where it opens.
+          detail: `${area.label} / ${tabLabel(id)}`,
+        });
+      }
+    }
+  }
+  return items;
 }
 
 function actionItems(): PaletteItem[] {
@@ -217,7 +235,7 @@ export function buildPaletteResults(input: BuildPaletteInput): PaletteItem[] {
   const query = input.query ?? '';
   const needle = query.trim().toLowerCase();
 
-  const sections = filterPaletteItems(sectionItems(), query);
+  const sections = filterPaletteItems(groupedSectionItems(), query);
   const actions = filterPaletteItems(actionItems(), query);
   const serverItems = searchPaletteItems(input.search);
 

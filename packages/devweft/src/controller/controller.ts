@@ -639,6 +639,8 @@ export function createController(store: Store, options: ControllerOptions = {}):
         for (const dep of deps) {
           store.addTaskDep({ projectId: input.projectId, taskId: input.id, dependsOnTaskId: dep });
         }
+        // Clients (web, TUI) refresh their task lists on this event.
+        store.appendEvent({ projectId: input.projectId, taskId: input.id, kind: 'task-created', actor: 'controller', payload: { title: input.title ?? null } });
       });
     } catch (err) {
     // The specsync line already committed but the row did not land

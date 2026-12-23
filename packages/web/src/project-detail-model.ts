@@ -315,6 +315,8 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
         : strField(p, 'action') ?? strField(p, 'reason') ?? cls;
       return { label: 'Not scheduled', detail, mono: false };
     }
+    case 'task-created':
+      return { label: 'Task created', detail: strField(p, 'title') ?? '', mono: false };
     case 'spec-linked':
       return { label: 'Linked to spec', detail: [strField(p, 'changeName') ?? '', strField(p, 'specItemId') ?? ''].filter((s) => s !== '').join(' · '), mono: false };
     case 'operator-note':

@@ -1313,6 +1313,8 @@ export function humanEventText(event: Record<string, unknown>): string {
         : str('action') || str('reason') || cls || 'blocked';
       return `!${who} not scheduled · ${why}`;
     }
+    case 'task-created':
+      return `+${who} created${str('title') ? ` · ${str('title')}` : ''}`;
     case 'spec-linked':
       return `◆${who} linked to spec ${str('changeName') || '?'}${str('specItemId') ? ` · ${str('specItemId')}` : ''}`;
     case 'attempt-refused':

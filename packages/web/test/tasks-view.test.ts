@@ -58,8 +58,8 @@ test('a dashboard board deep link renders only the clicked state\'s tasks (M10-0
   const html = await render({ tasks, filter: 'running', query: '', now: NOW, onOpenTask: () => undefined });
   assert.match(html, /Wire the CLI/);
   assert.doesNotMatch(html, /Key vault/);
-  // R-H20: the pressed filter chip leads with its §03 symbol glyph.
-  assert.match(html, /aria-pressed="true"[^>]*><span class="br-symbol"[^>]*>&gt;<\/span><span>Running<\/span>/);
+  // R-H20: the pressed filter chip leads with the StatusBadge tone icon (decorative).
+  assert.match(html, /aria-pressed="true"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg><span>Running<\/span>/);
 });
 
 test('a board deep link for a state absent from the seeded list still mounts cleanly', { skip: available ? false : SKIP_MSG }, async () => {

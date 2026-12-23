@@ -14,6 +14,7 @@
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import type { DiffSource, TaskDetail, TaskSummary, StoredEventView } from './api.ts';
+import { TONE_ICONS } from './state-chip.ts';
 import {
   STANDALONE_WARNING,
   contractSections,
@@ -95,8 +96,9 @@ export function TasksView({
   const stamp = now ?? Date.now();
 
   const chip = (value: StateFilter, label: string, count: number): ReactElement => {
-    // R-H20: tinted filter chips carry the §03 symbol + tone class
-    // ("All" has no status, so no glyph — it stays the quiet control).
+    // R-H20: tinted filter chips carry a lucide icon (§03 tone icon set,
+    // same as StatusBadge) + tone class ("All" has no status, so no icon
+    // — it stays the quiet control).
     const tone = value === 'all' ? null : statusToneOf(value);
     return h(
       'button',
@@ -107,7 +109,7 @@ export function TasksView({
         'aria-pressed': filter === value ? 'true' : 'false',
         onClick: () => onFilterChange?.(value),
       },
-      tone ? h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, tone.symbol) : null,
+      tone ? h(TONE_ICONS[tone.tone] as never, { size: 12, 'aria-hidden': 'true', className: tone.tone === 'running' ? 'badge-icon badge-pulse' : 'badge-icon', strokeWidth: 2.25 }) : null,
       h('span', null, label),
       h('span', { className: 'filter-count counter' }, String(count)),
     );

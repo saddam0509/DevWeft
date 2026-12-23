@@ -13,7 +13,7 @@ import { Command, Search, X } from 'lucide-react';
 import { buildPaletteResults, searchPaletteItems, SEARCH_KIND_LABELS, type PaletteItem } from './palette.ts';
 import type { GlobalSearchResult, TaskSummary } from './api.ts';
 import { SECTION_LABELS } from './palette.ts';
-import type { SectionId } from './sections.ts';
+import { AREA_GROUP_LABELS, type AreaGroup, type SectionId } from './sections.ts';
 
 export interface PaletteActions {
   goToSection: (id: SectionId) => void;
@@ -249,13 +249,21 @@ export function CommandPalette({
           <ul className="palette-list" id="palette-list" role="listbox" aria-label="Results">
             {results.map((item, i) => {
               const isServerRow = i >= serverStart && groupedSearchItems.length > 0;
-              const heading = isServerRow && i === serverStart
-                ? `Search results`
-                : null;
+              const prevItem = results[i - 1];
+              const prevGroup = prevItem?.group ?? null;
+              // Section-group headings render as non-focusable group labels
+              // when the group changes from the previous item. Only real
+              // option rows get `palette-item-${i}` ids.
+              const headingLabel =
+                item.group !== undefined && item.group !== prevGroup
+                  ? AREA_GROUP_LABELS[item.group as AreaGroup]
+                  : isServerRow && i === serverStart
+                    ? `Search results`
+                    : null;
               return [
-                heading !== null ? (
-                  <li key="__search-heading__" className="palette-group-heading" aria-hidden="true">
-                    {heading}
+                headingLabel !== null ? (
+                  <li key={`__palette-heading-${item.group ?? i}__`} className="palette-group-heading" aria-hidden="true">
+                    {headingLabel}
                   </li>
                 ) : null,
                 <li

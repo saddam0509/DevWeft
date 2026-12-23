@@ -127,3 +127,10 @@ test('filter is case-insensitive and matches substrings', () => {
   assert.deepEqual(filterPaletteItems(items, '').map((i) => i.id), ['a', 'b']);
   assert.deepEqual(filterPaletteItems(items, 'nomatch'), []);
 });
+
+test('palette groups sections under Project, Workspace, System headings in sidebar order', () => {
+  const all = buildPaletteResults({ query: '', tasks: [] });
+  assert.ok(all.every((i) => ['section', 'task', 'action', 'search'].includes(i.kind)), 'headings are labels, never selectable results');
+  const order = all.filter((i) => i.kind === 'section').map((i) => i.group).filter((g, k, a) => g !== a[k - 1]);
+  assert.deepEqual(order, ['project', 'workspace', 'system']);
+});

@@ -326,6 +326,7 @@ export type {
   TuiLearnCheckResult,
   TuiLearnVerifyOutcome,
   TuiLearnChapterVerify,
+  TuiLearnContent,
   TuiOverview,
   TuiChangeRow,
   TuiHistoryState,

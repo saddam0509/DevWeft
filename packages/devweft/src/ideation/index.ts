@@ -217,6 +217,11 @@ const SYSTEM_PROMPT =
   'Ask clarifying questions when needed. Keep answers concise, structured and honest about assumptions. ' +
   'When the user is ready, summarise: problem, users, goals, scope in/out, requirements and acceptance criteria.';
 
+// A seeded session (Learn interview/mentor) replaces the analyst role with its own context.
+const seedOf = (messages: readonly IdeationTurn[]): string | null => messages.find((m) => m.role === 'system')?.content ?? null;
+const systemPrompt = (messages: readonly IdeationTurn[]): string => seedOf(messages) ?? SYSTEM_PROMPT;
+const spoken = (messages: readonly IdeationTurn[]): IdeationTurn[] => messages.filter((m) => m.role !== 'system');
+
 /**
  * One provider-neutral completion call through the configured adapter. With
  * `stream`, http-openai asks for SSE and forwards each content delta; other
@@ -235,7 +240,7 @@ export async function requestIdeationReply(
   if (config.adapter === 'native-cli') {
     const runCli = deps.runCli ?? runCliDefault;
     const argv = (config.command ?? '').split(/\s+/).filter((s) => s !== '');
-    const prompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${buildTranscript(messages)}\n\nRespond as the requirements analyst to the last USER message.`;
+    const prompt = `${systemPrompt(messages)}\n\nConversation so far:\n${buildTranscript(spoken(messages))}\n\n${seedOf(messages) === null ? 'Respond as the requirements analyst' : 'Respond in the role described above'} to the last USER message.`;
     // Streaming asks the CLI for its structured stream (cli-chat-streaming); a test runCli keeps the one-delta path.
     let streamed = false;
     const res = stream && !deps.runCli
@@ -250,7 +255,7 @@ export async function requestIdeationReply(
 
   const fetchImpl = deps.fetchImpl ?? fetch;
   const apiKey = deps.resolveApiKey?.(config.baseUrl ?? '') ?? process.env.DEVWEFT_IDEATION_API_KEY ?? '';
-  const turns: IdeationTurn[] = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const turns: IdeationTurn[] = [{ role: 'system', content: systemPrompt(messages) }, ...spoken(messages)];
   let url: string;
   let headers: Record<string, string> = { 'content-type': 'application/json' };
   let body: string;
@@ -265,8 +270,8 @@ export async function requestIdeationReply(
     body = JSON.stringify({
       model: config.model,
       max_tokens: 2048,
-      system: SYSTEM_PROMPT,
-      messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
+      system: systemPrompt(messages),
+      messages: spoken(messages).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
     });
   }
   try {

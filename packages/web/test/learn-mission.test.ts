@@ -320,18 +320,31 @@ test('Learn view with no project selected says so plainly and sends nothing', { 
   assert.doesNotMatch(html, /classified|Enrol/);
 });
 
-test('Learn view names the unwired interview/mentor/import seams honestly (no fake actions)', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await renderView('LearnView', {
-    mission: FLAGSHIP_MISSION,
-    outcome: { kind: 'enrolled', snapshot: SNAPSHOT },
-    loading: false, canWrite: true,
-    onEnrol: () => undefined, onOpenMission: () => undefined, onRetry: () => undefined,
-  });
-  assert.match(html, /Interviews are not connected/i);
-  assert.match(html, /Mentor hints are not connected/i);
-  assert.match(html, /Research imports are not connected/i);
-  // No buttons for those seams (the only buttons are enrol/open/retry).
-  assert.doesNotMatch(html, /Start interview|Ask the mentor|Import notes/);
+test('mission view shows lessons (current expanded), synthetic briefs, glossary and notes', { skip: available ? false : SKIP_MSG }, async () => {
+  const props = {
+    mission: FLAGSHIP_MISSION, snapshot: { ...SNAPSHOT, nextChapterId: 'research' }, loading: false, canWrite: true,
+    content: {
+      chapters: [
+        { id: 'problem-discovery', title: 'Problem discovery', markdown: '# Lesson one', evidence: ['problem-statement'] },
+        { id: 'research', title: 'R&D', markdown: '# Lesson two <script>x</script>', evidence: [] },
+      ],
+      briefs: [{ id: 'resident', title: 'Resident', markdown: 'I live here.' }],
+      glossary: 'tenant: a resident',
+    },
+    notes: [{ at: '2026-12-24T00:00:00Z', text: 'found a thing' }],
+    onAddNote: () => undefined, onInterview: () => undefined, onMentor: () => undefined,
+  };
+  const html = await renderView('MissionView', props);
+  assert.match(html, /<details class="lm-doc" open=""><summary>Read lesson<\/summary>[^]*Lesson two/);
+  assert.match(html, /<details class="lm-doc"><summary>Read lesson<\/summary>[^]*Lesson one/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /Resident \(synthetic\)/);
+  assert.match(html, /Interview Resident/);
+  assert.match(html, /Ask mentor about chapter research/);
+  assert.match(html, /Glossary/);
+  assert.match(html, /found a thing/);
+  assert.match(html, /never sent to a model/);
+  assert.doesNotMatch(html, /not connected/i);
 });
 
 test('mission view renders chapter states in words with the actions each state allows', { skip: available ? false : SKIP_MSG }, async () => {

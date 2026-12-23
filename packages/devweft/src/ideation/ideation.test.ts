@@ -339,3 +339,21 @@ test('web-only-journey: a drafted change is committed to ai/integration and leav
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a seeded session keeps its seed as system context for HTTP adapters, replacing the analyst prompt', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }], content: [{ type: 'text', text: 'hi' }] }));
+  }) as typeof fetch;
+  for (const adapter of ['http-openai', 'http-anthropic'] as const) {
+    await requestIdeationReply(
+      parseIdeationConfig({ adapter, model: 'm', baseUrl: 'http://127.0.0.1:1/v1', costClass: 'free' }),
+      [{ role: 'system', content: 'SEED' }, { role: 'user', content: 'hello' }],
+      { fetchImpl },
+    );
+  }
+  assert.deepEqual(bodies[0]!.messages, [{ role: 'system', content: 'SEED' }, { role: 'user', content: 'hello' }]);
+  assert.equal(bodies[1]!.system, 'SEED');
+  assert.deepEqual(bodies[1]!.messages, [{ role: 'user', content: 'hello' }]);
+});

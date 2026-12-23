@@ -270,7 +270,8 @@ export interface SeamOutcome {
  */
 export interface IdeationSeam {
   listSessions(): unknown;
-  createSession(body: Record<string, unknown>): SeamOutcome;
+  /** `seed` is server-side only (Learn interview/mentor): stored as the session's system context. */
+  createSession(body: Record<string, unknown>, seed?: string): SeamOutcome;
   getSession(id: string): SeamOutcome;
   /** Switch the session's adapter/model/route (web-chat-workspace); absent ⇒ 501. */
   updateRoute?(id: string, body: Record<string, unknown>): SeamOutcome;
@@ -953,6 +954,11 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'progress'], scope: 'read', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'enrol'], scope: 'local', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'start'], scope: 'local', kind: 'mission-progress' },
+  // learn-chapter-content: lesson text, local research notes, seeded chats.
+  { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'content'], scope: 'read', kind: 'mission-progress' },
+  { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'notes'], scope: 'read', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'notes'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chat'], scope: 'local', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'block'], scope: 'local', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'verify'], scope: 'local', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'complete'], scope: 'local', kind: 'mission-progress' },
@@ -4081,7 +4087,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const projectId = decodeURIComponent(params.projectId as string);
             const missionId = decodeURIComponent(params.missionId as string);
             const actionSegment = segments[segments.length - 1] as string;
-            const action = actionSegment === 'progress' ? 'read' : actionSegment;
+            const action = actionSegment === 'progress' ? 'read' : actionSegment === 'notes' && method !== 'GET' ? 'add-note' : actionSegment;
             let body: unknown = null;
             if (method !== 'GET') {
               const raw = await readBody(req);

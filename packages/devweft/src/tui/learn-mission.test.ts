@@ -45,6 +45,12 @@ import {
   cancelLearnMissionInput,
   learnMissionInputParams,
   splitTestCommand,
+  openLearnReader,
+  closeLearnReader,
+  cycleLearnReaderTab,
+  moveLearnReaderBrief,
+  scrollLearnReader,
+  learnReaderRows,
   type TuiLearnMissionReading,
 } from './model.ts';
 
@@ -100,9 +106,7 @@ test('mission overlay opens unavailable when the seam is unwired (never a dead e
   assert.match(text, /learn missions:/);
   assert.match(text, /A Better Place to Live/, 'flagship catalogue row stays visible: the view itself is not the gap');
   assert.match(text, /mission progress unavailable — no mission seam wired/);
-  assert.match(text, /Stakeholder interviews: not connected yet/);
-  assert.match(text, /Mentor hints: not connected yet/);
-  assert.match(text, /Research imports: not connected yet/);
+  assert.doesNotMatch(text, /not connected/);
 });
 
 test('unavailable reading renders its refusal verbatim at all widths', () => {
@@ -133,7 +137,7 @@ test('enrolled overlay renders real progress states at wide width', () => {
   assert.match(text, /mission apartment-maintenance-001 v1\.2\.0 · 2\/7 verified\/completed · path local/);
   assert.match(text, /▸ Product planning — In progress · checks: file-exists/);
   assert.match(text, /detail: file-exists: plan\.md missing/);
-  assert.match(text, /Enter verify · b block — the server re-checks every step/);
+  assert.match(text, /Enter read · v verify · b block — the server re-checks every step/);
   assert.match(text, /Problem discovery — Completed/);
   assert.match(text, /R&D — Verified/);
   assert.match(text, /Specification — Needs revision/);
@@ -301,7 +305,7 @@ test('non-TTY plain lines (enrolled snapshot)', () => {
   assert.match(text, /detail: file-exists: plan\.md missing/);
   assert.match(text, /Git and implementation — odd-state-from-server · checks: git-has-commit/);
   assert.match(text, /next: Product planning/);
-  assert.match(text, /Stakeholder interviews: not connected yet/);
+  assert.match(text, /open Learn in the TUI or the web mission view/);
   // No ANSI escapes survive sanitisation.
   assert.doesNotMatch(text, /\x1b\[/);
 });
@@ -450,9 +454,10 @@ test('learn-verify-inputs: b/c/o map to a verb only when the highlighted chapter
   assert.equal(learnMissionVerbForKey(verified, 'o'), 'reopen');
   assert.equal(learnMissionVerbForKey(verified, 'b'), null);
   assert.deepEqual(tuiActionForKey('b', {}, 'events', false, { learnMissionOpen: true }), { type: 'learn-mission-verb', key: 'b' });
-  assert.equal(learnChapterKeyHint(['verify', 'block']), 'Enter verify · b block');
-  assert.equal(learnChapterKeyHint(['complete', 'reopen']), 'Enter complete · o reopen');
-  assert.equal(learnChapterKeyHint(['start']), 'Enter start');
+  assert.equal(learnMissionVerbForKey(state, 'v'), 'verify');
+  assert.equal(learnChapterKeyHint(['verify', 'block']), 'Enter read · v verify · b block');
+  assert.equal(learnChapterKeyHint(['complete', 'reopen']), 'Enter read · c complete · o reopen');
+  assert.equal(learnChapterKeyHint(['start']), 'Enter read · s start');
 });
 
 test('learn-verify-inputs: learner-confirms needs a confirm step that sends confirmed:true', () => {
@@ -488,4 +493,25 @@ test('learn-verify-inputs: workspace Learn frame footer lists the real keys', ()
   assert.doesNotMatch(text, / c complete /, 'complete not offered while in progress');
   const input = openLearnMissionInput({ ...state, learnMissionIndex: 0 }, 'problem-discovery');
   assert.match(frame(input, 160), / y confirm {2}Esc cancel/);
+});
+
+test('lesson reader: lesson, briefs and glossary tabs, bounded scroll, Esc back', () => {
+  const content = {
+    chapters: [{ id: 'product-planning', title: 'Product planning', markdown: `# Plan it\n\n${'word '.repeat(200)}\x1b[31m`, evidence: ['plan'] }],
+    briefs: [{ id: 'manager', title: 'Manager', markdown: 'I manage.' }, { id: 'resident', title: 'Resident', markdown: 'I live here.' }],
+    glossary: 'tenant: a resident',
+  };
+  let state = openLearnReader({ ...openState(ENROLLED), learnContent: content, learnOnly: true });
+  const rows = learnReaderRows(state, 40);
+  assert.deepEqual(rows[0], { text: 'Plan it', heading: true });
+  assert.ok(rows.every((r) => r.text.length <= 40 && !r.text.includes('\x1b')), 'wrapped and sanitised');
+  assert.match(frame(state, 100, 30), /\[lesson\] · briefs · glossary/);
+  assert.equal(scrollLearnReader(state, -5, 40, 5).learnReader?.scroll, 0);
+  assert.equal(scrollLearnReader(state, 999, 40, 5).learnReader?.scroll, rows.length - 5);
+  state = cycleLearnReaderTab(state);
+  assert.match(frame(moveLearnReaderBrief(state, -1), 100, 30), /I live here\./);
+  assert.match(frame(cycleLearnReaderTab(state), 100, 30), /tenant: a resident/);
+  assert.match(frame({ ...state, learnOnly: false }, 160), /lesson reader: lesson · \[briefs\]/);
+  assert.equal(closeLearnReader(state).learnReader, null);
+  assert.deepEqual(tuiActionForKey('r', {}, 'events', false, { learnMissionOpen: true }), { type: 'learn-mission-choose' });
 });

@@ -64,9 +64,13 @@ import {
   setCompanionRows,
   setCompanionsOpen,
   cancelLearnMission,
-  chapterActionsFor,
   learnMissionChapterSelection,
   learnMissionVerbForKey,
+  openLearnReader,
+  closeLearnReader,
+  cycleLearnReaderTab,
+  moveLearnReaderBrief,
+  scrollLearnReader,
   openLearnMissionInput,
   learnVerifyInputFor,
   learnMissionInputParams,
@@ -317,6 +321,10 @@ export interface TuiCompanionsSource {
 export interface TuiLearnSource {
   getProgress(projectId: string, missionId: string): Promise<import('./model.ts').TuiLearnMissionReading>;
   enrol(projectId: string, missionId: string): Promise<{ ok: boolean; reading?: import('./model.ts').TuiLearnMissionReading; message?: string | undefined }>;
+  /** Installed lesson/brief/glossary text; null when unavailable. */
+  getContent?(projectId: string, missionId: string): Promise<import('./model.ts').TuiLearnContent | null>;
+  /** Seeded interview or mentor chat on the person's chat route. */
+  createChat?(projectId: string, missionId: string, kind: 'interview' | 'mentor', id: string): Promise<{ ok: true; sessionId: string; title: string } | { ok: false; message: string }>;
   chapterAction(
     projectId: string,
     missionId: string,
@@ -1142,10 +1150,43 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       () => setState((s) => setLearnMissionFailure(s, `${verb} refused — request failed`)),
     );
   };
-  // Enter on a chapter: the first offered verb; a verify whose checks need input opens it first.
-  const chooseLearnChapter = (current: TuiModelState): void => {
+  const loadLearnContent = (current: TuiModelState): void => {
+    const projectId = current.projectId ?? selectedTask(current)?.projectId;
+    if (current.learnContent !== null || !props.learn?.getContent || !projectId) return;
+    void props.learn.getContent(projectId, 'apartment-maintenance-001').then(
+      (content) => setState((s) => (content === null ? setLearnMissionFailure(s, 'lesson text unavailable — is the mission installed?') : { ...s, learnContent: content })),
+      () => setState((s) => setLearnMissionFailure(s, 'lesson text unavailable — request failed')),
+    );
+  };
+  // Enter or r on a chapter opens the lesson reader.
+  const readLearnChapter = (current: TuiModelState): void => {
+    setState((s) => openLearnReader(s));
+    loadLearnContent(current);
+  };
+  // i / m: a seeded chat. From the chapter list `i` opens the briefs first, so the learner picks who to interview.
+  const learnChat = (current: TuiModelState, kind: 'interview' | 'mentor'): void => {
+    if (kind === 'interview' && current.learnReader?.tab !== 'briefs') {
+      setState((s) => (s.learnReader === null ? openLearnReader(s, 'briefs') : { ...s, learnReader: { ...s.learnReader, tab: 'briefs', scroll: 0 } }));
+      loadLearnContent(current);
+      return;
+    }
+    const projectId = current.projectId ?? selectedTask(current)?.projectId;
+    const id = kind === 'interview'
+      ? current.learnContent?.briefs[current.learnReader?.brief ?? 0]?.id
+      : learnMissionChapterSelection(current)?.chapterId;
+    if (!props.learn?.createChat || !projectId || id === undefined) return;
+    setState((s) => setLearnMissionFailure(s, 'creating chat…'));
+    void props.learn.createChat(projectId, 'apartment-maintenance-001', kind, id).then(
+      (res) => setState((s) => setLearnMissionFailure(s, res.ok
+        ? `Chat ready: ${res.title} — open it in TUI F3 Chat & spec, or in the web at #/p/${encodeURIComponent(projectId)}/chat/${res.sessionId}`
+        : res.message)),
+      () => setState((s) => setLearnMissionFailure(s, 'chat could not start — request failed')),
+    );
+  };
+  // v / s / c / o / b on a chapter; a verify whose checks need input opens it first.
+  const runLearnVerb = (current: TuiModelState, key: string): void => {
     const chapter = learnMissionChapterSelection(current);
-    const verb = chapter ? chapterActionsFor(chapter.state)[0] : undefined;
+    const verb = learnMissionVerbForKey(current, key);
     if (!chapter || !verb) return;
     if (verb === 'verify' && learnVerifyInputFor(chapter.chapterId) !== null) {
       setState((s) => openLearnMissionInput(s, chapter.chapterId));
@@ -1276,10 +1317,28 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       }
       return;
     }
-    if (current.learnMissionOpen && (input === 'b' || input === 'c' || input === 'o') && current.learnMissionFocus === 'chapters') {
-      const verb = learnMissionVerbForKey(current, input);
-      if (verb !== null) sendLearnChapterVerb(current, verb);
+    if (current.learnMissionOpen && current.learnReader !== null) {
+      // The lesson reader owns the keyboard; page = terminal height less the frame.
+      const width = Math.max(8, (columns | 0) - 4);
+      const page = Math.max(3, (rows | 0) - (current.learnOnly ? 4 : 14));
+      const scroll = (delta: number): void => setState((s) => scrollLearnReader(s, delta, width, page));
+      if (key.escape === true) setState((s) => closeLearnReader(s));
+      else if (key.tab === true) setState((s) => cycleLearnReaderTab(s));
+      else if (key.upArrow === true || input === 'k') scroll(-1);
+      else if (key.downArrow === true || input === 'j') scroll(1);
+      else if (key.pageUp === true) scroll(-page);
+      else if (key.pageDown === true || input === ' ') scroll(page);
+      else if (key.leftArrow === true) setState((s) => moveLearnReaderBrief(s, -1));
+      else if (key.rightArrow === true) setState((s) => moveLearnReaderBrief(s, 1));
+      else if (input === 'i') learnChat(current, 'interview');
+      else if (input === 'm') learnChat(current, 'mentor');
       return;
+    }
+    if (current.learnMissionOpen && current.learnMissionFocus === 'chapters') {
+      if (input === 'r') { readLearnChapter(current); return; }
+      if (input === 'i') { learnChat(current, 'interview'); return; }
+      if (input === 'm') { learnChat(current, 'mentor'); return; }
+      if (input === 's' || input === 'v' || input === 'b' || input === 'c' || input === 'o') { runLearnVerb(current, input); return; }
     }
     if (current.learnMissionOpen) {
       if (key.escape === true) {
@@ -1329,7 +1388,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             () => setState((s) => setLearnMissionFailure(s, 'enrol refused — request failed')),
           );
         } else if (reading?.kind === 'enrolled') {
-          chooseLearnChapter(current);
+          readLearnChapter(current);
         }
       }
       return;
@@ -2052,15 +2111,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             () => setState((s) => setLearnMissionFailure(s, 'enrol refused — request failed')),
           );
         } else if (reading?.kind === 'enrolled') {
-          chooseLearnChapter(current);
+          readLearnChapter(current);
         }
         break;
       }
-      case 'learn-mission-verb': {
-        const verb = learnMissionVerbForKey(current, action.key);
-        if (verb !== null) sendLearnChapterVerb(current, verb);
+      case 'learn-mission-verb':
+        runLearnVerb(current, action.key);
         break;
-      }
       case 'learn-mission-cancel':
         setState((s) => cancelLearnMission(s));
         break;

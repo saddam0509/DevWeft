@@ -100,6 +100,8 @@ import {
 import { KnowledgeSearchView } from './knowledge-search-view.ts';
 import { DesignCompanionsView } from './companions-view.ts';
 import { LearnView, MissionView } from './learn-view.ts';
+import { chatRoutes } from './chat-routes.ts';
+import type { MissionChatKind, MissionContentView, MissionNoteView } from './learn-mission.ts';
 import { PackStoragePanel } from './packs-panel.tsx';
 import { RecoveryPanel } from './recovery-panel.tsx';
 import { ArchitecturePanel } from './architecture-panel.tsx';
@@ -116,6 +118,12 @@ import {
 import {
   enrolMission,
   getMissionProgress,
+  getMissionContent,
+  getMissionNotes,
+  addMissionNote,
+  createMissionChat,
+  listProviders,
+  listAgents,
   missionVerifyOutcome,
   postMissionChapterAction,
   resetMission,
@@ -992,6 +1000,44 @@ function LearnContainer({ projectId }: { projectId: string }) {
   const [scopes, setScopes] = useState<readonly string[]>([]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
   const canWrite = scopes.includes('local');
+  const [content, setContent] = useState<MissionContentView | null>(null);
+  const [notes, setNotes] = useState<MissionNoteView[]>([]);
+  useEffect(() => {
+    setContent(null);
+    setNotes([]);
+    if (!open || projectId === '') return;
+    let cancelled = false;
+    void getMissionContent(projectId, FLAGSHIP_MISSION.id).then((r) => {
+      if (cancelled) return;
+      if (r.ok) setContent(r.value); else setActionFailure(`Lesson text unavailable: ${r.failure.message}`);
+    });
+    void getMissionNotes(projectId, FLAGSHIP_MISSION.id).then((r) => { if (!cancelled && r.ok) setNotes(r.value); });
+    return () => { cancelled = true; };
+  }, [projectId, open]);
+
+  const addNote = useCallback(async (text: string) => {
+    setActionFailure(null);
+    const result = await addMissionNote(projectId, FLAGSHIP_MISSION.id, text);
+    if (!result.ok) setActionFailure(result.serverMessage ?? result.failure.message);
+    else setNotes(result.value);
+  }, [projectId]);
+
+  // Interview / mentor: the server seeds a chat on the person's chat route, then Chat & spec opens it.
+  const startChat = useCallback(async (kind: MissionChatKind, id: string) => {
+    setActionFailure(null);
+    // Only used when the person has no chat yet: the first free route they connected.
+    const [p, a, d] = await Promise.all([listProviders(), listAgents(), getDiscovery()]);
+    const route = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : [])
+      .find((r) => r.costClass === 'free' && r.models.length > 0);
+    const result = await createMissionChat(projectId, FLAGSHIP_MISSION.id, kind, id, route ? {
+      adapter: route.adapter, model: route.models[0], baseUrl: route.baseUrl, command: route.command, costClass: route.costClass, policy: 'free-only',
+    } : undefined);
+    if (!result.ok) {
+      setActionFailure(result.serverMessage ?? result.failure.message);
+      return;
+    }
+    window.location.hash = formatRoute({ section: 'idea', projectId, sessionId: result.value.sessionId });
+  }, [projectId]);
 
   const reload = useCallback(async () => {
     if (projectId === '') {
@@ -1068,6 +1114,11 @@ function LearnContainer({ projectId }: { projectId: string }) {
         onVerifyDraftChange={(param, value) => setVerifyDraft((d) => (d === null ? d : { ...d, values: { ...d.values, [param]: value } }))}
         onVerifySubmit={(id, body) => void chapterAction(id, 'verify', body)}
         onVerifyCancel={() => setVerifyDraft(null)}
+        content={content}
+        notes={notes}
+        onAddNote={(text) => void addNote(text)}
+        onInterview={(id) => void startChat('interview', id)}
+        onMentor={(id) => void startChat('mentor', id)}
         onReset={() => void reset()}
         onBack={() => setOpen(false)}
         onRetry={() => void reload()}

@@ -2115,22 +2115,11 @@
   margin: 0 0 var(--space-2);
   overflow-wrap: anywhere;
 }
-.lm-unwired {
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-}
-.lm-unwired-list {
-  margin: 0;
-  padding-left: var(--space-5);
-}
-.lm-unwired-item {
-  overflow-wrap: anywhere;
-}
-.lm-unwired-label {
-  font-weight: 600;
-}
+.lm-doc summary, .chat-context summary { cursor: pointer; color: var(--text-secondary); }
+.lm-doc-body { max-width: 72ch; overflow-x: auto; }
+.lm-brief { margin-bottom: var(--space-3); }
+.lm-note-text { white-space: pre-wrap; }
+.lm-notes textarea { width: 100%; box-sizing: border-box; margin-bottom: var(--space-2); }
 .lm-chapter-list {
   list-style: none;
   margin: var(--space-3) 0 0;
@@ -2217,7 +2206,7 @@
 @media (max-width: 640px) {
   .lm-mission-card,
   .lm-chapter,
-  .lm-unwired,
+  .lm-doc,
   .lm-verify-result,
   .lm-action-failure {
     padding: var(--space-2);

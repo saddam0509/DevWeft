@@ -1,0 +1,4 @@
+- [x] 1.1 TUI mission picker + install key; tests.
+- [x] 1.2 Web mission in URL; tests.
+- [x] 1.3 SEA embeds bundled packs; test.
+- [x] 1.4 Typecheck, targeted tests, web tests.

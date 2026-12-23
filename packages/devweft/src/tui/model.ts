@@ -1703,7 +1703,11 @@ export interface TuiModelState {
   learnMissionInput: TuiLearnMissionInput | null;
   /** learning-path-catalogue: Learn overlay focus, catalogue and the
    *  goal-only selection read from GET /v1/learning/paths + goal. */
-  learnMissionFocus: 'chapters' | 'paths';
+  learnMissionFocus: 'chapters' | 'paths' | 'missions';
+  /** learn-mission-picker: installed missions, the chosen one and the picker cursor. */
+  learnCatalogue: readonly TuiLearnCatalogueEntry[];
+  learnMissionId: string;
+  learnMissionsIndex: number;
   /** Opened straight into Learn from the workspace (`tui --classic --learn`): workspace-style frame; Esc returns. */
   learnOnly: boolean;
   learnPaths: LearningPathCatalogue | null;
@@ -1876,6 +1880,9 @@ export function createTuiModel(): TuiModelState {
     learnMissionFailure: null,
     learnMissionInput: null,
     learnMissionFocus: 'chapters',
+    learnCatalogue: TUI_MISSION_CATALOGUE,
+    learnMissionId: FLAGSHIP_MISSION.id,
+    learnMissionsIndex: 0,
     learnOnly: false,
     learnPaths: null,
     learnPathsGoal: null,
@@ -2717,8 +2724,70 @@ export const FLAGSHIP_MISSION: TuiLearnCatalogueEntry = {
   ],
 };
 
-/** The Learn catalogue: the one known pack, listed first (D3). */
+/** The catalogue before the server's installed list arrives: the flagship (D3). */
 export const TUI_MISSION_CATALOGUE: readonly TuiLearnCatalogueEntry[] = [FLAGSHIP_MISSION];
+
+/** The chosen mission's catalogue entry. */
+export function activeLearnMission(state: TuiModelState): TuiLearnCatalogueEntry {
+  return state.learnCatalogue.find((e) => e.id === state.learnMissionId) ?? FLAGSHIP_MISSION;
+}
+
+/** Narrow `GET /v1/learning/missions` to catalogue entries; flagship first, never empty. */
+export function learnCatalogueFrom(value: unknown): TuiLearnCatalogueEntry[] {
+  const raw = (value as { missions?: unknown } | null)?.missions;
+  const text = (v: unknown): string => sanitize(typeof v === 'string' ? v : '').slice(0, 200);
+  const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []);
+  const found = list(raw)
+    .map((m) => ({
+      id: text(m.id),
+      title: text(m.title),
+      costLine: FLAGSHIP_MISSION.costLine,
+      objectives: (Array.isArray(m.objectives) ? m.objectives : []).map(text),
+      chapters: list(m.chapters).map((c) => ({ id: text(c.id), title: text(c.title), checks: (Array.isArray(c.checks) ? c.checks : []).map(text) })),
+    }))
+    .filter((m) => m.id !== '' && m.id !== FLAGSHIP_MISSION.id);
+  return [FLAGSHIP_MISSION, ...found];
+}
+
+export function setLearnCatalogue(state: TuiModelState, catalogue: readonly TuiLearnCatalogueEntry[]): TuiModelState {
+  return { ...state, learnCatalogue: catalogue, learnMissionsIndex: Math.min(state.learnMissionsIndex, catalogue.length - 1) };
+}
+
+/** One picker row: an installed mission, or a bundled path still to install. */
+export type TuiLearnPickerRow =
+  | { kind: 'mission'; id: string; title: string }
+  | { kind: 'install'; pathId: string; title: string };
+
+export function learnPickerRows(state: TuiModelState): TuiLearnPickerRow[] {
+  return [
+    ...state.learnCatalogue.map((e): TuiLearnPickerRow => ({ kind: 'mission', id: e.id, title: e.title })),
+    ...(state.learnPaths?.paths ?? [])
+      .filter((p) => p.availability !== 'installed')
+      .map((p): TuiLearnPickerRow => ({ kind: 'install', pathId: p.pathId, title: p.title })),
+  ];
+}
+
+/** `g`: open or close the mission picker, cursor on the chosen mission. */
+export function toggleLearnMissionPicker(state: TuiModelState): TuiModelState {
+  if (!state.learnMissionOpen) return state;
+  if (state.learnMissionFocus === 'missions') return { ...state, learnMissionFocus: 'chapters' };
+  const at = state.learnCatalogue.findIndex((e) => e.id === state.learnMissionId);
+  return { ...state, learnMissionFocus: 'missions', learnMissionsIndex: Math.max(0, at) };
+}
+
+export function moveLearnPickerSelection(state: TuiModelState, delta: number): TuiModelState {
+  const idx = Math.min(learnPickerRows(state).length - 1, Math.max(0, state.learnMissionsIndex + delta));
+  return idx === state.learnMissionsIndex ? state : { ...state, learnMissionsIndex: idx };
+}
+
+/** Switch missions: everything read for the previous one is dropped. */
+export function chooseLearnMission(state: TuiModelState, missionId: string): TuiModelState {
+  if (missionId === state.learnMissionId) return { ...state, learnMissionFocus: 'chapters' };
+  return {
+    ...state, learnMissionId: missionId, learnMissionFocus: 'chapters', learnMissionReading: null, learnMissionIndex: 0,
+    learnContent: null, learnMissionVerify: null, learnMissionInput: null, learnReader: null, learnMissionFailure: null,
+  };
+}
 
 /** Chapter verbs the settled routes accept, per state (progress.ts). */
 export type TuiLearnChapterAction = 'start' | 'verify' | 'block' | 'complete' | 'reopen';
@@ -2877,8 +2946,8 @@ const LEARN_VERIFY_INPUTS: Record<string, TuiLearnVerifyInputSpec> = {
 
 /** The input a chapter's verify needs, or null when its checks need nothing (git-has-commit).
  *  shortcut: one input per verify (every flagship chapter has one check); widen if a pack pairs two input checks. */
-export function learnVerifyInputFor(chapterId: string): TuiLearnVerifyInputSpec | null {
-  const checks = TUI_MISSION_CATALOGUE.flatMap((e) => e.chapters).find((c) => c.id === chapterId)?.checks ?? [];
+export function learnVerifyInputFor(chapterId: string, mission: TuiLearnCatalogueEntry = FLAGSHIP_MISSION): TuiLearnVerifyInputSpec | null {
+  const checks = mission.chapters.find((c) => c.id === chapterId)?.checks ?? [];
   for (const check of checks) {
     const spec = LEARN_VERIFY_INPUTS[check];
     if (spec !== undefined) return spec;
@@ -2900,9 +2969,10 @@ export function splitTestCommand(text: string): string[] {
 
 /** Open the verify input for a chapter; unchanged when its checks need none. */
 export function openLearnMissionInput(state: TuiModelState, chapterId: string): TuiModelState {
-  const spec = learnVerifyInputFor(chapterId);
+  const mission = activeLearnMission(state);
+  const spec = learnVerifyInputFor(chapterId, mission);
   if (spec === null) return state;
-  return { ...state, learnMissionInput: { ...spec, chapterId, title: learnMissionTitle(chapterId), value: '' }, learnMissionFailure: null };
+  return { ...state, learnMissionInput: { ...spec, chapterId, title: learnMissionTitle(mission, chapterId), value: '' }, learnMissionFailure: null };
 }
 
 /** Replace the text value (typing, backspace, paste); control characters become spaces. */
@@ -3405,9 +3475,12 @@ export function learnMissionPlainLines(
   reading: TuiLearnMissionReading | null,
   verify: TuiLearnChapterVerify | null = null,
   paths: TuiLearnPathsReading | null = null,
+  catalogue: readonly TuiLearnCatalogueEntry[] = TUI_MISSION_CATALOGUE,
 ): string[] {
   const out: string[] = ['learn missions:'];
-  for (const entry of TUI_MISSION_CATALOGUE) {
+  const enrolledId = reading?.kind === 'enrolled' ? reading.snapshot.enrolment.missionId : '';
+  const active = catalogue.find((e) => e.id === enrolledId) ?? catalogue[0] ?? FLAGSHIP_MISSION;
+  for (const entry of catalogue) {
     out.push(`▸ ${entry.title} (${entry.id}) — ${entry.costLine}`);
     for (const objective of entry.objectives) out.push(`  · ${objective}`);
     for (const chapter of entry.chapters) {
@@ -3425,7 +3498,7 @@ export function learnMissionPlainLines(
     const summary = learnMissionSummary(snapshot);
     out.push(`mission ${snapshot.enrolment.missionId} v${snapshot.enrolment.missionVersion} · ${summary.doneCount}/${summary.totalChapters} verified/completed · path ${snapshot.enrolment.completionPath}`);
     const byId = new Map(snapshot.chapters.map((c) => [c.chapterId, c]));
-    for (const entry of TUI_MISSION_CATALOGUE) {
+    for (const entry of [active]) {
       for (const cat of entry.chapters) {
         const progress = byId.get(cat.id);
         const state = progress?.state ?? 'not-started';
@@ -3440,14 +3513,14 @@ export function learnMissionPlainLines(
       }
     }
     // Chapters the server knows but the catalogue does not: verbatim.
-    const known = new Set(FLAGSHIP_MISSION.chapters.map((c) => c.id));
+    const known = new Set(active.chapters.map((c) => c.id));
     for (const chapter of snapshot.chapters) {
       if (known.has(chapter.chapterId)) continue;
       out.push(`${chapter.chapterId} — ${chapterStateLabel(chapter.state)}`);
       if (chapter.evidence.length > 0) out.push(`  evidence: ${chapter.evidence.join(', ')}`);
       if (chapter.detail) out.push(`  detail: ${chapter.detail}`);
     }
-    const nextTitle = summary.nextChapterId !== null ? learnMissionTitle(summary.nextChapterId) : null;
+    const nextTitle = summary.nextChapterId !== null ? learnMissionTitle(active, summary.nextChapterId) : null;
     if (nextTitle !== null) out.push(`next: ${sanitize(nextTitle)}`);
     else if (summary.nextChapterId !== null) out.push(`next: ${sanitize(summary.nextChapterId)}`);
   }
@@ -3463,20 +3536,18 @@ export function learnMissionPlainLines(
   return out.map((line) => sanitize(line).slice(0, 400));
 }
 
-function learnMissionTitle(chapterId: string): string {
-  for (const entry of TUI_MISSION_CATALOGUE) {
-    const hit = entry.chapters.find((c) => c.id === chapterId);
-    if (hit !== undefined) return hit.title;
-  }
-  return chapterId;
+function learnMissionTitle(mission: TuiLearnCatalogueEntry, chapterId: string): string {
+  return mission.chapters.find((c) => c.id === chapterId)?.title ?? chapterId;
 }
 
-function learnMissionChecks(chapterId: string): string {
-  for (const entry of TUI_MISSION_CATALOGUE) {
-    const hit = entry.chapters.find((c) => c.id === chapterId);
-    if (hit !== undefined) return hit.checks.join(', ');
-  }
-  return '';
+function learnMissionChecks(mission: TuiLearnCatalogueEntry, chapterId: string): string {
+  return mission.chapters.find((c) => c.id === chapterId)?.checks.join(', ') ?? '';
+}
+
+function learnEnrolHint(mission: TuiLearnCatalogueEntry): string {
+  return mission.id === FLAGSHIP_MISSION.id
+    ? 'not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)'
+    : 'not enrolled yet — Enter enrols in this mission (synthetic data, local route)';
 }
 
 /**
@@ -3502,7 +3573,7 @@ export function learnMissionDetailRows(state: TuiModelState, width: number, budg
     return out;
   }
   if (reading.kind === 'not-enrolled') {
-    dim('not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)');
+    dim(learnEnrolHint(activeLearnMission(state)));
     return out;
   }
   const { snapshot } = reading;
@@ -3518,8 +3589,8 @@ export function learnMissionDetailRows(state: TuiModelState, width: number, budg
     dim('(no chapters)');
     return out;
   }
-  const title = learnMissionTitle(selected.chapterId);
-  const checks = learnMissionChecks(selected.chapterId);
+  const title = learnMissionTitle(activeLearnMission(state), selected.chapterId);
+  const checks = learnMissionChecks(activeLearnMission(state), selected.chapterId);
   const stateWord = chapterStateLabel(selected.state);
   if (w >= 65) {
     line([
@@ -3549,7 +3620,7 @@ export function learnMissionDetailRows(state: TuiModelState, width: number, budg
   } else {
     dim('no action offered for this state — the server state is shown verbatim');
   }
-  const nextTitle = summary.nextChapterId !== null ? learnMissionTitle(summary.nextChapterId) : null;
+  const nextTitle = summary.nextChapterId !== null ? learnMissionTitle(activeLearnMission(state), summary.nextChapterId) : null;
   if (nextTitle !== null && w >= 100) dim(`next: ${sanitize(nextTitle)}`);
   return out;
 }
@@ -7365,9 +7436,24 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     }
   } else if (state.learnMissionOpen) {
     overlay.push('learn missions:');
-    for (const entry of TUI_MISSION_CATALOGUE) {
-      overlay.push(`▸ ${sanitize(entry.title)} (${sanitize(entry.id)}) — ${sanitize(entry.costLine)}`);
-      for (const objective of entry.objectives) overlay.push(`  · ${sanitize(objective)}`);
+    const mission = activeLearnMission(state);
+    const picking = state.learnMissionFocus === 'missions';
+    if (picking) {
+      learnPickerRows(state).forEach((row, i) => {
+        const cursor = i === state.learnMissionsIndex ? '▸' : ' ';
+        overlay.push(row.kind === 'mission'
+          ? `${cursor} ${sanitize(row.title)} (${sanitize(row.id)})${row.id === mission.id ? ' * open' : ''}`
+          : `${cursor} ${sanitize(row.title)} — bundled, not installed (i installs)`);
+      });
+    } else {
+      for (const entry of state.learnCatalogue) {
+        if (entry.id !== mission.id) {
+          overlay.push(`  ${sanitize(entry.title)} (${sanitize(entry.id)})`);
+          continue;
+        }
+        overlay.push(`▸ ${sanitize(entry.title)} (${sanitize(entry.id)}) — ${sanitize(entry.costLine)}`);
+        for (const objective of entry.objectives) overlay.push(`  · ${sanitize(objective)}`);
+      }
     }
     const reading = state.learnMissionReading;
     if (state.learnMissionFailure !== null && state.learnMissionFailure !== '') {
@@ -7378,15 +7464,15 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     } else if (reading.kind === 'unavailable') {
       overlay.push(`mission progress unavailable — ${reading.message}`);
     } else if (reading.kind === 'not-enrolled') {
-      overlay.push('not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)');
+      overlay.push(learnEnrolHint(mission));
     } else {
       const { snapshot } = reading;
       overlay.push(`mission ${sanitize(snapshot.enrolment.missionId)} v${sanitize(snapshot.enrolment.missionVersion)} · ${learnMissionSummary(snapshot).doneCount}/${snapshot.chapters.length} verified/completed · path ${sanitize(snapshot.enrolment.completionPath)}`);
       snapshot.chapters.forEach((chapter, i) => {
-        const title = learnMissionTitle(chapter.chapterId);
-        const checks = learnMissionChecks(chapter.chapterId);
+        const title = learnMissionTitle(mission, chapter.chapterId);
+        const checks = learnMissionChecks(mission, chapter.chapterId);
         const meta = `${chapterStateLabel(chapter.state)}${checks !== '' ? ` · checks: ${checks}` : ''}`;
-        overlay.push(`${i === state.learnMissionIndex ? '▸' : ' '} ${sanitize(title)} — ${meta}`);
+        overlay.push(`${i === state.learnMissionIndex && !picking ? '▸' : ' '} ${sanitize(title)} — ${meta}`);
         if (i === state.learnMissionIndex) {
           if (chapter.detail !== null && chapter.detail !== '') overlay.push(`  detail: ${chapter.detail}`);
           if (chapter.evidence.length > 0) overlay.push(`  evidence: ${chapter.evidence.join(', ')}`);
@@ -7419,7 +7505,9 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     }
     overlay.push(state.learnMissionFocus === 'paths'
       ? 'learning-path focus · ↑↓ move · Enter sets the goal · Tab returns to chapters · Esc back'
-      : 'Enter/r read · s/v/b/c/o chapter verbs · i interview · m mentor · Tab paths · Esc back');
+      : picking
+      ? 'mission picker · ↑↓ move · Enter opens · i installs a bundled path · g/Esc back'
+      : 'Enter/r read · s/v/b/c/o chapter verbs · i interview · m mentor · Tab paths · g missions · Esc back');
   }
   const learnTo = overlay.length;
   // design-companions task 4.2 (R-P01k): palette companions picker —
@@ -7688,7 +7776,7 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
   for (const raw of lines) {
     let l = raw;
     // The catalogue entry is a title, not a cursor row: mark it ◆ so only the real cursor is highlighted.
-    if (l.startsWith('▸ ') && TUI_MISSION_CATALOGUE.some((e) => l.startsWith(`▸ ${sanitize(e.title)} (`))) l = `◆ ${l.slice(2)}`;
+    if (state.learnMissionFocus !== 'missions' && l.startsWith('▸ ') && state.learnCatalogue.some((e) => l.startsWith(`▸ ${sanitize(e.title)} (`))) l = `◆ ${l.slice(2)}`;
     if (l === 'learn missions:') l = 'Missions';
     // The enrolment line becomes the Chapters heading: "Chapters · 0/10 verified/completed · path local".
     else if (/^mission \S+ v\S+ · /.test(l)) { body.push({ text: '', style: { tone: 'plain' } }); l = `Chapters · ${l.split(' · ').slice(1).join(' · ')}`; }
@@ -7710,11 +7798,13 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
   out.push({ segs: truncateSegs([{ text: b.bl + b.h.repeat(Math.max(0, width - 2)) + b.br, tone: 'border' }], width) });
   const keys: Array<[string, string]> = reader !== null
     ? [['Tab', 'lesson/briefs/glossary'], ['↑↓', 'scroll'], ...(reader.tab === 'briefs' ? [['←→', 'brief'] as [string, string]] : []), ['i', 'interview'], ['m', 'mentor'], ['Esc', 'back']]
+    : state.learnMissionFocus === 'missions'
+    ? [['↑↓', 'move'], ['⏎', 'open'], ['i', 'install'], ['g', 'chapters'], ['Esc', 'back']]
     : state.learnMissionFocus === 'paths'
     ? [['Tab', 'chapters'], ['↑↓', 'move'], ['⏎', 'set goal'], ['Esc', 'back to workspace']]
     : state.learnMissionInput !== null
       ? (state.learnMissionInput.kind === 'confirm' ? [['y', 'confirm'], ['Esc', 'cancel']] : [['⏎', 'verify'], ['Esc', 'cancel']])
-      : [['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'read'], ...learnFrameVerbKeys(state), ['i', 'interview'], ['m', 'mentor'], ['Esc', 'back to workspace']];
+      : [['g', 'missions'], ['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'read'], ...learnFrameVerbKeys(state), ['i', 'interview'], ['m', 'mentor'], ['Esc', 'back to workspace']];
   const foot: TuiSeg[] = [];
   for (const [k, label] of keys) foot.push({ text: ` ${k}`, tone: 'accent', bold: true }, { text: ` ${label} `, tone: 'dim' });
   out.push({ segs: truncateSegs(foot, width) });

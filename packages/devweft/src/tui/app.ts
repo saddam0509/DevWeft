@@ -87,6 +87,12 @@ import {
   toggleLearnMissionFocus,
   setLearnMissionReading,
   setLearnMissionVerify,
+  setLearnCatalogue,
+  chooseLearnMission,
+  toggleLearnMissionPicker,
+  moveLearnPickerSelection,
+  learnPickerRows,
+  activeLearnMission,
   moveTaskSelection,
   noteDisconnected,
   openDetail,
@@ -319,6 +325,8 @@ export interface TuiCompanionsSource {
  * Absent ⇒ the palette overlay opens with its honest unwired line.
  */
 export interface TuiLearnSource {
+  /** Installed missions (`GET /v1/learning/missions`); null when unavailable. */
+  getMissions?(): Promise<import('./model.ts').TuiLearnCatalogueEntry[] | null>;
   getProgress(projectId: string, missionId: string): Promise<import('./model.ts').TuiLearnMissionReading>;
   enrol(projectId: string, missionId: string): Promise<{ ok: boolean; reading?: import('./model.ts').TuiLearnMissionReading; message?: string | undefined }>;
   /** Installed lesson/brief/glossary text; null when unavailable. */
@@ -1035,10 +1043,12 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     const projectId = current.projectId ?? selectedTask(current)?.projectId;
     setState((s) => setLearnMissionOpen(setPaletteOpen(s, false), true));
     loadLearnPaths();
+    loadLearnMissions();
     const learn = props.learn;
     if (learn && projectId) {
-      void learn.getProgress(projectId, 'apartment-maintenance-001').then(
-        (reading) => setState((s) => (s.learnMissionOpen ? setLearnMissionReading(s, reading) : s)),
+      const missionId = current.learnMissionId;
+      void learn.getProgress(projectId, missionId).then(
+        (reading) => setState((s) => (s.learnMissionOpen && s.learnMissionId === missionId ? setLearnMissionReading(s, reading) : s)),
         () => setState((s) => setLearnMissionReading(s, { kind: 'unavailable', message: 'mission progress unavailable — request failed' })),
       );
     }
@@ -1052,6 +1062,35 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     if (state.learnMissionOpen) learnWasOpen.current = true;
     else if (learnWasOpen.current) quit();
   }, [state.learnOnly, state.learnMissionOpen]);
+  const loadLearnMissions = (): void => {
+    void props.learn?.getMissions?.().then(
+      (missions) => { if (missions !== null) setState((s) => setLearnCatalogue(s, missions)); },
+      () => { /* keep the last list */ },
+    );
+  };
+  // learn-mission-picker: open another installed mission and read its progress.
+  const switchLearnMission = (current: TuiModelState, missionId: string): void => {
+    setState((s) => chooseLearnMission(s, missionId));
+    const projectId = current.projectId ?? selectedTask(current)?.projectId;
+    if (missionId === current.learnMissionId || !props.learn || !projectId) return;
+    const apply = (reading: import('./model.ts').TuiLearnMissionReading): void =>
+      setState((s) => (s.learnMissionId === missionId ? setLearnMissionReading(s, reading) : s));
+    void props.learn.getProgress(projectId, missionId).then(apply, () => apply({ kind: 'unavailable', message: 'mission progress unavailable — request failed' }));
+  };
+  const installLearnPath = (pathId: string): void => {
+    if (!props.learn?.installPath) {
+      setState((s) => setLearnPathsFailure(s, 'install unavailable — no learning-path seam wired (start devweft serve, then reopen Learn)'));
+      return;
+    }
+    void props.learn.installPath(pathId).then(
+      (result) => {
+        if (!result.ok) { setState((s) => setLearnPathsFailure(s, result.message)); return; }
+        loadLearnPaths();
+        loadLearnMissions();
+      },
+      () => setState((s) => setLearnPathsFailure(s, 'not installed — request failed')),
+    );
+  };
   const loadLearnPaths = (): void => {
     const learn = props.learn;
     if (!learn || !learn.getPaths) return;
@@ -1139,12 +1178,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           setState((s) => setLearnMissionFailure(s, result.message));
           return;
         }
+        if (stateRef.current.learnMissionId !== missionId) return;
         if (result.verify) setState((s) => setLearnMissionVerify(s, result.verify as import('./model.ts').TuiLearnChapterVerify));
         if (result.snapshot) {
           setState((s) => setLearnMissionReading(s, { kind: 'enrolled', snapshot: result.snapshot as import('./model.ts').TuiLearnMissionSnapshot }));
         } else {
           void learn.getProgress(projectId, missionId).then(
-            (next) => setState((s) => setLearnMissionReading(s, next)),
+            (next) => setState((s) => (s.learnMissionId === missionId ? setLearnMissionReading(s, next) : s)),
             () => { /* keep the last reading; the verb already landed */ },
           );
         }
@@ -1155,8 +1195,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const loadLearnContent = (current: TuiModelState): void => {
     const projectId = current.projectId ?? selectedTask(current)?.projectId;
     if (current.learnContent !== null || !props.learn?.getContent || !projectId) return;
-    void props.learn.getContent(projectId, 'apartment-maintenance-001').then(
-      (content) => setState((s) => (content === null ? setLearnMissionFailure(s, 'lesson text unavailable — is the mission installed?') : { ...s, learnContent: content })),
+    const missionId = current.learnMissionId;
+    void props.learn.getContent(projectId, missionId).then(
+      (content) => setState((s) => (s.learnMissionId !== missionId ? s : content === null ? setLearnMissionFailure(s, 'lesson text unavailable — is the mission installed?') : { ...s, learnContent: content })),
       () => setState((s) => setLearnMissionFailure(s, 'lesson text unavailable — request failed')),
     );
   };
@@ -1178,7 +1219,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       : learnMissionChapterSelection(current)?.chapterId;
     if (!props.learn?.createChat || !projectId || id === undefined) return;
     setState((s) => setLearnMissionFailure(s, 'creating chat…'));
-    void props.learn.createChat(projectId, 'apartment-maintenance-001', kind, id).then(
+    void props.learn.createChat(projectId, current.learnMissionId, kind, id).then(
       (res) => setState((s) => setLearnMissionFailure(s, res.ok
         ? `Chat ready: ${res.title} — open it in TUI F3 Chat & spec, or in the web at #/p/${encodeURIComponent(projectId)}/chat/${res.sessionId}`
         : res.message)),
@@ -1190,7 +1231,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     const chapter = learnMissionChapterSelection(current);
     const verb = learnMissionVerbForKey(current, key);
     if (!chapter || !verb) return;
-    if (verb === 'verify' && learnVerifyInputFor(chapter.chapterId) !== null) {
+    if (verb === 'verify' && learnVerifyInputFor(chapter.chapterId, activeLearnMission(current)) !== null) {
       setState((s) => openLearnMissionInput(s, chapter.chapterId));
       return;
     }
@@ -1336,6 +1377,19 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       else if (input === 'm') learnChat(current, 'mentor');
       return;
     }
+    if (current.learnMissionOpen && input === 'g') {
+      setState((s) => toggleLearnMissionPicker(s));
+      return;
+    }
+    if (current.learnMissionOpen && current.learnMissionFocus === 'missions') {
+      const row = learnPickerRows(current)[current.learnMissionsIndex];
+      if (key.escape === true || key.tab === true) setState((s) => toggleLearnMissionPicker(s));
+      else if (key.upArrow === true || input === 'k') setState((s) => moveLearnPickerSelection(s, -1));
+      else if (key.downArrow === true || input === 'j') setState((s) => moveLearnPickerSelection(s, 1));
+      else if (row?.kind === 'mission' && key.return === true) switchLearnMission(current, row.id);
+      else if (row?.kind === 'install' && (key.return === true || input === 'i')) installLearnPath(row.pathId);
+      return;
+    }
     if (current.learnMissionOpen && current.learnMissionFocus === 'chapters') {
       if (input === 'r') { readLearnChapter(current); return; }
       if (input === 'i') { learnChat(current, 'interview'); return; }
@@ -1349,15 +1403,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         setState((s) => toggleLearnMissionFocus(s));
       } else if (input === 'i' && current.learnMissionFocus === 'paths') {
         const path = learnPathSelection(current);
-        if (path === null) return;
-        if (!props.learn?.installPath) {
-          setState((s) => setLearnPathsFailure(s, 'install unavailable — no learning-path seam wired (start devweft serve, then reopen Learn)'));
-          return;
-        }
-        void props.learn.installPath(path.pathId).then(
-          (result) => (result.ok ? loadLearnPaths() : setState((s) => setLearnPathsFailure(s, result.message))),
-          () => setState((s) => setLearnPathsFailure(s, 'not installed — request failed')),
-        );
+        if (path !== null) installLearnPath(path.pathId);
       } else if (key.upArrow === true || input === 'k') {
         setState((s) => (s.learnMissionFocus === 'paths' ? moveLearnPathsSelection(s, -1) : moveLearnMissionSelection(s, -1)));
       } else if (key.downArrow === true || input === 'j') {
@@ -1390,7 +1436,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         } else if (!learn || !projectId) {
           setState((s) => setLearnMissionFailure(s, 'mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)'));
         } else if (reading?.kind === 'not-enrolled') {
-          void learn.enrol(projectId, 'apartment-maintenance-001').then(
+          void learn.enrol(projectId, current.learnMissionId).then(
             (result) => {
               if (result.ok && result.reading) {
                 setState((s) => setLearnMissionReading(s, result.reading ?? null));
@@ -2084,6 +2130,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'learn-mission-open':
         setState((s) => setLearnMissionOpen(s, true));
         loadLearnPaths();
+        loadLearnMissions();
         break;
       case 'learn-mission-focus':
         setState((s) => toggleLearnMissionFocus(s));
@@ -2116,7 +2163,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         const reading = current.learnMissionReading;
         if (!learn || !projectId) break;
         if (reading?.kind === 'not-enrolled') {
-          void learn.enrol(projectId, 'apartment-maintenance-001').then(
+          void learn.enrol(projectId, current.learnMissionId).then(
             (result) => {
               if (result.ok && result.reading) setState((s) => setLearnMissionReading(s, result.reading ?? null));
               else setState((s) => setLearnMissionFailure(s, result.message ?? 'enrol refused'));

@@ -68,7 +68,7 @@ export function createMissionProgressSeam(deps: MissionProgressSeamDeps): Missio
 /** One routed mission-progress request (already admitted by `admit()`). */
 export interface MissionProgressRequest {
   /** Route action: read | enrol | start | verify | complete (+block/reopen/reset). */
-  action: 'read' | 'enrol' | 'start' | 'block' | 'verify' | 'complete' | 'reopen' | 'reset' | 'content' | 'notes' | 'add-note' | 'chat';
+  action: 'list' | 'read' | 'enrol' | 'start' | 'block' | 'verify' | 'complete' | 'reopen' | 'reset' | 'content' | 'notes' | 'add-note' | 'chat';
   projectId: string;
   missionId: string;
   chapterId?: string | undefined;
@@ -153,6 +153,9 @@ export async function handleMissionProgressRoute(
   request: MissionProgressRequest,
 ): Promise<MissionProgressResult> {
   const { projectId, missionId, chapterId, action } = request;
+
+  // learn-mission-picker: the installed mission manifests (no project data).
+  if (action === 'list') return { status: 200, body: { missions: [...seam.missions.values()] } };
 
   // --- Project authorisation (QA-24): refuse unregistered projects before
   // the progress port runs. Absent hook => fail closed (deny all).

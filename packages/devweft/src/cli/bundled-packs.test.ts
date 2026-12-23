@@ -12,7 +12,9 @@ import { CATALOGUE_PACKS, LEARNING_PATHS } from '../learning/path-catalogue.ts';
 import { classifyPackFolder, loadPackManifest } from '../packs/index.ts';
 import { Platform } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
-import { bundledPackDir } from './missions-install.ts';
+import { packAssetsFor } from '../../../../scripts/sea.ts';
+import { createSeaUiAssetSource } from '../api/sea-assets.ts';
+import { bundledPackDir, installBundledPacks, type SeaPackDeps } from './missions-install.ts';
 
 test('every bundled pack and mission validates and covers its catalogue skills', () => {
   const shipped = readdirSync(new URL('../../packs/', import.meta.url)).sort();
@@ -101,9 +103,41 @@ test('a CLI-booted serve installs a bundled path and enrols its mission', { time
     assert.equal(paths.find((p: any) => p.pathId === 'data-and-sql').availability, 'partial');
     const enrolled = await req('POST', `${mission}/enrol`, {});
     assert.equal(enrolled.status, 200, JSON.stringify(enrolled.body));
+
+    // learn-mission-picker: the installed missions list, served without a restart.
+    const listed = await req('GET', '/v1/learning/missions');
+    assert.equal(listed.status, 200);
+    assert.deepEqual(listed.body.missions.map((m: any) => m.id).sort(), ['apartment-maintenance-001', 'local-projects-001', 'web-foundations-001']);
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => child.on('close', r));
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the single binary installs a bundled pack from its embedded assets', () => {
+  const assets = packAssetsFor(fileURLToPath(new URL('../../../../', import.meta.url)));
+  assert.ok(assets['packs/pack.data-sql/mission/mission.json'], 'the SEA config embeds the packs');
+  const sea: SeaPackDeps = {
+    isSea: () => true,
+    getAssetKeys: () => [...Object.keys(assets), 'index.html'],
+    getAsset: (key) => new Uint8Array(readFileSync(assets[key]!)).buffer,
+  };
+  const home = mkdtempSync(join(tmpdir(), 'devweft-sea-packs-'));
+  const roots = Platform.paths({ home });
+  Platform.ensureRoots(roots);
+  const store = openStore(join(roots.data, 'devweft.db'));
+  try {
+    const missions = join(roots.data, 'missions');
+    const [installed] = installBundledPacks(store, roots, missions, ['pack.data-sql'], sea);
+    assert.equal(installed!.missionId, 'data-sql-001');
+    assert.equal(loadMissionPack(join(missions, 'data-sql-001')).status, 'loaded');
+    // The web UI source never serves the embedded packs.
+    const ui = createSeaUiAssetSource(sea);
+    assert.ok(ui?.has('index.html'));
+    assert.deepEqual(ui?.assetKeys(), ['index.html']);
+  } finally {
+    store.close();
     rmSync(home, { recursive: true, force: true });
   }
 });

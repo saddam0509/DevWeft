@@ -634,6 +634,7 @@ export type TuiAction =
   | { type: 'learn-mission-open' }
   | { type: 'learn-mission-move'; delta: number }
   | { type: 'learn-mission-choose' }
+  | { type: 'learn-mission-verb'; key: string }
   | { type: 'learn-mission-focus' }
   | { type: 'learn-mission-cancel' }
   // design-companions task 4.2 (R-P01k): companions picker
@@ -978,6 +979,7 @@ export function tuiActionForKey(input: string, key: {
     if (key.upArrow === true) return { type: 'learn-mission-move', delta: -1 };
     if (key.downArrow === true) return { type: 'learn-mission-move', delta: 1 };
     if (key.return === true) return { type: 'learn-mission-choose' };
+    if (input === 'b' || input === 'c' || input === 'o') return { type: 'learn-mission-verb', key: input };
     return { type: 'none' };
   }
   if (mc?.companionsOpen) {
@@ -1691,6 +1693,8 @@ export interface TuiModelState {
    * verbatim under the highlighted chapter (the web precedent). */
   learnMissionVerify: TuiLearnChapterVerify | null;
   learnMissionFailure: string | null;
+  /** learn-verify-inputs: pending verify confirm/text input, or null. */
+  learnMissionInput: TuiLearnMissionInput | null;
   /** learning-path-catalogue: Learn overlay focus, catalogue and the
    *  goal-only selection read from GET /v1/learning/paths + goal. */
   learnMissionFocus: 'chapters' | 'paths';
@@ -1862,6 +1866,7 @@ export function createTuiModel(): TuiModelState {
     learnMissionReading: null,
     learnMissionVerify: null,
     learnMissionFailure: null,
+    learnMissionInput: null,
     learnMissionFocus: 'chapters',
     learnOnly: false,
     learnPaths: null,
@@ -2725,6 +2730,99 @@ export function chapterActionsFor(state: string): TuiLearnChapterAction[] {
   return [...(LEARN_CHAPTER_ACTIONS[state] ?? [])];
 }
 
+/** Letter keys for the non-Enter chapter verbs (learn-verify-inputs). */
+const LEARN_VERB_KEYS: Partial<Record<TuiLearnChapterAction, string>> = { block: 'b', complete: 'c', reopen: 'o' };
+
+/** The verb a letter key sends for the highlighted chapter, only when that state offers it. */
+export function learnMissionVerbForKey(state: TuiModelState, input: string): TuiLearnChapterAction | null {
+  const chapter = learnMissionChapterSelection(state);
+  if (chapter === null) return null;
+  return chapterActionsFor(chapter.state).find((v) => LEARN_VERB_KEYS[v] === input) ?? null;
+}
+
+/** "Enter verify · b block" — Enter sends the first verb; the rest name their letter key. */
+export function learnChapterKeyHint(verbs: readonly TuiLearnChapterAction[]): string {
+  if (verbs.length === 0) return '';
+  const rest = verbs.slice(1).filter((v) => LEARN_VERB_KEYS[v] !== undefined).map((v) => `${LEARN_VERB_KEYS[v]} ${v}`);
+  return [`Enter ${verbs[0]}`, ...rest].join(' · ');
+}
+
+/** What the verify route needs from the learner for one registered check (missions-api.ts checkParams). */
+export interface TuiLearnVerifyInputSpec {
+  kind: 'confirm' | 'text';
+  param: 'confirmed' | 'path' | 'change' | 'testCommand' | 'url';
+  label: string;
+}
+
+const LEARN_VERIFY_INPUTS: Record<string, TuiLearnVerifyInputSpec> = {
+  'learner-confirms': { kind: 'confirm', param: 'confirmed', label: 'I have finished this chapter' },
+  'file-exists': { kind: 'text', param: 'path', label: 'File to check (path inside the project)' },
+  'openspec-valid': { kind: 'text', param: 'change', label: 'OpenSpec change name' },
+  'tests-pass': { kind: 'text', param: 'testCommand', label: 'Test command' },
+  'url-responds': { kind: 'text', param: 'url', label: 'URL' },
+};
+
+/** The input a chapter's verify needs, or null when its checks need nothing (git-has-commit).
+ *  shortcut: one input per verify (every flagship chapter has one check); widen if a pack pairs two input checks. */
+export function learnVerifyInputFor(chapterId: string): TuiLearnVerifyInputSpec | null {
+  const checks = TUI_MISSION_CATALOGUE.flatMap((e) => e.chapters).find((c) => c.id === chapterId)?.checks ?? [];
+  for (const check of checks) {
+    const spec = LEARN_VERIFY_INPUTS[check];
+    if (spec !== undefined) return spec;
+  }
+  return null;
+}
+
+/** Pending verify input in the Learn overlay: a confirm step or a single-line text field. */
+export interface TuiLearnMissionInput extends TuiLearnVerifyInputSpec {
+  chapterId: string;
+  title: string;
+  value: string;
+}
+
+/** Split a test command into argv on whitespace — it is never run through a shell. */
+export function splitTestCommand(text: string): string[] {
+  return text.trim().split(/\s+/).filter((a) => a !== '');
+}
+
+/** Open the verify input for a chapter; unchanged when its checks need none. */
+export function openLearnMissionInput(state: TuiModelState, chapterId: string): TuiModelState {
+  const spec = learnVerifyInputFor(chapterId);
+  if (spec === null) return state;
+  return { ...state, learnMissionInput: { ...spec, chapterId, title: learnMissionTitle(chapterId), value: '' }, learnMissionFailure: null };
+}
+
+/** Replace the text value (typing, backspace, paste); control characters become spaces. */
+export function setLearnMissionInputValue(state: TuiModelState, value: string): TuiModelState {
+  if (state.learnMissionInput === null) return state;
+  return { ...state, learnMissionInput: { ...state.learnMissionInput, value: value.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 400) } };
+}
+
+/** Close the verify input; nothing is sent. */
+export function cancelLearnMissionInput(state: TuiModelState): TuiModelState {
+  return state.learnMissionInput === null ? state : { ...state, learnMissionInput: null };
+}
+
+/** The verify body for the pending input, or null when the text is still empty. */
+export function learnMissionInputParams(input: TuiLearnMissionInput): Record<string, unknown> | null {
+  if (input.kind === 'confirm') return { confirmed: true };
+  if (input.param === 'testCommand') {
+    const argv = splitTestCommand(input.value);
+    return argv.length > 0 ? { testCommand: argv } : null;
+  }
+  const value = input.value.trim();
+  return value === '' ? null : { [input.param]: value };
+}
+
+/** Overlay lines for the pending input (under the highlighted chapter). */
+export function learnMissionInputLines(input: TuiLearnMissionInput): string[] {
+  if (input.kind === 'confirm') return [`  Confirm you finished ${sanitize(input.title)}? y / Esc`];
+  const out = [`  ${input.label}: ${sanitize(input.value)}▏`];
+  if (input.param === 'testCommand') out.push(`  argv: ${JSON.stringify(splitTestCommand(input.value))} (no shell)`);
+  out.push('  Enter verify · Esc cancel');
+  return out;
+}
+
 /** One registered-check result, as the verify route returns it. */
 export interface TuiLearnCheckResult {
   check: string;
@@ -3149,7 +3247,7 @@ export function learnMissionChapterSelection(state: TuiModelState): TuiLearnChap
 
 /** Cancel the Learn mission overlay (task 5.2): nothing is sent. */
 export function cancelLearnMission(state: TuiModelState): TuiModelState {
-  return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters' } : state;
+  return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters', learnMissionInput: null } : state;
 }
 
 /** Record the latest verify render (task 5.2), sanitised + bounded. */
@@ -3340,10 +3438,12 @@ export function learnMissionDetailRows(state: TuiModelState, width: number, budg
   }
   if (state.learnMissionFailure !== null && state.learnMissionFailure !== '') dim(state.learnMissionFailure);
   const verbs = chapterActionsFor(selected.state);
-  if (verbs.length > 0) {
+  if (state.learnMissionInput !== null && state.learnMissionInput.chapterId === selected.chapterId) {
+    for (const l of learnMissionInputLines(state.learnMissionInput)) line([{ text: l.trimStart(), tone: 'name' }]);
+  } else if (verbs.length > 0) {
     dim(w >= 65
-      ? `Enter ${verbs[0]} · ${verbs.join(' / ')} (server re-checks every transition)`
-      : `Enter ${verbs[0]} · ${verbs.join(' / ')}`);
+      ? `${learnChapterKeyHint(verbs)} — the server re-checks every step`
+      : learnChapterKeyHint(verbs));
   } else {
     dim('no action offered for this state — the server state is shown verbatim');
   }
@@ -7187,7 +7287,8 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
             )) overlay.push(vline);
           }
           const verbs = chapterActionsFor(chapter.state);
-          if (verbs.length > 0) overlay.push(`  Enter ${verbs[0]} · ${verbs.join(' / ')} (server re-checks every transition)`);
+          if (state.learnMissionInput !== null && state.learnMissionInput.chapterId === chapter.chapterId) overlay.push(...learnMissionInputLines(state.learnMissionInput));
+          else if (verbs.length > 0) overlay.push(`  ${learnChapterKeyHint(verbs)} — the server re-checks every step`);
         }
       });
     }
@@ -7211,7 +7312,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     }
     overlay.push(state.learnMissionFocus === 'paths'
       ? 'learning-path focus · ↑↓ move · Enter sets the goal · Tab returns to chapters · Esc back'
-      : 'Tab switches to learning paths · ↑↓ move · Enter acts on the highlighted chapter · Esc back');
+      : 'Tab switches to learning paths · ↑↓ move · Enter acts on the highlighted chapter · b/c/o block/complete/reopen when offered · Esc back');
   }
   const learnTo = overlay.length;
   // design-companions task 4.2 (R-P01k): palette companions picker —
@@ -7498,11 +7599,20 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
   out.push({ segs: truncateSegs([{ text: b.bl + b.h.repeat(Math.max(0, width - 2)) + b.br, tone: 'border' }], width) });
   const keys: Array<[string, string]> = state.learnMissionFocus === 'paths'
     ? [['Tab', 'chapters'], ['↑↓', 'move'], ['⏎', 'set goal'], ['Esc', 'back to workspace']]
-    : [['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'act on chapter'], ['Esc', 'back to workspace']];
+    : state.learnMissionInput !== null
+      ? (state.learnMissionInput.kind === 'confirm' ? [['y', 'confirm'], ['Esc', 'cancel']] : [['⏎', 'verify'], ['Esc', 'cancel']])
+      : [['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'act on chapter'], ...learnFrameVerbKeys(state), ['Esc', 'back to workspace']];
   const foot: TuiSeg[] = [];
   for (const [k, label] of keys) foot.push({ text: ` ${k}`, tone: 'accent', bold: true }, { text: ` ${label} `, tone: 'dim' });
   out.push({ segs: truncateSegs(foot, width) });
   return out.slice(0, height);
+}
+
+/** Footer keys for the highlighted chapter's non-Enter verbs (b block, c complete, o reopen). */
+function learnFrameVerbKeys(state: TuiModelState): Array<[string, string]> {
+  const chapter = learnMissionChapterSelection(state);
+  if (chapter === null) return [];
+  return chapterActionsFor(chapter.state).slice(1).flatMap((v): Array<[string, string]> => (LEARN_VERB_KEYS[v] !== undefined ? [[LEARN_VERB_KEYS[v]!, v]] : []));
 }
 
 /** Split a (possibly multi-line) overlay fragment into single-row pieces. */

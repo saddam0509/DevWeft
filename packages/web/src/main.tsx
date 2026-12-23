@@ -107,9 +107,11 @@ import { LearningPathsPanel } from './learning-paths-panel.tsx';
 import {
   FLAGSHIP_MISSION,
   classifyMissionOutcome,
+  verifyInputFields,
   type MissionChapterAction,
   type MissionOutcome,
   type MissionVerifyOutcomeView,
+  type VerifyDraft,
 } from './learn-mission.ts';
 import {
   enrolMission,
@@ -985,6 +987,7 @@ function LearnContainer({ projectId }: { projectId: string }) {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [verifyResult, setVerifyResult] = useState<MissionVerifyOutcomeView | null>(null);
+  const [verifyDraft, setVerifyDraft] = useState<VerifyDraft | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
@@ -1018,10 +1021,17 @@ function LearnContainer({ projectId }: { projectId: string }) {
     setOpen(true);
   }, [projectId]);
 
-  const chapterAction = useCallback(async (chapterId: string, action: MissionChapterAction) => {
+  const chapterAction = useCallback(async (chapterId: string, action: MissionChapterAction, body?: Record<string, unknown>) => {
     setActionFailure(null);
     setVerifyResult(null);
-    const result = await postMissionChapterAction(projectId, FLAGSHIP_MISSION.id, chapterId, action);
+    // learn-verify-inputs: a verify whose checks need learner input opens the inline form first.
+    const checks = FLAGSHIP_MISSION.chapters.find((c) => c.id === chapterId)?.checks ?? [];
+    if (action === 'verify' && body === undefined && verifyInputFields(checks).length > 0) {
+      setVerifyDraft({ chapterId, values: {} });
+      return;
+    }
+    setVerifyDraft(null);
+    const result = await postMissionChapterAction(projectId, FLAGSHIP_MISSION.id, chapterId, action, body);
     if (!result.ok) {
       setActionFailure(result.serverMessage ?? result.failure.message);
       return;
@@ -1054,6 +1064,10 @@ function LearnContainer({ projectId }: { projectId: string }) {
         verifyResult={verifyResult}
         actionFailure={actionFailure}
         onChapterAction={(id, a) => void chapterAction(id, a)}
+        verifyDraft={verifyDraft}
+        onVerifyDraftChange={(param, value) => setVerifyDraft((d) => (d === null ? d : { ...d, values: { ...d.values, [param]: value } }))}
+        onVerifySubmit={(id, body) => void chapterAction(id, 'verify', body)}
+        onVerifyCancel={() => setVerifyDraft(null)}
         onReset={() => void reset()}
         onBack={() => setOpen(false)}
         onRetry={() => void reload()}

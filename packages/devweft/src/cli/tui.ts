@@ -679,6 +679,7 @@ export async function runTuiMissionChapterAction(
   missionId: string,
   chapterId: string,
   action: string,
+  params: Record<string, unknown> = {},
 ): Promise<
   | { ok: true; chapterId: string; snapshot?: TuiLearnMissionSnapshot; verify?: TuiLearnChapterVerify }
   | { ok: false; message: string }
@@ -687,7 +688,7 @@ export async function runTuiMissionChapterAction(
   const res = await client.request<unknown>(
     'POST',
     `${missionBase(projectId, missionId)}/chapters/${encodeURIComponent(chapterId)}/${encodeURIComponent(action)}`,
-    {},
+    params,
   );
   if (!res.ok) return { ok: false, message: res.message };
   const body = (res.value as { chapter?: unknown; passed?: unknown; results?: unknown } | null) ?? {};
@@ -721,8 +722,8 @@ export function learnSourceFrom(
   return {
     getProgress: (projectId, missionId) => runTuiMissionProgress(client, projectId, missionId),
     enrol: (projectId, missionId) => runTuiMissionEnrol(client, projectId, missionId),
-    chapterAction: (projectId, missionId, chapterId, action) =>
-      runTuiMissionChapterAction(client, projectId, missionId, chapterId, action),
+    chapterAction: (projectId, missionId, chapterId, action, params) =>
+      runTuiMissionChapterAction(client, projectId, missionId, chapterId, action, params),
     getPaths: () => runTuiLearningPaths(client),
     setGoal: (pathId) => runTuiSetLearningGoal(client, pathId),
   };

@@ -9,8 +9,12 @@ import type { Store } from '../store/index.ts';
 import {
   IdeationError,
   exportBrsToProject,
+  DRAFT_PROMPT,
+  draftPromptTurns,
+  parseConversationDraft,
   parseIdeationConfig,
   policyRefusal,
+  renderDraftFiles,
   requestIdeationReply,
   scaffoldOpenSpecChange,
   validateSlug,
@@ -389,4 +393,199 @@ test('BRS then OpenSpec draft: the BRS is committed to ai/integration so the dra
     store.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// --- draft-from-conversation ---------------------------------------------------
+
+const GOOD_DRAFT = {
+  why: 'Learners lose motivation without visible progress, so the app shows a daily streak.',
+  requirements: [
+    { name: 'Daily streak', text: 'The app SHALL count consecutive days with at least one finished lesson.', scenarios: [{ when: 'a lesson is finished on two consecutive days', then: 'the streak shows 2' }] },
+    { name: 'Streak reset', text: 'A missed day resets the streak to zero.', scenarios: [{ when: 'a day passes with no lesson', then: 'the streak shows 0' }, { when: 'the user opens the app after the reset', then: 'a short note explains the reset' }] },
+  ],
+  tasks: [
+    { title: 'Store finished-lesson dates', objective: 'Persist the date of each finished lesson.', acceptance: 'A unit test stores and reads back two dates.' },
+    { title: 'Compute the streak', objective: 'Count consecutive days from the stored dates.', acceptance: 'Unit tests cover 0, 1 and 2-day streaks and a gap.' },
+    { title: 'Show the streak', objective: 'Render the streak number on the home screen.', acceptance: 'The home screen shows the computed streak.' },
+  ],
+};
+
+test('draft parser: valid JSON in prose is parsed; malformed and incomplete replies give a reason', () => {
+  const ok = parseConversationDraft(`Here you go:\n${JSON.stringify(GOOD_DRAFT)}\nThanks`);
+  assert.ok(ok.ok);
+  assert.equal(ok.draft.requirements.length, 2);
+  assert.equal(ok.draft.tasks.length, 3);
+  assert.deepEqual(parseConversationDraft('no json here'), { ok: false, reason: 'the reply holds no JSON object' });
+  assert.equal(parseConversationDraft('{"why": "x", oops}').ok, false);
+  const oneTask = parseConversationDraft(JSON.stringify({ ...GOOD_DRAFT, tasks: GOOD_DRAFT.tasks.slice(0, 1) }));
+  assert.ok(!oneTask.ok && /two complete tasks/.test(oneTask.reason));
+  const noScenario = parseConversationDraft(JSON.stringify({ ...GOOD_DRAFT, requirements: [{ name: 'a', text: 'b', scenarios: [] }] }));
+  assert.ok(!noScenario.ok && /no complete requirement/.test(noScenario.reason));
+});
+
+test('draft parser bounds counts and lengths, and hostile text cannot add headings, task lines or HTML', () => {
+  const long = 'x'.repeat(5000);
+  const many = {
+    why: long,
+    requirements: Array.from({ length: 20 }, (_, i) => ({ name: `R${i}\n### Requirement: injected`, text: long, scenarios: Array.from({ length: 9 }, () => ({ when: long, then: long })) })),
+    tasks: Array.from({ length: 30 }, (_, i) => ({ title: `T${i}\n- [x] 9.9 pre-ticked`, objective: '<script>alert(1)</script>', acceptance: '# heading' })),
+  };
+  const r = parseConversationDraft(JSON.stringify(many));
+  assert.ok(r.ok);
+  assert.equal(r.draft.why.length, 2000);
+  assert.equal(r.draft.requirements.length, 8);
+  assert.equal(r.draft.requirements[0]!.scenarios.length, 4);
+  assert.ok(r.draft.requirements[0]!.text.length <= 400);
+  assert.ok(r.draft.requirements[0]!.scenarios[0]!.when.length <= 300);
+  assert.equal(r.draft.tasks.length, 12);
+  assert.equal(r.draft.requirements[0]!.name, 'R0 ### Requirement: injected', 'newlines collapse in names');
+  const files = renderDraftFiles('streaks', 'Streaks', r.draft);
+  assert.deepEqual(Object.keys(files).sort(), ['design.md', 'proposal.md', 'specs/requirements/spec.md', 'tasks.md']);
+  const tasks = files['tasks.md']!;
+  assert.equal((tasks.match(/^- \[[ xX]\] /gm) ?? []).length, 12, 'one task line per drafted task, none injected');
+  assert.doesNotMatch(tasks, /^- \[x\]/m);
+  assert.doesNotMatch(tasks, /(?<!\\)<script>/);
+  assert.match(tasks, /\\<script>/);
+  assert.doesNotMatch(tasks, /^\s*# heading/m);
+  assert.equal((files['specs/requirements/spec.md']!.match(/^### Requirement:/gm) ?? []).length, 8);
+  // A multi-line why keeps its paragraphs but a heading line is escaped.
+  const why = parseConversationDraft(JSON.stringify({ ...GOOD_DRAFT, why: 'Line one\n## Injected\n<b>x</b>' }));
+  assert.ok(why.ok);
+  assert.equal(why.draft.why, 'Line one\n\\## Injected\n\\<b>x\\</b>');
+});
+
+test('rendered draft: SHALL and an id are added when missing; the real openspec CLI accepts it with --strict', async (t) => {
+  const r = parseConversationDraft(JSON.stringify(GOOD_DRAFT));
+  assert.ok(r.ok);
+  const files = renderDraftFiles('streaks', 'Streaks', r.draft);
+  const spec = files['specs/requirements/spec.md']!;
+  assert.match(spec, /^## ADDED Requirements/);
+  assert.match(spec, /The system SHALL ensure that a missed day resets the streak to zero\./);
+  assert.match(spec, /^#### Scenario: .+\n- \*\*WHEN\*\* .+\n- \*\*THEN\*\* /m);
+  assert.match(files['tasks.md']!, /^- \[ \] 1\.2 Compute the streak\n {2}- Objective: Count consecutive days/m);
+  let hasCli = true;
+  try { execFileSync('openspec', ['--version'], { stdio: 'ignore' }); } catch { hasCli = false; }
+  if (!hasCli) { t.skip('openspec CLI not on PATH'); return; }
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-draft-cli-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    mkdirSync(join(dir, 'openspec', 'specs'), { recursive: true });
+    scaffoldOpenSpecChange({ projectRoot: dir, slug: 'streaks', title: 'Streaks', summary: '', draft: r.draft });
+    const out = execFileSync('openspec', ['validate', 'streaks', '--strict'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.match(out, /valid/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function draftJourney(options: { reply?: string | null; costClass?: string; valid?: (call: number) => boolean }) {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-fromchat-'));
+  const root = join(dir, 'repo');
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const store = openStore(join(dir, 'store.db'));
+  const controller = createController(store, { candidates: [], projects: [{ id: 'p1', trainingConsent: true }] });
+  mkdirSync(root, { recursive: true });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(root, 'README.md'), 'hi\n');
+  git('add', '.');
+  git('-c', 'user.name=T', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'init');
+  store.addProject({ id: 'p1', repositoryPath: root, targetBranch: 'main' });
+  const asked: Array<{ turns: Array<{ role: string; content: string }> }> = [];
+  let validations = 0;
+  const seam = createIdeationSeam({
+    store,
+    projectRoot: (id) => (id === 'p1' ? root : null),
+    syncSpecs: (pid, change, actor) => controller.syncSpecs(pid, change, actor),
+    createTask: (input) => controller.createTask(input),
+    requestReply: async (_config, turns) => {
+      asked.push({ turns: turns.map((m) => ({ role: m.role, content: m.content })) });
+      return options.reply === null ? { ok: false, code: 'upstream-error', status: 502, message: 'upstream 500: boom' } : { ok: true, content: options.reply ?? '' };
+    },
+    validateOpenSpec: async () => {
+      validations += 1;
+      return (options.valid?.(validations) ?? true) ? { ok: true, output: 'valid' } : { ok: false, output: 'Requirement must contain SHALL' };
+    },
+  });
+  const id = 'ide_journey';
+  store.createIdeationSession({ id, projectId: 'p1', title: 'Streaks', adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', command: null, costClass: options.costClass ?? 'free', policy: 'free-only' });
+  store.addIdeationMessage(id, 'user', 'I want a daily learning streak');
+  store.addIdeationMessage(id, 'assistant', 'Agreed: count days, reset on a missed day.');
+  const out = await seam.draftOpenSpec(id, 'streaks', true);
+  const committedTasks = (() => { try { return git('show', 'ai/integration:openspec/changes/streaks/tasks.md'); } catch { return ''; } })();
+  return { out, asked, store, committedTasks, validations, cleanup: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test('draftOpenSpec drafts from the conversation and synced tasks carry the drafted objective and acceptance', async () => {
+  const j = await draftJourney({ reply: JSON.stringify(GOOD_DRAFT) });
+  try {
+    assert.equal(j.out.status, 200);
+    const body = j.out.body as { drafted: string; draftReason?: string; tasks: { created: Array<{ specItemId: string }> } };
+    assert.equal(body.drafted, 'model');
+    assert.equal(body.draftReason, undefined);
+    assert.equal(j.asked.length, 1);
+    assert.equal(j.asked[0]!.turns[0]!.content, DRAFT_PROMPT);
+    assert.match(j.asked[0]!.turns[1]!.content, /USER: I want a daily learning streak/);
+    assert.deepEqual(body.tasks.created.map((t) => t.specItemId), ['1.1', '1.2', '1.3']);
+    assert.match(j.committedTasks, /^- \[ \] 1\.3 Show the streak$/m);
+    const task = j.store.getTask('streaks-1-2');
+    assert.equal(task?.title, 'Compute the streak');
+    assert.match(task?.objective ?? '', /^Count consecutive days from the stored dates\./);
+    assert.equal(task?.acceptanceCriteria, 'Unit tests cover 0, 1 and 2-day streaks and a gap.');
+  } finally {
+    j.cleanup();
+  }
+});
+
+test('draftOpenSpec falls back to the template with a reason: garbage reply, failed call, failed validation', async () => {
+  for (const [opts, reason] of [
+    [{ reply: 'Sure! Here are some thoughts about streaks.' }, /^parse: the reply holds no JSON object/],
+    [{ reply: null }, /^model call failed: upstream 500: boom/],
+    [{ reply: JSON.stringify(GOOD_DRAFT), valid: (n: number) => n > 1 }, /^validation: Requirement must contain SHALL/],
+  ] as const) {
+    const j = await draftJourney(opts);
+    try {
+      assert.equal(j.out.status, 200);
+      const body = j.out.body as { drafted: string; draftReason: string };
+      assert.equal(body.drafted, 'template');
+      assert.match(body.draftReason, reason);
+      assert.match(j.committedTasks, /^- \[ \] 1\.1 Review the drafted requirements and confirm scope\.$/m);
+      assert.match(j.store.getTask('streaks-1-1')?.objective ?? '', /tasks.md item 1.1/);
+    } finally {
+      j.cleanup();
+    }
+  }
+});
+
+test('draftOpenSpec under free-only with a paid route sends no request and drafts the template with the policy reason', async () => {
+  const j = await draftJourney({ reply: JSON.stringify(GOOD_DRAFT), costClass: 'paid' });
+  try {
+    assert.equal(j.asked.length, 0, 'no request is sent');
+    const body = j.out.body as { drafted: string; draftReason: string };
+    assert.equal(body.drafted, 'template');
+    assert.match(body.draftReason, /^policy: free-only policy refuses/);
+  } finally {
+    j.cleanup();
+  }
+});
+
+test('draft prompt keeps only the last part of a long transcript', () => {
+  const turns = draftPromptTurns('T', [{ role: 'system', content: 'SEED' }, { role: 'user', content: 'a'.repeat(20_000) + 'END' }]);
+  assert.equal(turns.length, 2);
+  assert.ok(turns[1]!.content.length < 12_200);
+  assert.match(turns[1]!.content, /END/);
+  assert.doesNotMatch(turns[1]!.content, /SEED/);
+});
+
+test('drafted requirements get no invented PRD id, and task fields are stored as plain text', async () => {
+  const { renderDraftFiles, parseConversationDraft, plainDraftText } = await import('./index.ts');
+  const parsed = parseConversationDraft(JSON.stringify({
+    why: 'w', requirements: [{ name: 'Add items', text: 'Users can add items', scenarios: [{ when: 'add runs', then: 'item saved' }] }],
+    tasks: [{ title: 'a', objective: 'Use <b> and - dash', acceptance: '# done' }, { title: 'b', objective: 'o', acceptance: 'x' }],
+  }));
+  assert.ok(parsed.ok);
+  if (!parsed.ok) return;
+  const files = renderDraftFiles('s', 'T', parsed.draft);
+  assert.doesNotMatch(files['specs/requirements/spec.md'] ?? '', /DW-022/);
+  assert.equal(plainDraftText(parsed.draft.tasks[0]!.objective), 'Use <b> and - dash');
+  assert.equal(plainDraftText(parsed.draft.tasks[0]!.acceptance), '# done');
 });

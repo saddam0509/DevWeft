@@ -410,6 +410,115 @@ export interface OpenSpecDraftInput {
   slug: string;
   title: string;
   summary: string;
+  /** Parsed conversation draft (draft-from-conversation); the fixed template when absent. */
+  draft?: ConversationDraft;
+}
+
+// --- Draft from conversation (draft-from-conversation; DW-022, ADR-021) ------
+
+export interface DraftScenario { when: string; then: string }
+export interface DraftRequirement { name: string; text: string; scenarios: DraftScenario[] }
+export interface DraftTask { title: string; objective: string; acceptance: string }
+export interface ConversationDraft { why: string; requirements: DraftRequirement[]; tasks: DraftTask[] }
+
+export const DRAFT_PROMPT =
+  'You turn a requirements chat into an OpenSpec change. Reply with JSON only: no prose, no code fence. ' +
+  'Use exactly this shape: {"why": "one paragraph: the problem and who it is for", ' +
+  '"requirements": [{"name": "short requirement name", "text": "one sentence using SHALL", ' +
+  '"scenarios": [{"when": "a condition or action", "then": "the observable outcome"}]}], ' +
+  '"tasks": [{"title": "a small task one developer can finish in under a day", ' +
+  '"objective": "what the task achieves", "acceptance": "how to check it is done"}]}. ' +
+  'Give 1-8 requirements with 1-4 scenarios each, and 2-12 small tasks in build order. ' +
+  'Use only what was agreed in the conversation; do not invent features.';
+
+const DRAFT_TRANSCRIPT_MAX = 12_000;
+
+/** Fixed system prompt plus the bounded transcript (last characters kept), as chat turns. */
+export function draftPromptTurns(title: string, messages: readonly IdeationTurn[]): IdeationTurn[] {
+  const transcript = buildTranscript(spoken(messages)).slice(-DRAFT_TRANSCRIPT_MAX);
+  return [
+    { role: 'system', content: DRAFT_PROMPT },
+    { role: 'user', content: `Chat title: ${title}\n\nConversation:\n${transcript}\n\nReturn the JSON draft now.` },
+  ];
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/**
+ * Untrusted model text → plain Markdown text: control characters dropped,
+ * truncated, optionally one line, `<` escaped everywhere and a leading
+ * Markdown marker (heading, list, quote, fence, table, numbered item)
+ * escaped, so it cannot add headings, task lines, fences or HTML.
+ */
+export function draftText(v: unknown, max: number, oneLine: boolean): string {
+  let t = str(v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ');
+  t = oneLine ? t.replace(/\s+/g, ' ').trim() : t.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  t = t.slice(0, max).trim();
+  return t.split('\n').map((line) => line.trim().replace(/</g, '\\<').replace(/^([#>*+|=`~-]|\d+[.)])/, '\\$1')).join('\n');
+}
+
+/** Parse and bound a model draft. Returns the reason on failure. */
+/** Escaped Markdown text back to plain words, for task fields stored outside Markdown. */
+export function plainDraftText(t: string): string {
+  return t.replace(/\\</g, '<').replace(/^\\([#>*+|=`~-]|\d+[.)])/gm, '$1');
+}
+
+export function parseConversationDraft(reply: string): { ok: true; draft: ConversationDraft } | { ok: false; reason: string } {
+  const start = reply.indexOf('{');
+  const end = reply.lastIndexOf('}');
+  if (start < 0 || end <= start) return { ok: false, reason: 'the reply holds no JSON object' };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(reply.slice(start, end + 1));
+  } catch {
+    return { ok: false, reason: 'the reply is not valid JSON' };
+  }
+  const o = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x !== null && typeof x === 'object') as Record<string, unknown>[] : []);
+  const why = draftText(o.why, 2000, false);
+  if (why === '') return { ok: false, reason: 'the draft has no "why"' };
+  const requirements: DraftRequirement[] = [];
+  for (const r of list(o.requirements)) {
+    // shortcut: text capped at 400 (design says 600) so the rendered requirement stays under strict's 500-char limit.
+    const name = draftText(r.name, 120, true);
+    const text = draftText(r.text, 400, true);
+    const scenarios = list(r.scenarios)
+      .map((s) => ({ when: draftText(s.when, 300, true), then: draftText(s.then, 300, true) }))
+      .filter((s) => s.when !== '' && s.then !== '')
+      .slice(0, 4);
+    if (name !== '' && text !== '' && scenarios.length > 0) requirements.push({ name, text, scenarios });
+    if (requirements.length === 8) break;
+  }
+  if (requirements.length === 0) return { ok: false, reason: 'the draft has no complete requirement (name, text and a WHEN/THEN scenario)' };
+  const tasks: DraftTask[] = [];
+  for (const t of list(o.tasks)) {
+    const task = { title: draftText(t.title, 140, true), objective: draftText(t.objective, 600, true), acceptance: draftText(t.acceptance, 600, true) };
+    if (task.title !== '' && task.objective !== '' && task.acceptance !== '') tasks.push(task);
+    if (tasks.length === 12) break;
+  }
+  if (tasks.length < 2) return { ok: false, reason: 'the draft needs at least two complete tasks (title, objective, acceptance)' };
+  return { ok: true, draft: { why, requirements, tasks } };
+}
+
+/** The four change files rendered from a parsed draft (same fixed names as the template). */
+export function renderDraftFiles(slug: string, title: string, draft: ConversationDraft): Record<string, string> {
+  const seen = new Set<string>();
+  const reqs = draft.requirements.map((r) => {
+    let name = r.name;
+    for (let n = 2; seen.has(name.toLowerCase()); n++) name = `${r.name} (${n})`;
+    seen.add(name.toLowerCase());
+    const text = /\b(SHALL|MUST)\b/.test(r.text) ? r.text : `The system SHALL ensure that ${r.text.charAt(0).toLowerCase()}${r.text.slice(1)}`;
+    const scenarios = r.scenarios.map((s) => `#### Scenario: ${s.when.slice(0, 80).trim()}\n- **WHEN** ${s.when}\n- **THEN** ${s.then}\n`);
+    return `### Requirement: ${name}\n${text}\n\n${scenarios.join('\n')}`;
+  });
+  const reqList = draft.requirements.map((r) => `- ${r.name}`).join('\n');
+  const taskLines = draft.tasks.map((t, i) => `- [ ] 1.${i + 1} ${t.title}\n  - Objective: ${t.objective}\n  - Acceptance: ${t.acceptance}`).join('\n');
+  return {
+    'proposal.md': `# Proposal: ${slug}\n\n## Why\n${draft.why}\n\n## What Changes\n${reqList}\n\n## Traceability\n- **PRD:** drafted from the Idea & Spec chat "${draftText(title, 120, true)}"; confirm PRD ids during review.\n- **ADRs:** ADR-036\n- **GitHub issue:** none yet\n\n## Owner approval required\n- None (drafted from the conversation; review before implementation).\n`,
+    'design.md': `# Design: ${slug}\n\n## Context\n${draft.why}\n\n## Approach\nImplement the requirements in specs/requirements/spec.md through the tasks in tasks.md, in order.\n\n## Platform notes\n- Windows/macOS/Linux: same behaviour everywhere.\n`,
+    'tasks.md': `# Tasks: ${slug}\n\n${taskLines}\n`,
+    'specs/requirements/spec.md': `## ADDED Requirements\n\n${reqs.join('\n')}`,
+  };
 }
 
 /** Create `openspec/changes/<slug>/` with a strict-valid delta scaffold. */
@@ -424,7 +533,7 @@ export function scaffoldOpenSpecChange(input: OpenSpecDraftInput): { dir: string
   const title = input.title.trim() === '' ? slug : input.title.trim().replace(/\s+/g, ' ').slice(0, 120);
   const summary = input.summary.trim() === '' ? `Requirements for ${title}.` : input.summary.trim().slice(0, 4000);
   mkdirSync(join(dir, 'specs', 'requirements'), { recursive: true });
-  const files: Record<string, string> = {
+  const files: Record<string, string> = input.draft ? renderDraftFiles(slug, title, input.draft) : {
     'proposal.md': `# Proposal: ${slug}\n\n## Problem\n${summary}\n\n## Traceability\n- **PRD:** drafted from the Idea & Spec chat; confirm PRD ids during review.\n- **ADRs:** ADR-036\n- **GitHub issue:** none yet\n- **EXECUTION.md scenarios:** drafted from requirements\n\n## Out of scope\n- Anything not listed in the summary above.\n\n## Owner approval required\n- None (drafted by the Ideation pipeline; review before implementation).\n`,
     'design.md': `# Design: ${slug}\n\n## Architecture\n${summary}\n\n## Platform notes\n- Windows/macOS/Linux: same behaviour everywhere.\n`,
     'tasks.md': `# Tasks: ${slug}\n\n- [ ] 1.1 Review the drafted requirements and confirm scope.\n- [ ] 1.2 Implement the change with targeted tests.\n- [ ] 1.3 Run \`openspec validate ${slug} --strict\` and update status.\n`,

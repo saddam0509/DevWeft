@@ -88,7 +88,7 @@ test('ideation routes pass through status/body and validate message content', as
     getSession: (id) => ({ status: 200, body: { session: { id }, messages: [] } }),
     sendMessage: async (id, content) => { sent = { id, content }; return { status: 200, body: { session: { id }, messages: [{ role: 'user', content }] } }; },
     exportBrs: (_id, slug) => ({ status: 200, body: { path: `docs/requirements/${slug}.md` } }),
-    draftOpenSpec: async (_id, slug, sync) => ({ status: 200, body: { change: `openspec/changes/${slug}`, synced: sync } }),
+    draftOpenSpec: async (_id, slug, sync) => ({ status: 200, body: { change: `openspec/changes/${slug}`, synced: sync, drafted: 'template', draftReason: 'parse: the reply is not valid JSON' } }),
     updateRoute: (id, body) => ({ status: 200, body: { session: { id, model: body.model }, messages: [] } }),
     renameSession: (id, body) => (typeof body.title === 'string' && body.title.trim() !== '' ? { status: 200, body: { session: { id, title: body.title } } } : { status: 400, body: { error: { code: 'bad-request', message: 'title' } } }),
     deleteSession: (id) => (id === 'ide_1' ? { status: 200, body: { deleted: id } } : { status: 404, body: { error: { code: 'not-found', message: 'unknown' } } }),
@@ -116,6 +116,9 @@ test('ideation routes pass through status/body and validate message content', as
     const draft = await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/draft-openspec', f.token, { slug: 'idea', sync: false });
     assert.equal(draft.status, 200);
     assert.equal(draft.json.synced, false);
+    // draft-from-conversation: which draft was used reaches the client unchanged.
+    assert.equal(draft.json.drafted, 'template');
+    assert.equal(draft.json.draftReason, 'parse: the reply is not valid JSON');
 
     const routed = await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/route', f.token, { adapter: 'http-openai', model: 'm2' });
     assert.equal(routed.status, 200);

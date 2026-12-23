@@ -86,6 +86,10 @@ test('spec step messages keep the Idea & Spec wording', () => {
     draftStatusMessage({ change: 'x', sync: { status: 'committed' }, tasks: { created: [{ id: 't1', title: 'a' }], updated: [] } }, true),
     'Validated x. Created 1 linked controller task. Task sync: committed. Checkboxes now match task status.',
   );
+  // draft-from-conversation: the line says which draft was used.
+  assert.match(draftStatusMessage({ change: 'x', drafted: 'model' }, false), /^Drafted and validated x\. Drafted from the conversation\. Use/);
+  assert.match(draftStatusMessage({ change: 'x', drafted: 'template', draftReason: 'parse: the reply is not valid JSON' }, true),
+    /^Validated x\. Template draft — parse: the reply is not valid JSON\./);
 });
 
 test('chat workspace CSS: panes scroll on their own with thin scrollbars and collapse below 900px', () => {

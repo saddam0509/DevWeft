@@ -1412,7 +1412,9 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           ? 'limit'
           : exit.reason as ExecutionExitReason;
         // ORC-15: a clean unreported exit that committed work goes to review.
-        const commitsAhead = reason === 'completed' && !reported && commitsAheadOfBase(checkout.path, startHead);
+        // `reported` can be a false positive (any output line naming task_complete), so it
+        // does not gate this; the controller only looks while the task is still running.
+        const commitsAhead = reason === 'completed' && commitsAheadOfBase(checkout.path, startHead);
         controller.applyAttemptExit({
           taskId,
           owner: lease.owner,

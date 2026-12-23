@@ -2771,6 +2771,9 @@ function App() {
     'Checking session scope…',
   );
   const [registrationRequest, setRegistrationRequest] = useState(0);
+  // Start from an idea with no project: register (create) one first, then open its chat.
+  const [registrationCreate, setRegistrationCreate] = useState(false);
+  const ideaAfterRegister = useRef(false);
   useEffect(() => {
     let cancelled = false;
     void sessionScopes().then((scopes) => {
@@ -2936,8 +2939,13 @@ function App() {
           onOpenSession={openSession}
           onViewTasksInState={viewInTasksInState}
           onOpenSetupStep={openSetupStep}
-          onOpenProject={() => setRegistrationRequest((n) => n + 1)}
-          onStartIdea={() => go({ section: 'idea' })}
+          onOpenProject={() => { ideaAfterRegister.current = false; setRegistrationCreate(false); setRegistrationRequest((n) => n + 1); }}
+          onStartIdea={() => {
+            if (projectId !== '') { go({ section: 'idea' }); return; }
+            ideaAfterRegister.current = true;
+            setRegistrationCreate(true);
+            setRegistrationRequest((n) => n + 1);
+          }}
           setupBanner={showSetupBanner ? { onOpenSetup: () => go({ section: 'setup' }) } : null}
         />
       );
@@ -3085,7 +3093,14 @@ function App() {
         onSelectProject={selectProject}
         projectRegistrationDisabledReason={projectRegistrationDisabledReason}
         registrationRequest={registrationRequest}
-        onProjectRegistered={() => setProjectsNonce((n) => n + 1)}
+        registrationCreate={registrationCreate}
+        onProjectRegistered={(id) => {
+          setProjectsNonce((n) => n + 1);
+          if (ideaAfterRegister.current) {
+            ideaAfterRegister.current = false;
+            navigate({ section: 'idea', projectId: id });
+          }
+        }}
         connection={connection}
         onRetryConnection={retryView}
         onOpenPalette={() => { setPaletteMode('search'); setPaletteOpen(true); }}

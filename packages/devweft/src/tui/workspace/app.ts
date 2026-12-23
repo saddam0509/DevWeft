@@ -68,12 +68,16 @@ export const PONYTAIL_PROMPTS: Record<'pt.review' | 'pt.audit' | 'pt.debt', stri
 };
 
 /** Chat routes from the provider and agent registries (as the web's chat-routes.ts). */
-export function chatRoutes(providers: Record<string, unknown>[], agents: Record<string, unknown>[]): ChatRoute[] {
+export function chatRoutes(providers: Record<string, unknown>[], agents: Record<string, unknown>[], localServers: Record<string, unknown>[] = []): ChatRoute[] {
   const out: ChatRoute[] = [];
   const s = (v: unknown): string => (typeof v === 'string' ? v : '');
   for (const p of providers) {
     if (p.enabled === false || !s(p.baseUrl)) continue;
-    const models = Array.isArray(p.models) ? (p.models as unknown[]).filter((m): m is string => typeof m === 'string') : [];
+    const declared = Array.isArray(p.models) ? (p.models as unknown[]).filter((m): m is string => typeof m === 'string') : [];
+    const hostPort = (url: string): string => { try { return new URL(url).host; } catch { return url; } };
+    const found = localServers.filter((x) => s(x.url) !== '' && hostPort(s(x.url)) === hostPort(s(p.baseUrl)))
+      .flatMap((x) => (Array.isArray(x.models) ? (x.models as Array<{ id?: unknown }>).map((m) => s(m.id)).filter(Boolean) : []));
+    const models = [...new Set([...declared, ...found])];
     out.push({
       label: `${s(p.displayName) || s(p.id)} · ${p.kind === 'local' ? 'local' : 'provider'}`, adapter: /anthropic/i.test(`${s(p.id)} ${s(p.baseUrl)}`) ? 'http-anthropic' : 'http-openai',
       baseUrl: s(p.baseUrl), costClass: p.kind === 'local' ? 'free' : 'unknown', model: models[0] ?? '', models,
@@ -156,7 +160,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   }, [client]);
   const loadRoutes = useCallback(async () => {
     const reg = await client.registries();
-    const routes = chatRoutes(reg.providers, reg.agents);
+    const routes = chatRoutes(reg.providers, reg.agents, reg.localServers);
     patch({ routes, ...(ref.current.chatRoute === null ? { chatRoute: routes.find((r) => r.costClass === 'free') ?? routes[0] ?? null } : {}) });
   }, [client]);
 

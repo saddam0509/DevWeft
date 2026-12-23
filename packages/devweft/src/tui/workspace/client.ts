@@ -214,10 +214,13 @@ export function createWorkspaceClient(req: Req) {
       });
     },
     /** Raw registries for the chat route picker. */
-    async registries(): Promise<{ providers: Record<string, unknown>[]; agents: Record<string, unknown>[] }> {
+    async registries(): Promise<{ providers: Record<string, unknown>[]; agents: Record<string, unknown>[]; localServers: Record<string, unknown>[] }> {
       const p = await pages(req, (o) => `/v1/providers?limit=100&offset=${o}`);
       const a = await pages(req, (o) => `/v1/agents?limit=100&offset=${o}`);
-      return { providers: p.ok ? p.value.map(obj) : [], agents: a.ok ? a.value.map(obj) : [] };
+      // A local provider declares no models; discovery knows what its server has pulled.
+      const d = await call(req, 'GET', '/v1/setup/discovery', undefined, obj);
+      const servers = d.ok ? obj(d.value.discovery ?? d.value).localServers : [];
+      return { providers: p.ok ? p.value.map(obj) : [], agents: a.ok ? a.value.map(obj) : [], localServers: Array.isArray(servers) ? servers.map(obj) : [] };
     },
     // ---- F4/F5 tables
     async table(tab: TableTab, ctx: { projectId: string | null; query: string }): Promise<Result<TableRow[]>> {

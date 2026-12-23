@@ -352,7 +352,9 @@ export interface AppShellProps {
   projectRegistrationDisabledReason?: string | null;
   /** Incrementing nonce: a page's Register button opens the one registration form. */
   registrationRequest?: number;
-  onProjectRegistered?: () => void;
+  /** Open the form with "Start a new project here" ticked (Start from an idea, no project yet). */
+  registrationCreate?: boolean;
+  onProjectRegistered?: (projectId: string) => void;
   connection: ConnectionState;
   onRetryConnection?: () => void;
   onOpenPalette: () => void;
@@ -467,7 +469,7 @@ function PageHead({ section, onSelect }: { section: SectionId; onSelect: (id: Se
 
 export function AppShell({
   section, onSelectSection, hrefFor, projectId, onSelectProject, projectRegistrationDisabledReason, registrationRequest = 0,
-  onProjectRegistered,
+  registrationCreate = false, onProjectRegistered,
   connection, onRetryConnection, onOpenPalette, theme: themeProp, onToggleTheme: onToggleThemeProp,
   counts, bareHeader = false, fullscreen = false, projectsTick = 0,
   children,
@@ -547,7 +549,9 @@ export function AppShell({
     if (lastRegistrationRequest.current === registrationRequest) return;
     lastRegistrationRequest.current = registrationRequest;
     setRegisterError(null);
+    if (registrationCreate) setRegistrationInput((i) => ({ ...i, create: true }));
     setShowAddProjectForm(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registrationRequest]);
 
   const closeAddProjectForm = useCallback((): void => {
@@ -579,7 +583,7 @@ export function AppShell({
       setRegisterError(null);
       setRegistrationInput({ id: '', repositoryPath: '', targetBranch: '', create: false });
       onSelectProject(confirmed.id);
-      onProjectRegistered?.();
+      onProjectRegistered?.(confirmed.id);
     } finally {
       registeringRef.current = false;
       setRegistering(false);

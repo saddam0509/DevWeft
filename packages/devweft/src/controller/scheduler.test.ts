@@ -1248,8 +1248,8 @@ test('ORC-15: a clean exit without task_complete but with commits goes to review
     const lease = h.store.currentLease('t1');
     assert.ok(lease);
     h.controller.markRunning('t1', lease.owner, lease.token);
-    const row = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'completed', reported: false, commitsAhead: true });
-    assert.equal(row.status, 'awaiting-review');
+    const row = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'completed', reported: true, commitsAhead: true });
+    assert.equal(row.status, 'awaiting-review', 'a task still running has no applied report, even if the backend claims one');
     assert.equal(h.store.currentLease('t1'), null, 'lease released');
     assert.ok(h.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'completed-without-report'));
   } finally { h.cleanup(); }

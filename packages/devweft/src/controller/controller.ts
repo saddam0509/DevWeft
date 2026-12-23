@@ -892,7 +892,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       // clean exit without completion is worker loss, not completion.
       // ORC-15: unless the attempt committed work — then keep it and send it
       // to review (leak guard still applies) rather than re-run from scratch.
-      if (input.reported !== true && input.commitsAhead === true) {
+      if (input.commitsAhead === true) {
         try {
           const done = completeTask(input.taskId, input.owner, input.token);
           store.releaseLease(input.taskId, input.owner, input.token);

@@ -129,3 +129,8 @@ test('setup rows say whether a local server or gateway is reachable', () => {
   const states = setupRows({ localServers: [{ id: 'ollama', reachable: true }, { id: 'lmstudio', reachable: false }] }).map((r) => r.cells[1]);
   assert.deepEqual(states, ['reachable', 'not reachable']);
 });
+
+test('a local provider with no declared models takes them from discovery of the same server', () => {
+  const [r] = chatRoutes([{ id: 'ollama', kind: 'local', baseUrl: 'http://127.0.0.1:11434/v1' }], [], [{ url: 'http://127.0.0.1:11434', models: [{ id: 'qwen3:4b' }] }]);
+  assert.equal(r!.model, 'qwen3:4b');
+});

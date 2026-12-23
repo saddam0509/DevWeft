@@ -233,6 +233,9 @@ test('task sync links created tasks to tasks.md and updates both sides instead o
     assert.equal(linked?.changeName, 'idea-change');
     assert.equal(linked?.specItemId, '1.1');
     assert.equal(linked?.title, 'Review the drafted requirements and confirm scope.');
+    // Created drafts carry an objective and acceptance criteria, so they can be started.
+    assert.match(linked?.objective ?? '', /OpenSpec change idea-change, tasks.md item 1.1/);
+    assert.match(linked?.acceptanceCriteria ?? '', /Item 1.1 is done/);
 
     // A title change in tasks.md updates the linked task on the next sync.
     const tasksPath = join(root, 'openspec', 'changes', 'idea-change', 'tasks.md');

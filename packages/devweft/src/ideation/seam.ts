@@ -55,7 +55,7 @@ export interface IdeationSeamDeps {
   /** Existing specSync contract (`controller.syncSpecs`). */
   syncSpecs(projectId: string, changeName: string, actor: string): SyncResult;
   /** Controller task create; absent in pure seam tests. */
-  createTask?: (input: IdeationTaskLink & { projectId: string }) => unknown;
+  createTask?: (input: IdeationTaskLink & { projectId: string; objective?: string; acceptanceCriteria?: string }) => unknown;
   requestReply?: typeof requestIdeationReply;
   validateOpenSpec?: (projectRoot: string, slug: string) => Promise<OpenSpecValidationResult>;
   ideationDeps?: IdeationDeps;
@@ -280,7 +280,13 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           let suffix = 2;
           while (tasks.some((t) => t.id === taskId)) taskId = `${baseId}-${suffix++}`;
           if (!deps.createTask) continue;
-          deps.createTask({ id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id });
+          // A draft needs an objective and acceptance criteria before the
+          // scheduler will run it, so derive both from the spec item.
+          deps.createTask({
+            id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id,
+            objective: `${item.title} (OpenSpec change ${slug}, tasks.md item ${item.id}; read openspec/changes/${slug}/ first).`,
+            acceptanceCriteria: `Item ${item.id} is done as the specs in openspec/changes/${slug}/ describe, and its tasks.md checkbox is ticked.`,
+          });
           tasks.push({ id: taskId, title: item.title, changeName: slug, specItemId: item.id, status: 'draft' });
           createdTasks.push({ id: taskId, specItemId: item.id, title: item.title });
         }

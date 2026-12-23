@@ -24,8 +24,11 @@ export function QualityStackView(props: QualityStackViewProps): ReactElement {
   const { status, busy, canWrite } = props;
   const action = (label: string, onClick: () => void): ReactNode =>
     h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: !canWrite || busy, onClick }, label);
-  const row = (name: string, state: string, control: ReactNode): ReactNode =>
-    h('div', { key: name, className: 'run-settings-field' }, h('span', null, name), h('span', { className: 'ov-muted' }, state), control);
+  const row = (name: string, state: string, ok: boolean, what: string, control: ReactNode): ReactNode =>
+    h('div', { key: name, className: 'qs-item' },
+      h('div', { className: 'qs-head' }, h('span', { className: 'qs-name' }, name), h('span', { className: `qs-pill ${ok ? 'qs-ok' : 'qs-warn'}` }, state)),
+      h('p', { className: 'qs-what' }, what),
+      h('div', { className: 'qs-control' }, control));
   return h('div', { className: 'ov-entry', role: 'region', 'aria-label': 'Quality stack' },
     h('h3', { className: 'ov-label ov-caps' }, 'Quality stack'),
     props.projects.length > 0
@@ -35,17 +38,25 @@ export function QualityStackView(props: QualityStackViewProps): ReactElement {
       : null,
     status === null
       ? h('p', { className: 'ov-muted' }, props.projectId === '' ? 'Register a project to set up its quality stack.' : 'Checking…')
-      : h('div', { className: 'run-settings' },
+      : h('div', { className: 'qs-grid' },
         row('OpenSpec',
-          status.openspec.initialised ? `Ready${status.openspec.version ? ` (${status.openspec.version})` : ''}` : status.openspec.installed ? 'Not initialised in this project' : 'Not installed',
+          status.openspec.initialised ? `Ready${status.openspec.version ? ` · ${status.openspec.version}` : ''}` : status.openspec.installed ? 'Not initialised' : 'Not installed',
+          status.openspec.initialised,
+          'Spec-driven changes: proposal, specs and tasks under openspec/.',
           status.openspec.initialised ? null : status.openspec.installed ? action('Init OpenSpec', () => props.onChange({ openspec: 'init' })) : action('Install OpenSpec', props.onInstallOpenSpec)),
         row('Graphify',
-          !status.graphify.installed ? 'Not installed' : status.graphify.graphAgeMs === null ? 'Installed, no graph yet' : `Graph built ${Math.round(status.graphify.graphAgeMs / 60_000)} min ago`,
-          status.graphify.installed ? action('Build graph', () => props.onChange({ graphify: 'build' })) : action('Install Graphify', props.onInstallGraphify)),
+          !status.graphify.installed ? 'Not installed' : status.graphify.graphAgeMs === null ? 'No graph yet' : `Graph ${Math.round(status.graphify.graphAgeMs / 60_000)} min old`,
+          status.graphify.installed && status.graphify.graphAgeMs !== null,
+          'Local code graph agents query before reading files. No cloud, no model.',
+          status.graphify.installed ? action(status.graphify.graphAgeMs === null ? 'Build graph' : 'Rebuild graph', () => props.onChange({ graphify: 'build' })) : action('Install Graphify', props.onInstallGraphify)),
         row('Ponytail',
-          status.ponytail.installed ? 'Rules written to AGENTS.md' : status.ponytail.level === 'off' ? 'Off' : 'Rules not written',
-          h('select', { className: 'input', 'aria-label': 'Ponytail level', value: status.ponytail.level, disabled: !canWrite || busy, onChange: (e: { target: { value: string } }) => props.onChange({ ponytail: e.target.value }) },
-            PONYTAIL_OPTIONS.map((level) => h('option', { key: level, value: level }, level))))),
+          status.ponytail.level === 'off' ? 'Off' : status.ponytail.installed ? `On · ${status.ponytail.level}` : 'Rules not written',
+          status.ponytail.level === 'off' || status.ponytail.installed,
+          'Smallest-complete-change rules written to AGENTS.md. No hooks.',
+          h('div', { className: 'qs-row' },
+            h('select', { className: 'input', 'aria-label': 'Ponytail level', value: status.ponytail.level, disabled: !canWrite || busy, onChange: (e: { target: { value: string } }) => props.onChange({ ponytail: e.target.value }) },
+              PONYTAIL_OPTIONS.map((level) => h('option', { key: level, value: level }, level))),
+            status.ponytail.level !== 'off' && !status.ponytail.installed ? action('Write rules', () => props.onChange({ ponytail: status.ponytail.level })) : null))),
     canWrite ? null : h('p', { className: 'note' }, 'Your session is read-only — changing the quality stack needs local scope.'),
     props.message ? h('p', { role: props.message.ok ? 'status' : 'alert', className: props.message.ok ? 'ov-muted' : 'review-refusal' }, props.message.text) : null,
   );

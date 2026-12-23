@@ -255,7 +255,7 @@ function SessionPane({ sessionId, onBack }: { sessionId: string; onBack: () => v
       </header>
       <p className="page-lede st-purpose">
         {row?.agentId === 'shell'
-          ? `A terminal in ${row.cwd || 'the project folder'}, running on this machine. Use it for git commands or to answer an agent CLI's one-time prompts; Kill it when you are done.`
+          ? `A terminal in ${row.cwd || 'the project folder'}, running on this machine. Use it for git commands or to answer an agent CLI's one-time prompts. Left idle at its prompt for 60 minutes with no one watching, it stops by itself.`
           : 'A live agent CLI running on this machine. Watch its work here, or type to steer it; Kill ends the agent.'}
       </p>
       {error ? <p role="alert" className="review-refusal">{error}</p> : null}

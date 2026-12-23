@@ -12,6 +12,8 @@ export interface HostSessionState {
   /** The pane's process has exited (`remain-on-exit on` keeps the pane). */
   dead: boolean;
   exitCode: number | null;
+  /** Foreground command of the pane (tmux `pane_current_command`), when known. */
+  command?: string;
 }
 
 export interface HostCreateInput {
@@ -121,16 +123,16 @@ export function createTmuxSessionHost(options: TmuxHostOptions): SessionHost {
     async list() {
       let out: string;
       try {
-        out = await run(['list-panes', '-a', '-F', '#{session_name}\t#{pane_dead}\t#{pane_dead_status}']);
+        out = await run(['list-panes', '-a', '-F', '#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_current_command}']);
       } catch (err) {
         if (err instanceof SessionHostError && (err.code === 'not-found' || /no server|error connecting/i.test(err.message))) return [];
         throw err;
       }
       const byName = new Map<string, HostSessionState>();
       for (const line of out.split('\n')) {
-        const [name, dead, status] = line.split('\t');
+        const [name, dead, status, command] = line.split('\t');
         if (name === undefined || name === '' || !SESSION_ID_RE.test(name)) continue;
-        const state: HostSessionState = { name, dead: dead === '1', exitCode: dead === '1' && status !== undefined && status !== '' ? Number(status) : null };
+        const state: HostSessionState = { name, dead: dead === '1', exitCode: dead === '1' && status !== undefined && status !== '' ? Number(status) : null, ...(command ? { command } : {}) };
         // Any live pane makes the session live.
         const prev = byName.get(name);
         if (prev === undefined || (prev.dead && !state.dead)) byName.set(name, state);

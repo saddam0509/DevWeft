@@ -142,7 +142,8 @@ export function ProgressBoard({ cards, now, projectLabel, onOpenTask, onOpenSess
   }
   return h('section', { className: 'pb', 'aria-labelledby': 'pb-heading' }, heading,
     h('ul', { className: 'pb-grid' }, cards.map((c) => {
-      const open = c.taskId ? () => onOpenTask(c.taskId as string) : c.sessionId && onOpenSession ? () => onOpenSession(c.sessionId as string) : undefined;
+      // A session card opens its terminal, even when the session works on a task.
+      const open = c.sessionId && onOpenSession ? () => onOpenSession(c.sessionId as string) : c.taskId ? () => onOpenTask(c.taskId as string) : undefined;
       const time = elapsed(c.startedAt, now);
       const tone = c.state === 'waiting' ? 'waiting' : 'running';
       return h('li', { key: c.key, className: `pb-card pb-${tone} pb-hue-${agentHue(c.agent)}` },

@@ -2820,6 +2820,8 @@ function App() {
     navigate({ section: 'tasks', projectId, query }, { replace: true });
   }, [navigate, projectId]);
 
+  const openSession = (sessionId: string) => go({ section: 'sessions', sessionId });
+
   const view = (() => {
     if (section === 'dashboard') {
       return (
@@ -2827,6 +2829,7 @@ function App() {
           key={`dash-${reloadNonce}-${projectId}`}
           projectId={projectId}
           onOpenTask={(id) => openTask(id)}
+          onOpenSession={openSession}
           onViewTasksInState={viewInTasksInState}
           onOpenSetupStep={openSetupStep}
           onOpenProject={() => setRegistrationRequest((n) => n + 1)}
@@ -2837,10 +2840,12 @@ function App() {
     }
     if (section === 'idea') {
       return route.sessionId
-        ? <SessionTerminal sessionId={route.sessionId} projectId={projectId} />
+        ? <SessionTerminal sessionId={route.sessionId} projectId={projectId} onOpenSession={openSession} onBack={() => go({ section: 'sessions' })} />
         : <IdeationPanel projectId={projectId} />;
     }
-    if (section === 'sessions') return <SessionTerminal />;
+    if (section === 'sessions') {
+      return <SessionTerminal sessionId={route.sessionId} projectId={projectId} onOpenSession={openSession} onBack={() => go({ section: 'sessions' })} />;
+    }
     if (section === 'projects') {
       return (
         <ProjectsPage

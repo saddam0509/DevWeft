@@ -48,11 +48,9 @@ const COMING_NEXT_COPY = [
   /SECTION_FIXTURES/,
 ];
 
-test('every SectionId is live except the declared SessionTerminal boundary (ADR-044)', async () => {
+test('every SectionId is live, sessions included (ADR-044)', async () => {
   const { PLACEHOLDER_SECTION_IDS } = await import('../src/sections.ts');
-  // web-premium-shell: `sessions` is the one sanctioned boundary — an
-  // explicit "not available yet" state until /v1/sessions lands.
-  assert.deepEqual([...PLACEHOLDER_SECTION_IDS], ['sessions']);
+  assert.deepEqual([...PLACEHOLDER_SECTION_IDS], []);
   assert.deepEqual([...LIVE_SECTION_IDS, ...PLACEHOLDER_SECTION_IDS].sort(), [...SECTION_IDS].sort());
   for (const id of LIVE_SECTION_IDS) {
     assert.equal(isLiveSection(id), true, `${id} must be live`);
@@ -203,16 +201,13 @@ test('vault view renders its live container, never coming-next copy', { skip: av
 // limit, see evidence-panel.test.ts). Pin its live mount and its
 // explicit unavailable states at source level instead; the model
 // behaviour behind them is covered by settings.test.ts.
-test('sessions routes to the SessionTerminal boundary, not a placeholder (3.3)', async () => {
-  // The session route is the one sanctioned boundary (ADR-044): it mounts
-  // the explicit not-available placeholder instead of a coming-next stub.
+test('sessions routes to the live SessionTerminal (web-session-terminal)', async () => {
   const main = srcText('main.tsx');
-  assert.match(main, /if \(section === 'sessions'\) return <SessionTerminal \/>/);
+  assert.match(main, /if \(section === 'sessions'\) \{\s*return <SessionTerminal sessionId=\{route\.sessionId\}/);
   const session = srcText('session-terminal.tsx');
-  assert.match(session, /export function SessionTerminal/);
-  assert.match(session, /Live sessions are not available yet/);
-  assert.doesNotMatch(session, /<input|<textarea|<button/);
-  assert.deepEqual([...PLACEHOLDER_SECTION_IDS], ['sessions']);
+  assert.match(session, /new EventSource\(sessionPath\(sessionId, '\/stream'\)\)/);
+  assert.doesNotMatch(session, /not available yet|innerHTML|window\.confirm/);
+  assert.equal(isLiveSection('sessions'), true);
 });
 
 test('settings view mounts live with explicit unavailable states, never coming-next copy (source pin)', () => {

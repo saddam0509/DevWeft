@@ -32,6 +32,7 @@ import { loadProjects } from './projects.ts';
 export function DashboardView({
   projectId = '',
   onOpenTask,
+  onOpenSession,
   onViewTasksInState,
   onOpenSetupStep,
   onOpenProject,
@@ -41,6 +42,8 @@ export function DashboardView({
   /** Selected project for the workstream table ('' = none). */
   projectId?: string;
   onOpenTask: (taskId: string) => void;
+  /** Open a live session in the web terminal (web-session-terminal). */
+  onOpenSession?: (sessionId: string) => void;
   /**
    * Open Setup on the given wizard step (M12-01 deep-link from the
    * TokenEconomizer line in the rail). Optional: when absent the
@@ -290,6 +293,7 @@ export function DashboardView({
           now={clockNow}
           projectLabel={projectId === '' ? 'any project' : projectId}
           onOpenTask={onOpenTask}
+          onOpenSession={onOpenSession}
           onViewReady={onViewTasksInState ? () => onViewTasksInState('ready') : undefined}
         />
         {projectId !== '' ? <h3 className="pb-title ov-section-title">Recent tasks</h3> : null}

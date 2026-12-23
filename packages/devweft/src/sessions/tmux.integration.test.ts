@@ -78,6 +78,9 @@ test('real tmux: create → send → capture → resize → SSE stream → exit 
     assert.match(frames.join(''), /event: frame\ndata: \{"screen":/);
     sse.destroy();
 
+    // A lone or trailing ';' is typed text, not a tmux command separator.
+    for (const text of ['echo a', ';', ' echo b;', '\n']) await request(port, 'POST', `/v1/sessions/${id}/input`, auth, { text });
+    await waitFor(async () => String((await request(port, 'GET', `/v1/sessions/${id}/screen?ansi=0`, auth)).json.screen).includes('echo a; echo b;'));
     assert.equal((await request(port, 'POST', `/v1/sessions/${id}/resize`, auth, { cols: 100, rows: 30 })).status, 200);
     const sock = tmuxSocketName(home);
     assert.equal(execFileSync('tmux', ['-L', sock, 'display', '-p', '-t', `=${id}:`, '#{window_width}x#{window_height}'], { encoding: 'utf8' }).trim(), '100x30');

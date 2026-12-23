@@ -76,7 +76,9 @@ export function createTmuxSessionHost(options: TmuxHostOptions): SessionHost {
   delete env.TMUX;
 
   const run = (args: readonly string[]): Promise<string> => new Promise((resolveRun, reject) => {
-    execFile(tmux, ['-L', socket, '-f', confPath, ...args], { env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    // tmux reads an argument ending in ';' as a command separator; '\;' keeps it literal.
+    const literal = args.map((a) => (a.endsWith(';') ? `${a.slice(0, -1)}\\;` : a));
+    execFile(tmux, ['-L', socket, '-f', confPath, ...literal], { env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         const msg = (stderr || err.message).trim();
         const code = /can't find|no server running|session not found|no such/i.test(msg) ? 'not-found' : 'host-failed';

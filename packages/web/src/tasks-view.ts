@@ -242,7 +242,8 @@ export function TasksView({
   // R-H18: no separate status legend — the State column names every
   // row's state with icon and label (DW-021, never colour alone).
   const children: ReactNode[] = [
-    h('h2', { key: 'title', id: 'tasks-heading' }, 'Tasks'),
+    h('h2', { key: 'title', id: 'tasks-heading', className: 'page-title' }, 'Tasks'),
+    h('p', { key: 'lede', className: 'page-lede' }, 'Every task in this project with its state, attempt and last update. Open one for its contract, changes and activity.'),
     h(
       'div',
       { key: 'toolbar', className: 'tasks-toolbar' },

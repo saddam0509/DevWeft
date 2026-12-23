@@ -605,7 +605,7 @@ function ApprovalsView({
   if (!tasks) {
     return (
       <section className="panel" aria-labelledby="approvals-heading">
-        <h2 id="approvals-heading">Approvals</h2>
+        <h1 id="approvals-heading" className="page-title">Reviews</h1>
         <SkeletonRows label="Loading approvals…" />
       </section>
     );
@@ -1989,7 +1989,7 @@ function TasksView({
     return (
       <>
         <section className="panel" aria-labelledby="tasks-heading">
-          <h2 id="tasks-heading">Tasks</h2>
+          <h2 id="tasks-heading" className="page-title">Tasks</h2>
           {newTaskButton}
           <SkeletonRows label="Loading tasks…" />
         </section>
@@ -2009,7 +2009,7 @@ function TasksView({
     return (
       <>
         <section className="panel tasks-panel" aria-labelledby="tasks-heading">
-          <h2 id="tasks-heading">Tasks</h2>
+          <h2 id="tasks-heading" className="page-title">Tasks</h2>
           {newTaskButton}
           <EmptyStateView message={copy.message} body={copy.hint} />
         </section>
@@ -2629,7 +2629,6 @@ function SetupRoute({ children, onExit }: { children: ReactNode; onExit: () => v
     <div className="setup-route">
       <header className="setup-route-head">
         <div>
-          <p className="page-eyebrow">Setup</p>
           <h1 className="page-title">Get DevWeft ready</h1>
           <p className="page-lede">Connect an agent CLI or provider, choose roles, and run a first task. You can come back here any time from the sidebar.</p>
         </div>

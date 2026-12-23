@@ -349,7 +349,7 @@ export function LearnView(props: LearnViewProps): ReactElement {
   const { mission, outcome, loading, canWrite, projectId, milestones, reducedMotion, onEnrol, onOpenMission, onRetry } = props;
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'learn-heading', className: 'page-title' }, 'Learn'),
-    h('p', { key: 'lede', className: 'ov-muted' },
+    h('p', { key: 'lede', className: 'page-lede' },
       'Missions sequence real work into chapters and verify your own artefacts. Progress is stored locally and never sent as telemetry.'),
   ];
 

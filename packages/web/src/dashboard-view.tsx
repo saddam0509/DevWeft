@@ -174,7 +174,7 @@ export function DashboardView({
   if (failure) {
     return (
       <section className="panel" role="status" aria-label="Request state">
-        <h2>Overview</h2>
+        <h2 className="page-title">Overview</h2>
         <p>{failure.message}</p>
         {failure.retryable ? (
           <button type="button" onClick={() => { setReloadNonce((n) => n + 1); setFailure(null); }}>
@@ -187,7 +187,7 @@ export function DashboardView({
   if (!data) {
     return (
       <section className="panel" aria-labelledby="dashboard-heading">
-        <h2 id="dashboard-heading">Overview</h2>
+        <h2 id="dashboard-heading" className="page-title">Overview</h2>
         {/* R-H20: shimmering skeletons instead of bare loading text;
             the sr-only status inside SkeletonRows keeps the summary. */}
         <SkeletonRows label="Loading overview…" />
@@ -210,7 +210,7 @@ export function DashboardView({
     <section className="ov" aria-labelledby="dashboard-heading">
       <div className="ov-workspace">
         <header className="ov-hero">
-          <h2 id="dashboard-heading" className="ov-title">{projectId === '' ? 'All projects' : projectId}</h2>
+          <h2 id="dashboard-heading" className="page-title">{projectId === '' ? 'All projects' : projectId}</h2>
           {meta.length > 0 ? <p className="ov-meta">{meta.join(' · ')}</p> : null}
         </header>
         {setupBanner ? (

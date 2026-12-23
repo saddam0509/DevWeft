@@ -454,7 +454,7 @@ function planView(props: SetupWizardViewProps): ReactElement | null {
       );
     }
     confirmChildren.push(
-      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', disabled: props.planLoading, onClick: props.onConfirmApply }, props.planLoading ? 'Applying…' : 'Confirm apply'),
+      h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), disabled: props.planLoading, onClick: props.onConfirmApply }, props.planLoading ? 'Applying…' : 'Confirm apply'),
       h('button', { key: 'cancel', type: 'button', onClick: props.onCancelApply }, 'Cancel'),
     );
     children.push(h('div', { key: 'confirm', className: 'setup-confirm', role: 'group', 'aria-label': 'Confirm recipe apply' }, confirmChildren));
@@ -462,7 +462,7 @@ function planView(props: SetupWizardViewProps): ReactElement | null {
     children.push(
       h(
         'button',
-        { key: 'apply', type: 'button', className: 'btn-primary', disabled: props.planLoading, onClick: props.onBeginApply, 'aria-label': `Apply recipe ${plan.recipeId}` },
+        { key: 'apply', type: 'button', className: btnClass('primary'), disabled: props.planLoading, onClick: props.onBeginApply, 'aria-label': `Apply recipe ${plan.recipeId}` },
         props.planLoading ? 'Applying…' : `Apply ${plan.recipeId}`,
       ),
     );
@@ -503,7 +503,7 @@ function recipeStep(props: SetupWizardViewProps): ReactElement {
             'button',
             {
               type: 'button',
-              className: 'setup-recipe-pick',
+              className: 'link-quiet setup-recipe-pick',
               'aria-pressed': props.selectedRecipeId === r.id,
               'aria-label': `Select recipe ${r.name}`,
               onClick: () => props.onSelectRecipe(r.id),
@@ -598,7 +598,7 @@ function keyStep(props: SetupWizardViewProps): ReactElement {
         }),
         h('p', { key: 'help', id: 'setup-key-help', className: 'note' }, 'Sent once to this controller and stored in your OS keychain. Never shown again.'),
         props.canWrite
-          ? h('button', { key: 'save', type: 'submit', className: 'btn-primary' }, `Save key for ${selected.name}`)
+          ? h('button', { key: 'save', type: 'submit', className: btnClass('primary') }, `Save key for ${selected.name}`)
           : h('p', { key: 'readonly', className: 'note' }, 'Your session is read-only — saving a key needs local scope.'),
       ),
     );
@@ -723,7 +723,7 @@ function pluginStep(props: SetupWizardViewProps): ReactElement {
       );
     }
     dialogChildren.push(
-      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', onClick: props.onConfirmInstall }, 'Confirm install'),
+      h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), onClick: props.onConfirmInstall }, 'Confirm install'),
       h('button', { key: 'cancel', type: 'button', onClick: props.onCancelInstall }, 'Cancel'),
     );
     children.push(
@@ -775,7 +775,7 @@ function profileStep(props: SetupWizardViewProps): ReactElement {
           'button',
           {
             type: 'button',
-            className: 'setup-recipe-pick',
+            className: 'link-quiet setup-recipe-pick',
             'aria-pressed': selectedId === p.id,
             'aria-label': `Select profile ${p.name}`,
             onClick: () => props.onSelectProfile?.(p.id),
@@ -834,13 +834,13 @@ function profileStep(props: SetupWizardViewProps): ReactElement {
         planChildren.push(
           h('div', { key: 'confirm', className: 'setup-confirm', role: 'group', 'aria-label': 'Confirm profile apply' },
             h('p', { key: 'prompt' }, `Apply profile ${plan.profileName}? Approval required before any mutation.`),
-            h('button', { key: 'confirm', type: 'button', className: 'btn-primary', disabled: props.profilePlanLoading, onClick: props.onConfirmApplyProfile }, props.profilePlanLoading ? 'Applying…' : 'Confirm apply'),
+            h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), disabled: props.profilePlanLoading, onClick: props.onConfirmApplyProfile }, props.profilePlanLoading ? 'Applying…' : 'Confirm apply'),
             h('button', { key: 'cancel', type: 'button', onClick: props.onCancelApplyProfile }, 'Cancel'),
           ),
         );
       } else {
         planChildren.push(
-          h('button', { key: 'apply', type: 'button', className: 'btn-primary', disabled: props.profilePlanLoading || plan.blockers.length > 0, onClick: props.onBeginApplyProfile, 'aria-label': `Apply profile ${plan.profileName}` }, props.profilePlanLoading ? 'Applying…' : `Apply ${plan.profileName}`),
+          h('button', { key: 'apply', type: 'button', className: btnClass('primary'), disabled: props.profilePlanLoading || plan.blockers.length > 0, onClick: props.onBeginApplyProfile, 'aria-label': `Apply profile ${plan.profileName}` }, props.profilePlanLoading ? 'Applying…' : `Apply ${plan.profileName}`),
         );
       }
     } else {

@@ -112,7 +112,7 @@ export function DeviceView() {
         </div>
       ) : null}
 
-      <button type="button" className="sec-refresh" onClick={refresh} disabled={state.kind === 'loading'}>
+      <button type="button" className="btn btn-secondary sec-refresh" onClick={refresh} disabled={state.kind === 'loading'}>
         {state.kind === 'ready' ? 'Refresh' : 'Retry'}
       </button>
     </section>

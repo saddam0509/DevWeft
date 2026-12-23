@@ -16,12 +16,12 @@
 ## 3. Task page
 
 - [x] 3.1 `packages/web/src/diff-files.ts` (`parseDiffFiles`, `highlightLine`). Check: `test/diff-files.test.ts`. Tests: `test/shell-routing.test.ts`.
-- [ ] 3.2 `packages/web/src/task-page.tsx` (Overview, Changes, Activity with transcript fallback, Evidence); `api.ts` `getTaskTranscript`. Check: `test/task-page.test.ts`.
-- [ ] 3.3 `packages/web/src/session-terminal.tsx` placeholder at `#/agents/sessions` and `#/p/:project/chat/:session`. Check: render test.
+- [x] 3.2 `packages/web/src/task-page.tsx` (Overview, Changes, Activity with transcript fallback, Evidence); `api.ts` `getTaskTranscript`. Check: `test/task-page.test.ts`.
+- [x] 3.3 `packages/web/src/session-terminal.tsx` placeholder at `#/agents/sessions` and `#/p/:project/chat/:session`. Check: render test.
 
 ## 4. Findings
 
-- [ ] 4.1 WUX-01 task search/filter refetch + URL query (`main.tsx` `useTasks`). Check: test.
+- [x] 4.1 WUX-01 task search/filter refetch + URL query (`main.tsx` `useTasks`). Check: test.
 - [ ] 4.2 WUX-02 Add account (`accounts-view.ts`); WUX-03/04 row menus (`tasks-view.ts`, `providers-view.ts`, `approvals-view.ts`). Check: tests.
 - [ ] 4.3 WUX-06/07 overview scope labels and `status-meta.ts`. Check: tests.
 - [ ] 4.4 WUX-13…36 per the review (opaque menus, single error, tables, phone rows, dialog, empty states, keys locked, activity, setup route + first-run, learn sections, companions to Settings › Integrations). Check: render tests + screenshots.

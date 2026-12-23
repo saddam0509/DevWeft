@@ -25,6 +25,7 @@ import { EmptyStateView } from './primitives-view.ts';
 import { TASK_TABS, type TaskTab } from './router.ts';
 import { SkeletonRows } from './shell.tsx';
 import { relativeTime } from './time.ts';
+import { isEmptyDiff, transcriptStatus } from './task-page-model.ts';
 
 const TAB_LABELS: Record<TaskTab, string> = {
   overview: 'Overview',
@@ -41,7 +42,7 @@ export function ChangesView({ diff, taskId, sourceLabel }: { diff: string | null
   const [selected, setSelected] = useState(0);
   useEffect(() => { setSelected(0); }, [diff]);
   if (diff === null) return <SkeletonRows count={6} label="Loading changes…" />;
-  if (files.length === 0) {
+  if (isEmptyDiff(diff)) {
     return <EmptyStateView icon={GitCompare} message="No changes on the task branch yet" body="When the agent commits work, the changed files and their diff appear here." />;
   }
   const added = files.reduce((n, f) => n + f.added, 0);
@@ -117,14 +118,12 @@ export function ChangesView({ diff, taskId, sourceLabel }: { diff: string | null
 /** Agent transcript: shows the route's lines, or an honest "not yet". */
 export function TranscriptView({ result }: { result: TranscriptResult | null }) {
   if (result === null) return <SkeletonRows count={3} label="Loading transcript…" />;
-  if (!result.ok && result.missing) {
-    return <p className="muted-note" role="status">Transcript not available yet. The controller does not record agent output for this task.</p>;
-  }
-  if (!result.ok) return <p className="muted-note" role="status">{result.message}</p>;
-  if (result.lines.length === 0) return <p className="muted-note" role="status">No agent output recorded yet.</p>;
+  const status = transcriptStatus(result);
+  if (status !== null || !result.ok) return <p className="muted-note" role="status">{status}</p>;
+  const { lines } = result;
   return (
     <pre className="transcript" aria-label="Agent transcript">
-      {result.lines.map((l, i) => (
+      {lines.map((l, i) => (
         <span key={i} className={`transcript-line${l.role ? ` role-${l.role.replace(/[^a-z-]/gi, '')}` : ''}`}>
           {l.role ? <span className="transcript-role">{l.role}</span> : null}
           {l.text}

@@ -153,6 +153,7 @@ import { visibleRange } from './logwindow.ts';
 import { eventSummary } from './log-line.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { Activity as ActivityIcon } from 'lucide-react';
+import { buildTaskQuery } from './task-query.ts';
 import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
@@ -1864,15 +1865,8 @@ function TasksView({
       ...(debouncedQuery.trim() !== '' ? { q: debouncedQuery.trim() } : {}),
     });
   }, [filter, debouncedQuery]);
-  const pageArg = useMemo(
-    () => ({
-      limit: pageSize,
-      offset: page * pageSize,
-      ...(filter !== 'all' ? { status: filter } : {}),
-      ...(debouncedQuery.trim() !== '' ? { q: debouncedQuery.trim() } : {}),
-    }),
-    [page, pageSize, filter, debouncedQuery],
-  );
+  // Memoised: useTasks refetches when this object's identity changes.
+  const pageArg = useMemo(() => buildTaskQuery(page, pageSize, filter, debouncedQuery), [page, pageSize, filter, debouncedQuery]);
   const { tasks, taskTotal, failure, reload } = useTasks(projectId, onTasksLoaded, pageArg);
   // R-N01: row ⋯ menu (one open at a time), confirm + toast state.
   const [scopes, setScopes] = useState<readonly string[]>([]);

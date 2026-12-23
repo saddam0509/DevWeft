@@ -324,3 +324,19 @@ test('config-discovered gateway endpoint wins over the configured port', async (
     await fake.close();
   }
 });
+
+test('an id with no endpoint of its own is tested via the gateway, and the result says so', async () => {
+  const fake = await startFake((_auth, res) => json(res, 401, { error: 'no key' }));
+  try {
+    const tester = createConnectionTester({ httpProbe: createLoopbackHttpProbe(), env: {}, ports: BASE_PORTS, gatewayBaseUrl: `http://127.0.0.1:${fake.port}/v1` });
+    const result = await tester.test({ providerId: 'not-a-registered-id' });
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /^Via the gateway \(not-a-registered-id has no endpoint of its own\): The endpoint rejected the key/);
+    assert.equal(fake.hits[0]?.url, '/v1/models');
+    // A direct id (omniroute) keeps the plain wording.
+    const direct = createConnectionTester({ httpProbe: createLoopbackHttpProbe(), env: {}, ports: { ...BASE_PORTS, omniroute: fake.port } });
+    assert.match((await direct.test({ providerId: 'omniroute' })).detail, /^The endpoint rejected the key/);
+  } finally {
+    await fake.close();
+  }
+});

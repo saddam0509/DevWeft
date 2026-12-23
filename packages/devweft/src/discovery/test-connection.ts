@@ -115,6 +115,8 @@ interface ResolvedEndpoint {
   /** Model-list path relative to base (`/v1/models` or `/api/tags`). */
   path: string;
   kind: 'gateway' | 'ollama' | 'provider';
+  /** Reached through the configured gateway because the id has no endpoint of its own. */
+  viaGateway?: boolean;
 }
 
 /** Resolve the endpoint for a provider id (loopback ids first). */
@@ -148,7 +150,7 @@ export function resolveTestEndpoint(
   if (hosted) return { base: hosted, path: '/models', kind: 'provider' };
   const gw = opts.gatewayBaseUrl?.trim();
   if (gw && isLoopbackProbeUrl(gw)) {
-    return { base: gw.replace(/\/$/, ''), path: gw.endsWith('/v1') ? '/models' : '/v1/models', kind: 'gateway' };
+    return { base: gw.replace(/\/$/, ''), path: gw.endsWith('/v1') ? '/models' : '/v1/models', kind: 'gateway', viaGateway: true };
   }
   return null;
 }
@@ -243,33 +245,34 @@ export function createConnectionTester(options: ConnectionTesterOptions): Connec
         res = await probe.getJson(url, { timeoutMs: TEST_TIMEOUT_MS, headers });
       }
       const elapsed = Math.max(0, Math.round(now() - started));
+      const result = (r: ConnectionTestResult): ConnectionTestResult => (endpoint.viaGateway === true ? { ...r, detail: `Via the gateway (${providerId} has no endpoint of its own): ${r.detail}` } : r);
       if (res !== null && res.status === 0 && 'detail' in res) {
         // Outbound policy refusal (design §5): the detail names the
         // address class only — never a key or response content.
         const detail = (res as { detail: string }).detail;
-        return { ok: false, latencyMs: null, detail, checkedAt };
+        return result({ ok: false, latencyMs: null, detail, checkedAt });
       }
       if (!res) {
-        return { ok: false, latencyMs: null, detail: 'Could not reach the endpoint (connection refused or timed out).', checkedAt };
+        return result({ ok: false, latencyMs: null, detail: 'Could not reach the endpoint (connection refused or timed out).', checkedAt });
       }
       if (res.status === 401 || res.status === 403) {
-        return { ok: false, latencyMs: elapsed, detail: 'The endpoint rejected the key (HTTP 401/403). Check the key and try again.', checkedAt };
+        return result({ ok: false, latencyMs: elapsed, detail: 'The endpoint rejected the key (HTTP 401/403). Check the key and try again.', checkedAt });
       }
       if (res.status < 200 || res.status >= 300) {
-        return { ok: false, latencyMs: elapsed, detail: `The endpoint answered HTTP ${res.status}.`, checkedAt };
+        return result({ ok: false, latencyMs: elapsed, detail: `The endpoint answered HTTP ${res.status}.`, checkedAt });
       }
       const count = endpoint.kind === 'ollama'
         ? (parseOllamaModels(res.body)?.length ?? null)
         : parseOpenAiModelIds(res.body)?.length ?? null;
       if (count === null) {
-        return { ok: false, latencyMs: elapsed, detail: 'The endpoint answered, but no model list could be read from the response.', checkedAt };
+        return result({ ok: false, latencyMs: elapsed, detail: 'The endpoint answered, but no model list could be read from the response.', checkedAt });
       }
-      return {
+      return result({
         ok: true,
         latencyMs: elapsed,
         detail: `Connected to ${providerId}; ${count} model${count === 1 ? '' : 's'} listed.`,
         checkedAt,
-      };
+      });
     },
   };
 }

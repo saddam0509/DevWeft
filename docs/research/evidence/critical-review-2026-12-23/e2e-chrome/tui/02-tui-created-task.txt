@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                          ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 2 ready  ○ 0 draft  12:33
+╭ [1] Projects 1 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ────────────────────────────── export-notes-as-markdown-abpo ╮
+│● All projects                     2││ status   draft -> ready (draft-complete)                                                           │
+│○ notes-app                        2││                                                                                                    │
+╰────────────────────────────────────╯│ No agent transcript recorded for this task yet.                                                    │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                                    │
+│ No sessions — n starts one         ││                                                                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [3] Tasks 2 ───────────────────────╮│                                                                                                    │
+│○ export-no… Export no…     ready 6s││                                                                                                    │
+│○ add-searc… Add searc…     ready 1m││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+╰────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open  n new task  d diff  m message  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

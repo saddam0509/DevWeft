@@ -1,0 +1,30 @@
+ ◆ DevWeft › All projects                                          ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 0 draft  12:46
+╭ [1] Projects 3 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────── pin-a-note-to-the-top-enrd ╮
+│● All projects                     3││ status   draft -> ready (draft-complete)                                                           │
+│○ notes-app                        3││ status   ready -> blocked (owner-hold)                                                             │
+│○ recipes-api                      0││                                                                                                    │
+│○ todo-cli                         0││ No agent transcript recorded for this task yet.                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                                    │
+│ No sessions — n starts one         ││                                                                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [3] Tasks 3 ───────────────────────╮│                                                                                                    │
+│! pin-a-not… Pin a not…   blocked 8m││                                                                                                    │
+│! export-no… Export no…   blocked 8m││                                                                                                    │
+│● add-searc… Add sear…      done 14s││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+╰────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open  n new task  s start  d diff  m message  c cancel  R retry  H hold  U release hold  / filter  : commands  ? help  q quit

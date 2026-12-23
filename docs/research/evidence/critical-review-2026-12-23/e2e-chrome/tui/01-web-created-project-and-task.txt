@@ -1,0 +1,32 @@
+ ◆ DevWeft › notes-app ⎇ main                                      ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 1 ready  ○ 0 draft  12:32
+╭ [1] Projects 1 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ────────────────────────────────────────────────── notes-app ╮
+│○ All projects                     1││ Select a task to see its conversation.                                                             │
+│● notes-app                        1││                                                                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                                    │
+│ No sessions — n starts one         ││                                                                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [3] Tasks 1 ───────────────────────╮│                                                                                                    │
+│○ add-searc… Add sear…     ready 39s││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+╰────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

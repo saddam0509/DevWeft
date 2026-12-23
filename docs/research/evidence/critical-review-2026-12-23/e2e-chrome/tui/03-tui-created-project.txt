@@ -1,0 +1,32 @@
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ─────────────────────────────────────────────────── todo-cli ╮
+│○ All projects                     2││ Select a task to see its conversation.                                                             │
+│○ notes-app                        2││                                                                                                    │
+│● todo-cli                         0││                                                                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                                    │
+│ No sessions — n starts one         ││                                                                                                    │
+╰────────────────────────────────────╯│                                                                                                    │
+╭ [3] Tasks 0 ───────────────────────╮│                                                                                                    │
+│ No tasks — n creates one           ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+39m                         │  main                                                                            │                           │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+│                                    ││                                                                                                    │
+╰────────────────────────────────────╯╰────── ✔ created project todo-cli in /tmp/claude-1000/s/736163838596/scratchpad/e2e-repos/todo-cli ─╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

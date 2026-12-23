@@ -186,7 +186,7 @@ test('task status via GET includes status, lease token, expiry and attempt', asy
   const tokenFile = join(dir, 'config', 'api-token');
   const token = requireBearerToken(tokenFile);
   const store = openStore(dbFile);
-  store.insertTask({ id: 't1', projectId: 'p1', status: 'leased', attempt: 1 });
+  store.insertTask({ id: 't1', projectId: 'p1', status: 'leased', attempt: 1, changeName: 'add-note-search', specItemId: 'M1', role: 'worker' });
   const lease = store.acquireLease({ taskId: 't1', owner: 'worker-1', ttlMs: 60_000 });
   assert.ok(lease);
   const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
@@ -200,6 +200,9 @@ test('task status via GET includes status, lease token, expiry and attempt', asy
     assert.equal(body.leaseToken, lease.token);
     assert.equal(body.expiry, lease.expiry);
     assert.equal(body.attempt, 1);
+    // W2: the task page reads the spec link and role from this route, as the list does.
+    const { changeName, specItemId, role } = JSON.parse(res.body) as Record<string, unknown>;
+    assert.deepEqual([changeName, specItemId, role], ['add-note-search', 'M1', 'worker']);
   } finally {
     await server.close();
     store.close();

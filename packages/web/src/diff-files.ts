@@ -117,13 +117,19 @@ const KEYWORDS = new Set([
   'switch', 'case', 'break', 'continue', 'try', 'catch', 'throw', 'default', 'in', 'of', 'as', 'static',
 ]);
 
+// `#` opens a comment only in these; elsewhere it is an id selector, colour or anchor.
+const HASH_COMMENT_PATH = /(\.(py|rb|sh|bash|zsh|fish|ya?ml|toml|ini|conf|cfg|pl|r|tf|env|properties)|(^|\/)(Dockerfile|Makefile|\.[a-z]+ignore|\.env[.\w]*))$/i;
+
 const TOKEN_RE = /(\/\/.*$|#(?![\w-]*\{).*$|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`(?:[^`\\]|\\.)*`?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g;
 
-/** Light, language-agnostic tokeniser: keywords, strings, comments, numbers. */
-export function highlightLine(text: string): Token[] {
+const NO_HASH_TOKEN_RE = new RegExp(TOKEN_RE.source.replace('#(?![\\w-]*\\{).*$|', ''), 'g');
+
+/** Light tokeniser: keywords, strings, comments, numbers. `path` decides whether `#` is a comment. */
+export function highlightLine(text: string, path = ''): Token[] {
   const out: Token[] = [];
   let last = 0;
-  for (const m of text.matchAll(TOKEN_RE)) {
+  const hash = path === '' || HASH_COMMENT_PATH.test(path);
+  for (const m of text.matchAll(hash ? TOKEN_RE : NO_HASH_TOKEN_RE)) {
     const t = m[0];
     const at = m.index ?? 0;
     if (at > last) out.push({ kind: 'txt', text: text.slice(last, at) });

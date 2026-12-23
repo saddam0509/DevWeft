@@ -11,6 +11,7 @@ import type { FailureState } from './failure.ts';
 import type { AgentRecordView, ProviderRecordView } from './api.ts';
 import type { ConnectionTestResult } from './setup-model.ts';
 import { btnClass, EmptyStateView, RowMenu, type RowMenuItem } from './primitives-view.ts';
+import { verdictText } from './setup-model.ts';
 import {
   AGENTS_EMPTY_HINT,
   REGISTRY_EMPTY_HINT,
@@ -205,7 +206,7 @@ export function ProvidersRegistrySection(props: ProvidersRegistrySectionProps): 
           h(
             'td',
             { colSpan: 5 },
-            result ? h('p', { role: 'status' }, `${name} — ${result.ok ? 'Connected' : 'Rejected'}: ${result.detail}`) : null,
+            result ? h('p', { role: 'status' }, `${name} — ${verdictText(result.ok ? 'Connected' : 'Rejected', result.detail)}`) : null,
             failure ? h('p', { role: 'status' }, failure.message) : null,
           ),
         ),

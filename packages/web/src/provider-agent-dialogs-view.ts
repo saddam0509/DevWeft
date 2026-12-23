@@ -109,6 +109,8 @@ export interface ProviderDialogProps {
   warnings: readonly string[];
   /** Gate inline validation visibility: false on a pristine form (2.3). */
   showValidation?: boolean | undefined;
+  /** Fields the owner has edited; only their errors show before a submit attempt. */
+  touched?: ReadonlySet<string> | undefined;
   submitting: boolean;
   error?: string | null | undefined;
   onFieldChange: (patch: Partial<ProviderFormFields>) => void;
@@ -120,9 +122,10 @@ export function ProviderDialog(props: ProviderDialogProps): ReactElement {
   const { fields, mode, submitting } = props;
   const showValidation = props.showValidation ?? false;
   const issues = validateProviderFields(fields, mode, props.editing);
-  const idError = showValidation ? issues.id : undefined;
-  const baseUrlError = showValidation ? issues.baseUrl : undefined;
-  const modelsError = showValidation ? issues.models : undefined;
+  const shown = (field: string): boolean => showValidation || props.touched?.has(field) === true;
+  const idError = shown('id') ? issues.id : undefined;
+  const baseUrlError = shown('baseUrl') ? issues.baseUrl : undefined;
+  const modelsError = shown('modelsText') ? issues.models : undefined;
   const body: ReactNode[] = [];
 
   if (mode === 'create') {

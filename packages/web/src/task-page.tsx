@@ -25,7 +25,7 @@ import { EmptyStateView } from './primitives-view.ts';
 import { TASK_TABS, type TaskTab } from './router.ts';
 import { SkeletonRows } from './shell.tsx';
 import { relativeTime } from './time.ts';
-import { isEmptyDiff, transcriptStatus } from './task-page-model.ts';
+import { changesTaskDetail, isEmptyDiff, transcriptStatus } from './task-page-model.ts';
 
 const TAB_LABELS: Record<TaskTab, string> = {
   overview: 'Overview',
@@ -103,7 +103,7 @@ export function ChangesView({ diff, taskId, sourceLabel }: { diff: string | null
                   <span role="cell" className="diff-code">
                     {row.kind === 'hunk' || row.kind === 'meta'
                       ? row.text
-                      : highlightLine(row.text).map((t, j) => (t.kind === 'txt' ? t.text : <span key={j} className={`tok-${t.kind}`}>{t.text}</span>))}
+                      : highlightLine(row.text, file.path).map((t, j) => (t.kind === 'txt' ? t.text : <span key={j} className={`tok-${t.kind}`}>{t.text}</span>))}
                   </span>
                 </div>
               ))}
@@ -203,7 +203,7 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
         if (parsed.taskId === taskId) {
           setEvents((prev) => [...prev.slice(-199), parsed]);
           void loadConversation();
-          if (parsed.kind === 'task-transition' || parsed.kind.endsWith('-recorded')) reload();
+          if (changesTaskDetail(parsed.kind)) reload();
         }
       } catch { /* malformed frame: ignore, stay inert */ }
     };

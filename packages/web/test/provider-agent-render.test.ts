@@ -134,6 +134,11 @@ test('provider dialog: labelled fields, uncontrolled password key field (no secr
   assert.doesNotMatch(pristine, /id="pa-provider-key-secret"[^>]*value=/);
   assert.doesNotMatch(pristine, />super-secret-value<|super-secret-value<\/[a-z]+>/);
   assert.match(pristine, /key-1 \(…wxyz\)/);
+  // Editing another field does not reveal this one; touching it does.
+  const other = await render('../src/provider-agent-dialogs-view.ts', 'ProviderDialog', { ...baseProps, touched: new Set(['id']) });
+  assert.doesNotMatch(other, /baseUrl is required for a custom provider/);
+  const own = await render('../src/provider-agent-dialogs-view.ts', 'ProviderDialog', { ...baseProps, touched: new Set(['baseUrl']) });
+  assert.match(own, /baseUrl is required for a custom provider/);
   // After a touch / submit attempt the SAME message shows inline.
   const touched = await render('../src/provider-agent-dialogs-view.ts', 'ProviderDialog', { ...baseProps, showValidation: true });
   assert.match(touched, /baseUrl is required for a custom provider/);

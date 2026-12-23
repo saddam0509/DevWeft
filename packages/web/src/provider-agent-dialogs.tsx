@@ -83,7 +83,7 @@ export function RegistryDialogs({ dialog, providers, onClose, onChanged }: Regis
   // errors. `touched` flips on the first field change; a failed submit
   // attempt sets `submitAttempted`, which also shows them. Reset when a
   // NEW dialog opens (the seed effect keys on `dialog` identity).
-  const [touched, setTouched] = useState(false);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [submitAttempted, setSubmitAttempted] = useState(false);
   // Escape/X/overlay must stay inert while a submit is in flight: the
   // dialog closes only on the server's answer. ModalDialog calls this
@@ -108,7 +108,7 @@ export function RegistryDialogs({ dialog, providers, onClose, onChanged }: Regis
     setSavedFingerprint(null);
     submittingRef.current = false;
     setSubmitting(false);
-    setTouched(false);
+    setTouched(new Set());
     setSubmitAttempted(false);
     if (dialog.type === 'provider-create') {
       setProviderFields(BLANK_PROVIDER_FIELDS);
@@ -305,7 +305,7 @@ export function RegistryDialogs({ dialog, providers, onClose, onChanged }: Regis
   // Inline validation shows only once the owner has left the pristine
   // form (any field change) or attempted a submit (2.3); server
   // refusals always show via `error`.
-  const showValidation = touched || submitAttempted;
+  const showValidation = submitAttempted;
 
   if (dialog.type === 'provider-create' || dialog.type === 'provider-edit') {
     const editing = dialog.type === 'provider-edit' ? dialog.record : null;
@@ -322,10 +322,11 @@ export function RegistryDialogs({ dialog, providers, onClose, onChanged }: Regis
         savedFingerprint={savedFingerprint ?? boundFingerprint(editing?.keyId)}
         warnings={warnings}
         showValidation={showValidation}
+        touched={touched}
         submitting={submitting}
         error={error}
         onFieldChange={(patch) => {
-          setTouched(true);
+          setTouched((prev) => new Set([...prev, ...Object.keys(patch)]));
           // The secret patch is deliberately not mirrored into state:
           // the value lives only in the uncontrolled password field.
           const { keySecret: _ignored, ...rest } = patch;
@@ -344,11 +345,11 @@ export function RegistryDialogs({ dialog, providers, onClose, onChanged }: Regis
         mode={dialog.type === 'agent-create' ? 'create' : 'edit'}
         fields={agentFields}
         editing={dialog.type === 'agent-edit' ? dialog.record : null}
-        showValidation={showValidation}
+        showValidation={showValidation || touched.size > 0}
         submitting={submitting}
         error={error}
         onFieldChange={(patch) => {
-          setTouched(true);
+          setTouched((prev) => new Set([...prev, 'agent']));
           setAgentFields((prev) => ({ ...prev, ...patch }));
         }}
         onSubmit={() => void submitAgent()}

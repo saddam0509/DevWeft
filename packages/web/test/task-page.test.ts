@@ -4,7 +4,7 @@
 // (TranscriptView/ChangesView logic).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { transcriptStatus, isEmptyDiff } from '../src/task-page-model.ts';
+import { changesTaskDetail, transcriptStatus, isEmptyDiff } from '../src/task-page-model.ts';
 import { type TranscriptResult } from '../src/api.ts';
 
 test('transcriptStatus: null shows loading', () => {
@@ -44,4 +44,9 @@ test('isEmptyDiff: diff with parsed files is not empty state', () => {
     isEmptyDiff('diff --git a/foo.ts b/foo.ts\nindex 111..222 100644\n--- a/foo.ts\n+++ b/foo.ts\n@@ -0,0 +1 @@\n+hello\n'),
     false,
   );
+});
+
+test('changesTaskDetail: status transitions and completions refetch the task, log lines do not', () => {
+  for (const kind of ['transition', 'task-complete', 'review-recorded']) assert.equal(changesTaskDetail(kind), true, kind);
+  for (const kind of ['conversation', 'task-command', 'attempt-stalled']) assert.equal(changesTaskDetail(kind), false, kind);
 });

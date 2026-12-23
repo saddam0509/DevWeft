@@ -95,3 +95,29 @@ test('chat workspace CSS: panes scroll on their own with thin scrollbars and col
   assert.match(css, /\.chat-code-pre \{[^}]*overflow-x: auto/);
   assert.match(css, /@media \(width < 900px\)/);
 });
+
+// web-chat-manage: URL-addressable chats, brand avatar, token-only chat colours.
+test('the open chat lives in the URL and the bare chat route still works', async () => {
+  const { formatRoute, parseRoute } = await import('../src/router.ts');
+  const open = parseRoute('#/p/habit-tracker/chat/ide_abc123');
+  assert.deepEqual([open.section, open.projectId, open.sessionId], ['idea', 'habit-tracker', 'ide_abc123']);
+  assert.equal(formatRoute({ section: 'idea', projectId: 'habit-tracker', sessionId: 'ide_abc123' }), '#/p/habit-tracker/chat/ide_abc123');
+  const bare = parseRoute('#/p/habit-tracker/chat');
+  assert.deepEqual([bare.section, bare.sessionId], ['idea', undefined]);
+  assert.equal(formatRoute({ section: 'idea', projectId: 'habit-tracker' }), '#/p/habit-tracker/chat');
+});
+
+test('chat uses the DevWeft logo, inline confirm and design tokens only', () => {
+  const panel = readFileSync(new URL('../src/ideation-panel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /import \{ BrandIcon \} from '\.\/brand\.ts'/);
+  assert.match(panel, /className="chat-avatar"[^\n]*<BrandIcon/);
+  assert.doesNotMatch(panel, /\bBot\b|Sparkles/);
+  assert.doesNotMatch(panel, /window\.confirm|\balert\(|\bconfirm\(/);
+  assert.match(panel, /Saved BRS and OpenSpec files in the project are kept/);
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const start = css.indexOf('/* ── Chat & spec workspace');
+  const block = css.slice(start, css.indexOf('/* ====', start));
+  const literals = block.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? [];
+  assert.deepEqual(literals, ['#ffffff'], 'only the white text on the accent user bubble is a literal');
+  assert.match(block, /\.chat-bubble-user[^}]*background: var\(--btn-primary-bg\)/);
+});

@@ -6,15 +6,18 @@
 // server-side before any provider call.
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowUp, Bot, Check, ChevronDown, Circle, CircleCheck, CircleX, Copy, FileText, GitBranch, ListChecks,
-  LoaderCircle, MessageSquare, PanelLeft, PanelRight, Plus, RotateCcw, Search, Sparkles, X,
+  ArrowUp, Check, ChevronDown, Circle, CircleCheck, CircleX, Copy, FileText, GitBranch, ListChecks,
+  LoaderCircle, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, RotateCcw, Search, Trash2, X,
 } from 'lucide-react';
+import { BrandIcon } from './brand.ts';
 import {
   createIdeationSession,
+  deleteIdeationSession,
   draftIdeationOpenSpec,
   exportIdeationBrs,
   getIdeationSession,
   listIdeationSessions,
+  renameIdeationSession,
   sendIdeationMessage,
   updateIdeationRoute,
   type IdeationDetailView,
@@ -49,7 +52,40 @@ function StepIcon({ state }: { state: StepState }) {
   return <Circle size={16} aria-hidden="true" />;
 }
 
-export function IdeationPanel({ projectId }: { projectId?: string }) {
+/** Inline title editor (web-chat-manage): Enter or blur saves, Escape cancels. */
+function RenameField({ initial, label, className, onSave, onCancel }: {
+  initial: string; label: string; className: string; onSave: (title: string) => void; onCancel: () => void;
+}) {
+  const [text, setText] = useState(initial);
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const t = text.trim();
+    if (save && t !== '' && t !== initial) onSave(t); else onCancel();
+  };
+  return (
+    <input
+      className={`input ${className}`} aria-label={label} value={text} maxLength={120} autoFocus
+      onChange={(e) => setText(e.target.value)} onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+      }}
+    />
+  );
+}
+
+/**
+ * `sessionId` is the chat in the URL (`#/p/:project/chat/:id`); the panel
+ * reports opening, creating and leaving chats through `onChatChange` so a
+ * reload reopens the same chat.
+ */
+export function IdeationPanel({ projectId, sessionId, onChatChange }: {
+  projectId?: string;
+  sessionId?: string | undefined;
+  onChatChange?: (id: string | null, opts?: { replace?: boolean }) => void;
+}) {
   const [sessions, setSessions] = useState<IdeationSessionView[] | null>(null);
   const [active, setActive] = useState<IdeationDetailView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +113,11 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
   const [drafted, setDrafted] = useState<Step>(IDLE);
   const [synced, setSynced] = useState<Step>(IDLE);
   const [tasks, setTasks] = useState<Array<{ id: string; title: string }>>([]);
+  // Chat management (web-chat-manage).
+  const [renaming, setRenaming] = useState<{ id: string; where: 'list' | 'head' } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  // The chat last asked for (URL, list click, create): stale loads are dropped.
+  const wantedRef = useRef<string | null>(null);
 
   const threadRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -98,11 +139,17 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
     void Promise.all([listProviders(), listAgents(), getDiscovery()]).then(([p, a, d]) => {
       const list = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : []);
       setRoutes(list);
-      if (list[0]) pickRoute(list[0].value, list);
+      // A chat opened from the URL keeps its own route; only a new chat takes the first one.
+      if (wantedRef.current === null && list[0]) pickRoute(list[0].value, list);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const picked = routes?.find((r) => r.value === route);
+  // Routes can arrive after a URL-opened chat: match its picker entry then.
+  useEffect(() => {
+    if (routes !== null && active !== null) setRoute(routeValueForSession(active.session, routes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes]);
 
   const loadSessions = useCallback(async () => {
     const res = await listIdeationSessions();
@@ -117,8 +164,10 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
   };
 
   const openSession = useCallback(async (id: string) => {
+    wantedRef.current = id;
     setError(null); setFailedText(null);
     const res = await getIdeationSession(id);
+    if (wantedRef.current !== id) return;
     if (!res.ok) { setError(res.message); return; }
     const s = res.value.session;
     setActive(res.value);
@@ -135,10 +184,39 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
   }, [routes]);
 
   const newChat = () => {
+    wantedRef.current = null;
     setActive(null); setError(null); setFailedText(null); setDraft('');
     resetSpec('');
     if (!wide(900)) setRailOpen(false);
     inputRef.current?.focus();
+  };
+
+  const selectChat = (id: string | null) => {
+    if (id === null) newChat(); else void openSession(id);
+    onChatChange?.(id);
+  };
+  // Follow the URL (reload, Back/Forward, project switch).
+  useEffect(() => {
+    if ((sessionId ?? null) === wantedRef.current) return;
+    if (sessionId) void openSession(sessionId); else newChat();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
+
+  const rename = async (id: string, title: string) => {
+    setRenaming(null);
+    const res = await renameIdeationSession(id, title);
+    if (!res.ok) { setError(res.message); return; }
+    const next = res.value.session;
+    setSessions((list) => list?.map((x) => (x.id === id ? next : x)) ?? list);
+    setActive((a) => (a !== null && a.session.id === id ? { ...a, session: next } : a));
+  };
+
+  const remove = async (id: string) => {
+    setConfirmDelete(null);
+    const res = await deleteIdeationSession(id);
+    if (!res.ok) { setError(res.message); return; }
+    setSessions((list) => list?.filter((x) => x.id !== id) ?? list);
+    if (wantedRef.current === id) selectChat(null);
   };
 
   const routeInput = (): IdeationRouteInput => ({
@@ -196,8 +274,10 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
       });
       if (!created.ok) { setBusy(false); setPending(null); setDraft(text); setError(created.message); return; }
       current = created.value;
+      wantedRef.current = current.session.id;
       setActive(current);
       resetSpec(current.session.title);
+      onChatChange?.(current.session.id, { replace: true });
       void loadSessions();
     } else if (routeDiffers) {
       const switched = await updateIdeationRoute(current.session.id, routeInput());
@@ -257,7 +337,7 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
     <section className="chat-ws" data-rail={railOpen ? 'open' : 'closed'} data-spec={specOpen ? 'open' : 'closed'} aria-label="Chat and spec">
       <aside className="chat-rail" id={`${ids}-rail`} aria-label="Chats" hidden={!railOpen}>
         <div className="chat-rail-head">
-          <button type="button" className="btn btn-primary chat-new" onClick={newChat}>
+          <button type="button" className="btn btn-primary chat-new" onClick={() => selectChat(null)}>
             <Plus size={16} aria-hidden="true" /> New chat
           </button>
           <label className="chat-search">
@@ -271,25 +351,66 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
             <p className="chat-muted">{query.trim() === '' ? 'No chats yet. Your conversations appear here.' : 'No chat matches that search.'}</p>
           ) : (
             <ul className="chat-list">
-              {chats.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className="chat-item"
-                    aria-current={session?.id === s.id ? 'true' : undefined}
-                    onClick={() => void openSession(s.id)}
-                  >
-                    <MessageSquare size={14} aria-hidden="true" className="chat-item-icon" />
-                    <span className="chat-item-body">
-                      <span className="chat-item-title">{s.title || s.id}</span>
-                      <span className="chat-item-meta">
-                        <span className="chat-model-chip">{s.model}</span>
-                        <span>{relativeTime(s.updatedAt)}</span>
+              {chats.map((s) => {
+                const name = s.title || s.id;
+                if (renaming?.id === s.id && renaming.where === 'list') {
+                  return (
+                    <li key={s.id} className="chat-li">
+                      <div className="chat-item chat-item-edit">
+                        <MessageSquare size={14} aria-hidden="true" className="chat-item-icon" />
+                        <RenameField initial={s.title} label="Chat name" className="chat-rename" onSave={(t) => void rename(s.id, t)} onCancel={() => setRenaming(null)} />
+                      </div>
+                    </li>
+                  );
+                }
+                if (confirmDelete === s.id) {
+                  return (
+                    <li key={s.id} className="chat-li">
+                      <div
+                        className="chat-confirm" role="group" aria-label={`Delete ${name}?`}
+                        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setConfirmDelete(null); } }}
+                      >
+                        <p className="chat-confirm-text">
+                          Delete <strong>{name}</strong>? Its messages are removed. Saved BRS and OpenSpec files in the project are kept.
+                        </p>
+                        <div className="chat-confirm-actions">
+                          <button type="button" className="btn btn-sm btn-danger-outline" autoFocus onClick={() => void remove(s.id)}>
+                            <Trash2 size={14} aria-hidden="true" /> Delete
+                          </button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={s.id} className="chat-li">
+                    <button
+                      type="button"
+                      className="chat-item"
+                      aria-current={session?.id === s.id ? 'true' : undefined}
+                      onClick={() => selectChat(s.id)}
+                    >
+                      <MessageSquare size={14} aria-hidden="true" className="chat-item-icon" />
+                      <span className="chat-item-body">
+                        <span className="chat-item-title">{name}</span>
+                        <span className="chat-item-meta">
+                          <span className="chat-model-chip">{s.model}</span>
+                          <span>{relativeTime(s.updatedAt)}</span>
+                        </span>
                       </span>
+                    </button>
+                    <span className="chat-item-actions">
+                      <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming({ id: s.id, where: 'list' })}>
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={`Delete ${name}`} title="Delete" onClick={() => setConfirmDelete(s.id)}>
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
                     </span>
-                  </button>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -304,7 +425,19 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
             <PanelLeft size={18} aria-hidden="true" />
           </button>
           <div className="chat-head-title">
-            <h1 className="chat-title">{session ? (session.title || session.id) : 'New chat'}</h1>
+            {session !== null && renaming?.id === session.id && renaming.where === 'head' ? (
+              <RenameField initial={session.title} label="Chat name" className="chat-title-input" onSave={(t) => void rename(session.id, t)} onCancel={() => setRenaming(null)} />
+            ) : (
+              <h1 className="chat-title">
+                {session ? (
+                  <button type="button" className="chat-title-btn" title="Rename chat" onClick={() => setRenaming({ id: session.id, where: 'head' })}>
+                    <span className="chat-title-text">{session.title || session.id}</span>
+                    <Pencil size={14} aria-hidden="true" className="chat-title-edit" />
+                    <span className="sr-only">(rename)</span>
+                  </button>
+                ) : 'New chat'}
+              </h1>
+            )}
             {session ? (
               <p className="chat-subtitle">
                 <span className="chat-model-chip">{session.model}</span>
@@ -325,7 +458,7 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
           <div className="chat-thread-inner">
             {active === null && pending === null ? (
               <div className="chat-empty">
-                <span className="chat-empty-mark" aria-hidden="true"><Sparkles size={28} /></span>
+                <span className="chat-empty-mark" aria-hidden="true"><BrandIcon size={48} /></span>
                 <h2 className="chat-empty-title">What are we building?</h2>
                 <p className="chat-muted">Describe an idea. The model helps you shape requirements; the Spec panel turns them into an OpenSpec change and tasks.</p>
                 <div className="chat-suggestions">
@@ -347,7 +480,7 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
                 </div>
               ) : (
                 <div key={m.id} className="chat-msg chat-msg-ai">
-                  <span className="chat-avatar" aria-hidden="true"><Bot size={16} /></span>
+                  <span className="chat-avatar" aria-hidden="true"><BrandIcon size={22} /></span>
                   <div className="chat-msg-col">
                     <div className="chat-msg-label">
                       <span className="chat-msg-model">{session?.model ?? 'Assistant'}</span>
@@ -371,7 +504,7 @@ export function IdeationPanel({ projectId }: { projectId?: string }) {
             ) : null}
             {busy && pending !== null ? (
               <div className="chat-msg chat-msg-ai">
-                <span className="chat-avatar" aria-hidden="true"><Bot size={16} /></span>
+                <span className="chat-avatar" aria-hidden="true"><BrandIcon size={22} /></span>
                 <div className="chat-typing" role="status">
                   <span className="chat-dot" /><span className="chat-dot" /><span className="chat-dot" />
                   <span className="sr-only">{model} is thinking</span>

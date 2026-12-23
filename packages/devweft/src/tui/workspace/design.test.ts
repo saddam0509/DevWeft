@@ -57,13 +57,14 @@ const busy = (scope: string | null): WsState => createWsState({
   tasks: [{ id: 't1', projectId: 'a', status: 'running', title: 'Add login', attempt: 1 }, { id: 't2', projectId: 'b', status: 'leased', title: 'Other', attempt: 1 }],
   agents: [{ taskId: 't1', title: 'Add login', model: 'omniroute/coding-free-fallback', state: 'running', startedAt: 1000, attempt: 1 }, { taskId: 't2', title: 'Other', model: 'x/y', state: 'leased', startedAt: null, attempt: 1 }],
   sessions: [
-    { id: 's1', projectId: 'a', taskId: null, agentId: 'shell', model: null, name: 'scratch', cwd: '/a', branch: null, worktree: null, status: 'running', exitCode: null, createdAt: 1000 },
+    { id: 's1', projectId: 'a', taskId: null, agentId: 'opencode', model: null, name: 'scratch', cwd: '/a', branch: null, worktree: null, status: 'running', exitCode: null, createdAt: 1000 },
+    { id: 's3', projectId: 'a', taskId: null, agentId: 'shell', model: null, name: 'term', cwd: '/a', branch: null, worktree: null, status: 'running', exitCode: null, createdAt: 1000 },
     { id: 's2', projectId: 'a', taskId: null, agentId: 'shell', model: null, name: 'old', cwd: '/a', branch: null, worktree: null, status: 'exited', exitCode: 0, createdAt: 1 },
   ],
   activity: { 'task:t1': 'Edit src/login.ts' },
 });
 
-test('progress view: rows are filtered to the project and include live sessions only', () => {
+test('progress view: rows are filtered to the project and include live agent sessions only (no plain shells)', () => {
   assert.deepEqual(progressRows(busy('a')).map((r) => r.key), ['task:t1', 'session:s1']);
   assert.deepEqual(progressRows(busy(null)).map((r) => r.key), ['task:t1', 'task:t2', 'session:s1']);
   const s = { ...busy('a'), progress: true };

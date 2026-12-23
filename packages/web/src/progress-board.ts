@@ -87,7 +87,8 @@ export function boardCards(input: {
     });
   }
   for (const s of sessions) {
-    if (!LIVE_SESSION.has(s.status) || (projectId !== '' && s.projectId !== projectId)) continue;
+    // A plain shell is a terminal, not agent work: it stays under Agents → Sessions.
+    if (!LIVE_SESSION.has(s.status) || s.agentId === 'shell' || (projectId !== '' && s.projectId !== projectId)) continue;
     const task = s.taskId ? byId.get(s.taskId) : undefined;
     cards.push({
       key: `s-${s.id}`, kind: 'session', agent: s.agentId, model: s.model,

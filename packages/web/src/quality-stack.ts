@@ -75,7 +75,8 @@ export function QualityStack({ projectId, canWrite }: { projectId?: string | und
     if (projectId !== undefined) return;
     void sendJson('/v1/projects', 'GET').then((r) => {
       if (!r.ok) return;
-      const ids = ((r.value as { items?: Array<{ id: string }> }).items ?? []).map((p) => p.id);
+      const v = r.value as { rows?: Array<{ id: string }>; items?: Array<{ id: string }> };
+      const ids = (v.rows ?? v.items ?? []).map((p) => p.id);
       setProjects(ids);
       setPicked(ids[0] ?? '');
     });

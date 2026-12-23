@@ -357,3 +357,36 @@ test('a seeded session keeps its seed as system context for HTTP adapters, repla
   assert.equal(bodies[1]!.system, 'SEED');
   assert.deepEqual(bodies[1]!.messages, [{ role: 'user', content: 'hello' }]);
 });
+
+test('BRS then OpenSpec draft: the BRS is committed to ai/integration so the draft is not refused for a dirty tree', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-brs-'));
+  const root = join(dir, 'repo');
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    mkdirSync(root, { recursive: true });
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(root, 'README.md'), 'hi\n');
+    git('add', '.');
+    git('-c', 'user.name=T', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'init');
+    store.addProject({ id: 'p1', repositoryPath: root, targetBranch: 'main' });
+    const seam = createIdeationSeam({
+      store,
+      projectRoot: (id) => (id === 'p1' ? root : null),
+      syncSpecs: () => ({ status: 'noop', changes: [], conflicts: [], orphaned: [] }),
+      validateOpenSpec: async () => ({ ok: true, output: 'valid' }),
+    });
+    const made = seam.createSession({ adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'p1' });
+    const id = (made.body as { session: { id: string } }).session.id;
+    const brs = seam.exportBrs(id, 'streaks', false);
+    assert.equal(brs.status, 200);
+    assert.equal((brs.body as { committed?: string }).committed, 'ai/integration');
+    assert.equal(git('status', '--porcelain'), '', 'the BRS leaves no loose file');
+    assert.match(git('ls-tree', '-r', '--name-only', 'ai/integration'), /docs\/requirements\/streaks\.md/);
+    assert.equal((await seam.draftOpenSpec(id, 'streaks', false)).status, 200, 'draft after BRS is not refused');
+    assert.equal(git('status', '--porcelain'), '');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

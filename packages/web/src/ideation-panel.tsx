@@ -722,7 +722,7 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
             </div>
           ) : null}
           <p className="chat-muted chat-spec-foot">
-            BRS is written to docs/requirements/&lt;slug&gt;.md inside the registered project. A drafted OpenSpec change must pass strict validation; it is committed to ai/integration (it reaches your main branch when you merge), and Validate &amp; Sync Tasks creates one task per line of its tasks.md.
+            The BRS (docs/requirements/&lt;slug&gt;.md) and the drafted OpenSpec change are committed to ai/integration, so they reach your main branch when you merge. The draft must pass strict validation, and Validate &amp; Sync Tasks creates one task per line of its tasks.md.
           </p>
         </div>
       </aside>

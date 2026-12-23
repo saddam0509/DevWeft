@@ -230,6 +230,18 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         const root = requireRoot(session);
         const markdown = renderBrsMarkdown(session.title, turnsFrom(deps.store.listIdeationMessages(id)));
         const out = exportBrsToProject(root, slug, markdown, { overwrite });
+        // Like a drafted OpenSpec change, the BRS lives on ai/integration and reaches main
+        // with the person's merge. A loose file would make the tree dirty and block the
+        // next step (draft OpenSpec, new tasks).
+        if (existsSync(join(root, '.git'))) {
+          const published = commitSpecFiles(root, [{ relPath: out.relativePath, content: markdown }],
+            `ideation: BRS ${slug} (DevWeft)`, { dirtyExemptPaths: [out.relativePath] });
+          rmSync(out.path, { force: true });
+          if (published.status === 'refused') {
+            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the BRS' }, path: out.relativePath } };
+          }
+          return { status: 200, body: { path: out.relativePath, absolutePath: out.path, committed: 'ai/integration' } };
+        }
         return { status: 200, body: { path: out.relativePath, absolutePath: out.path } };
       } catch (err) {
         return errorOutcome(err);

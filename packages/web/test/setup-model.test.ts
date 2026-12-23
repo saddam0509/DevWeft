@@ -28,6 +28,7 @@ import {
   type ConnectionTestResult,
   type DiscoveryReport,
   type RecipePlan,
+  verdictText,
 } from '../src/setup-model.ts';
 
 function report(partial: Partial<DiscoveryReport>): DiscoveryReport {
@@ -262,4 +263,10 @@ test('isCurrentSelection guards async recipe responses against stale requests (c
   assert.equal(isCurrentSelection('free-student', 'offline-privacy'), false);
   // No selection yet: nothing is current.
   assert.equal(isCurrentSelection('free-student', null), false);
+});
+
+test('verdictText does not repeat a verdict the detail already opens with', () => {
+  assert.equal(verdictText('Connected', 'Connected to ollama; 1 model listed.'), 'Connected to ollama; 1 model listed.');
+  assert.equal(verdictText('Connected (12 ms)', 'Connected to ollama.'), 'Connected to ollama. (12 ms)');
+  assert.equal(verdictText('Rejected', 'HTTP 401'), 'Rejected: HTTP 401');
 });

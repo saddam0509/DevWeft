@@ -2770,6 +2770,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               acceptanceCriteria: task.acceptanceCriteria ?? null,
               expectedTests: task.expectedTests ?? null,
               branch: task.branch ?? null,
+              changeName: task.changeName ?? null,
+              specItemId: task.specItemId ?? null,
+              role: task.role ?? null,
               // live-agent-sessions: the task's chosen agent CLI and model (null = default).
               agentId: task.agentId ?? null,
               model: task.model ?? null,

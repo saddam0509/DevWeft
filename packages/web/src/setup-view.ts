@@ -29,7 +29,7 @@ import {
   type SetupStepId,
   type SetupProfileSummary,
 } from './setup-model.ts';
-import { wizardSteps, SETUP_PROFILES } from './setup-model.ts';
+import { wizardSteps, SETUP_PROFILES, verdictText } from './setup-model.ts';
 import { btnClass } from './primitives-view.ts';
 import { formatBytes } from './packs-view.ts';
 
@@ -270,7 +270,7 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
     const result = props.testResults[id];
     const failure = props.testFailures[id];
     return [
-      result ? h('p', { key: 'r', className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${tildePath(result.detail)}`) : null,
+      result ? h('p', { key: 'r', className: 'setup-test-result', role: 'status' }, verdictText(testOutcome(result).label, tildePath(result.detail))) : null,
       failure ? h('p', { key: 'f', className: 'setup-test-result', role: 'status' }, failure.message) : null,
     ];
   };
@@ -635,7 +635,7 @@ function keyStep(props: SetupWizardViewProps): ReactElement {
     const result = props.testResults[selected.id];
     if (result) {
       const o = testOutcome(result);
-      testChildren.push(h('p', { key: 'outcome', role: 'status', className: `setup-test-outcome setup-test-${o.kind}` }, `${o.label}: ${o.detail}`));
+      testChildren.push(h('p', { key: 'outcome', role: 'status', className: `setup-test-outcome setup-test-${o.kind}` }, verdictText(o.label, o.detail)));
     }
     const tf = props.testFailures[selected.id];
     if (tf) testChildren.push(h('p', { key: 'tfail', role: 'status' }, tf.message));

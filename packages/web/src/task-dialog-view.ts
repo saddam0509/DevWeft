@@ -164,6 +164,23 @@ export function NewTaskDialog({
     field('scopeIn', 'Scope in (optional)', 'textarea'),
     field('scopeOut', 'Scope out (optional)', 'textarea'),
     field('id', 'Task id (generated when blank)', 'input'),
+    // Own templates: the fields above become a reusable template. The id is
+    // the title as a slug; the server refuses a clash with a bundled id.
+    onSaveTemplate || onUpdateTemplate || onDeleteTemplate
+      ? h(
+          'div',
+          { key: 'template-actions', className: 'lc-actions', role: 'group', 'aria-label': 'Your templates' },
+          onSaveTemplate
+            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onSaveTemplate }, 'Save as template')
+            : null,
+          onUpdateTemplate
+            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onUpdateTemplate }, 'Update template')
+            : null,
+          onDeleteTemplate
+            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onDeleteTemplate }, 'Delete template')
+            : null,
+        )
+      : null,
     h(
       'div',
       { key: 'actions', className: 'new-task-actions' },
@@ -185,23 +202,6 @@ export function NewTaskDialog({
         'Cancel',
       ),
     ),
-    // Own templates: the fields above become a reusable template. The id is
-    // the title as a slug; the server refuses a clash with a bundled id.
-    onSaveTemplate || onUpdateTemplate || onDeleteTemplate
-      ? h(
-          'div',
-          { key: 'template-actions', className: 'new-task-actions', role: 'group', 'aria-label': 'Your templates' },
-          onSaveTemplate
-            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onSaveTemplate }, 'Save as template')
-            : null,
-          onUpdateTemplate
-            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onUpdateTemplate }, 'Update template')
-            : null,
-          onDeleteTemplate
-            ? h('button', { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onDeleteTemplate }, 'Delete template')
-            : null,
-        )
-      : null,
   );
 }
 

@@ -181,7 +181,6 @@ export function DashboardView({
   return (
     <section className="ov" aria-labelledby="dashboard-heading">
       <div className="ov-workspace">
-        <p className="ov-eyebrow ov-caps">{projectId === '' ? 'All projects / Overview' : 'Project / Overview'}</p>
         <h2 id="dashboard-heading" className="ov-title">Development overview</h2>
         {meta.length > 0 ? <p className="ov-meta">{meta.join(' · ')}</p> : null}
         {setupBanner ? (

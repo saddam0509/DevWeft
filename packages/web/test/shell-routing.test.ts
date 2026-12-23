@@ -76,3 +76,10 @@ test('padding/margin/gap use only the 4/8 grid scale (tokens.css: space-0..space
   }
   assert.deepEqual(violations, [], 'off-scale padding/margin/gap values');
 });
+
+test('highlightLine: # is a comment in shell/Python/YAML files only', () => {
+  const comment = (line: string, path: string): boolean => highlightLine(line, path).some((t) => t.kind === 'com');
+  for (const path of ['index.html', 'src/styles.css', 'README.md']) assert.equal(comment('#search, #list li { margin: 0 }', path), false, path);
+  for (const path of ['run.sh', 'a/b.py', 'ci.yml', 'Dockerfile', '.gitignore']) assert.equal(comment('# note', path), true, path);
+  assert.equal(comment('// note', 'a.ts'), true);
+});

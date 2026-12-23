@@ -526,3 +526,9 @@ export const SETUP_PROFILES: readonly SetupProfileSummary[] = [
 export const PROFILE_IDS: readonly string[] = SETUP_PROFILES.map((p) => p.id);
 export const SETUP_PROFILE_IDS: readonly string[] = PROFILE_IDS;
 export const DEFAULT_PROFILE_ID = 'essential';
+
+/** `label: detail`, without repeating the verdict when the detail already opens with it. */
+export function verdictText(label: string, detail: string): string {
+  const word = label.split(' ')[0]!;
+  return detail.startsWith(`${word} `) ? `${detail}${label.slice(word.length)}` : `${label}: ${detail}`;
+}

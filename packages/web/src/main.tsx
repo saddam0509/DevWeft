@@ -2322,7 +2322,7 @@ function TaskSheetActions({
           type="button"
           disabled={a.disabled === true || inFlight}
           title={a.disabledReason}
-          className={a.destructive ? 'lc-destructive' : undefined}
+          className={a.destructive ? 'btn btn-secondary btn-danger-outline' : undefined}
           onClick={() => {
             setRefusal(null);
             if (a.action === 'edit') {
@@ -2419,13 +2419,13 @@ function TaskSheetActions({
         onChange={(e) => setEditDependsOn(e.target.value)}
         placeholder="task ids, same project"
       />
-      <p>
+      {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
+      <div className="modal-actions">
         <button type="submit" className="btn btn-primary" disabled={editSaving}>
           {editSaving ? 'Saving…' : 'Save changes'}
-        </button>{' '}
+        </button>
         <button type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Cancel</button>
-      </p>
-      {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
+      </div>
     </ModalDialog>
   ) : null;
 
@@ -2455,11 +2455,11 @@ function TaskSheetActions({
       {isReviewable ? (
         task.status === 'awaiting-review' ? (
           <>
-            <button type="button" className="btn btn-primary" onClick={() => beginConfirm('pass')}>Pass review {task.id}</button>
-            <button type="button" onClick={() => beginConfirm('fail')}>Fail review {task.id}</button>
+            <button type="button" className="btn btn-primary" aria-label={`Pass review ${task.id}`} onClick={() => beginConfirm('pass')}>Pass review</button>
+            <button type="button" aria-label={`Fail review ${task.id}`} onClick={() => beginConfirm('fail')}>Fail review</button>
           </>
         ) : (
-          <button type="button" className="btn btn-primary" onClick={() => beginConfirm('integrate')}>Integrate into ai/integration {task.id}</button>
+          <button type="button" className="btn btn-primary" aria-label={`Integrate into ai/integration ${task.id}`} title="Integrate into ai/integration" onClick={() => beginConfirm('integrate')}>Integrate</button>
         )
       ) : null}
       {refusal && !showEdit ? <p role="alert" className="review-refusal">{refusal}</p> : null}

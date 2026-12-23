@@ -220,10 +220,10 @@ export function TopBar({
             ) : null}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn btn-secondary" onClick={onCloseAddProjectForm}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
               {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
             </button>
+            <button type="button" className="btn btn-secondary" onClick={onCloseAddProjectForm}>Cancel</button>
           </div>
         </ModalDialog>
       ) : null}

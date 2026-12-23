@@ -12,6 +12,11 @@ export function transcriptStatus(result: TranscriptResult | null): string | null
   return null;
 }
 
+/** Event kinds after which the task detail, diff and transcript are stale. */
+export function changesTaskDetail(kind: string): boolean {
+  return kind === 'transition' || kind === 'task-complete' || kind.endsWith('-recorded');
+}
+
 /** Whether a diff string represents an empty (no-changes) state. */
 export function isEmptyDiff(diff: string | null): boolean {
   return diff === null ? false : parseDiffFiles(diff).length === 0;

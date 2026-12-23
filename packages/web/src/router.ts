@@ -15,7 +15,7 @@ export interface Route {
   /** Task page (`#/p/:project/tasks/:id/:tab`). */
   taskId?: string;
   taskTab?: TaskTab;
-  /** Chat / live session id (`#/p/:project/chat/:session`). */
+  /** Live session id (`#/agents/sessions/:id` or `#/p/:project/chat/:session`). */
   sessionId?: string;
   /** Query string values (`?state=&q=` on tasks, `?kind=` on activity). */
   query: Record<string, string>;
@@ -85,6 +85,7 @@ export function parseRoute(hash: string, fallbackProject = ''): Route {
   const area = WORKSPACE[parts[0] ?? ''];
   const section = area?.[parts[1] ?? ''];
   if (section === undefined) return home;
+  if (section === 'sessions' && parts[2]) return { section, projectId: fallbackProject, sessionId: parts[2], query };
   return { section, projectId: fallbackProject, query };
 }
 
@@ -142,6 +143,7 @@ export function formatRoute(route: Partial<Route> & { section: SectionId }): str
     if (route.section === 'idea' && route.sessionId) return `${base}/${encodeURIComponent(route.sessionId)}`;
     return `${base}${formatQuery(route.query)}`;
   }
+  if (route.section === 'sessions' && route.sessionId) return `#${SECTION_PATH.sessions}/${encodeURIComponent(route.sessionId)}`;
   return `#${SECTION_PATH[route.section] ?? '/'}${formatQuery(route.query)}`;
 }
 

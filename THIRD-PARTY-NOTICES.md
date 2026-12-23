@@ -13,6 +13,8 @@ Every bundled component appears exactly once with its name, version, licence, so
 | @iconify/utils | 3.1.8 | MIT | https://registry.npmjs.org/@iconify/utils/-/utils-3.1.8.tgz | true |
 | @mermaid-js/parser | 2.0.1 | MIT | https://registry.npmjs.org/@mermaid-js/parser/-/parser-2.0.1.tgz | true |
 | @upsetjs/venn.js | 2.0.0 | MIT | https://registry.npmjs.org/@upsetjs/venn.js/-/venn.js-2.0.0.tgz | true |
+| @xterm/addon-fit | 0.11.0 | MIT | https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz | true |
+| @xterm/xterm | 6.0.0 | MIT | https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz | true |
 | ansi-escapes | 7.3.0 | MIT | https://registry.npmjs.org/ansi-escapes/-/ansi-escapes-7.3.0.tgz | true |
 | ansi-regex | 6.6.0 | MIT | https://registry.npmjs.org/ansi-regex/-/ansi-regex-6.6.0.tgz | true |
 | ansi-styles | 6.2.3 | MIT | https://registry.npmjs.org/ansi-styles/-/ansi-styles-6.2.3.tgz | true |

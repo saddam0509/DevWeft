@@ -52,6 +52,10 @@ const KNOWN: Record<string, StatusTone> = {
   'approved-merge': { tone: 'verified', symbol: 'v', label: 'Approved for merge' },
   done: { tone: 'verified', symbol: 'v', label: 'Done' },
   completed: { tone: 'verified', symbol: 'v', label: 'Done' },
+  // Live agent sessions (web-session-terminal).
+  waiting: { tone: 'waiting', symbol: '!', label: 'Waiting for input' },
+  exited: { tone: 'idle', symbol: '-', label: 'Exited' },
+  killed: { tone: 'idle', symbol: '-', label: 'Killed' },
   // Terminal negative outcomes.
   rejected: { tone: 'failed', symbol: 'x', label: 'Rejected' },
   failed: { tone: 'failed', symbol: 'x', label: 'Failed' },

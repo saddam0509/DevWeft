@@ -18,6 +18,11 @@
   color-scheme: light;
   /* Geist/Inter are self-hosted from the OFL-1.1 @fontsource packages (owner exception OA-47, 2026-12-23); system stack is the fallback. */
   --font-sans: "Geist Variable", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Live session terminal: dark in both themes. */
+  --term-bg: #090e1c;
+  --term-fg: #f1f5ff;
+  --term-cursor: #67e8f9;
+  --term-selection: #2563eb55;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Spacing — 4/8 grid, nothing else (review §1). */

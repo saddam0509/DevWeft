@@ -156,13 +156,11 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'security',
   'device',
   'local',
+  'sessions',
 ];
 
-/**
- * Deliberate non-live sections (ADR-044): `sessions` mounts the
- * SessionTerminal placeholder until the sessions API lands.
- */
-export const PLACEHOLDER_SECTION_IDS: readonly SectionId[] = ['sessions'];
+/** Deliberate non-live sections: none since the session terminal shipped. */
+export const PLACEHOLDER_SECTION_IDS: readonly SectionId[] = [];
 
 export function isLiveSection(id: SectionId): boolean {
   return LIVE_SECTION_IDS.includes(id);

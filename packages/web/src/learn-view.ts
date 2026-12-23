@@ -25,6 +25,11 @@ import {
   missionProgressSummary,
   nextChapterTitle,
   playgroundSurfaceViewModel,
+  splitTestCommand,
+  verifyInputFields,
+  verifyRequestBody,
+  type VerifyDraft,
+  type VerifyInputField,
   type MissionCatalogueEntry,
   type MissionAiEngineeringView,
   type MissionChapterAction,
@@ -42,7 +47,7 @@ import {
   type PlaygroundAvailabilityView,
   type PlaygroundFrameViewModel,
 } from './playground-frame.ts';
-import { btnClass } from './primitives-view.ts';
+import { Field, btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -433,6 +438,12 @@ export interface MissionViewProps {
   actionFailure?: string | null | undefined;
   /** Chapter verb chosen by the learner (start/verify/block/complete/reopen). */
   onChapterAction?: ((chapterId: string, action: MissionChapterAction) => void) | undefined;
+  /** Open verify form (learn-verify-inputs): the inputs the chapter's checks need. */
+  verifyDraft?: VerifyDraft | null | undefined;
+  onVerifyDraftChange?: ((param: VerifyInputField['param'], value: string | boolean) => void) | undefined;
+  /** Send verify with this body (confirmed / path / change / testCommand argv / url). */
+  onVerifySubmit?: ((chapterId: string, body: Record<string, unknown>) => void) | undefined;
+  onVerifyCancel?: (() => void) | undefined;
   /** Derived milestones to label under the chapters (task 3.4 CORE);
    *  absent renders no milestone surface. */
   milestones?: readonly MissionMilestoneView[] | undefined;
@@ -469,8 +480,57 @@ export interface MissionViewProps {
 }
 
 /** The mission surface: every chapter in pack order with its server state. */
+/** Inline verify inputs for one chapter card (learn-verify-inputs); Verify sends them, Cancel closes. */
+function verifyForm(
+  chapter: { id: string; title: string; checks: string[] },
+  draft: VerifyDraft,
+  canWrite: boolean,
+  onChange: MissionViewProps['onVerifyDraftChange'],
+  onSubmit: MissionViewProps['onVerifySubmit'],
+  onCancel: MissionViewProps['onVerifyCancel'],
+): ReactElement {
+  const fields = verifyInputFields(chapter.checks);
+  const body = verifyRequestBody(fields, draft.values);
+  const controls: ReactNode[] = fields.map((f) => {
+    const id = `lm-verify-${chapter.id}-${f.param}`;
+    if (f.kind === 'checkbox') {
+      return h('label', { key: f.param, className: 'field-check', htmlFor: id },
+        h('input', {
+          id, type: 'checkbox', checked: draft.values[f.param] === true, disabled: !canWrite,
+          onChange: (e: { target: { checked: boolean } }) => onChange?.(f.param, e.target.checked),
+        }),
+        f.label);
+    }
+    const value = typeof draft.values[f.param] === 'string' ? draft.values[f.param] as string : '';
+    return h(Field, {
+      key: f.param, id, label: f.label, value, disabled: !canWrite,
+      hint: f.param === 'testCommand'
+        ? `Sent as argv, never through a shell: ${JSON.stringify(splitTestCommand(value))}`
+        : undefined,
+      onChange: (v: string) => onChange?.(f.param, v),
+    });
+  });
+  controls.push(h('div', { key: 'btns', className: 'lm-chapter-actions' },
+    h('button', {
+      type: 'submit', className: btnClass('primary', 'lm-chapter-btn'),
+      disabled: !canWrite || body === null,
+      'aria-label': `Verify chapter ${chapter.id}`,
+    }, 'Verify'),
+    h('button', {
+      type: 'button', className: btnClass('secondary', 'lm-chapter-btn'),
+      onClick: () => onCancel?.(),
+    }, 'Cancel')));
+  return h('form', {
+    key: 'vf', className: 'lm-verify-form', 'aria-label': `Verify inputs for ${chapter.title}`,
+    onSubmit: (e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      if (body !== null) onSubmit?.(chapter.id, body);
+    },
+  }, controls as ReactNode);
+}
+
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, playgroundFrame, playgroundAvailability, onPlaygroundAction, debugLab, failureLab, onLabReset, aiEngineering, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, verifyDraft, onVerifyDraftChange, onVerifySubmit, onVerifyCancel, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, playgroundFrame, playgroundAvailability, onPlaygroundAction, debugLab, failureLab, onLabReset, aiEngineering, onReset, onBack, onRetry } = props;
   // Availability (3.2): an explicit text-alternative outcome names the
   // missing runtime even when the legacy fallbackRuntime string is
   // absent; a ready-frame outcome embeds the frame unless superseded.
@@ -537,7 +597,9 @@ export function MissionView(props: MissionViewProps): ReactElement {
           h('p', { className: 'lm-verify-line' }, resultLine),
           resultRows.length > 0 ? h('ul', { className: 'lm-verify-results' }, resultRows as ReactNode) : null));
       }
-      if (onChapterAction !== undefined) {
+      if (verifyDraft !== undefined && verifyDraft !== null && verifyDraft.chapterId === chapter.id) {
+        cell.push(verifyForm(chapter, verifyDraft, canWrite, onVerifyDraftChange, onVerifySubmit, onVerifyCancel));
+      } else if (onChapterAction !== undefined) {
         const actions = chapterActions(state);
         if (actions.length > 0) {
           const buttons = actions.map((action) =>

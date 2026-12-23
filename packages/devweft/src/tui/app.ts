@@ -66,6 +66,12 @@ import {
   cancelLearnMission,
   chapterActionsFor,
   learnMissionChapterSelection,
+  learnMissionVerbForKey,
+  openLearnMissionInput,
+  learnVerifyInputFor,
+  learnMissionInputParams,
+  setLearnMissionInputValue,
+  cancelLearnMissionInput,
   learnPathSelection,
   moveLearnMissionSelection,
   moveLearnPathsSelection,
@@ -316,6 +322,8 @@ export interface TuiLearnSource {
     missionId: string,
     chapterId: string,
     action: import('./model.ts').TuiLearnChapterAction,
+    /** Verify params (confirmed / path / change / testCommand argv / url); other verbs send {}. */
+    params?: Record<string, unknown>,
   ): Promise<
     | { ok: true; chapterId: string; snapshot?: import('./model.ts').TuiLearnMissionSnapshot; verify?: import('./model.ts').TuiLearnChapterVerify }
     | { ok: false; message: string }
@@ -1106,6 +1114,46 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     );
   };
 
+  // learn-verify-inputs: send one chapter verb (verify carries the learner's params; others send {}).
+  const sendLearnChapterVerb = (current: TuiModelState, verb: import('./model.ts').TuiLearnChapterAction, params?: Record<string, unknown>): void => {
+    const learn = props.learn;
+    const projectId = current.projectId ?? selectedTask(current)?.projectId;
+    const reading = current.learnMissionReading;
+    const chapter = learnMissionChapterSelection(current);
+    if (!learn || !projectId || reading?.kind !== 'enrolled' || chapter === null) return;
+    const missionId = reading.snapshot.enrolment.missionId;
+    setState((s) => setLearnMissionFailure(cancelLearnMissionInput(s), null));
+    void learn.chapterAction(projectId, missionId, chapter.chapterId, verb, params).then(
+      (result) => {
+        if (!result.ok) {
+          setState((s) => setLearnMissionFailure(s, result.message));
+          return;
+        }
+        if (result.verify) setState((s) => setLearnMissionVerify(s, result.verify as import('./model.ts').TuiLearnChapterVerify));
+        if (result.snapshot) {
+          setState((s) => setLearnMissionReading(s, { kind: 'enrolled', snapshot: result.snapshot as import('./model.ts').TuiLearnMissionSnapshot }));
+        } else {
+          void learn.getProgress(projectId, missionId).then(
+            (next) => setState((s) => setLearnMissionReading(s, next)),
+            () => { /* keep the last reading; the verb already landed */ },
+          );
+        }
+      },
+      () => setState((s) => setLearnMissionFailure(s, `${verb} refused — request failed`)),
+    );
+  };
+  // Enter on a chapter: the first offered verb; a verify whose checks need input opens it first.
+  const chooseLearnChapter = (current: TuiModelState): void => {
+    const chapter = learnMissionChapterSelection(current);
+    const verb = chapter ? chapterActionsFor(chapter.state)[0] : undefined;
+    if (!chapter || !verb) return;
+    if (verb === 'verify' && learnVerifyInputFor(chapter.chapterId) !== null) {
+      setState((s) => openLearnMissionInput(s, chapter.chapterId));
+      return;
+    }
+    sendLearnChapterVerb(current, verb);
+  };
+
   useInput((input, key) => {
     const current = stateRef.current;
     // Idea & Spec chat overlay owns the keyboard while open.
@@ -1210,6 +1258,29 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     // a successful verb the reading reloads (the web precedent).
     // learning-path-catalogue: Tab toggles to the learning-path list;
     // Enter there sets the goal-only record (never progress or packs).
+    if (current.learnMissionOpen && current.learnMissionInput !== null) {
+      // learn-verify-inputs: the pending verify input owns the keyboard.
+      const pending = current.learnMissionInput;
+      if (key.escape === true) {
+        setState((s) => cancelLearnMissionInput(s));
+      } else if (pending.kind === 'confirm') {
+        // The learner's explicit "y" is the confirmation; nothing else sends it.
+        if (input === 'y' || input === 'Y') sendLearnChapterVerb(current, 'verify', { confirmed: true });
+      } else if (key.return === true) {
+        const params = learnMissionInputParams(pending);
+        if (params !== null) sendLearnChapterVerb(current, 'verify', params);
+      } else if (key.backspace === true || key.delete === true) {
+        setState((s) => setLearnMissionInputValue(s, [...pending.value].slice(0, -1).join('')));
+      } else if (key.ctrl !== true && key.meta !== true && key.upArrow !== true && key.downArrow !== true && key.tab !== true && input !== '') {
+        setState((s) => setLearnMissionInputValue(s, (s.learnMissionInput?.value ?? '') + input));
+      }
+      return;
+    }
+    if (current.learnMissionOpen && (input === 'b' || input === 'c' || input === 'o') && current.learnMissionFocus === 'chapters') {
+      const verb = learnMissionVerbForKey(current, input);
+      if (verb !== null) sendLearnChapterVerb(current, verb);
+      return;
+    }
     if (current.learnMissionOpen) {
       if (key.escape === true) {
         setState((s) => cancelLearnMission(s));
@@ -1258,28 +1329,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             () => setState((s) => setLearnMissionFailure(s, 'enrol refused — request failed')),
           );
         } else if (reading?.kind === 'enrolled') {
-          const chapter = learnMissionChapterSelection(current);
-          const verb = chapter ? chapterActionsFor(chapter.state)[0] : undefined;
-          if (chapter && verb) {
-            void learn.chapterAction(projectId, reading.snapshot.enrolment.missionId, chapter.chapterId, verb).then(
-              (result) => {
-                if (!result.ok) {
-                  setState((s) => setLearnMissionFailure(s, result.message));
-                  return;
-                }
-                if (result.verify) setState((s) => setLearnMissionVerify(s, result.verify as import('./model.ts').TuiLearnChapterVerify));
-                if (result.snapshot) {
-                  setState((s) => setLearnMissionReading(s, { kind: 'enrolled', snapshot: result.snapshot as import('./model.ts').TuiLearnMissionSnapshot }));
-                } else {
-                  void learn.getProgress(projectId, reading.snapshot.enrolment.missionId).then(
-                    (next) => setState((s) => setLearnMissionReading(s, next)),
-                    () => { /* keep the last reading; the verb already landed */ },
-                  );
-                }
-              },
-              () => setState((s) => setLearnMissionFailure(s, `${verb} refused — request failed`)),
-            );
-          }
+          chooseLearnChapter(current);
         }
       }
       return;
@@ -2002,26 +2052,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             () => setState((s) => setLearnMissionFailure(s, 'enrol refused — request failed')),
           );
         } else if (reading?.kind === 'enrolled') {
-          const chapter = learnMissionChapterSelection(current);
-          const verb = chapter ? chapterActionsFor(chapter.state)[0] : undefined;
-          if (chapter && verb) {
-            void learn.chapterAction(projectId, reading.snapshot.enrolment.missionId, chapter.chapterId, verb).then(
-              (result) => {
-                if (!result.ok) {
-                  setState((s) => setLearnMissionFailure(s, result.message));
-                  return;
-                }
-                if (result.verify) setState((s) => setLearnMissionVerify(s, result.verify as import('./model.ts').TuiLearnChapterVerify));
-                if (result.snapshot) setState((s) => setLearnMissionReading(s, { kind: 'enrolled', snapshot: result.snapshot as import('./model.ts').TuiLearnMissionSnapshot }));
-                else void learn.getProgress(projectId, reading.snapshot.enrolment.missionId).then(
-                  (next) => setState((s) => setLearnMissionReading(s, next)),
-                  () => { /* keep the last reading */ },
-                );
-              },
-              () => setState((s) => setLearnMissionFailure(s, `${verb} refused — request failed`)),
-            );
-          }
+          chooseLearnChapter(current);
         }
+        break;
+      }
+      case 'learn-mission-verb': {
+        const verb = learnMissionVerbForKey(current, action.key);
+        if (verb !== null) sendLearnChapterVerb(current, verb);
         break;
       }
       case 'learn-mission-cancel':

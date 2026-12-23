@@ -558,6 +558,9 @@ test('learning-paths 5.2: learnSourceFrom binds the three reads to the loopback 
   const acted = await source.chapterAction('p1', TUI_MISSION_ID, 'research', 'start');
   assert.equal(acted.ok, true);
   if (acted.ok) assert.equal(acted.chapterId, 'research');
+  assert.deepEqual(client.calls.at(-1)?.body, {});
+  await source.chapterAction('p1', TUI_MISSION_ID, 'product-planning', 'verify', { path: 'docs/plan.md' });
+  assert.deepEqual(client.calls.at(-1)?.body, { path: 'docs/plan.md' });
 });
 
 test('learning-paths 5.2: --mission one-shot prints plain lines (non-TTY) and exits 0', async () => {

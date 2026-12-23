@@ -37,6 +37,14 @@ import {
   setLearnMissionVerify,
   setPaletteText,
   tuiActionForKey,
+  learnMissionVerbForKey,
+  learnChapterKeyHint,
+  learnVerifyInputFor,
+  openLearnMissionInput,
+  setLearnMissionInputValue,
+  cancelLearnMissionInput,
+  learnMissionInputParams,
+  splitTestCommand,
   type TuiLearnMissionReading,
 } from './model.ts';
 
@@ -125,7 +133,7 @@ test('enrolled overlay renders real progress states at wide width', () => {
   assert.match(text, /mission apartment-maintenance-001 v1\.2\.0 · 2\/7 verified\/completed · path local/);
   assert.match(text, /▸ Product planning — In progress · checks: file-exists/);
   assert.match(text, /detail: file-exists: plan\.md missing/);
-  assert.match(text, /Enter verify · verify \/ block \(server re-checks every transition\)/);
+  assert.match(text, /Enter verify · b block — the server re-checks every step/);
   assert.match(text, /Problem discovery — Completed/);
   assert.match(text, /R&D — Verified/);
   assert.match(text, /Specification — Needs revision/);
@@ -429,4 +437,55 @@ test('debug/failure lab TUI surface: seeded/simulated labels, reset + recovery s
   ).join('\n');
   assert.match(evil, /<script>alert\(1\)<\/script>/, 'record text is data, never parsed');
   assert.doesNotMatch(evil, /\x1b\[/);
+});
+
+// learn-verify-inputs: verify sends the learner's params; b/c/o send the other verbs.
+test('learn-verify-inputs: b/c/o map to a verb only when the highlighted chapter offers it', () => {
+  const state = openState(ENROLLED); // highlight on product-planning (in-progress)
+  assert.equal(learnMissionVerbForKey(state, 'b'), 'block');
+  assert.equal(learnMissionVerbForKey(state, 'c'), null, 'complete not offered while in progress');
+  assert.equal(learnMissionVerbForKey(state, 'o'), null);
+  const verified = { ...state, learnMissionIndex: 1 }; // research (verified)
+  assert.equal(learnMissionVerbForKey(verified, 'c'), 'complete');
+  assert.equal(learnMissionVerbForKey(verified, 'o'), 'reopen');
+  assert.equal(learnMissionVerbForKey(verified, 'b'), null);
+  assert.deepEqual(tuiActionForKey('b', {}, 'events', false, { learnMissionOpen: true }), { type: 'learn-mission-verb', key: 'b' });
+  assert.equal(learnChapterKeyHint(['verify', 'block']), 'Enter verify · b block');
+  assert.equal(learnChapterKeyHint(['complete', 'reopen']), 'Enter complete · o reopen');
+  assert.equal(learnChapterKeyHint(['start']), 'Enter start');
+});
+
+test('learn-verify-inputs: learner-confirms needs a confirm step that sends confirmed:true', () => {
+  assert.deepEqual(learnVerifyInputFor('problem-discovery')?.kind, 'confirm');
+  assert.equal(learnVerifyInputFor('git-and-implementation'), null, 'git-has-commit needs no input');
+  const state = openLearnMissionInput({ ...openState(ENROLLED), learnMissionIndex: 0 }, 'problem-discovery');
+  assert.ok(state.learnMissionInput);
+  assert.deepEqual(learnMissionInputParams(state.learnMissionInput), { confirmed: true });
+  assert.match(frame(state, 160), /Confirm you finished Problem discovery\? y \/ Esc/);
+  assert.equal(cancelLearnMissionInput(state).learnMissionInput, null);
+});
+
+test('learn-verify-inputs: text input sends path; testCommand is argv; empty sends nothing', () => {
+  let state = openLearnMissionInput(openState(ENROLLED), 'product-planning');
+  assert.equal(state.learnMissionInput?.param, 'path');
+  assert.equal(learnMissionInputParams(state.learnMissionInput!), null, 'empty value sends nothing');
+  state = setLearnMissionInputValue(state, ' docs/plan.md ');
+  assert.deepEqual(learnMissionInputParams(state.learnMissionInput!), { path: 'docs/plan.md' });
+  const text = frame(state, 160);
+  assert.match(text, /File to check \(path inside the project\): {2}docs\/plan\.md/);
+  assert.match(text, /Enter verify · Esc cancel/);
+  let tests = openLearnMissionInput(openState(ENROLLED), 'test-and-secure');
+  tests = setLearnMissionInputValue(tests, 'npm  test -- --grep "a b"');
+  assert.deepEqual(learnMissionInputParams(tests.learnMissionInput!), { testCommand: ['npm', 'test', '--', '--grep', '"a', 'b"'] });
+  assert.deepEqual(splitTestCommand('  '), []);
+  assert.equal(learnVerifyInputFor('specification')?.param, 'change');
+});
+
+test('learn-verify-inputs: workspace Learn frame footer lists the real keys', () => {
+  const state = { ...openState(ENROLLED), learnOnly: true };
+  const text = frame(state, 160);
+  assert.match(text, / b block /);
+  assert.doesNotMatch(text, / c complete /, 'complete not offered while in progress');
+  const input = openLearnMissionInput({ ...state, learnMissionIndex: 0 }, 'problem-discovery');
+  assert.match(frame(input, 160), / y confirm {2}Esc cancel/);
 });

@@ -692,3 +692,51 @@ test('mission view without a playground renders no playground surface; malicious
   assert.doesNotMatch(evil, /<script>alert/);
   assert.match(evil, /&lt;script&gt;/);
 });
+
+// --- learn-verify-inputs: verify sends the learner's params ----------
+
+test('learn-verify-inputs: checks map to inputs; git-has-commit needs none; testCommand is argv', async () => {
+  const mod = await import('../src/learn-mission.ts');
+  assert.deepEqual(mod.verifyInputFields(['learner-confirms']).map((f) => f.param), ['confirmed']);
+  assert.deepEqual(mod.verifyInputFields(['file-exists']).map((f) => f.label), ['File to check (path inside the project)']);
+  assert.deepEqual(mod.verifyInputFields(['git-has-commit']), []);
+  const tests = mod.verifyInputFields(['tests-pass']);
+  assert.deepEqual(mod.verifyRequestBody(tests, { testCommand: ' npm  test -- --x ' }), { testCommand: ['npm', 'test', '--', '--x'] });
+  assert.equal(mod.verifyRequestBody(tests, { testCommand: '   ' }), null, 'empty command sends nothing');
+  assert.equal(mod.verifyRequestBody(mod.verifyInputFields(['learner-confirms']), {}), null, 'unchecked box sends nothing');
+  assert.deepEqual(mod.verifyRequestBody(mod.verifyInputFields(['learner-confirms']), { confirmed: true }), { confirmed: true });
+  assert.deepEqual(mod.verifyRequestBody(mod.verifyInputFields(['url-responds']), { url: 'http://127.0.0.1:3000' }), { url: 'http://127.0.0.1:3000' });
+});
+
+function findForm(node: unknown): { props: Record<string, unknown> } | null {
+  if (node === null || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const n of node) { const hit = findForm(n); if (hit) return hit; }
+    return null;
+  }
+  const el = node as { type?: unknown; props?: Record<string, unknown> };
+  if (el.type === 'form' && el.props) return el as { props: Record<string, unknown> };
+  return el.props ? findForm(el.props.children) : null;
+}
+
+test('learn-verify-inputs: the inline form appears for learner-confirms and file-exists and submits the params', { skip: available ? false : SKIP_MSG }, async () => {
+  const mod = await import('../src/learn-view.ts');
+  const base = { mission: FLAGSHIP_MISSION, snapshot: SNAPSHOT, loading: false, canWrite: true, onChapterAction: () => undefined };
+  const confirm = await renderView('MissionView', { ...base, verifyDraft: { chapterId: 'problem-discovery', values: {} } });
+  assert.match(confirm, /type="checkbox"/);
+  assert.match(confirm, /I have finished this chapter/);
+  assert.match(confirm, /aria-label="Verify inputs for Problem discovery"/);
+  assert.match(confirm, /<button type="submit"[^>]*disabled=""[^>]*>Verify<\/button>/, 'Verify waits for the box');
+  assert.match(confirm, />Cancel</);
+  const path = await renderView('MissionView', { ...base, verifyDraft: { chapterId: 'product-planning', values: { path: 'plan.md' } } });
+  assert.match(path, /<label for="lm-verify-product-planning-path"[^>]*>File to check \(path inside the project\)/);
+  assert.match(path, /value="plan\.md"/);
+  const tests = await renderView('MissionView', { ...base, verifyDraft: { chapterId: 'test-and-secure', values: { testCommand: 'npm test' } } });
+  assert.match(tests, /never through a shell: \[&quot;npm&quot;,&quot;test&quot;\]/);
+  const sent: Array<[string, Record<string, unknown>]> = [];
+  const tree = mod.MissionView({ ...base, verifyDraft: { chapterId: 'product-planning', values: { path: ' plan.md ' } }, onVerifySubmit: (id, body) => sent.push([id, body]) });
+  const form = findForm(tree);
+  assert.ok(form, 'form rendered');
+  (form.props.onSubmit as (e: { preventDefault: () => void }) => void)({ preventDefault: () => undefined });
+  assert.deepEqual(sent, [['product-planning', { path: 'plan.md' }]]);
+});

@@ -123,6 +123,58 @@ export function chapterActions(state: string): MissionChapterAction[] {
   return [...(CHAPTER_ACTIONS[state] ?? [])];
 }
 
+/** One learner input the verify route reads from the POST body (missions-api.ts checkParams). */
+export interface VerifyInputField {
+  param: 'confirmed' | 'path' | 'change' | 'testCommand' | 'url';
+  label: string;
+  kind: 'checkbox' | 'text';
+}
+
+const VERIFY_INPUT_FIELDS: Record<string, VerifyInputField> = {
+  'learner-confirms': { param: 'confirmed', label: 'I have finished this chapter', kind: 'checkbox' },
+  'file-exists': { param: 'path', label: 'File to check (path inside the project)', kind: 'text' },
+  'openspec-valid': { param: 'change', label: 'OpenSpec change name', kind: 'text' },
+  'tests-pass': { param: 'testCommand', label: 'Test command', kind: 'text' },
+  'url-responds': { param: 'url', label: 'URL', kind: 'text' },
+};
+
+/** The fields a chapter's checks need before verify; empty = verify at once (git-has-commit). */
+export function verifyInputFields(checks: readonly string[]): VerifyInputField[] {
+  return checks.flatMap((c) => (VERIFY_INPUT_FIELDS[c] !== undefined ? [VERIFY_INPUT_FIELDS[c]] : []));
+}
+
+/** Open verify form for one chapter: values keyed by param. */
+export interface VerifyDraft {
+  chapterId: string;
+  values: Partial<Record<VerifyInputField['param'], string | boolean>>;
+}
+
+/** Split a test command into argv on whitespace — never run through a shell. */
+export function splitTestCommand(text: string): string[] {
+  return text.trim().split(/\s+/).filter((a) => a !== '');
+}
+
+/** The verify body, or null while a field is still empty / unchecked. */
+export function verifyRequestBody(fields: readonly VerifyInputField[], values: VerifyDraft['values']): Record<string, unknown> | null {
+  const body: Record<string, unknown> = {};
+  for (const f of fields) {
+    const v = values[f.param];
+    if (f.kind === 'checkbox') {
+      if (v !== true) return null;
+      body[f.param] = true;
+    } else if (f.param === 'testCommand') {
+      const argv = splitTestCommand(typeof v === 'string' ? v : '');
+      if (argv.length === 0) return null;
+      body[f.param] = argv;
+    } else {
+      const s = typeof v === 'string' ? v.trim() : '';
+      if (s === '') return null;
+      body[f.param] = s;
+    }
+  }
+  return body;
+}
+
 export const CHAPTER_ACTION_LABELS: Record<MissionChapterAction, string> = {
   start: 'Start',
   verify: 'Verify checks',

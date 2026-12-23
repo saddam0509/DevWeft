@@ -40,6 +40,8 @@ export const SEA_WEB_DIST_REL = 'packages/web/dist';
 export const SEA_NOTICES_REL = 'THIRD-PARTY-NOTICES.md';
 /** Stable SEA asset key for the embedded notices file. */
 export const SEA_NOTICES_ASSET_KEY = 'THIRD-PARTY-NOTICES.md';
+/** Bundled learning packs, embedded under `packs/<packId>/…` (learn-mission-picker). */
+export const SEA_PACKS_REL = 'packages/devweft/packs';
 /** Stable SEA asset key for the embedded build-time commit stamp. */
 export const SEA_COMMIT_ASSET_KEY = 'devweft.commit.json';
 
@@ -138,6 +140,13 @@ export function noticesAssetFor(root: string): Record<string, string> {
   const noticesPath = join(root, SEA_NOTICES_REL);
   if (!existsSync(noticesPath)) return {};
   return { [SEA_NOTICES_ASSET_KEY]: noticesPath };
+}
+
+/** The bundled learning packs as SEA assets keyed `packs/<packId>/…`. */
+export function packAssetsFor(root: string): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(collectWebDistAssets(join(root, SEA_PACKS_REL))).map(([key, path]) => [`packs/${key}`, path]),
+  );
 }
 
 /** Short HEAD commit of the checkout at `root` (worktrees and packed refs
@@ -244,6 +253,10 @@ export function buildSea(
   if (Object.keys(noticesAsset).length === 0) {
     return { status: 2, output: `sea: ${SEA_NOTICES_REL} not found at the build root; no artefact written\n` };
   }
+  const packAssets = packAssetsFor(root);
+  if (Object.keys(packAssets).length === 0) {
+    return { status: 2, output: `sea: no bundled learning packs under ${SEA_PACKS_REL}; no artefact written\n` };
+  }
   // Step 0 (sea-embed-web-ui-assets): the transparent web build. Runs
   // before any artefact is written; a failure exits non-zero here and
   // names the web-build output — never a partial or asset-less binary.
@@ -259,7 +272,7 @@ export function buildSea(
   if (Object.keys(webAssets).length === 0) {
     return { status: 2, output: `sea: ${SEA_WEB_DIST_REL} contains no files to embed; no artefact written\n` };
   }
-  const assets: Record<string, string> = { ...webAssets, ...noticesAsset };
+  const assets: Record<string, string> = { ...webAssets, ...noticesAsset, ...packAssets };
   mkdirSync(outDir, { recursive: true });
   // The stamp lives in the build output, so the checkout stays clean.
   const commit = readShortCommit(root);

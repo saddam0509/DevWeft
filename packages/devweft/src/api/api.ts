@@ -957,6 +957,7 @@ const ROUTES: readonly Route[] = [
   // module holds no mission semantics; project authorisation lives in the
   // seam (fail-closed 404 for unregistered projects). Literal segments
   // (`progress`, `enrol`, chapter actions) keep the param routes exact.
+  { method: 'GET', segments: ['v1', 'learning', 'missions'], scope: 'read', kind: 'mission-progress' },
   { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'progress'], scope: 'read', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'enrol'], scope: 'local', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'start'], scope: 'local', kind: 'mission-progress' },
@@ -4119,10 +4120,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
               return;
             }
-            const projectId = decodeURIComponent(params.projectId as string);
-            const missionId = decodeURIComponent(params.missionId as string);
+            const projectId = decodeURIComponent(params.projectId ?? '');
+            const missionId = decodeURIComponent(params.missionId ?? '');
             const actionSegment = segments[segments.length - 1] as string;
-            const action = actionSegment === 'progress' ? 'read' : actionSegment === 'notes' && method !== 'GET' ? 'add-note' : actionSegment;
+            const action = actionSegment === 'missions' ? 'list' : actionSegment === 'progress' ? 'read' : actionSegment === 'notes' && method !== 'GET' ? 'add-note' : actionSegment;
             let body: unknown = null;
             if (method !== 'GET') {
               const raw = await readBody(req);

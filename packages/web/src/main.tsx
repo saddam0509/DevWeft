@@ -120,6 +120,7 @@ import {
   enrolMission,
   getMissionProgress,
   getMissionContent,
+  getInstalledMissions,
   getMissionNotes,
   addMissionNote,
   createMissionChat,
@@ -987,16 +988,17 @@ function DesignCompanionsContainer() {
  * mission-progress seam plus the enrol / chapter / reset mutations.
  * Reads are re-fetched after every accepted mutation (the snapshot is
  * the only progress truth); refusals show verbatim. The mission view
- * is local state within the Learn area (no new section): LearnView
- * opens it, Back returns. Session local scope gates the buttons;
+ * is kept in the URL (`#/learn/<missionId>`, so reload and back/forward
+ * keep it): LearnView opens it, Back returns. Session local scope gates the buttons;
  * the server still authorises every POST.
  */
-function LearnContainer({ projectId }: { projectId: string }) {
+function LearnContainer({ projectId, mission, urlOpen }: { projectId: string; mission: MissionCatalogueEntry; urlOpen: boolean }) {
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
-  // learning-path-packs: the flagship, or a bundled pack mission picked in Learning paths.
-  const [mission, setMission] = useState<MissionCatalogueEntry>(FLAGSHIP_MISSION);
+  const open = urlOpen && outcome?.kind === 'enrolled';
+  const go = useCallback((missionId?: string) => {
+    window.location.hash = formatRoute({ section: 'learn', projectId, ...(missionId !== undefined ? { missionId } : {}) });
+  }, [projectId]);
   const [verifyResult, setVerifyResult] = useState<MissionVerifyOutcomeView | null>(null);
   const [verifyDraft, setVerifyDraft] = useState<VerifyDraft | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
@@ -1010,20 +1012,20 @@ function LearnContainer({ projectId }: { projectId: string }) {
     setNotes([]);
     if (!open || projectId === '') return;
     let cancelled = false;
-    void getMissionContent(projectId, FLAGSHIP_MISSION.id).then((r) => {
+    void getMissionContent(projectId, mission.id).then((r) => {
       if (cancelled) return;
       if (r.ok) setContent(r.value); else setActionFailure(`Lesson text unavailable: ${r.failure.message}`);
     });
-    void getMissionNotes(projectId, FLAGSHIP_MISSION.id).then((r) => { if (!cancelled && r.ok) setNotes(r.value); });
+    void getMissionNotes(projectId, mission.id).then((r) => { if (!cancelled && r.ok) setNotes(r.value); });
     return () => { cancelled = true; };
-  }, [projectId, open]);
+  }, [projectId, open, mission]);
 
   const addNote = useCallback(async (text: string) => {
     setActionFailure(null);
-    const result = await addMissionNote(projectId, FLAGSHIP_MISSION.id, text);
+    const result = await addMissionNote(projectId, mission.id, text);
     if (!result.ok) setActionFailure(result.serverMessage ?? result.failure.message);
     else setNotes(result.value);
-  }, [projectId]);
+  }, [projectId, mission]);
 
   // Interview / mentor: the server seeds a chat on the person's chat route, then Chat & spec opens it.
   const startChat = useCallback(async (kind: MissionChatKind, id: string) => {
@@ -1032,7 +1034,7 @@ function LearnContainer({ projectId }: { projectId: string }) {
     const [p, a, d] = await Promise.all([listProviders(), listAgents(), getDiscovery()]);
     const route = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : [])
       .find((r) => r.costClass === 'free' && r.models.length > 0);
-    const result = await createMissionChat(projectId, FLAGSHIP_MISSION.id, kind, id, route ? {
+    const result = await createMissionChat(projectId, mission.id, kind, id, route ? {
       adapter: route.adapter, model: route.models[0], baseUrl: route.baseUrl, command: route.command, costClass: route.costClass, policy: 'free-only',
     } : undefined);
     if (!result.ok) {
@@ -1040,20 +1042,17 @@ function LearnContainer({ projectId }: { projectId: string }) {
       return;
     }
     window.location.hash = formatRoute({ section: 'idea', projectId, sessionId: result.value.sessionId });
-  }, [projectId]);
+  }, [projectId, mission]);
 
   const reload = useCallback(async () => {
     if (projectId === '') {
       setOutcome(null);
       setLoading(false);
-      setOpen(false);
       return;
     }
     setLoading(true);
     const result = await getMissionProgress(projectId, mission.id);
-    const next = classifyMissionOutcome(result, 'no enrolment');
-    setOutcome(next);
-    if (next.kind !== 'enrolled') setOpen(false);
+    setOutcome(classifyMissionOutcome(result, 'no enrolment'));
     setLoading(false);
   }, [projectId, mission]);
 
@@ -1067,8 +1066,8 @@ function LearnContainer({ projectId }: { projectId: string }) {
       return;
     }
     setOutcome({ kind: 'enrolled', snapshot: result.value });
-    setOpen(true);
-  }, [projectId, mission]);
+    go(mission.id);
+  }, [projectId, mission, go]);
 
   const chapterAction = useCallback(async (chapterId: string, action: MissionChapterAction, body?: Record<string, unknown>) => {
     setActionFailure(null);
@@ -1099,7 +1098,6 @@ function LearnContainer({ projectId }: { projectId: string }) {
       setActionFailure(result.serverMessage ?? result.failure.message);
       return;
     }
-    setOpen(false);
     await reload();
   }, [projectId, mission, reload]);
 
@@ -1123,7 +1121,7 @@ function LearnContainer({ projectId }: { projectId: string }) {
         onInterview={(id) => void startChat('interview', id)}
         onMentor={(id) => void startChat('mentor', id)}
         onReset={() => void reset()}
-        onBack={() => setOpen(false)}
+        onBack={() => go()}
         onRetry={() => void reload()}
       />
     );
@@ -1138,24 +1136,48 @@ function LearnContainer({ projectId }: { projectId: string }) {
         canWrite={canWrite}
         projectId={projectId}
         onEnrol={(p) => void enrol(p)}
-        onOpenMission={() => setOpen(true)}
+        onOpenMission={() => go(mission.id)}
         onRetry={() => void reload()}
       />
       {mission.id !== FLAGSHIP_MISSION.id && (
-        <button type="button" className="btn" onClick={() => setMission(FLAGSHIP_MISSION)}>Back to {FLAGSHIP_MISSION.title}</button>
+        <button type="button" className="btn" onClick={() => go()}>Back to {FLAGSHIP_MISSION.title}</button>
       )}
       <LearningPathsPanel
         onOpenMission={(next) => {
-          setVerifyResult(null);
-          setActionFailure(null);
-          setVerifyDraft(null);
-          setMission(next);
+          go(next.id);
           window.scrollTo({ top: 0 });
         }}
       />
       <PackStoragePanel />
     </>
   );
+}
+
+/** Resolve the mission named in the URL; a remount per mission drops the previous one's state. */
+function LearnRoute({ projectId, missionId }: { projectId: string; missionId?: string | undefined }) {
+  const wanted = missionId ?? FLAGSHIP_MISSION.id;
+  const [installed, setInstalled] = useState<{ wanted: string; missions: MissionCatalogueEntry[]; failure: string | null } | null>(null);
+  useEffect(() => {
+    if (wanted === FLAGSHIP_MISSION.id) return;
+    let cancelled = false;
+    void getInstalledMissions().then((r) => {
+      if (!cancelled) setInstalled(r.ok ? { wanted, missions: r.value, failure: null } : { wanted, missions: [], failure: r.failure.message });
+    });
+    return () => { cancelled = true; };
+  }, [wanted]);
+  // A list fetched for another mission may predate an install: wait for this one's.
+  const list = installed?.wanted === wanted ? installed : null;
+  const mission = wanted === FLAGSHIP_MISSION.id ? FLAGSHIP_MISSION : list?.missions.find((m) => m.id === wanted);
+  if (mission === undefined) {
+    if (list === null) return <p role="status">Loading mission…</p>;
+    return (
+      <>
+        <p role="alert">{list.failure ?? `Mission “${wanted}” is not installed.`}</p>
+        <a className="btn" href={formatRoute({ section: 'learn', projectId })}>Back to Learn</a>
+      </>
+    );
+  }
+  return <LearnContainer key={`${projectId}/${mission.id}`} projectId={projectId} mission={mission} urlOpen={missionId !== undefined} />;
 }
 
 /**
@@ -3023,7 +3045,7 @@ function App() {
     if (section === 'local') return <LocalModelsView />;
     if (section === 'integrations') return <DesignCompanionsContainer />;
     if (section === 'knowledge') return <KnowledgeSearchContainer projectId={projectId} />;
-    if (section === 'learn') return <LearnContainer projectId={projectId} />;
+    if (section === 'learn') return <LearnRoute projectId={projectId} missionId={route.missionId} />;
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
     if (section === 'models') return <ModelsContainer onNotice={stableNotice} />;
     if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;

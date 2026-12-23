@@ -9,9 +9,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { Platform } from '../platform/index.ts';
+import { openStore } from '../store/index.ts';
 
 const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
@@ -93,18 +95,26 @@ function reopenSteps(): PtyStep[] {
     { name: 'tab-to-paths', send: '\t', wait_for: 'learning-path focus' },
     // learning-path-packs: i installs the highlighted path from the bundled folder.
     { name: 'install-path', send: 'i', wait_for: `${ART} data-and-sql ${DASH} Data and SQL [installed]` },
+    // learn-mission-picker: g lists every installed mission; the second one opens with its own chapters.
+    { name: 'open-picker', send: 'g', wait_for: 'mission picker', expect_contains: ['A Better Place to Live (apartment-maintenance-001) * open', 'Bike Share Records (data-sql-001)', 'Web application foundations — bundled, not installed'] },
+    { name: 'to-second-mission', send: '\u001b[B', wait_for: `${ART} Bike Share Records (data-sql-001)` },
+    { name: 'choose-mission', send: '\r', wait_for: 'Enter enrols in this mission' },
+    { name: 'enrol', send: '\r', wait_for: `Design the tables ${DASH} Not started`, expect_contains: ['mission data-sql-001 v1.0.0'] },
+    { name: 'start', send: 's', wait_for: `Design the tables ${DASH} In progress`, expect_contains: ['v verify'] },
+    { name: 'read-lesson', send: 'r', wait_for: 'Goal:' },
+    { name: 'close-lesson', send: '\u001b', wait_for: 'g missions' },
     { name: 'escape-close', send: '\u001b', wait_for: 'Enter a command, or focus a session' },
     { name: 'quit', send: 'q' },
   ];
 }
 
-function runPty(home: string, steps: PtyStep[], label: string): PtySummary {
+function runPty(home: string, steps: PtyStep[], label: string, extra: string[] = []): PtySummary {
   const stepsPath = join(home, `${label}-steps.json`);
   const outPath = join(home, `${label}-summary.json`);
   writeFileSync(stepsPath, JSON.stringify(steps));
   const run = spawnSync(
     'python3',
-    [PTY_HELPER, '--rows', '70', '--cols', '160', '--steps', stepsPath, '--out', outPath, '--', process.execPath, MAIN, 'tui', '--classic'],
+    [PTY_HELPER, '--rows', '70', '--cols', '160', '--steps', stepsPath, '--out', outPath, '--', process.execPath, MAIN, 'tui', '--classic', ...extra],
     {
       cwd: REPO_ROOT,
       timeout: 60_000,
@@ -151,6 +161,15 @@ async function waitForPort(livePath: string, child: ChildProcess, getOut: () => 
 
 test('real PTY: TUI Learn overlay sets a goal with Tab/arrows/Enter and the goal persists', { skip, timeout: 120_000 }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'devweft-tui-learn-pty-'));
+  const roots = Platform.paths({ home });
+  Platform.ensureRoots(roots);
+  mkdirSync(join(home, 'repo'), { recursive: true });
+  const store = openStore(join(roots.data, 'devweft.db'));
+  try {
+    store.addProject({ id: 'proj-1', repositoryPath: join(home, 'repo'), targetBranch: 'main' });
+  } finally {
+    store.close();
+  }
   const child = spawn(process.execPath, [MAIN, 'serve'], {
     cwd: REPO_ROOT,
     env: { ...process.env, DEVWEFT_HOME: home },
@@ -175,7 +194,7 @@ test('real PTY: TUI Learn overlay sets a goal with Tab/arrows/Enter and the goal
     assert.deepEqual(await goalRes.json(), { goal: { pathId: 'data-and-sql' } });
 
     // A fresh TUI process opens Learn and shows the server-persisted `*` marker.
-    runPty(home, reopenSteps(), 'reopen');
+    runPty(home, reopenSteps(), 'reopen', ['--project', 'proj-1']);
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>((resolvePromise) => {

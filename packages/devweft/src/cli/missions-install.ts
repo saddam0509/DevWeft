@@ -9,7 +9,9 @@
 // error reports through `onRefused` and writes nothing, so the serve
 // seam degrades to its empty-map 404 (logged) instead of serving a
 // half-written or locally-redirected pack (design D1 symlink refusal).
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { getAsset, getAssetKeys, isSea } from 'node:sea';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApartmentFixturePack } from '../learning/index.ts';
@@ -110,9 +112,36 @@ export function ensureBundledMissionPacks(
   );
 }
 
+/** SEA asset key prefix of the embedded bundled packs (written by scripts/sea.ts). */
+export const SEA_PACKS_PREFIX = 'packs/';
+
+/** Injectable probes for tests; defaults are the real `node:sea` calls. */
+export interface SeaPackDeps {
+  isSea?: (() => boolean) | undefined;
+  getAssetKeys?: (() => string[]) | undefined;
+  getAsset?: ((key: string) => ArrayBuffer) | undefined;
+}
+
 /** The content packs shipped beside the sources (`packages/devweft/packs`). */
 export function bundledPackDir(packId: string): string {
   return fileURLToPath(new URL(`../../packs/${packId}/`, import.meta.url));
+}
+
+/** A readable folder of one bundled pack: the source folder, or in the single
+ *  binary a temporary extraction of its embedded files (`cleanup` removes it). */
+export function bundledPackSource(packId: string, deps: SeaPackDeps = {}): { dir: string; cleanup?: () => void } {
+  if (!(deps.isSea ?? isSea)()) return { dir: bundledPackDir(packId) };
+  const prefix = `${SEA_PACKS_PREFIX}${packId}/`;
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-pack-'));
+  for (const key of (deps.getAssetKeys ?? getAssetKeys)()) {
+    if (!key.startsWith(prefix)) continue;
+    const parts = key.slice(prefix.length).split('/');
+    if (parts.some((p) => p === '' || p === '..')) continue;
+    const file = join(dir, ...parts);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, new Uint8Array((deps.getAsset ?? getAsset)(key)));
+  }
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 /**
@@ -126,13 +155,19 @@ export function installBundledPacks(
   roots: DataRoots,
   missionsDir: string,
   packIds: readonly string[],
+  sea: SeaPackDeps = {},
 ): Array<{ packId: string; version: string; digest: string; missionId: string; reused: boolean }> {
   return packIds.map((packId) => {
     const pack = CATALOGUE_PACKS.find((p) => p.packId === packId);
     if (pack === undefined) throw new Error(`"${packId}" is not a bundled pack`);
-    const source = bundledPackDir(packId);
-    const plan = planPackInstall(store, roots, source);
-    const result = applyPackInstall(store, roots, plan, { approved: true, tier: 'built-in' });
+    const source = bundledPackSource(packId, sea);
+    let plan, result;
+    try {
+      plan = planPackInstall(store, roots, source.dir);
+      result = applyPackInstall(store, roots, plan, { approved: true, tier: 'built-in' });
+    } finally {
+      source.cleanup?.();
+    }
     let refused: string | null = null;
     // Copy from the verified installed folder, not the bundle.
     installMissionDir(missionsDir, pack.missionId, () => ({ dir: join(result.directory, 'mission') }), (_dir, detail) => {

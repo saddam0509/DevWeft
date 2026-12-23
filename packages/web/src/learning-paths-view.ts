@@ -96,6 +96,12 @@ function asMission(value: unknown): MissionCatalogueEntry | null {
   };
 }
 
+/** `GET /v1/learning/missions`: the installed missions, narrowed like a pack's outline. */
+export function parseInstalledMissions(payload: unknown): MissionCatalogueEntry[] {
+  const raw = (payload as { missions?: unknown } | null)?.missions;
+  return (Array.isArray(raw) ? raw : []).map(asMission).filter((m): m is MissionCatalogueEntry => m !== null);
+}
+
 export function buildLearningPathsView(payload: unknown): LearningPathsView {
   const root = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>;
   const rawPaths = Array.isArray(root.paths) ? root.paths : [];

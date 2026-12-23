@@ -30,7 +30,7 @@ import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep,
 import type { LearningPathCatalogue } from '../learning/index.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
-import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
+import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnCatalogueFrom, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
 import type { TuiMouseEvent } from '../tui/pure.ts';
 
 /**
@@ -623,11 +623,12 @@ export async function runMissionOnce(
     ?? (options.args.find((a, i) => a === '--project' ? options.args[i + 1] : undefined)
       ?? (options.args.find((a) => a.startsWith('--project='))?.slice('--project='.length))
       ?? '');
-  const [reading, paths] = await Promise.all([
+  const [reading, paths, missions] = await Promise.all([
     projectId === ''
       ? Promise.resolve({ kind: 'unavailable' as const, message: 'Select a project first.' })
       : runTuiMissionProgress(client, projectId),
     runTuiLearningPaths(client),
+    runTuiMissions(client),
   ]);
   if (options.json) {
     io.stdout(`${jsonLine({
@@ -642,7 +643,7 @@ export async function runMissionOnce(
     catalogue: paths.catalogue,
     goal: paths.goal,
     ...(paths.message !== undefined ? { message: paths.message } : {}),
-  })) io.stdout(`${sanitize(line)}\n`);
+  }, missions ?? undefined)) io.stdout(`${sanitize(line)}\n`);
   return EXIT_OK;
 }
 
@@ -731,11 +732,18 @@ function ideationRouteFromEnv(): Record<string, unknown> | null {
   };
 }
 
+/** Installed missions over `GET /v1/learning/missions`; null when refused. */
+export async function runTuiMissions(client: TuiApiClient): Promise<import('../tui/pure.ts').TuiLearnCatalogueEntry[] | null> {
+  const res = await client.request<unknown>('GET', '/v1/learning/missions');
+  return res.ok ? learnCatalogueFrom(res.value) : null;
+}
+
 /** The loopback `learn` seam the Ink renderer binds (task 5.2). */
 export function learnSourceFrom(
   client: TuiApiClient,
 ): import('../tui/index.ts').TuiLearnSource {
   return {
+    getMissions: () => runTuiMissions(client),
     getProgress: (projectId, missionId) => runTuiMissionProgress(client, projectId, missionId),
     enrol: (projectId, missionId) => runTuiMissionEnrol(client, projectId, missionId),
     chapterAction: (projectId, missionId, chapterId, action, params) =>

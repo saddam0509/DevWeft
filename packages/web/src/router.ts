@@ -15,6 +15,8 @@ export interface Route {
   /** Task page (`#/p/:project/tasks/:id/:tab`). */
   taskId?: string;
   taskTab?: TaskTab;
+  /** Open Learn mission (`#/learn/:missionId`). */
+  missionId?: string;
   /** Live session id (`#/agents/sessions/:id` or `#/p/:project/chat/:session`). */
   sessionId?: string;
   /** Query string values (`?state=&q=` on tasks, `?kind=` on activity). */
@@ -82,6 +84,7 @@ export function parseRoute(hash: string, fallbackProject = ''): Route {
     if (section === 'idea' && parts[3]) return { section, projectId, sessionId: parts[3], query };
     return { section, projectId, query };
   }
+  if (parts[0] === 'learn' && parts[1]) return { section: 'learn', projectId: fallbackProject, missionId: parts[1], query };
   const area = WORKSPACE[parts[0] ?? ''];
   const section = area?.[parts[1] ?? ''];
   if (section === undefined) return home;
@@ -144,11 +147,12 @@ export function formatRoute(route: Partial<Route> & { section: SectionId }): str
     return `${base}${formatQuery(route.query)}`;
   }
   if (route.section === 'sessions' && route.sessionId) return `#${SECTION_PATH.sessions}/${encodeURIComponent(route.sessionId)}`;
+  if (route.section === 'learn' && route.missionId) return `#${SECTION_PATH.learn}/${encodeURIComponent(route.missionId)}`;
   return `#${SECTION_PATH[route.section] ?? '/'}${formatQuery(route.query)}`;
 }
 
 /** True when two routes render the same page (query ignored). */
 export function samePage(a: Route, b: Route): boolean {
   return a.section === b.section && a.projectId === b.projectId && a.taskId === b.taskId
-    && a.taskTab === b.taskTab && a.sessionId === b.sessionId;
+    && a.taskTab === b.taskTab && a.sessionId === b.sessionId && a.missionId === b.missionId;
 }

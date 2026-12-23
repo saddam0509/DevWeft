@@ -13,6 +13,13 @@ import {
   FLAGSHIP_MISSION,
   TUI_MISSION_CATALOGUE,
   cancelLearnMission,
+  activeLearnMission,
+  chooseLearnMission,
+  learnCatalogueFrom,
+  learnPickerRows,
+  moveLearnPickerSelection,
+  setLearnCatalogue,
+  toggleLearnMissionPicker,
   chapterActionsFor,
   chapterStateLabel,
   classifyMissionReading,
@@ -514,4 +521,38 @@ test('lesson reader: lesson, briefs and glossary tabs, bounded scroll, Esc back'
   assert.match(frame({ ...state, learnOnly: false }, 160), /lesson reader: lesson · \[briefs\]/);
   assert.equal(closeLearnReader(state).learnReader, null);
   assert.deepEqual(tuiActionForKey('r', {}, 'events', false, { learnMissionOpen: true }), { type: 'learn-mission-choose' });
+});
+
+test('picker lists every installed mission; choosing the second shows its chapters and verify input', () => {
+  const catalogue = learnCatalogueFrom({ missions: [
+    { id: 'apartment-maintenance-001', title: 'ignored: the flagship display copy wins', chapters: [] },
+    { id: 'data-sql-001', title: 'Bike Share Records', objectives: ['Model loans'], chapters: [{ id: 'design-the-schema', title: 'Design the tables', checks: ['file-exists'] }] },
+  ] });
+  assert.deepEqual(catalogue.map((m) => m.id), ['apartment-maintenance-001', 'data-sql-001']);
+  assert.deepEqual(learnCatalogueFrom(null).map((m) => m.id), ['apartment-maintenance-001']);
+
+  let state = setLearnCatalogue(openState({ kind: 'not-enrolled' }), catalogue);
+  assert.match(frame(state, 160), /Bike Share Records \(data-sql-001\)/);
+  state = toggleLearnMissionPicker(state);
+  assert.equal(state.learnMissionFocus, 'missions');
+  assert.equal(learnPickerRows(state).length, 2);
+  assert.match(frame(state, 160), /▸ A Better Place to Live \(apartment-maintenance-001\) \* open/);
+  state = moveLearnPickerSelection(state, 5);
+  assert.match(frame(state, 160), /▸ Bike Share Records \(data-sql-001\)/);
+
+  state = chooseLearnMission(state, 'data-sql-001');
+  assert.equal(state.learnMissionFocus, 'chapters');
+  assert.equal(state.learnMissionReading, null, 'the previous mission reading is dropped');
+  assert.equal(activeLearnMission(state).title, 'Bike Share Records');
+  state = setLearnMissionReading(state, { kind: 'enrolled', snapshot: {
+    enrolment: { projectId: 'p', missionId: 'data-sql-001', missionVersion: '1.0.0', completionPath: 'local', decisions: {} },
+    chapters: [{ chapterId: 'design-the-schema', state: 'in-progress', evidence: [], detail: null }],
+    nextChapterId: 'design-the-schema',
+  } });
+  assert.match(frame(state, 160), /▸ Design the tables — In progress · checks: file-exists/);
+  assert.equal(openLearnMissionInput(state, 'design-the-schema').learnMissionInput?.param, 'path');
+  const plain = learnMissionPlainLines(state.learnMissionReading, null, null, catalogue).join('\n');
+  assert.match(plain, /Design the tables — In progress · checks: file-exists/);
+  assert.match(plain, /A Better Place to Live/);
+  assert.doesNotMatch(plain, /Problem discovery — Not started/, 'progress rows belong to the enrolled mission only');
 });

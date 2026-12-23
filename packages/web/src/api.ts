@@ -1,6 +1,8 @@
 // Same-origin client for the consumed /v1 contract (M5-01, ADR-018).
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
+import type { MissionCatalogueEntry } from './learn-mission.ts';
+import { parseInstalledMissions } from './learning-paths-view.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { getJsonShared, type GetResult } from './http-get.ts';
 
@@ -1460,6 +1462,12 @@ export async function getMissionContent(projectId: string, missionId: string): P
   return { ok: true, value: { chapters: Array.isArray(v?.chapters) ? v.chapters : [], briefs: Array.isArray(v?.briefs) ? v.briefs : [], glossary: typeof v?.glossary === 'string' ? v.glossary : null } };
 }
 
+/** Every installed mission (`GET /v1/learning/missions`). */
+export async function getInstalledMissions(): Promise<ApiResult<MissionCatalogueEntry[]>> {
+  const result = await getJson('/v1/learning/missions');
+  return result.ok ? { ok: true, value: parseInstalledMissions(result.value) } : result;
+}
+
 /** The learner's local research notes for one mission. */
 export async function getMissionNotes(projectId: string, missionId: string): Promise<ApiResult<MissionNoteView[]>> {
   const result = await getJson(`${missionBase(projectId, missionId)}/notes`);

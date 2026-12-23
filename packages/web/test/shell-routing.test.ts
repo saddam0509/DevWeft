@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { formatRoute, parseRoute } from '../src/router.ts';
+import { formatRoute, parseRoute, samePage } from '../src/router.ts';
+import { parseInstalledMissions } from '../src/learning-paths-view.ts';
 import { nextConnection, type ConnectionEvent, type ConnectionState } from '../src/connection.ts';
 import { highlightLine, parseDiffFiles } from '../src/diff-files.ts';
 import { SECTION_IDS } from '../src/sections.ts';
@@ -82,4 +83,17 @@ test('highlightLine: # is a comment in shell/Python/YAML files only', () => {
   for (const path of ['index.html', 'src/styles.css', 'README.md']) assert.equal(comment('#search, #list li { margin: 0 }', path), false, path);
   for (const path of ['run.sh', 'a/b.py', 'ci.yml', 'Dockerfile', '.gitignore']) assert.equal(comment('# note', path), true, path);
   assert.equal(comment('// note', 'a.ts'), true);
+});
+
+test('the open Learn mission lives in the URL, so reload and back keep it', () => {
+  const hash = formatRoute({ section: 'learn', projectId: 'demo', missionId: 'data-sql-001' });
+  assert.equal(hash, '#/learn/data-sql-001');
+  assert.deepEqual(parseRoute(hash, 'demo'), { section: 'learn', projectId: 'demo', missionId: 'data-sql-001', query: {} });
+  assert.equal(parseRoute('#/learn', 'demo').missionId, undefined);
+  assert.equal(samePage(parseRoute(hash), parseRoute('#/learn')), false);
+});
+
+test('the installed-mission list narrows to catalogue entries', () => {
+  assert.deepEqual(parseInstalledMissions({ missions: [{ id: 'm', title: 'M', chapters: [{ id: 'c', title: 'C', checks: ['file-exists'] }] }, { id: 1 }] }).map((m) => [m.id, m.chapters]), [['m', [{ id: 'c', title: 'C', checks: ['file-exists'] }]]]);
+  assert.deepEqual(parseInstalledMissions(null), []);
 });

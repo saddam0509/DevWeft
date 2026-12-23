@@ -28,9 +28,21 @@ The Overview SHALL lead with the selected project's name, branch and last refres
 - **WHEN** a person activates the blocked tile
 - **THEN** the Tasks page opens filtered to blocked tasks
 
+#### Scenario: Recovery from a real pause
+- **WHEN** `GET /v1/quota` reports a limit-paused account with a future `pausedUntil`
+- **THEN** the rail shows that provider and local reset time with "Quota waiting"
+
+#### Scenario: No decorative panels
+- **WHEN** the Overview renders
+- **THEN** no TokenEconomizer panel and no icon tiles are present; agent cards appear only on the progress board
+
 ### Requirement: Overview follows the brand guide layout
 The Web UI SHALL open in the dark theme when no theme choice is stored. The Overview SHALL place its side rail (needs attention, architect, recovery, providers) beside the workspace on wide screens and below it at 1100px or less.
 
 #### Scenario: Dark by default
 - **WHEN** no theme is stored and the OS prefers light
 - **THEN** the Web UI opens dark, and the toggle can still select light
+
+#### Scenario: Flow counts are real
+- **WHEN** tasks are running and others await review
+- **THEN** the running and in-review tiles carry their real counts, and an unknown count is not shown as zero

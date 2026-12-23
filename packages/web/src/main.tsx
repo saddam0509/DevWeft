@@ -1825,9 +1825,11 @@ function setHas(set: ReadonlySet<string>, key: string): boolean {
 }
 
 function TasksView({
-  projectId, onTasksLoaded, onNotice, initialFilter, initialQuery = '', onQueryState, onOpenTask, newTaskOpen, onNewTaskOpenChange,
+  projectId, onTasksLoaded, onNotice, initialFilter, initialQuery = '', onQueryState, onOpenTask, newTaskOpen, onNewTaskOpenChange, liveTick = 0,
 }: {
   projectId: string;
+  /** Bumped on every live task event; the list refetches (debounced) so TUI/CLI changes show without a reload. */
+  liveTick?: number;
   onTasksLoaded: (tasks: TaskSummary[]) => void;
   onNotice?: (text: string) => void;
   /** Seed for the search box (from `?q=` in the route). */
@@ -1871,6 +1873,11 @@ function TasksView({
   // Memoised: useTasks refetches when this object's identity changes.
   const pageArg = useMemo(() => buildTaskQuery(page, pageSize, filter, debouncedQuery), [page, pageSize, filter, debouncedQuery]);
   const { tasks, taskTotal, failure, reload } = useTasks(projectId, onTasksLoaded, pageArg);
+  useEffect(() => {
+    if (liveTick === 0) return undefined;
+    const t = setTimeout(() => { void reload(); }, 400);
+    return () => clearTimeout(t);
+  }, [liveTick]);
   // R-N01: row ⋯ menu (one open at a time), confirm + toast state.
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
@@ -2490,7 +2497,7 @@ function useHashRoute(fallbackProject: () => string): [Route, (next: Partial<Rou
  * no reopen within the grace window shows Offline. Also reports task
  * events so sidebar counts refresh.
  */
-function useLiveConnection(onTaskEvent: () => void): { state: ConnectionState; retry: () => void } {
+function useLiveConnection(onTaskEvent: (event: { taskId?: unknown; kind?: unknown }) => void): { state: ConnectionState; retry: () => void } {
   const [state, dispatch] = useReducer(nextConnection, 'checking' as ConnectionState);
   const [epoch, setEpoch] = useState(0);
   const onTaskEventRef = useRef(onTaskEvent);
@@ -2519,8 +2526,8 @@ function useLiveConnection(onTaskEvent: () => void): { state: ConnectionState; r
     };
     source.onmessage = (ev) => {
       try {
-        const parsed = JSON.parse(ev.data) as { taskId?: unknown };
-        if (typeof parsed.taskId === 'string') onTaskEventRef.current();
+        const parsed = JSON.parse(ev.data) as { taskId?: unknown; kind?: unknown };
+        onTaskEventRef.current(parsed);
       } catch { /* malformed frame: ignore */ }
     };
     const onOffline = () => dispatch({ type: 'offline' });
@@ -2641,8 +2648,12 @@ function App() {
   const [projectsNonce, setProjectsNonce] = useState(0);
   const [countTick, setCountTick] = useState(0);
   const lastTasksQuery = useRef<Record<string, string>>({});
-  const bumpCounts = useCallback(() => setCountTick((n) => n + 1), []);
-  const { state: connection, retry: retryConnection } = useLiveConnection(bumpCounts);
+  // Live sync: task events refresh counts and the task list; project events refresh the project lists.
+  const onLiveEvent = useCallback((event: { taskId?: unknown; kind?: unknown }) => {
+    if (typeof event.taskId === 'string') setCountTick((n) => n + 1);
+    if (event.kind === 'project-registered' || event.kind === 'project-removed') setProjectsNonce((n) => n + 1);
+  }, []);
+  const { state: connection, retry: retryConnection } = useLiveConnection(onLiveEvent);
   const counts = useSidebarCounts(projectId, countTick);
   // M11-04: the New-task dialog is App-owned so the command palette can open it.
   const [newTaskOpen, setNewTaskOpen] = useState(false);
@@ -2893,6 +2904,7 @@ function App() {
           onOpenTask={(t) => openTask(t.id, t.status)}
           newTaskOpen={newTaskOpen}
           onNewTaskOpenChange={setNewTaskOpen}
+          liveTick={countTick}
         />
       );
     }
@@ -2945,6 +2957,7 @@ function App() {
     <>
       <AppShell
         section={section}
+        projectsTick={projectsNonce}
         onSelectSection={selectSection}
         hrefFor={(id) => formatRoute({ section: id, projectId })}
         projectId={projectId}

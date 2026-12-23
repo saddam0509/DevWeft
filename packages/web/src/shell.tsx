@@ -342,6 +342,8 @@ const SIDEBAR_KEY = 'devweft-sidebar-collapsed';
 
 export interface AppShellProps {
   section: SectionId;
+  /** Bumped when the event stream reports a project added or removed elsewhere (TUI, CLI). */
+  projectsTick?: number;
   onSelectSection: (id: SectionId) => void;
   /** Hash for a section (sidebar links stay real links). */
   hrefFor?: (id: SectionId) => string;
@@ -467,7 +469,7 @@ export function AppShell({
   section, onSelectSection, hrefFor, projectId, onSelectProject, projectRegistrationDisabledReason, registrationRequest = 0,
   onProjectRegistered,
   connection, onRetryConnection, onOpenPalette, theme: themeProp, onToggleTheme: onToggleThemeProp,
-  counts, bareHeader = false, fullscreen = false,
+  counts, bareHeader = false, fullscreen = false, projectsTick = 0,
   children,
 }: AppShellProps) {
   const internal = useTheme();
@@ -503,7 +505,7 @@ export function AppShell({
     if (result.ok) setProjects(result.projects);
   }, []);
 
-  useEffect(() => { void reloadProjects(); }, [reloadProjects]);
+  useEffect(() => { void reloadProjects(); }, [reloadProjects, projectsTick]);
 
   // Correction 3: keep the selection inside the registry whenever the
   // list (re)loads — remembered-valid stays, stale falls back to the

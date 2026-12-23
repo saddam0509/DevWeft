@@ -203,3 +203,16 @@ test('without --target-branch the repo\'s default branch is detected and recorde
     assert.equal(recordedBranch, 'develop', `Expected 'develop' but got '${recordedBranch}'`);
   } finally { await teardown(f); }
 });
+
+test('registering and removing a project emits events so live clients (web, TUI) refresh their project lists', async () => {
+  const f = await setup();
+  try {
+    const path = join(f.home, 'live-app');
+    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'live', repositoryPath: path, create: true } });
+    assert.equal(res.status, 201, res.body);
+    const gone = await request(f.port, 'DELETE', '/v1/projects/live', { token: f.token });
+    assert.equal(gone.status, 200, gone.body);
+    const kinds = f.store.listEvents({}).filter((e) => e.kind.startsWith('project-')).map((e) => [e.kind, (e.payload as { id?: string }).id]);
+    assert.deepEqual(kinds, [['project-registered', 'live'], ['project-removed', 'live']]);
+  } finally { await teardown(f); }
+});

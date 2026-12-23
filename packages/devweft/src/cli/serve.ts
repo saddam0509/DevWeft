@@ -5783,6 +5783,8 @@ export class ServeHandler implements TaskCommandHandler {
     }
     this.repositories[id] = canonical;
     this.ensureProject(id);
+    // Live clients (web switcher, TUI) learn about the new project from the event stream.
+    this.store.appendEvent({ projectId: null, taskId: null, kind: 'project-registered', actor: this.actor, payload: { id } });
     // R-K20 F5: index on registration so the project is searchable
     // immediately after the 201 (best-effort; never fails registration).
     this.syncKnowledgeBestEffort(id, 'manual');
@@ -5864,6 +5866,7 @@ export class ServeHandler implements TaskCommandHandler {
     delete this.repositories[id];
     this.projects.delete(id);
     this.controller = this.buildController();
+    this.store.appendEvent({ projectId: null, taskId: null, kind: 'project-removed', actor: this.actor, payload: { id } });
     return { status: 200, body: { project: row } };
   }
 

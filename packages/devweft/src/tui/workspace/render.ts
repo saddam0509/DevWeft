@@ -1,15 +1,18 @@
 // Pure workspace painter: state → canvas. Every rectangle comes from
 // layout.ts, the same geometry hitTest reads.
-import type { ChatLine, Panel, PanelRow, WsState } from './store.ts';
-import { PANELS, PANEL_LABELS, TAB_LABELS, counts, cursorIndex, detailKey, panelRows, scopedEvents, sessionForTask, statusGlyph, statusLabel, subject, taskCountFor, isLiveSession } from './store.ts';
+import type { Panel, PanelRow, WsState } from './store.ts';
+import { PANELS, PANEL_LABELS, TAB_LABELS, counts, cursorIndex, detailKey, panelRows, scopedEvents, sessionForTask, statusGlyph, statusLabel, subject, taskCountFor, isLiveSession, progressRows } from './store.ts';
 import type { WsPalette } from './theme.ts';
 import { statusRole, wsPalette } from './theme.ts';
 import type { Borders, Run, Style } from './canvas.ts';
 import { ASCII, Canvas, HEAVY, ROUND } from './canvas.ts';
 import type { Rect } from './layout.ts';
-import { computeLayout, diffListTop, diffSplit, footerChips, overlayGeometry } from './layout.ts';
+import { computeLayout, diffListTop, diffSplit, footerChips, overlayGeometry, PROGRESS_ROW_Y, progressTop, progressViewRows } from './layout.ts';
 import { helpLines, keyLabel, paletteCommands } from './keymap.ts';
 import { parseAnsiLines } from './ansi.ts';
+import { chatLines } from './chat.ts';
+import { wrap } from './wrap.ts';
+export { wrap };
 import { displayWidth } from '../model.ts';
 
 const PANEL_NO: Record<Panel, number> = { projects: 1, sessions: 2, tasks: 3 };
@@ -21,24 +24,6 @@ export function age(now: number, at: number | undefined): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
-}
-
-/** Word wrap by display width. */
-export function wrap(text: string, width: number): string[] {
-  if (width <= 0) return [];
-  const out: string[] = [];
-  for (const para of text.split('\n')) {
-    let line = '';
-    for (const word of para.split(/(\s+)/)) {
-      if (word === '') continue;
-      if (displayWidth(line + word) <= width) { line += word; continue; }
-      if (line.trim() !== '') out.push(line.trimEnd());
-      line = word.trimStart();
-      while (displayWidth(line) > width) { out.push(line.slice(0, width)); line = line.slice(width); }
-    }
-    out.push(line.trimEnd());
-  }
-  return out;
 }
 
 interface Ctx { c: Canvas; p: WsPalette; s: WsState; now: number; noColor: boolean; b: Borders; bFocus: Borders }
@@ -136,7 +121,7 @@ function panel(ctx: Ctx, panelId: Panel, r: Rect): void {
   const rows = panelRows(s, panelId);
   const count = panelId === 'projects' ? rows.length - 1 : rows.length;
   const title = ` [${PANEL_NO[panelId]}] ${PANEL_LABELS[panelId]} ${count} `;
-  c.text(r.x + 1, r.y, title, { fg: focused ? p.borderFocus : p.dim, bold: true }, r.w - 2);
+  c.text(r.x + 1, r.y, title, { fg: focused ? p.borderFocus : p.accent, bold: true }, r.w - 2);
   const view = r.h - 2;
   const inner = r.w - 2;
   const cur = cursorIndex(s, panelId);
@@ -169,18 +154,6 @@ function panel(ctx: Ctx, panelId: Panel, r: Rect): void {
 // ---- detail
 type Line = Run[];
 const L = (text: string, style: Style = {}): Line => [{ text, ...style }];
-
-function chatLines(ctx: Ctx, lines: ChatLine[], w: number): Line[] {
-  const { p } = ctx;
-  const tone: Record<ChatLine['tone'], string | undefined> = { you: p.accent, agent: p.done, tool: p.review, ctrl: p.muted, error: p.failed };
-  const out: Line[] = [];
-  const whoW = 8;
-  for (const l of lines) {
-    const body = wrap(l.text, Math.max(10, w - whoW - 1));
-    body.forEach((t, i) => out.push([{ text: (i === 0 ? l.who : '').padEnd(whoW).slice(0, whoW), fg: tone[l.tone], bold: i === 0 }, { text: ` ${t}`, fg: l.tone === 'ctrl' ? p.muted : l.tone === 'tool' ? p.dim : p.text }]));
-  }
-  return out;
-}
 
 function infoLines(ctx: Ctx, w: number): Line[] {
   const { p, s } = ctx;
@@ -268,7 +241,7 @@ function chatTab(ctx: Ctx, w: number): Line[] {
   const data = s.detail[detailKey(s, 'chat')];
   if (!data || data.status === 'loading') return [L('loading conversation…', { fg: p.muted })];
   if (data.status === 'error') return [L(data.message ?? 'conversation unavailable', { fg: p.failed })];
-  const out = chatLines(ctx, data.lines ?? [], w);
+  const out = chatLines(p, data.lines ?? [], w, s.ascii);
   if ((data.lines ?? []).length === 0) out.push(L(`No conversation yet for ${sub.task.id}.`, { fg: p.muted }));
   if (data.note) out.push(L(''), L(data.note, { fg: p.muted }));
   return out;
@@ -329,7 +302,7 @@ function detail(ctx: Ctx, r: Rect, tabs: Array<{ tab: keyof typeof TAB_LABELS; x
   border(ctx, r, focused);
   for (const t of tabs) {
     const active = t.tab === s.tab;
-    const style: Style = active ? (ctx.noColor ? { inverse: true, bold: true } : { bg: focused ? p.selBg : p.selBgDim, fg: focused ? p.selFg : p.text, bold: true }) : { fg: p.dim };
+    const style: Style = active ? (ctx.noColor ? { inverse: true, bold: true } : { bg: focused ? p.selBg : p.selBgDim, fg: focused ? p.selFg : p.text, bold: true }) : { fg: p.accent };
     c.text(t.x, r.y, ` ${TAB_LABELS[t.tab]} `, style);
   }
   const sub = subject(s);
@@ -369,6 +342,46 @@ function detail(ctx: Ctx, r: Rect, tabs: Array<{ tab: keyof typeof TAB_LABELS; x
   if (lines.length > viewH) {
     const t = ` ${top + 1}-${Math.min(lines.length, top + viewH)}/${lines.length} `;
     c.text(r.x + r.w - 1 - t.length, r.y + r.h - 1, t, { fg: p.muted });
+  }
+}
+
+function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`;
+}
+
+/** Which agent is doing what, for the scoped project. */
+function progress(ctx: Ctx, r: Rect): void {
+  const { c, p, s, now } = ctx;
+  border(ctx, r, true);
+  const rows = progressRows(s);
+  c.text(r.x + 1, r.y, ` Progress · ${s.scope ?? 'All projects'} · ${rows.length} at work `, { fg: p.borderFocus, bold: true }, r.w - 2);
+  const w = r.w - 4;
+  if (rows.length === 0) {
+    const text = s.agents === null ? 'loading…' : `No agent is working on ${s.scope ?? 'any project'}. Press 3 for tasks, n to start one.`;
+    wrap(text, w).forEach((l, i) => c.text(r.x + 2, r.y + 2 + i, l, { fg: p.muted }, w));
+    return;
+  }
+  const agentW = Math.min(40, Math.max(16, Math.floor(w * 0.3)));
+  const titleW = Math.max(8, w - 11 - agentW - 8 - 2);
+  const head: Style = { fg: p.accent, bold: true };
+  c.text(r.x + 2, r.y + 1, `${pad('STATE', 11)}${pad('AGENT / MODEL', agentW)} ${pad('TASK', titleW)} ELAPSED`, head, w);
+  const top = progressTop(s);
+  for (let i = 0; i < progressViewRows(s.rows) && top + i < rows.length; i += 1) {
+    const row = rows[top + i]!;
+    const y = PROGRESS_ROW_Y + i * 2;
+    const state = p[statusRole(row.status)];
+    let x = r.x + 2;
+    x += c.text(x, y, pad(`${statusGlyph(row.status, s.ascii)} ${statusLabel(row.status)}`, 11), { fg: state, bold: true });
+    x += c.text(x, y, pad(row.agent, agentW), { fg: p.ready });
+    x += c.text(x + 1, y, pad(row.title, titleW), { fg: p.text, bold: true }) + 2;
+    c.text(x, y, row.startedAt === null ? '—' : elapsed(now - row.startedAt), { fg: p.waiting }, r.x + r.w - 2 - x);
+    c.text(r.x + 4, y + 1, `${s.ascii ? '-' : '└'} ${row.activity || 'no activity recorded yet'}`, { fg: p.muted, italic: row.activity === '' }, w - 2);
+    if (top + i === s.progressSel) {
+      for (const dy of [0, 1]) c.paint(r.x + 1, y + dy, r.w - 2, ctx.noColor ? (dy === 0 ? { inverse: true } : {}) : { bg: p.selBg, fg: p.selFg });
+    }
   }
 }
 
@@ -491,15 +504,18 @@ function overlay(ctx: Ctx): void {
 
 /** Paint the whole screen. */
 export function paintWorkspace(s: WsState, now: number): Canvas {
-  const c = new Canvas(Math.max(20, s.cols), Math.max(8, s.rows));
   const p = wsPalette(s.theme, s.depth);
+  const c = new Canvas(Math.max(20, s.cols), Math.max(8, s.rows), p.canvas === undefined ? {} : { fg: p.text, bg: p.canvas });
   const noColor = s.depth === 'none';
   const b = s.ascii ? ASCII : ROUND;
   const ctx: Ctx = { c, p, s, now, noColor, b, bFocus: s.ascii ? ASCII : noColor ? HEAVY : ROUND };
   const lay = computeLayout(s);
   header(ctx);
-  for (const id of PANELS) { const r = lay.panels[id]; if (r) panel(ctx, id, r); }
-  if (lay.detail) detail(ctx, lay.detail, lay.tabs);
+  if (s.progress) progress(ctx, { x: 0, y: 1, w: c.cols, h: c.rows - 2 });
+  else {
+    for (const id of PANELS) { const r = lay.panels[id]; if (r) panel(ctx, id, r); }
+    if (lay.detail) detail(ctx, lay.detail, lay.tabs);
+  }
   footer(ctx, lay.footerY);
   toast(ctx);
   overlay(ctx);

@@ -4,7 +4,7 @@
 import type { WsState } from './store.ts';
 import { selectedRow, subject } from './store.ts';
 
-export type Scope = 'global' | 'projects' | 'sessions' | 'tasks' | 'detail' | 'diff';
+export type Scope = 'global' | 'projects' | 'sessions' | 'tasks' | 'detail' | 'diff' | 'progress';
 export interface Binding {
   id: string;
   keys: string[];
@@ -80,6 +80,9 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'task.release', keys: ['U'], label: 'release hold', help: 'Let a held task be scheduled again', scope: 'tasks', check: taskIn('release the hold on', ['draft', 'ready', 'blocked', 'retryable']) },
   { id: 'task.delete', keys: ['D'], label: 'delete', help: 'Delete the task (confirm, cannot be undone)', scope: 'tasks', check: taskIn('delete', ['draft', 'ready', 'cancelled', 'failed', 'rejected']) },
   { id: 'workspace.learn', keys: ['L'], label: 'learn', help: 'Open Learn missions', scope: 'global', anywhere: true },
+  // progress view
+  { id: 'progress.open', keys: ['enter'], label: 'open', help: 'Open the task, or attach to the session', scope: 'progress' },
+  { id: 'progress.newTask', keys: ['n'], label: 'new task', help: 'Create a task', scope: 'progress', noPalette: true, check: needProject },
   // diff tab (detail focused)
   { id: 'diff.nextFile', keys: ['J'], label: 'next file', help: 'Next changed file', scope: 'diff' },
   { id: 'diff.prevFile', keys: ['K'], label: 'prev file', help: 'Previous changed file', scope: 'diff' },
@@ -91,7 +94,8 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'focus.projects', keys: ['1'], label: 'projects', help: 'Focus Projects', scope: 'global' },
   { id: 'focus.sessions', keys: ['2'], label: 'sessions', help: 'Focus Sessions', scope: 'global' },
   { id: 'focus.tasks', keys: ['3'], label: 'tasks', help: 'Focus Tasks', scope: 'global' },
-  { id: 'focus.detail', keys: ['4', 'l', 'right'], label: 'detail', help: 'Focus the detail pane', scope: 'global' },
+  { id: 'view.progress', keys: ['4'], label: 'progress', help: 'Progress: which agent is doing what (toggle)', scope: 'global', anywhere: true },
+  { id: 'focus.detail', keys: ['l', 'right'], label: 'detail', help: 'Focus the detail pane', scope: 'global' },
   { id: 'tab.prev', keys: ['['], label: 'prev tab', help: 'Previous detail tab', scope: 'global', noPalette: true },
   { id: 'tab.next', keys: [']'], label: 'next tab', help: 'Next detail tab', scope: 'global', noPalette: true },
   { id: 'move.down', keys: ['j', 'down'], label: 'down', help: 'Move down (display order)', scope: 'global', noPalette: true },
@@ -101,7 +105,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'page.down', keys: ['pagedown', 'ctrl-d'], label: 'page down', help: 'Page down', scope: 'global', noPalette: true },
   { id: 'page.up', keys: ['pageup', 'ctrl-u'], label: 'page up', help: 'Page up', scope: 'global', noPalette: true },
   { id: 'back', keys: ['esc', 'h', 'left'], label: 'back', help: 'Close / clear filter / back to the list', scope: 'global', noPalette: true },
-  { id: 'filter', keys: ['/'], label: 'filter', help: 'Filter the focused list', scope: 'global', check: (s) => (s.focus === 'detail' ? 'focus a list to filter it' : null) },
+  { id: 'filter', keys: ['/'], label: 'filter', help: 'Filter the focused list', scope: 'global', check: (s) => (s.focus === 'detail' || s.progress ? 'focus a list to filter it' : null) },
   { id: 'palette', keys: [':', 'ctrl-k'], label: 'commands', help: 'Command palette', scope: 'global', noPalette: true },
   { id: 'help', keys: ['?'], label: 'help', help: 'This help', scope: 'global' },
   { id: 'zoom', keys: ['z'], label: 'zoom', help: 'Detail full screen (toggle)', scope: 'global' },
@@ -118,6 +122,7 @@ export function bindingById(id: string): Binding {
 
 /** Scopes active now, most specific first. */
 export function activeScopes(s: WsState): Scope[] {
+  if (s.progress) return ['progress', 'global'];
   if (s.focus !== 'detail') return [s.focus, 'global'];
   const sub = subject(s);
   const list: Scope = sub.kind === 'task' ? 'tasks' : sub.kind === 'session' ? 'sessions' : 'projects';
@@ -153,7 +158,7 @@ export function footerBindings(s: WsState): Binding[] {
     seen.add(k);
     out.push(b);
   }
-  if (s.focus === 'detail') out.push(bindingById('back'));
+  if (s.focus === 'detail' || s.progress) out.push(bindingById('back'));
   for (const id of FOOTER_GLOBALS) {
     const b = bindingById(id);
     if (canRun(s, b) === null) out.push(b);
@@ -178,12 +183,12 @@ export function paletteCommands(s: WsState, text: string): Binding[] {
   return out;
 }
 
-const SCOPE_TITLES: Record<Scope, string> = { projects: 'Projects panel', sessions: 'Sessions panel', tasks: 'Tasks panel', diff: 'Diff tab (detail focused)', detail: 'Detail', global: 'Everywhere' };
+const SCOPE_TITLES: Record<Scope, string> = { projects: 'Projects panel', sessions: 'Sessions panel', tasks: 'Tasks panel', diff: 'Diff tab (detail focused)', detail: 'Detail', progress: 'Progress view (4)', global: 'Everywhere' };
 
 /** Help lines generated from BINDINGS: one meaning per key per scope (TUI-21). */
 export function helpLines(): Array<{ heading?: string; key?: string; text?: string }> {
   const out: Array<{ heading?: string; key?: string; text?: string }> = [];
-  for (const scope of ['projects', 'sessions', 'tasks', 'diff', 'global'] as Scope[]) {
+  for (const scope of ['projects', 'sessions', 'tasks', 'progress', 'diff', 'global'] as Scope[]) {
     out.push({ heading: SCOPE_TITLES[scope] });
     for (const b of BINDINGS.filter((x) => x.scope === scope)) out.push({ key: b.keys.map(keyLabel).join(' '), text: b.help });
   }

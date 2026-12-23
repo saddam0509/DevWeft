@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 3 draft  06:28
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────────── opencode ╮
+│● All projects                     3││ ✖ killed  opencode  /tmp/claude-1000/s/736163838596/scratchpad/tui/demo  unsandboxed  v… │
+│○ demo                             2││                                                                                          │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 1 ────────────────────╮│                                                                                          │
+│✖ opencode         opencode   killed││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 3 ───────────────────────╮│                                                                                          │
+│○ cli-1 From CLI            draft 1m││                                                                                          │
+│○ other-1 Task in proj2     draft 2m││                                                                                          │
+│○ add-a-hel… Add a hel…     draft 2m││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────── ✔ killed opencode ─╯
+ n new session  v revive  / filter  : commands  ? help  q quit

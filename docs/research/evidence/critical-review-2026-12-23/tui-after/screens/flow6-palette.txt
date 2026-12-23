@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 0 draft  06:22
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────── all projects ╮
+│● All projects                     0││ Select a task to see its conversation.                                                   │
+│○ demo                             0││                                                                                          │
+│○ proj2                            0││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────╭─ Commands ──────────────────────────────────────────────── × ╮                                │
+│ No sessions — n starts one     │ : ▏                                                          │                                │
+╰────────────────────────────────│──────────────────────────────────────────────────────────────│                                │
+╭ [3] Tasks 0 ───────────────────│ scope                  Show only this project (or al…      ⏎ │                                │
+│ No tasks — n creates one       │ new project            Create a folder with a git re…      n │                                │
+│                                │ open repo              Register an existing reposito…      o │                                │
+│                                │ new session            Start an interactive agent (C…      n │                                │
+│                                │ new task               Create a task (title, objecti…      n │                                │
+│                                │ projects               Focus Projects                      1 │                                │
+│                                │ sessions               Focus Sessions                      2 │                                │
+│                                │ tasks                  Focus Tasks                         3 │                                │
+│                                │ detail                 Focus the detail pane               4 │                                │
+│                                │ filter                 Filter the focused list             / │                                │
+│                                │ help                   This help                           ? │                                │
+│                                │ zoom                   Detail full screen (toggle)         z │                                │
+│                                │ theme                  Cycle dark / light / high-con…      T │                                │
+│                                │ refresh                Reload projects, tasks and se…     ^R │                                │
+│                                │ quit                   Quit                                q │                                │
+│                                │                                                              │                                │
+│                                ╰──────────────────────────────────────────────────────────────╯                                │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

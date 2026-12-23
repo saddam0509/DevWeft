@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 1 draft  06:25
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ──────────────────────────── add-a-hello-file-5wv7 ╮
+│● All projects                     1││ task          add-a-hello-file-5wv7                                                      │
+│○ demo                             1││ title         Add a hello file                                                           │
+│○ proj2                            0││ status        ○ draft (draft)                                                            │
+╰────────────────────────────────────╯│ project       demo                                                                       │
+╭ [2] Sessions 0 ────────────────────╮│ branch        task/add-a-hello-file-5wv7-add-a-hello-file-5wv7                           │
+│ No sessions — n starts one         ││ attempt       0                                                                          │
+╰────────────────────────────────────╯│ updated       8s ago                                                                     │
+╭ [3] Tasks 1 ───────────────────────╮│ session       —                                                                          │
+│○ add-a-hel… Add a hel…     draft 8s││                                                                                          │
+│                                    ││ objective     create hello.txt containing hi                                             │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ n new task  s start  d diff  c cancel  H hold  U release hold  D delete  Esc back  : commands  ? help  q quit

@@ -349,3 +349,10 @@ export { learningPathLines } from './learning-paths.ts';
 export type { LearningPathLinesOptions } from './learning-paths.ts';
 export { formatRecoveryBytes, recoveryLines } from './recovery.ts';
 export type { TuiRecoveryInput } from './recovery.ts';
+
+// tui-lazygit-redesign: the workspace (default interactive view).
+export { WorkspaceApp, renderWorkspace } from './workspace/app.ts';
+export type { WorkspaceProps } from './workspace/app.ts';
+export { createWorkspaceClient } from './workspace/client.ts';
+export type { WorkspaceClient, Req as WorkspaceRequest } from './workspace/client.ts';
+export type { WsState, WsSession } from './workspace/store.ts';

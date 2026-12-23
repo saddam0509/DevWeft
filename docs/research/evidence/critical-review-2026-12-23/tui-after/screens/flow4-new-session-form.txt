@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 3 draft  06:27
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────────────────────╮
+│● All projects                     3││ Select a task to see its conversation.                                                   │
+│○ demo                             2││                                                                                          │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 3 ───────────────────────╮│                                                                                          │
+│○ cli-1 From CLI         ╭─ New agent session ───────────────────────────────────────────────────── × ╮                         │
+│○ other-1 Task in proj2  │ Project        ‹ demo ›                                   ←/→ 2 options    │                         │
+│○ add-a-hel… Add a hel…  │ Agent CLI      ‹ opencode ›                                                │                         │
+│                         │ Model          ‹ default ›                                ←/→ 34 options   │                         │
+│                         │ Prompt — optional first message                                            │                         │
+│                         │                                                                            │                         │
+│                         │ Worktree — name for <repo>-worktrees/<name>; blank = project folder        │                         │
+│                         │                                                                            │                         │
+│                         │                                                                            │                         │
+│                         │                                                                            │                         │
+│                         │ Tab next · ⏎ next/submit · ^S submit · Esc           [ Cancel ]  [ Start ] │                         │
+│                         ╰────────────────────────────────────────────────────────────────────────────╯                         │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ n new session  / filter  : commands  ? help  q quit

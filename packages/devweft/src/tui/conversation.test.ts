@@ -36,7 +36,7 @@ test('control characters are stripped from entry text', () => {
 test('parseConversation drops malformed entries and rejects non-bodies', () => {
   assert.equal(parseConversation({}), null);
   assert.equal(parseConversation(null), null);
-  assert.equal(parseConversation({ entries: [{ kind: 'bogus', text: 'x' }, { kind: 'note', text: 'ok', at: 1, actor: 'o', delivered: false }] })?.length, 1);
+  assert.equal(parseConversation({ rows: [{ kind: 'bogus', text: 'x' }, { kind: 'note', text: 'ok', at: 1, actor: 'o', delivered: false }] })?.length, 1);
 });
 
 test('detail column shows the conversation block, unavailable and empty states', () => {

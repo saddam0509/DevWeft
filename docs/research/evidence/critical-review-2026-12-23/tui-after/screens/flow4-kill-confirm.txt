@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 3 draft  06:28
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────────── opencode ╮
+│● All projects                     3││ ◐ running  opencode  /tmp/claude-1000/s/736163838596/scratchpad/tui/demo  unsandboxed  … │
+│○ demo                             2││    Single word PONG reply        +                                                       │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│   ┃                                                                                      │
+╭ [2] Sessions 1 ────────────────────╮│   ┃  reply with the single word PONG                                                     │
+│◐ opencode        opencode   running││   ┃                                                                                      │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 3 ───────────────────────╮│      + 1 thought                                                                         │
+│○ cli-1 From CLI            draft 1m││                                                                                          │
+│○ other-1 Task in proj2     draft 2m││      PONG                                                                                │
+│○ add-a-hel… Add a hel…     d╭─ Kill session? ──────────────────────────────────────────────── × ╮                              │
+│                             │                                                                   │                              │
+│                             │ opencode (dw-637cf38487)                                          │                              │
+│                             │ opencode in /tmp/claude-1000/s/736163838596/scratchpad/tui/demo   │                              │
+│                             │                                                                   │                              │
+│                             │                                                                   │                              │
+│                             │                                  [ n  Cancel ]  [ y  Yes, do it ] │                              │
+│                             ╰───────────────────────────────────────────────────────────────────╯                              │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││   ┃                                                                                      │
+│                                    ││   ┃                                                                                      │
+│                                    ││   ┃                                                                                      │
+│                                    ││   ┃  Build · Coding Free Fallback OmniRoute · high                                       │
+│                                    ││   ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   │
+│                                    ││   /…/claude-1000/s/736163838596/scratchpad/tui/demo:main  20.7K (10%)  ctrl+p commands   │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ attach  n new session  s send  x kill  / filter  : commands  ? help  q quit

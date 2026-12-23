@@ -3,13 +3,10 @@
 // Delivery is pull-based: a note reaches the worker only when it next calls
 // the controller, so the copy never claims it was "sent to the agent".
 
-export interface TuiConversationEntry {
-  at: number;
-  kind: 'note' | 'progress' | 'transition' | 'checkpoint';
-  actor: string;
-  text: string;
-  delivered?: boolean | undefined;
-}
+import type { TaskConversationBody, TaskConversationEntry } from '../api/index.ts';
+
+/** The shared wire entry (api/types.ts), so the route and parser cannot drift (TUI-01). */
+export type TuiConversationEntry = Omit<TaskConversationEntry, 'delivered'> & { delivered?: boolean | undefined };
 
 export const STEER_NOTE_MAX = 2000;
 export const STEER_QUEUED = 'note queued — delivered when the worker next calls the controller';
@@ -45,7 +42,7 @@ export function conversationLine(e: TuiConversationEntry): string {
 
 /** Validate an API body; null means unusable (renders "conversation unavailable"). */
 export function parseConversation(body: unknown): TuiConversationEntry[] | null {
-  const raw = (body as { entries?: unknown } | null)?.entries;
+  const raw = (body as Partial<Record<keyof TaskConversationBody, unknown>> | null)?.rows;
   if (!Array.isArray(raw)) return null;
   const out: TuiConversationEntry[] = [];
   for (const r of raw as Array<Record<string, unknown>>) {

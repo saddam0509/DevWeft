@@ -1,0 +1,32 @@
+ ◆ DevWeft › proj3 ⎇ main                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 0 draft  06:31
+╭ [1] Projects 3 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ──────────────────────────────────────────── proj3 ╮
+│○ All projects                    27││ Select a task to see its conversation.                                                   │
+│○ demo                            26││                                                                                          │
+│○ proj2                            1││                                                                                          │
+│● proj3                            0││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 0 ───────────────────────╮│                                                                                          │
+│ No tasks — n creates one           ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────── ✔ created project proj3 in /tmp/claude-1000/s/736163838596/scratchpad/tui/proj3 ─╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

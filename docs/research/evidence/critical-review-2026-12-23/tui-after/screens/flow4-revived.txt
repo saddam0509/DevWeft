@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                               ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 27 draft  06:30
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────────── opencode ╮
+│● All projects                    27││ ◐ running  opencode  /tmp/claude-1000/s/736163838596/scratchpad/tui/demo  unsandboxed  … │
+│○ demo                            26││    Single word PONG reply        +                                                       │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│   ┃                                                                                      │
+╭ [2] Sessions 1 ────────────────────╮│   ┃  reply with the single word PONG                                                     │
+│◐ opencode        opencode   running││   ┃                                                                                      │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 27 ──────────────────────╮│      + 1 thought                                                                         │
+│○ bulk-24 Bulk 24           draft 1m││                                                                                          │
+│○ bulk-23 Bulk 23           draft 1m││      PONG                                                                                │
+│○ bulk-22 Bulk 22           draft 1m││                                                                                          │
+│○ bulk-21 Bulk 21           draft 1m││      Build · Coding Free Fallback · 2.6s · 102.4 tok/s                                   │
+│○ bulk-20 Bulk 20           draft 1m││                                                                                          │
+│○ bulk-19 Bulk 19           draft 1m││                                                                                          │
+│○ bulk-18 Bulk 18           draft 1m││                                                                                          │
+│○ bulk-17 Bulk 17           draft 1m││                                                                                          │
+│○ bulk-16 Bulk 16           draft 1m││                                                                                          │
+│○ bulk-15 Bulk 15           draft 1m││                                                                                          │
+│○ bulk-14 Bulk 14           draft 1m││                                                                                          │
+│○ bulk-13 Bulk 13           draft 1m││                                                                                          │
+│○ bulk-12 Bulk 12           draft 1m││                                                                                          │
+│○ bulk-11 Bulk 11           draft 1m││   ┃                                                                                      │
+│○ bulk-10 Bulk 10           draft 1m││   ┃                                                                                      │
+│○ bulk-09 Bulk 09           draft 1m││   ┃                                                                                      │
+│○ bulk-08 Bulk 08           draft 1m││   ┃  Build · Coding Free Fallback OmniRoute · high                                       │
+│○ bulk-07 Bulk 07           draft 1m││   ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   │
+│○ bulk-06 Bulk 06           draft 1m││   /…/claude-1000/s/736163838596/scratchpad/tui/demo:main  20.7K (10%)  ctrl+p commands   │
+│○ bulk-05 Bulk 05           draft 1m││                                                                                          │
+╰────────────────────────────── 1/27 ╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ attach  n new session  s send  x kill  / filter  : commands  ? help  q quit

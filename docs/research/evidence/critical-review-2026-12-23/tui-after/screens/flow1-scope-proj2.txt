@@ -1,0 +1,32 @@
+ ◆ DevWeft › proj2 ⎇ main                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 1 draft  06:26
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ──────────────────────────────────────────── proj2 ╮
+│○ All projects                     3││ Select a task to see its conversation.                                                   │
+│○ demo                             2││                                                                                          │
+│● proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 1 ───────────────────────╮│                                                                                          │
+│○ other-1 Task in pro…     draft 30s││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰─────────────────────────────────────────────────────────────────── ✔ showing proj2 only ─╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

@@ -28,6 +28,7 @@ import { handleProviderAgentsRequest } from './provider-agents.ts';
 import type { ProviderAgentsSeam } from './provider-agents.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
+import type { TaskConversationBody, TaskConversationEntry } from './types.ts';
 import { serializeSession } from '../sessions/index.ts';
 import type { SessionService } from '../sessions/index.ts';
 import type {
@@ -2777,7 +2778,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
               return;
             }
-            const entries: Array<{ at: number; kind: string; actor: string; text: string; delivered?: boolean }> = [];
+            const entries: TaskConversationEntry[] = [];
             const notes = new Map(listTaskNotes(internals.store, id).map((n) => [n.noteId, n]));
             for (const e of internals.store.listEvents({ taskId: id })) {
               const p = (e.payload ?? {}) as Record<string, unknown>;
@@ -2798,9 +2799,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const convPage = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
             if (!convPage.ok) { writePageRefusal(res, convPage, redactor); return; }
             const convRows = url.searchParams.has('offset') || url.searchParams.has('limit')
-              ? paginate(entries, convPage.limit, convPage.offset).rows
+              ? paginate<TaskConversationEntry>(entries, convPage.limit, convPage.offset).rows
               : entries.slice(-500);
-            writeJson(res, 200, { rows: convRows, total: entries.length }, redactor);
+            const convBody: TaskConversationBody = { rows: convRows, total: entries.length };
+            writeJson(res, 200, convBody, redactor);
             return;
           }
           case 'task-diff': {

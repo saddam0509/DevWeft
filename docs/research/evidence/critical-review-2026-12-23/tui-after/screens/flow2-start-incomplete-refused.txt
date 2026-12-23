@@ -1,0 +1,32 @@
+ ◆ DevWeft › proj3 ⎇ main                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 1 draft  06:34
+╭ [1] Projects 3 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ─────────────────────────── create-hello-file-eekr ╮
+│○ All projects                    28││ No conversation yet for create-hello-file-eekr.                                          │
+│○ demo                            26││                                                                                          │
+│○ proj2                            1││ No agent transcript recorded for this task yet.                                          │
+│● proj3                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 1 ───────────────────────╮│                                                                                          │
+│○ create-he… Create he…     draft 2m││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰───── ✖ cannot start create-hello-file-eekr: add acceptance criteria (devweft task edit) ─╯
+ ⏎ open  n new task  d diff  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

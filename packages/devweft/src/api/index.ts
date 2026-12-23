@@ -11,6 +11,8 @@ export { admit, remoteCookieId } from './admit.ts';
 export { requireBearerToken } from './token.ts';
 export { ApiError } from './types.ts';
 export type {
+  TaskConversationBody,
+  TaskConversationEntry,
   AdmitHeaders,
   AdmitInput,
   AdmitResult,

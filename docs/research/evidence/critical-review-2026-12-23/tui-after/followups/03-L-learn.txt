@@ -1,0 +1,32 @@
+◆ DevWeft                      Project demo · ai/integration ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed ● connected 11:27 AM
+[1 Overview] 2 Tasks 0  3 Agents 0  4 Providers 0  5 Review 0  6 Specs 0  7 Files           /  search tasks, specs, files, agents…
+┌─────────────────┬──────────────────┬──────────────────┬──────────────────┬──────────────────┬─────────────────┬────────────────┐
+│RUNNING          │IN REVIEW         │WAITING           │FAILED            │INTEGRATED TODAY  │FIRST-PASS RATE  │FREE QUOTA      │
+│0                │0                 │0                 │0                 │0                 │—                │—               │
+│workers 0        │none waiting      │none waiting      │no failures       │▲ 0 vs yesterday  │no data          │—               │
+└─────────────────┴──────────────────┴──────────────────┴──────────────────┴──────────────────┴─────────────────┴────────────────┘
+learn missions:
+▸ A Better Place to Live (apartment-maintenance-001) — Synthetic data · Zero incremental cost · Local route, no account needed
+  · Discover the maintenance problems in a simulated group chat
+  · Plan a role-based maintenance workflow with explicit exclusions
+  · Specify, design and build a local-first maintenance app
+  · Test roles, costs and failures, then prove a backup restore
+not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)
+learning paths (goal only; progress and evidence stay unchanged):
+  web-foundations — Web application foundations [missing locally]
+  data-and-sql — Data and SQL [missing locally]
+  testing-and-release — Testing and release [missing locally]
+  security-foundations — Security foundations [missing locally]
+  ai-engineering — AI engineering [missing locally]
+  paths: 5  packs: 6 (installed 0, planned 5, missing locally 1)  shared packs: 1
+Stakeholder interviews: not connected yet — Interviews are not connected to the TUI yet — no interview route is wired, so nothing…
+Mentor hints: not connected yet — Mentor hints are not connected to the TUI yet — hints stay in the terminal surface for now.
+Research imports: not connected yet — Research imports are not connected to the TUI yet — imported notes stay local and untrusted…
+Tab switches to learning paths · ↑↓ move · Enter acts on the highlighted chapter · Esc back
+┌────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE                demo│ARCHITECT SESSION                                                   attached · steer with Enter│
+│▾ demo                          │11:24  queue reconciled                                                                        │
+│  ▸ Architect · standby         │├─────────────────────────────────────────────────────────────────────────────────────────────┤│
+└────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                                  :new-task  :approve  :spec
+Tab panes · n new task · r review · Enter focus/steer · ? help · q quit     · received 2 · truecolor · reduced-motion off · 130×32

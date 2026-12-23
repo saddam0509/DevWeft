@@ -8,7 +8,7 @@ import type { FormState, Overlay, Panel, PendingAction, WsSession, WsState, WsTa
 import { PANELS, TABS, createWsState, cursorIndex, detailKey, isLiveSession, panelRows, reduce, selectedRow, sessionForTask, subject } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
-import { bindingById, canRun, keyToken, paletteCommands, resolveKey, targetLabel, LIVE } from './keymap.ts';
+import { bindingById, canRun, keyToken, paletteCommands, resolveKey, splitKeys, targetLabel, LIVE } from './keymap.ts';
 import { computeLayout, hitTest, listViewRows, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace } from './render.ts';
@@ -34,6 +34,8 @@ export interface WorkspaceProps {
   resolvePath?: ((path: string) => string) | undefined;
   /** Attach request: the caller unmounts Ink, runs tmux attach, then re-renders. */
   onAttach?: ((session: WsSession, state: WsState) => void) | undefined;
+  /** Learn request: the caller unmounts Ink, runs devweft tui --classic, then re-renders. */
+  onLearn?: ((state: WsState) => void) | undefined;
   initialState?: WsState | undefined;
   /** Poll intervals (ms); tests shorten them. */
   pollMs?: { tasks: number; sessions: number; detail: number; screen: number } | undefined;
@@ -46,11 +48,13 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const { exit } = useApp();
   const { columns, rows } = useWindowSize();
-  const [state, dispatch] = useReducer(reduce, undefined, () => props.initialState
+  const [state, dispatchState] = useReducer(reduce, undefined, () => props.initialState
     ? { ...props.initialState, overlay: null, toast: null, cols: columns, rows }
     : createWsState({ cols: columns, rows, theme: props.theme ?? 'dark', depth: props.depth ?? 'truecolor', ascii: props.ascii === true, scope: props.project ?? null, sel: { projects: props.project ?? '*', sessions: null, tasks: null }, clock: clockNow() }));
   const ref = useRef(state);
   ref.current = state;
+  // Keep ref current between renders so the next key of a batched chunk sees this key's effect.
+  const dispatch = (action: Parameters<typeof reduce>[1]): void => { ref.current = reduce(ref.current, action); dispatchState(action); };
   const client = props.client;
   const poll = props.pollMs ?? POLL;
   const lastClick = useRef<{ key: string; at: number } | null>(null);
@@ -271,6 +275,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'task.delete': taskConfirm('delete', 'delete', true, 'This cannot be undone.'); return;
       case 'task.changes': { const t = taskSel(); if (t) setForm(textForm('request-changes', `Request changes — ${t.id}`, 'Comment for the agent', 'Send back', { taskId: t.id })); return; }
       case 'task.steer': { const t = taskSel(); if (t) setForm(textForm('steer', `Message — ${t.id}`, 'Note', 'Save note', { taskId: t.id }, 'the agent reads it on its next controller call')); return; }
+      case 'workspace.learn': { if (props.onLearn) props.onLearn(ref.current); return; }
       // diff
       case 'diff.nextFile': case 'diff.prevFile': {
         const files = s.detail[detailKey(s, 'diff')]?.files ?? [];
@@ -390,9 +395,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
 
   const formEnv = { complete: props.completePath, clis: state.clis ?? [] };
 
-  const onKey = (input: string, key: Parameters<typeof keyToken>[1]): void => {
+  const processKey = (token: string, input: string, key: Parameters<typeof keyToken>[1]): void => {
     const s = ref.current;
-    const token = keyToken(input, key);
     if (token === 'ctrl-c') { exit(); return; }
     const o = s.overlay;
     if (o?.kind === 'form') {
@@ -437,6 +441,11 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     }
     const b = resolveKey(s, token);
     if (b) run(b.id);
+  };
+
+  /** Ink hands useInput one stdin chunk, which can hold several keys ("jj", Tab Tab); run them one at a time. */
+  const onKey = (input: string, key: Parameters<typeof keyToken>[1]): void => {
+    for (const [i, k] of splitKeys(input, key, ref.current.overlay?.kind === 'form')) processKey(keyToken(i, k), i, k);
   };
 
   /** Palette commands may come from another panel: focus it first so the command acts there. */

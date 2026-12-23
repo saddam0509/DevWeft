@@ -438,6 +438,8 @@ export interface TuiAppProps {
    * over the loopback client. Absent ⇒ the overlay reads its honest
    * unwired line; the palette action stays listed either way. */
   learn?: TuiLearnSource | undefined;
+  /** Open the Learn overlay on mount (`devweft tui --classic --learn`). */
+  startLearn?: boolean | undefined;
   /** R-Q05 packs seam: pack storage + profiles over the loopback client.
    * Absent ⇒ the overlay reads its honest unwired line. */
   packs?: TuiPacksSource | undefined;
@@ -1009,6 +1011,21 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     return () => { live = false; };
   }, [props.projects]);
 
+  /** Open the Learn overlay and load the current project's mission reading (palette action and `--learn` start). */
+  const openLearn = (current: TuiModelState): void => {
+    const projectId = current.projectId ?? selectedTask(current)?.projectId;
+    setState((s) => setLearnMissionOpen(setPaletteOpen(s, false), true));
+    loadLearnPaths();
+    const learn = props.learn;
+    if (learn && projectId) {
+      void learn.getProgress(projectId, 'apartment-maintenance-001').then(
+        (reading) => setState((s) => (s.learnMissionOpen ? setLearnMissionReading(s, reading) : s)),
+        () => setState((s) => setLearnMissionReading(s, { kind: 'unavailable', message: 'mission progress unavailable — request failed' })),
+      );
+    }
+  };
+  // tui-lazygit-redesign: the workspace's L key relaunches the classic view straight into Learn.
+  useEffect(() => { if (props.startLearn === true) openLearn(stateRef.current); }, []);
   const loadLearnPaths = (): void => {
     const learn = props.learn;
     if (!learn || !learn.getPaths) return;
@@ -1217,7 +1234,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         const projectId = current.projectId ?? selectedTask(current)?.projectId;
         const reading = current.learnMissionReading;
         setState((s) => setLearnMissionFailure(s, null));
-        if (!learn || !projectId) {
+        if (learn && !projectId) {
+          setState((s) => setLearnMissionFailure(s, 'mission progress needs a project — pick one with the project switcher, then reopen Learn'));
+        } else if (!learn || !projectId) {
           setState((s) => setLearnMissionFailure(s, 'mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)'));
         } else if (reading?.kind === 'not-enrolled') {
           void learn.enrol(projectId, 'apartment-maintenance-001').then(
@@ -1466,16 +1485,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // the palette sibling of the companions picker. The reading
           // loads on open (fetch effect); without a seam the overlay
           // keeps its honest unwired line, never a silent close.
-          const projectId = current.projectId ?? selectedTask(current)?.projectId;
-          setState((s) => setLearnMissionOpen(setPaletteOpen(s, false), true));
-          loadLearnPaths();
-          const learn = props.learn;
-          if (learn && projectId) {
-            void learn.getProgress(projectId, 'apartment-maintenance-001').then(
-              (reading) => setState((s) => (s.learnMissionOpen ? setLearnMissionReading(s, reading) : s)),
-              () => setState((s) => setLearnMissionReading(s, { kind: 'unavailable', message: 'mission progress unavailable — request failed' })),
-            );
-          }
+          openLearn(current);
         } else if (name === 'companions') {
           // design-companions task 4.2 (R-P01k): open the companions
           // picker — catalogue rows with licence + probe status. The
@@ -2086,16 +2096,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // learning-paths task 5.2 (R-P02ae): palette-action path —
           // open the Learn overlay and load the reading for the
           // current project (never a silent close).
-          const projectId = current.projectId ?? selectedTask(current)?.projectId;
-          setState((s) => setLearnMissionOpen(s, true));
-          loadLearnPaths();
-          const learn = props.learn;
-          if (learn && projectId) {
-            void learn.getProgress(projectId, 'apartment-maintenance-001').then(
-              (reading) => setState((s) => (s.learnMissionOpen ? setLearnMissionReading(s, reading) : s)),
-              () => setState((s) => setLearnMissionReading(s, { kind: 'unavailable', message: 'mission progress unavailable — request failed' })),
-            );
-          }
+          openLearn(current);
         } else if (action.name === 'companions') {
           // design-companions task 4.2 (R-P01k): palette-action path —
           // open the picker (rows seeded on mount; never a silent close).

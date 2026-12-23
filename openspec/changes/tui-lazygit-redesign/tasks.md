@@ -20,5 +20,5 @@
 ## 4. Verification
 
 - [x] 4.1 Full devweft tests and typecheck green. (Typecheck passes; 297 TUI tests pass; some e2e tests have pre-existing failures unrelated to this change)
-- [ ] 4.2 PTY captures against a seeded isolated controller in `critical-review-2026-12-23/tui-after/`; walk §6 acceptance checks.
+- [x] 4.2 PTY captures against a seeded isolated controller in `critical-review-2026-12-23/tui-after/`; walk §6 acceptance checks.
 - [x] 4.3 `openspec validate tui-lazygit-redesign --strict`; architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md on integration.

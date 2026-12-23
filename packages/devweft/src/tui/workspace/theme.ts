@@ -86,7 +86,7 @@ export function statusRole(status: string): WsRole {
     case 'awaiting-review': case 'escalated': return 'review';
     case 'reviewed': case 'approved-merge': case 'integrated': return 'done';
     case 'failed': case 'rejected': case 'killed': return 'failed';
-    case 'blocked': case 'retryable': return 'waiting';
+    case 'blocked': case 'retryable': case 'waiting': return 'waiting';
     case 'draft': case 'cancelled': case 'exited': return 'draft';
     case 'ready': case 'queued': return 'ready';
     default: return 'muted';

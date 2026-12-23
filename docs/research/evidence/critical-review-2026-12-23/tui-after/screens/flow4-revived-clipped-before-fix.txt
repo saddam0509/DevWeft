@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 3 draft  06:28
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────────── opencode ╮
+│● All projects                     3││ ◐ running  opencode  /tmp/claude-1000/s/736163838596/scratchpad/tui/demo  unsandboxed  … │
+│○ demo                             2││    Single word PONG reply        +                                                       │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│   ┃                                                                                    … │
+╭ [2] Sessions 1 ────────────────────╮│   ┃  reply with the single word PONG                                                   … │
+│◐ opencode        opencode   running││   ┃                                                                                    … │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 3 ───────────────────────╮│      + 1 thought                                                                         │
+│○ cli-1 From CLI            draft 1m││                                                                                          │
+│○ other-1 Task in proj2     draft 2m││      PONG                                                                                │
+│○ add-a-hel… Add a hel…     draft 2m││                                                                                          │
+│                                    ││      Build · Coding Free Fallback · 2.6s · 102.4 tok/s                                   │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││   ┃                                                                                    … │
+│                                    ││   ┃                                                                                    … │
+╰────────────────────────────────────╯╰───────────────────────────────────────────────────────────────────────────────── 1-27/31 ╯
+ ⏎ attach  n new session  s send  x kill  / filter  : commands  ? help  q quit

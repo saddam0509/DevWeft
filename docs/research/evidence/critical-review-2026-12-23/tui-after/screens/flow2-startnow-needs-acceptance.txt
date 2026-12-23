@@ -1,0 +1,32 @@
+ ◆ DevWeft › proj3 ⎇ main                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 1 draft  06:34
+╭ [1] Projects 3 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ─────────────────────────── create-hello-file-eekr ╮
+│○ All projects                    28││ No conversation yet for create-hello-file-eekr.                                          │
+│○ demo                            26││                                                                                          │
+│○ proj2                            1││ No agent transcript recorded for this task yet.                                          │
+│● proj3                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ─────────╭─ New task ────────────────────────────────────────────────────────────── × ╮                         │
+│ No sessions — n starts o│ Title                                                                      │                         │
+╰─────────────────────────│  Add bye file                                                              │                         │
+╭ [3] Tasks 1 ────────────│ Objective — what done looks like                                           │                         │
+│○ create-he… Create he…  │  create bye.txt containing the word bye, then report finished▏             │                         │
+│                         │ Acceptance — how to check it                                               │                         │
+│                         │                                                                            │                         │
+│                         │ Spec change — OpenSpec change name; blank = from the title                 │                         │
+│                         │                                                                            │                         │
+│                         │ Project        ‹ proj3 ›                                  ←/→ 3 options    │                         │
+│                         │ Agent CLI      ‹ auto (free route) ›                      ←/→ 2 options    │                         │
+│                         │ Model          ‹ default ›                                                 │                         │
+│                         │ [x] Start now (mark ready after creating)                                  │                         │
+│                         │                                                                            │                         │
+│                         │                                                                            │                         │
+│                         │ ✖ To start now, fill Objective and Acceptance (or untick Start now)        │                         │
+│                         │ Tab next · ⏎ next/submit · ^S submit · Esc          [ Cancel ]  [ Create ] │                         │
+│                         ╰────────────────────────────────────────────────────────────────────────────╯                         │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open  n new task  d diff  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

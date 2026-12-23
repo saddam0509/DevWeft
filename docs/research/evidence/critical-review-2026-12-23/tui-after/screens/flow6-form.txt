@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 0 draft  06:22
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────── all projects ╮
+│● All projects                     0││ Select a task to see its conversation.                                                   │
+│○ demo                             0││                                                                                          │
+│○ proj2                            0││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 0 ───────────────────────╮│                                                                                          │
+│ No tasks — n creates one╭─ New project ─────────────────────────────────────────────────────────── × ╮                         │
+│                         │ Name                                                                       │                         │
+│                         │  proj3                                                                     │                         │
+│                         │ Folder — blank = /home/sadi/Projects/<name>                                │                         │
+│                         │  /tmp/claude-1000/s/736163838596/scratchpad/tui/proj3▏                     │                         │
+│                         │ Default branch                                                             │                         │
+│                         │  main                                                                      │                         │
+│                         │                                                                            │                         │
+│                         │                                                                            │                         │
+│                         │ Tab next · ⏎ next/submit · ^S submit · Esc          [ Cancel ]  [ Create ] │                         │
+│                         ╰────────────────────────────────────────────────────────────────────────────╯                         │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

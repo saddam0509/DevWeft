@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 0 draft  06:22
+╭ [1] Projects 2 ──────────╭─ Help ──────────────────────────────────────────────────────────────── × ╮──────────── all projects ╮
+│● All projects            │ Projects panel                                                           │                          │
+│○ demo                    │  ⏎                Show only this project (or all projects)               │                          │
+│○ proj2                   │  n                Create a folder with a git repo and register it        │                          │
+╰──────────────────────────│  o                Register an existing repository                        │                          │
+╭ [2] Sessions 0 ──────────│ Sessions panel                                                           │                          │
+│ No sessions — n starts on│  ⏎                Take over the terminal (detach: Ctrl-b d)              │                          │
+╰──────────────────────────│  n                Start an interactive agent (CLI, model, prompt, workt… │                          │
+╭ [3] Tasks 0 ─────────────│  s                Type one line into the session                         │                          │
+│ No tasks — n creates one │  x                Stop the session (confirm)                             │                          │
+│                          │  v                Continue a stopped session                             │                          │
+│                          │ Tasks panel                                                              │                          │
+│                          │  ⏎                Focus the detail (chat, diff, logs)                    │                          │
+│                          │  n                Create a task (title, objective, agent, model)         │                          │
+│                          │  s                Mark a draft ready (or resume a paused task)           │                          │
+│                          │  a                Approve the review (confirm)                           │                          │
+│                          │  x                Send the task back with a comment                      │                          │
+│                          │  i                Merge a reviewed task into ai/integration (confirm)    │                          │
+│                          │  d                Show the changes the agent made                        │                          │
+│                          │  m                Leave a note the agent reads on its next call          │                          │
+│                          │  c                Cancel the task (confirm)                              │                          │
+│                          │  R                Run a failed task again (confirm)                      │                          │
+│                          │  H                Keep the task from being scheduled (confirm)           │                          │
+│                          │  U                Let a held task be scheduled again                     │                          │
+│                          │  D                Delete the task (confirm, cannot be undone)            │                          │
+│                          │ Diff tab (detail focused)                                                │                          │
+│                          │  J                Next changed file                                      │                          │
+│                          │  K                Previous changed file                                  │                          │
+│                          │ j/k scroll · Esc close   1-27/57                                         │                          │
+╰──────────────────────────╰──────────────────────────────────────────────────────────────────────────╯──────────────────────────╯
+ ⏎ scope  n new project  o open repo  / filter  : commands  ? help  q quit

@@ -15,7 +15,7 @@ export const PANEL_LABELS: Record<Panel, string> = { projects: 'Projects', sessi
 
 export interface WsProject { id: string; path: string; branch: string | null }
 export interface WsTask {
-  id: string; projectId: string; status: string; title?: string | undefined; objective?: string | undefined;
+  id: string; projectId: string; status: string; title?: string | undefined; objective?: string | undefined; acceptance?: string | undefined;
   branch?: string | null | undefined; attempt: number; createdAt?: number | undefined; updatedAt?: number | undefined;
 }
 export interface WsSession {
@@ -71,6 +71,9 @@ export function createWsState(init: Partial<WsState> = {}): WsState {
   };
 }
 
+/** A session whose process is up: `waiting` is running and asking the person. */
+export const isLiveSession = (status: string): boolean => status === 'running' || status === 'waiting';
+
 // ---- status vocabulary (one glyph + word per status; draft is not "queued", TUI-18)
 export function statusLabel(status: string): string {
   switch (status) {
@@ -87,7 +90,7 @@ export function statusGlyph(status: string, ascii: boolean): string {
   if (ascii) {
     switch (status) {
       case 'running': case 'leased': case 'checkpointed': return '>';
-      case 'awaiting-review': case 'escalated': return '?';
+      case 'awaiting-review': case 'escalated': case 'waiting': return '?';
       case 'reviewed': case 'approved-merge': case 'integrated': return 'v';
       case 'failed': case 'rejected': case 'killed': return 'x';
       case 'blocked': case 'retryable': return '!';
@@ -98,7 +101,7 @@ export function statusGlyph(status: string, ascii: boolean): string {
   switch (status) {
     case 'running': case 'leased': case 'checkpointed': return '◐';
     case 'awaiting-review': return '◆';
-    case 'escalated': case 'blocked': case 'retryable': return '!';
+    case 'escalated': case 'blocked': case 'retryable': case 'waiting': return '!';
     case 'reviewed': case 'approved-merge': case 'integrated': return '●';
     case 'failed': case 'rejected': case 'killed': return '✖';
     case 'exited': case 'cancelled': return '·';
@@ -138,7 +141,7 @@ export function panelRows(s: WsState, panel: Panel): PanelRow[] {
     return rows;
   }
   if (panel === 'sessions') {
-    const live = (x: WsSession): number => (x.status === 'running' ? 0 : 1);
+    const live = (x: WsSession): number => (x.status === 'waiting' ? 0 : x.status === 'running' ? 1 : 2);
     return scopedSessions(s)
       .filter((x) => matches(f, x.name, x.id, x.agentId, x.model, x.status))
       .sort((a, b) => live(a) - live(b) || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
@@ -178,7 +181,7 @@ export const detailKey = (s: WsState, tab: TabId = s.tab): string => `${tab}|${s
 
 /** Live session attached to a task, if any. */
 export function sessionForTask(s: WsState, taskId: string): WsSession | null {
-  return (s.sessions ?? []).find((x) => x.taskId === taskId && x.status === 'running') ?? (s.sessions ?? []).find((x) => x.taskId === taskId) ?? null;
+  return (s.sessions ?? []).find((x) => x.taskId === taskId && isLiveSession(x.status)) ?? (s.sessions ?? []).find((x) => x.taskId === taskId) ?? null;
 }
 
 /** Header counts over the scoped list, the one source for every count (TUI-27). */

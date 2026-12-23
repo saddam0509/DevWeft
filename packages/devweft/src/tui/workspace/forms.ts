@@ -134,6 +134,21 @@ export function formKey(f: FormState, token: string, input: string, env: FormEnv
   return { form: refreshSuggestions(setField(f, f.focus, { value: fld.value + clean }), env) };
 }
 
+/** `POST /v1/tasks` body. No `branch`: the controller derives the only valid form, task/<id>-<slug>. */
+export function taskBody(f: FormState, suffix: string): { id: string; projectId: string; title: string } & Record<string, string> {
+  const title = value(f, 'title');
+  const id = `${slug(title, 32) || 'task'}-${suffix}`;
+  const agent = value(f, 'agent');
+  const model = value(f, 'model');
+  return {
+    id, projectId: value(f, 'project'), title, changeName: value(f, 'change') || slug(title) || 'tasks',
+    ...(value(f, 'objective') ? { objective: value(f, 'objective') } : {}),
+    ...(value(f, 'acceptance') ? { acceptanceCriteria: value(f, 'acceptance') } : {}),
+    ...(agent && agent !== AUTO_AGENT ? { agentId: agent } : {}),
+    ...(model && model !== DEFAULT_MODEL ? { model } : {}),
+  };
+}
+
 /** Required-field validation; null = ok. */
 export function validate(f: FormState): string | null {
   switch (f.id) {
@@ -147,6 +162,7 @@ export function validate(f: FormState): string | null {
     case 'new-task': {
       if (value(f, 'title') === '') return 'Title is required';
       if (value(f, 'project') === '') return 'Add a project first';
+      if (value(f, 'start') === 'true' && (value(f, 'objective') === '' || value(f, 'acceptance') === '')) return 'To start now, fill Objective and Acceptance (or untick Start now)';
       const change = value(f, 'change');
       if (change !== '' && !/^[a-z0-9][a-z0-9-]*$/.test(change)) return 'Spec change: lowercase letters, digits and -';
       return null;

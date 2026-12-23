@@ -56,7 +56,7 @@ export function toTask(v: unknown): WsTask | null {
   const projectId = str(o.projectId);
   if (id === undefined || projectId === undefined) return null;
   return {
-    id, projectId, status: str(o.status) ?? 'unknown', title: str(o.title), objective: str(o.objective),
+    id, projectId, status: str(o.status) ?? 'unknown', title: str(o.title), objective: str(o.objective), acceptance: str(o.acceptanceCriteria),
     branch: str(o.branch) ?? null, attempt: num(o.attempt) ?? 0, createdAt: num(o.createdAt), updatedAt: num(o.updatedAt),
   };
 }
@@ -173,6 +173,9 @@ export function createWorkspaceClient(req: Req) {
     },
     sendLine(sessionId: string, text: string): Promise<Result<unknown>> {
       return call(req, 'POST', `/v1/sessions/${enc(sessionId)}/input`, { text, keys: ['Enter'] }, (v) => v);
+    },
+    resize(sessionId: string, cols: number, rows: number): Promise<Result<unknown>> {
+      return call(req, 'POST', `/v1/sessions/${enc(sessionId)}/resize`, { cols, rows }, (v) => v);
     },
     sessionVerb(sessionId: string, verb: 'kill' | 'revive'): Promise<Result<WsSession | null>> {
       return call(req, 'POST', `/v1/sessions/${enc(sessionId)}/${verb}`, {}, (v) => toSession(obj(v).session));

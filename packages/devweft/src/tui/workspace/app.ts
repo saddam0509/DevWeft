@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'reac
 import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'ink';
 import type { Instance } from 'ink';
 import type { FormState, Overlay, Panel, PendingAction, WsSession, WsState, WsTask } from './store.ts';
-import { PANELS, TABS, createWsState, cursorIndex, detailKey, panelRows, reduce, selectedRow, sessionForTask, subject } from './store.ts';
+import { PANELS, TABS, createWsState, cursorIndex, detailKey, isLiveSession, panelRows, reduce, selectedRow, sessionForTask, subject } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
 import { bindingById, canRun, keyToken, paletteCommands, resolveKey, targetLabel, LIVE } from './keymap.ts';
@@ -13,7 +13,7 @@ import { computeLayout, hitTest, listViewRows, overlayGeometry } from './layout.
 import type { Target } from './layout.ts';
 import { paintWorkspace } from './render.ts';
 import type { WorkspaceClient } from './client.ts';
-import { confirmRepoForm, focusTo, formKey, newProjectForm, newSessionForm, newTaskForm, openRepoForm, slug, textForm, validate, value, AUTO_AGENT, DEFAULT_MODEL } from './forms.ts';
+import { confirmRepoForm, focusTo, formKey, newProjectForm, newSessionForm, newTaskForm, openRepoForm, slug, taskBody, textForm, validate, value, DEFAULT_MODEL } from './forms.ts';
 import type { TuiMouseEvent } from '../mouse.ts';
 import { humanEventText } from '../model.ts';
 
@@ -146,6 +146,14 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     iv?.unref?.();
     return () => { alive = false; clearTimeout(t); if (iv) clearInterval(iv); };
   }, [dKey, termSession?.id, state.sessionsNote]);
+
+  // The previewed pane takes the preview's size, so no line or prompt is cut off (revive and CLI-started sessions are 120x32).
+  const paneW = computeLayout(state).detail?.w;
+  const paneH = computeLayout(state).detail?.h;
+  useEffect(() => {
+    if (state.tab !== 'terminal' || !termSession || !isLiveSession(termSession.status) || paneW === undefined || paneH === undefined) return;
+    void client.resize(termSession.id, Math.max(40, paneW - 4), Math.max(10, paneH - 3));
+  }, [state.tab, termSession?.id, termSession?.status, paneW, paneH]);
 
   // Toasts time out (TUI-36).
   useEffect(() => {
@@ -321,18 +329,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         return;
       }
       case 'new-task': {
-        const title = value(f, 'title');
-        const id = `${slug(title, 32) || 'task'}-${Date.now().toString(36).slice(-4)}`;
-        const agent = value(f, 'agent');
-        const model = value(f, 'model');
-        const projectId = value(f, 'project');
-        const body: Record<string, unknown> = {
-          id, projectId, title, changeName: value(f, 'change') || slug(title) || 'tasks', branch: `task/${id}`,
-          ...(value(f, 'objective') ? { objective: value(f, 'objective') } : {}),
-          ...(value(f, 'acceptance') ? { acceptanceCriteria: value(f, 'acceptance') } : {}),
-          ...(agent && agent !== AUTO_AGENT ? { agentId: agent } : {}),
-          ...(model && model !== DEFAULT_MODEL ? { model } : {}),
-        };
+        const body = taskBody(f, Date.now().toString(36).slice(-4));
+        const { id, projectId, title } = body;
         const r = await client.createTask(body);
         if (!r.ok) { fail(r.message); return; }
         setOverlay(null);

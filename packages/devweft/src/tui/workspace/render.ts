@@ -1,7 +1,7 @@
 // Pure workspace painter: state → canvas. Every rectangle comes from
 // layout.ts, the same geometry hitTest reads.
 import type { ChatLine, Panel, PanelRow, WsState } from './store.ts';
-import { PANELS, PANEL_LABELS, TAB_LABELS, counts, cursorIndex, detailKey, panelRows, scopedEvents, sessionForTask, statusGlyph, statusLabel, subject, taskCountFor } from './store.ts';
+import { PANELS, PANEL_LABELS, TAB_LABELS, counts, cursorIndex, detailKey, panelRows, scopedEvents, sessionForTask, statusGlyph, statusLabel, subject, taskCountFor, isLiveSession } from './store.ts';
 import type { WsPalette } from './theme.ts';
 import { statusRole, wsPalette } from './theme.ts';
 import type { Borders, Run, Style } from './canvas.ts';
@@ -250,7 +250,7 @@ function terminalLines(ctx: Ctx, w: number): { lines: Line[]; head: Line | null 
     { text: ` ${sess.agentId}${sess.model ? ` · ${sess.model}` : ''} `, fg: p.text },
     { text: ` ${sess.worktree ?? sess.cwd} `, fg: p.muted },
     { text: ' unsandboxed ', fg: p.waiting },
-    { text: sess.status === 'running' ? ' ⏎ attach · s send' : ' v revive', fg: p.accent },
+    { text: isLiveSession(sess.status) ? ' ⏎ attach · s send' : ' v revive', fg: p.accent },
   ];
   const data = s.detail[`terminal|session:${sess.id}`];
   if (!data || data.status === 'loading') return { head, lines: [L('loading screen…', { fg: p.muted })] };

@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                               ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 27 draft  06:31
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ──────────────────────────── add-a-hello-file-5wv7 ╮
+│● All projects                    27││ No diff recorded for add-a-hello-file-5wv7.                                              │
+│○ demo                            26││                                                                                          │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 1 ────────────────────╮│                                                                                          │
+│◐ opencode        opencode   running││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 27 ──────────────────────╮│                                                                                          │
+│○ bulk-17 Bulk 17           draft 2m││                                                                                          │
+│○ bulk-16 Bulk 16           draft 2m││                                                                                          │
+│○ bulk-15 Bulk 15           draft 2m││                                                                                          │
+│○ bulk-14 Bulk 14           draft 2m││                                                                                          │
+│○ bulk-13 Bulk 13           draft 2m││                                                                                          │
+│○ bulk-12 Bulk 12           draft 2m││                                                                                          │
+│○ bulk-11 Bulk 11           draft 2m││                                                                                          │
+│○ bulk-10 Bulk 10           draft 2m││                                                                                          │
+│○ bulk-09 Bulk 09           draft 2m││                                                                                          │
+│○ bulk-08 Bulk 08           draft 2m││                                                                                          │
+│○ bulk-07 Bulk 07           draft 2m││                                                                                          │
+│○ bulk-06 Bulk 06           draft 2m││                                                                                          │
+│○ bulk-05 Bulk 05           draft 2m││                                                                                          │
+│○ bulk-04 Bulk 04           draft 2m││                                                                                          │
+│○ bulk-03 Bulk 03           draft 2m││                                                                                          │
+│○ bulk-02 Bulk 02           draft 2m││                                                                                          │
+│○ bulk-01 Bulk 01           draft 2m││                                                                                          │
+│○ cli-1 From CLI            draft 4m││                                                                                          │
+│○ other-1 Task in proj2     draft 5m││                                                                                          │
+│○ add-a-hel… Add a hel…     draft 5m││                                                                                          │
+╰───────────────────────────── 27/27 ╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open  n new task  s start  d diff  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

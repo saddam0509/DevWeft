@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 3 draft  06:26
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ──────────────────────────────────────────── cli-1 ╮
+│● All projects                     3││ loading conversation…                                                                    │
+│○ demo                             2││                                                                                          │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 3 ───────────────────────╮│                                                                                          │
+│○ cli-1 From CLI            draft 0s││                                                                                          │
+│○ other-1 Task in pro…     draft 23s││                                                                                          │
+│○ add-a-hel… Add a he…     draft 45s││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open  n new task  s start  d diff  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

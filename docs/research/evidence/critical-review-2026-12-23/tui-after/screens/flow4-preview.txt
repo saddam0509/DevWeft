@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 3 draft  06:27
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ───────────────────────────────────────── opencode ╮
+│● All projects                     3││ ◐ running  opencode  /tmp/claude-1000/s/736163838596/scratchpad/tui/demo  unsandboxed  … │
+│○ demo                             2││                                                                                          │
+│○ proj2                            1││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 1 ────────────────────╮│                                                                                          │
+│◐ opencode        opencode   running││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 3 ───────────────────────╮│                                                                                          │
+│○ cli-1 From CLI            draft 1m││                                                           ▄                              │
+│○ other-1 Task in proj2     draft 1m││                          █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█                         │
+│○ add-a-hel… Add a hel…     draft 2m││                          █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀                         │
+│                                    ││                          ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀                         │
+│                                    ││                                                                                          │
+│                                    ││                                 /update to install v2.6.7                                │
+│                                    ││                                                                                          │
+│                                    ││        ┃                                                                                 │
+│                                    ││        ┃  Ask anything… "Fix a TODO in the codebase"                                     │
+│                                    ││        ┃                                                                                 │
+│                                    ││        ┃  Build · Coding Free Fallback OmniRoute · high                                  │
+│                                    ││        ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       │
+│                                    ││        /…/736163838596/scratchpad/tui/demo:main  shift+tab agents  ctrl+p commands       │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││   ⊙ 2 MCP /mcps                                                                  2.6.6   │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────────────────── ✔ started opencode — Enter attaches ─╯
+ ⏎ attach  n new session  s send  x kill  / filter  : commands  ? help  q quit

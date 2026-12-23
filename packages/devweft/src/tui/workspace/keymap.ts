@@ -49,15 +49,22 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'project.new', keys: ['n'], label: 'new project', help: 'Create a folder with a git repo and register it', scope: 'projects', anywhere: true },
   { id: 'project.open', keys: ['o'], label: 'open repo', help: 'Register an existing repository', scope: 'projects', anywhere: true },
   // sessions
-  { id: 'session.attach', keys: ['enter'], label: 'attach', help: 'Take over the terminal (detach: Ctrl-b d)', scope: 'sessions', check: needSession('attach', ['running']) },
+  { id: 'session.attach', keys: ['enter'], label: 'attach', help: 'Take over the terminal (detach: Ctrl-b d)', scope: 'sessions', check: needSession('attach', ['running', 'waiting']) },
   { id: 'session.new', keys: ['n'], label: 'new session', help: 'Start an interactive agent (CLI, model, prompt, worktree)', scope: 'sessions', anywhere: true, check: sessionsOk },
-  { id: 'session.send', keys: ['s'], label: 'send', help: 'Type one line into the session', scope: 'sessions', check: needSession('send to', ['running']) },
-  { id: 'session.kill', keys: ['x'], label: 'kill', help: 'Stop the session (confirm)', scope: 'sessions', check: needSession('kill', ['running']) },
+  { id: 'session.send', keys: ['s'], label: 'send', help: 'Type one line into the session', scope: 'sessions', check: needSession('send to', ['running', 'waiting']) },
+  { id: 'session.kill', keys: ['x'], label: 'kill', help: 'Stop the session (confirm)', scope: 'sessions', check: needSession('kill', ['running', 'waiting']) },
   { id: 'session.revive', keys: ['v'], label: 'revive', help: 'Continue a stopped session', scope: 'sessions', check: needSession('revive', ['exited', 'killed', 'failed']) },
   // tasks
   { id: 'task.open', keys: ['enter'], label: 'open', help: 'Focus the detail (chat, diff, logs)', scope: 'tasks', check: (s) => (taskOf(s) === null ? 'no task selected' : null) },
   { id: 'task.new', keys: ['n'], label: 'new task', help: 'Create a task (title, objective, agent, model)', scope: 'tasks', anywhere: true, check: needProject },
-  { id: 'task.start', keys: ['s'], label: 'start', help: 'Mark a draft ready (or resume a paused task)', scope: 'tasks', check: taskIn('start', ['draft', 'checkpointed', 'blocked']) },
+  { id: 'task.start', keys: ['s'], label: 'start', help: 'Mark a draft ready (or resume a paused task)', scope: 'tasks', check: (s) => {
+    const why = taskIn('start', ['draft', 'checkpointed', 'blocked'])(s);
+    const sub = subject(s);
+    if (why !== null || sub.kind !== 'task' || sub.task.status !== 'draft') return why;
+    // The scheduler never promotes an incomplete draft, so say so instead of "started".
+    const missing = [...(sub.task.objective ? [] : ['objective']), ...(sub.task.acceptance ? [] : ['acceptance criteria'])];
+    return missing.length === 0 ? null : `cannot start ${sub.task.id}: add ${missing.join(' and ')} (devweft task edit)`;
+  } },
   { id: 'task.approve', keys: ['a'], label: 'approve', help: 'Approve the review (confirm)', scope: 'tasks', check: taskIn('approve', ['awaiting-review']) },
   { id: 'task.changes', keys: ['x'], label: 'request changes', help: 'Send the task back with a comment', scope: 'tasks', check: taskIn('request changes on', ['awaiting-review', 'reviewed']) },
   { id: 'task.integrate', keys: ['i'], label: 'integrate', help: 'Merge a reviewed task into ai/integration (confirm)', scope: 'tasks', check: taskIn('integrate', ['reviewed']) },

@@ -1,0 +1,32 @@
+ ◆ DevWeft › All projects                               ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 0 ready  ○ 27 draft  06:30
+╭ [1] Projects 2 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ────────────────────────────────────────── bulk-21 ╮
+│● All projects                    27││ task          bulk-21                                                                    │
+│○ demo                            26││ title         Bulk 21                                                                    │
+│○ proj2                            1││ status        ○ draft (draft)                                                            │
+╰────────────────────────────────────╯│ project       demo                                                                       │
+╭ [2] Sessions 1 ────────────────────╮│ branch        task/bulk-21-bulk-21                                                       │
+│◐ opencode        opencode   running││ attempt       0                                                                          │
+╰────────────────────────────────────╯│ updated       1m ago                                                                     │
+╭ [3] Tasks 27 ──────────────────────╮│ session       —                                                                          │
+│○ bulk-24 Bulk 24           draft 1m││                                                                                          │
+│○ bulk-23 Bulk 23           draft 1m││ objective     —                                                                          │
+│○ bulk-22 Bulk 22           draft 1m││                                                                                          │
+│○ bulk-21 Bulk 21           draft 1m││                                                                                          │
+│○ bulk-20 Bulk 20           draft 1m││                                                                                          │
+│○ bulk-19 Bulk 19           draft 1m││                                                                                          │
+│○ bulk-18 Bulk 18           draft 1m││                                                                                          │
+│○ bulk-17 Bulk 17           draft 1m││                                                                                          │
+│○ bulk-16 Bulk 16           draft 1m││                                                                                          │
+│○ bulk-15 Bulk 15           draft 1m││                                                                                          │
+│○ bulk-14 Bulk 14           draft 1m││                                                                                          │
+│○ bulk-13 Bulk 13           draft 1m││                                                                                          │
+│○ bulk-12 Bulk 12           draft 1m││                                                                                          │
+│○ bulk-11 Bulk 11           draft 1m││                                                                                          │
+│○ bulk-10 Bulk 10           draft 1m││                                                                                          │
+│○ bulk-09 Bulk 09           draft 1m││                                                                                          │
+│○ bulk-08 Bulk 08           draft 1m││                                                                                          │
+│○ bulk-07 Bulk 07           draft 1m││                                                                                          │
+│○ bulk-06 Bulk 06           draft 1m││                                                                                          │
+│○ bulk-05 Bulk 05           draft 1m││                                                                                          │
+╰────────────────────────────── 4/27 ╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open  n new task  s start  d diff  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

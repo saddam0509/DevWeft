@@ -1,0 +1,32 @@
+ ◆ DevWeft › proj3 ⎇ main                                ● live  ◐ 0 running  ◆ 0 review  ✖ 0 failed  ○ 1 ready  ○ 1 draft  06:35
+╭ [1] Projects 3 ────────────────────╮╭─ Terminal ─ Chat ─ Diff ─ Logs ─ Info ──────────────────────────────── add-bye-file-i713 ╮
+│○ All projects                    29││ No conversation yet for add-bye-file-i713.                                               │
+│○ demo                            26││                                                                                          │
+│○ proj2                            1││ No agent transcript recorded for this task yet.                                          │
+│● proj3                            2││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [2] Sessions 0 ────────────────────╮│                                                                                          │
+│ No sessions — n starts one         ││                                                                                          │
+╰────────────────────────────────────╯│                                                                                          │
+╭ [3] Tasks 2 ───────────────────────╮│                                                                                          │
+│○ add-bye-f… Add bye f…     ready 0s││                                                                                          │
+│○ create-he… Create he…     draft 2m││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+│                                    ││                                                                                          │
+╰────────────────────────────────────╯╰──────────────────────────────────────── ✔ created add-bye-file-i713 and marked it ready ─╯
+ ⏎ open  n new task  d diff  m message  c cancel  H hold  U release hold  D delete  / filter  : commands  ? help  q quit

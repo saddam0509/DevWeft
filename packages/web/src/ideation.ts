@@ -70,6 +70,13 @@ export function getIdeationSession(id: string): Promise<IdeationResult<IdeationD
   return getIdeation<IdeationDetailView>(`/v1/ideation/sessions/${encodeURIComponent(id)}`);
 }
 
+export type IdeationRouteInput = Omit<CreateIdeationSessionInput, 'title' | 'projectId'>;
+
+/** Switch an existing chat to another provider/model (web-chat-workspace); policy-gated server-side. */
+export function updateIdeationRoute(id: string, input: IdeationRouteInput): Promise<IdeationResult<IdeationDetailView>> {
+  return postIdeation<IdeationDetailView>(`/v1/ideation/sessions/${encodeURIComponent(id)}/route`, input);
+}
+
 export function sendIdeationMessage(id: string, content: string): Promise<IdeationResult<IdeationDetailView>> {
   return postIdeation<IdeationDetailView>(`/v1/ideation/sessions/${encodeURIComponent(id)}/messages`, { content });
 }

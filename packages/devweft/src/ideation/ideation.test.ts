@@ -109,6 +109,24 @@ test('seam sendMessage persists both turns via a fake reply and refuses paid und
     const messages = (sent.body as { messages: Array<{ role: string; content: string }> }).messages;
     assert.deepEqual(messages.map((m) => `${m.role}:${m.content}`), ['user:user idea', 'assistant:assistant answer']);
 
+    // web-chat-workspace: switching route keeps the transcript; free-only refuses paid before any call.
+    let calls = 0;
+    const counting = createIdeationSeam({
+      store,
+      projectRoot: (pid) => (pid === 'p1' ? projectRoot : null),
+      syncSpecs: () => ({ status: 'noop', changes: [], conflicts: [], orphaned: [] }),
+      requestReply: async () => { calls += 1; return { ok: true, content: 'x' }; },
+    });
+    const switched = counting.updateRoute!(id, { adapter: 'native-cli', model: 'opencode', command: 'opencode run', costClass: 'free', policy: 'free-only' });
+    assert.equal(switched.status, 200);
+    const sw = switched.body as { session: { model: string; adapter: string; baseUrl: string | null; projectId: string | null }; messages: unknown[] };
+    assert.deepEqual([sw.session.adapter, sw.session.model, sw.session.baseUrl, sw.session.projectId, sw.messages.length], ['native-cli', 'opencode', null, 'p1', 2]);
+    const paidSwitch = counting.updateRoute!(id, { adapter: 'http-openai', model: 'paid', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'paid', policy: 'free-only' });
+    assert.equal(paidSwitch.status, 403);
+    assert.equal(calls, 0);
+    assert.equal(store.getIdeationSession(id)?.model, 'opencode');
+    assert.equal(counting.updateRoute!('ide_missing', { adapter: 'native-cli', model: 'x', command: 'x' }).status, 404);
+
     const refused = seam.createSession({ adapter: 'http-openai', model: 'paid-model', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'paid', policy: 'free-only' });
     assert.equal(refused.status, 403);
     assert.equal((refused.body as { error: { code: string } }).error.code, 'policy-refused');

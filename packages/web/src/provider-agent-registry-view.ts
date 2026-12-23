@@ -176,7 +176,7 @@ export function ProvidersRegistrySection(props: ProvidersRegistrySectionProps): 
             ? h('button', {
                 key: 'test',
                 type: 'button',
-                className: 'gp-action',
+                className: btnClass('secondary', 'btn-sm'),
                 disabled: testing,
                 onClick: () => props.onTest(row.id),
                 'aria-label': testing ? `Testing ${name}…` : `Test ${name}`,

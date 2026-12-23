@@ -201,7 +201,7 @@ export function SecurityView() {
                             <span>Revoke session {sessionPrefix(s.idHash)}?</span>{' '}
                             <button
                               type="button"
-                              className="sec-danger"
+                              className="btn btn-destructive btn-sm"
                               onClick={() => void onRevoke(s.idHash)}
                               disabled={revokingHash !== null}
                             >

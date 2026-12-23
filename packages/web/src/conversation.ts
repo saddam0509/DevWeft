@@ -89,5 +89,5 @@ export function ConversationSection(p: ConversationProps): ReactElement {
       p.error ? h('p', { role: 'alert', className: 'conversation-error' }, p.error) : null,
       h('div', { className: 'conversation-actions' },
         h('span', { className: 'conversation-count', 'aria-live': 'off' }, `${p.draft.length}/${NOTE_MAX}`),
-        h('button', { type: 'button', disabled: !canSend(p.draft, p.status, p.sending), onClick: p.onSend }, p.sending ? 'Sending…' : 'Send'))));
+        h('button', { type: 'button', className: 'btn btn-primary btn-sm', disabled: !canSend(p.draft, p.status, p.sending), onClick: p.onSend }, p.sending ? 'Sending…' : 'Send'))));
 }

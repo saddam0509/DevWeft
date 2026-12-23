@@ -273,7 +273,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
         h('button', {
           key: link.taskId,
           type: 'button',
-          className: 'prj-file-task',
+          className: 'link-quiet mono-chip prj-file-task',
           'aria-label': `Open task ${link.taskId}`,
           onClick: () => (props.onFilesOpenTask ?? props.onOpenTask)?.(link.taskId),
         }, link.change ? `${link.taskId} · ${link.change}` : link.taskId));
@@ -320,7 +320,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     if (files.truncated) {
       filesBody.push(h('p', { key: 'ftr', className: 'note prj-note', role: 'status' },
         'More files beyond this page. ',
-        h('button', { key: 'lm', type: 'button', className: 'prj-file-more', onClick: () => props.onLoadMoreFiles?.() }, 'Load more')));
+        h('button', { key: 'lm', type: 'button', className: btnClass('secondary', 'btn-sm prj-file-more'), onClick: () => props.onLoadMoreFiles?.() }, 'Load more')));
     }
   }
   // Preview pane.
@@ -344,7 +344,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     previewBody.push(h('button', {
       key: 'open',
       type: 'button',
-      className: 'prj-file-open btn-primary',
+      className: btnClass('primary', 'prj-file-open'),
       onClick: () => props.onOpenFileInEditor?.(selected),
     }, 'Open in editor'));
     if (files.openError) {

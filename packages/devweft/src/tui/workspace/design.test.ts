@@ -1,7 +1,7 @@
 // agent-progress-board (TUI): brand canvas, chat line colours, progress view.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWsState, progressRows, reduce } from './store.ts';
+import { counts, createWsState, progressRows, reduce } from './store.ts';
 import type { WsState } from './store.ts';
 import { wsPalette } from './theme.ts';
 import { paintWorkspace } from './render.ts';
@@ -78,4 +78,14 @@ test('progress view: rows are filtered to the project and include live sessions 
 test('progress view: empty state names the project', () => {
   const s = createWsState({ cols: 120, rows: 30, progress: true, scope: 'b', agents: [], tasks: [], sessions: [] });
   assert.ok(paintWorkspace(s, 0).lines().join('\n').includes('No agent is working on b. Press 3 for tasks, n to start one.'));
+});
+
+test('focusing sessions shows the terminal; back to tasks shows the chat; blocked is counted', () => {
+  let s = createWsState({ tab: 'diff' });
+  s = reduce(s, { type: 'focus', focus: 'sessions' });
+  assert.equal(s.tab, 'terminal');
+  s = reduce(s, { type: 'focus', focus: 'tasks' });
+  assert.equal(s.tab, 'chat');
+  const t = (id: string, status: string) => ({ id, projectId: 'p', status, title: id }) as never;
+  assert.equal(counts(createWsState({ tasks: [t('a', 'blocked'), t('b', 'running')] })).blocked, 1);
 });

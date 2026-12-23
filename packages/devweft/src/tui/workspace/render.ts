@@ -45,6 +45,7 @@ function header(ctx: Ctx): void {
     [`${conn.g} ${conn.t}`, conn.r],
     [`◐ ${n.running} running`, p.running],
     [`◆ ${n.review} review`, p.review],
+    [`! ${n.blocked} blocked`, p.waiting],
     [`✖ ${n.failed} failed`, p.failed],
     [`○ ${n.ready} ready`, p.ready],
     [`○ ${n.draft} draft`, p.draft],
@@ -78,13 +79,11 @@ function rowCells(ctx: Ctx, row: PanelRow, w: number): Array<[string, Style]> {
   const st = statusLabel(t.status);
   const ago = age(now, t.updatedAt ?? t.createdAt);
   const rightW = 10 + (ago ? ago.length + 1 : 0);
-  const idW = Math.min(displayWidth(t.id), Math.max(8, Math.floor((w - rightW - 2) * 0.5)));
-  const titleW = Math.max(0, w - 2 - idW - 1 - rightW);
+  // The title is what people read; the long generated id stays in Info and the detail header.
+  const name = t.title && t.title.trim() !== '' ? t.title : t.id;
   return [
     [`${statusGlyph(t.status, s.ascii)} `, { fg: p[statusRole(t.status)], bold: true }],
-    [pad(t.id, idW), { fg: p.text }],
-    [' ', {}],
-    [pad(t.title ?? '', titleW), { fg: p.dim }],
+    [pad(name, Math.max(0, w - 2 - rightW)), { fg: p.text }],
     [` ${st.padStart(9)}`, { fg: p[statusRole(t.status)] }],
     [ago ? ` ${ago}` : '', { fg: p.muted }],
   ];

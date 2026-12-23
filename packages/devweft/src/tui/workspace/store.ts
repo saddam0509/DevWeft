@@ -193,13 +193,14 @@ export function sessionForTask(s: WsState, taskId: string): WsSession | null {
 }
 
 /** Header counts over the scoped list, the one source for every count (TUI-27). */
-export function counts(s: WsState): { running: number; review: number; failed: number; ready: number; draft: number; done: number; total: number } {
-  const c = { running: 0, review: 0, failed: 0, ready: 0, draft: 0, done: 0, total: 0 };
+export function counts(s: WsState): { running: number; review: number; blocked: number; failed: number; ready: number; draft: number; done: number; total: number } {
+  const c = { running: 0, review: 0, blocked: 0, failed: 0, ready: 0, draft: 0, done: 0, total: 0 };
   for (const t of scopedTasks(s)) {
     c.total += 1;
     const label = statusLabel(t.status);
     if (label === 'running' || label === 'paused') c.running += 1;
     else if (label === 'review' || label === 'needs you') c.review += 1;
+    else if (label === 'blocked' || label === 'held') c.blocked += 1;
     else if (label === 'failed' || label === 'rejected') c.failed += 1;
     else if (label === 'ready') c.ready += 1;
     else if (label === 'draft') c.draft += 1;
@@ -276,6 +277,12 @@ function selectIndex(s: WsState, panel: Panel, index: number): WsState {
   return ensureVisible(next, panel);
 }
 
+/** A session shows its terminal; leaving sessions for tasks returns to the chat. */
+function tabFor(s: WsState, focus: Focus): WsState['tab'] {
+  if (focus === 'sessions') return 'terminal';
+  if (focus === 'tasks' && s.tab === 'terminal' && s.lastList === 'sessions') return 'chat';
+  return s.tab;
+}
 export function reduce(s: WsState, a: WsAction): WsState {
   switch (a.type) {
     case 'resize': {
@@ -290,10 +297,10 @@ export function reduce(s: WsState, a: WsAction): WsState {
     }
     case 'focus': {
       if (a.focus === s.focus) return s;
-      return { ...s, focus: a.focus, lastList: a.focus === 'detail' ? s.lastList : a.focus, filtering: null };
+      return { ...s, focus: a.focus, lastList: a.focus === 'detail' ? s.lastList : a.focus, filtering: null, tab: tabFor(s, a.focus) };
     }
     case 'select': {
-      const focused = a.focus === false ? s : { ...s, focus: a.panel as Focus, lastList: a.panel, filtering: null };
+      const focused = a.focus === false ? s : { ...s, focus: a.panel as Focus, lastList: a.panel, filtering: null, tab: tabFor(s, a.panel as Focus) };
       return selectIndex(focused, a.panel, a.index);
     }
     case 'move': {

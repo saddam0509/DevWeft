@@ -1,0 +1,47 @@
+// Task page pure model tests (web-premium-shell): transcript status and
+// empty-diff state for the task page. node --test cannot import .tsx, so
+// these test the pure model extracted from task-page.tsx
+// (TranscriptView/ChangesView logic).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { transcriptStatus, isEmptyDiff } from '../src/task-page-model.ts';
+import { type TranscriptResult } from '../src/api.ts';
+
+test('transcriptStatus: null shows loading', () => {
+  assert.equal(transcriptStatus(null), 'Loading transcript…');
+});
+
+test('transcriptStatus: 404/missing shows transcript not available yet', () => {
+  const result: TranscriptResult = { ok: false, missing: true };
+  assert.match(transcriptStatus(result) ?? '', /^Transcript not available yet\./);
+});
+
+test('transcriptStatus: non-404 error shows server message', () => {
+  const result: TranscriptResult = { ok: false, missing: false, message: 'Server error' };
+  assert.equal(transcriptStatus(result), 'Server error');
+});
+
+test('transcriptStatus: empty transcript shows no agent output yet', () => {
+  const result: TranscriptResult = { ok: true, lines: [] };
+  assert.equal(transcriptStatus(result), 'No agent output recorded yet.');
+});
+
+test('transcriptStatus: valid transcript returns null', () => {
+  const result: TranscriptResult = { ok: true, lines: [{ at: null, role: '', text: 'hello' }] };
+  assert.equal(transcriptStatus(result), null);
+});
+
+test('isEmptyDiff: null diff is not empty (loading state)', () => {
+  assert.equal(isEmptyDiff(null), false);
+});
+
+test('isEmptyDiff: empty diff string is empty state', () => {
+  assert.equal(isEmptyDiff(''), true);
+});
+
+test('isEmptyDiff: diff with parsed files is not empty state', () => {
+  assert.equal(
+    isEmptyDiff('diff --git a/foo.ts b/foo.ts\nindex 111..222 100644\n--- a/foo.ts\n+++ b/foo.ts\n@@ -0,0 +1 @@\n+hello\n'),
+    false,
+  );
+});

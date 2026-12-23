@@ -1416,15 +1416,16 @@ export async function postMissionChapterAction(
   chapterId: string,
   action: string,
   body?: Record<string, unknown>,
-): Promise<ApiResult<MissionChapterOutcomeView> & { serverMessage?: string | undefined }> {
+): Promise<ApiResult<MissionChapterOutcomeView & { passed?: unknown; results?: unknown }> & { serverMessage?: string | undefined }> {
   const result = await sendJson(
     `${missionBase(projectId, missionId)}/chapters/${encodeURIComponent(chapterId)}/${encodeURIComponent(action)}`,
     'POST',
     body ?? {},
   );
   if (!result.ok) return result;
-  const chapter = (result.value as { chapter?: MissionChapterProgressView } | null)?.chapter;
-  return { ok: true, value: { chapter: chapter as MissionChapterProgressView } };
+  const v = (result.value ?? {}) as { chapter?: MissionChapterProgressView; passed?: unknown; results?: unknown };
+  // verify also answers passed + results (the per-check rows); keep them for missionVerifyOutcome.
+  return { ok: true, value: { chapter: v.chapter as MissionChapterProgressView, ...(v.passed !== undefined ? { passed: v.passed } : {}), ...(v.results !== undefined ? { results: v.results } : {}) } };
 }
 
 /** Shape a verify response for the mission view (chapter + check rows). */

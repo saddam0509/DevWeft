@@ -208,6 +208,17 @@ test('mission chapter commands POST to the settled routes with the chapter id', 
   });
 });
 
+test('verify keeps passed + results so the view shows the real outcome (was always "did not pass")', async () => {
+  const mod = await import('../src/api.ts');
+  const results = [{ check: 'file-exists', passed: true, reason: null, detail: 'found' }];
+  await withFetch(() => ({ status: 200, body: { chapter: CHAPTERS[2], passed: true, results } }), async () => {
+    const verified = await mod.postMissionChapterAction('p1', 'apartment-maintenance-001', 'product-planning', 'verify', { path: 'plan.md' });
+    assert.equal(verified.ok, true);
+    if (!verified.ok) return;
+    assert.deepEqual(mod.missionVerifyOutcome(verified.value, 'product-planning'), { chapterId: 'product-planning', passed: true, results });
+  });
+});
+
 test('enrolMission POSTs the completion path; resetMission POSTs reset', async () => {
   const mod = await import('../src/api.ts');
   await withFetch((_url, init) => {

@@ -127,6 +127,40 @@ test('seam sendMessage persists both turns via a fake reply and refuses paid und
     assert.equal(store.getIdeationSession(id)?.model, 'opencode');
     assert.equal(counting.updateRoute!('ide_missing', { adapter: 'native-cli', model: 'x', command: 'x' }).status, 404);
 
+    // web-chat-manage: rename validates 1–120 chars; delete removes session + messages only.
+    assert.equal(seam.renameSession!(id, { title: '   ' }).status, 400);
+    assert.equal(seam.renameSession!(id, { title: 'x'.repeat(121) }).status, 400);
+    assert.equal(seam.renameSession!('ide_missing', { title: 'ok' }).status, 404);
+    const renamed = seam.renameSession!(id, { title: '  Habit tracker ideas  ' });
+    assert.equal(renamed.status, 200);
+    assert.equal(store.getIdeationSession(id)?.title, 'Habit tracker ideas');
+    assert.equal(store.getIdeationSession(id)?.model, 'opencode');
+    const doomed = ((seam.createSession({ adapter: 'native-cli', model: 'opencode', command: 'opencode run', costClass: 'free', policy: 'free-only', projectId: 'p1' }).body as { session: { id: string } }).session).id;
+    await seam.sendMessage(doomed, 'bye');
+    writeFileSync(join(projectRoot, 'keep.md'), 'brs');
+    assert.equal(seam.deleteSession!(doomed).status, 200);
+    assert.equal(store.getIdeationSession(doomed), null);
+    assert.equal(store.listIdeationMessages(doomed).length, 0);
+    assert.equal(store.listIdeationMessages(id).length, 2);
+    assert.equal(existsSync(join(projectRoot, 'keep.md')), true);
+    assert.equal(seam.deleteSession!(doomed).status, 404);
+
+    // Retry after a provider error must not store the user turn twice.
+    let fail = true;
+    const flaky = createIdeationSeam({
+      store,
+      projectRoot: (pid) => (pid === 'p1' ? projectRoot : null),
+      syncSpecs: () => ({ status: 'noop', changes: [], conflicts: [], orphaned: [] }),
+      requestReply: async () => (fail ? { ok: false, status: 502, code: 'upstream-error', message: 'down' } : { ok: true, content: 'ok now' }),
+    });
+    const r1 = await flaky.sendMessage(id, 'try again');
+    assert.equal(r1.status, 502);
+    fail = false;
+    const r2 = await flaky.sendMessage(id, 'try again');
+    assert.equal(r2.status, 200);
+    assert.deepEqual(store.listIdeationMessages(id).slice(-2).map((m) => `${m.role}:${m.content}`), ['user:try again', 'assistant:ok now']);
+    assert.equal(store.listIdeationMessages(id).length, 4);
+
     const refused = seam.createSession({ adapter: 'http-openai', model: 'paid-model', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'paid', policy: 'free-only' });
     assert.equal(refused.status, 403);
     assert.equal((refused.body as { error: { code: string } }).error.code, 'policy-refused');

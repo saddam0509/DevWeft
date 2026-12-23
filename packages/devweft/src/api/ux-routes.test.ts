@@ -90,6 +90,8 @@ test('ideation routes pass through status/body and validate message content', as
     exportBrs: (_id, slug) => ({ status: 200, body: { path: `docs/requirements/${slug}.md` } }),
     draftOpenSpec: async (_id, slug, sync) => ({ status: 200, body: { change: `openspec/changes/${slug}`, synced: sync } }),
     updateRoute: (id, body) => ({ status: 200, body: { session: { id, model: body.model }, messages: [] } }),
+    renameSession: (id, body) => (typeof body.title === 'string' && body.title.trim() !== '' ? { status: 200, body: { session: { id, title: body.title } } } : { status: 400, body: { error: { code: 'bad-request', message: 'title' } } }),
+    deleteSession: (id) => (id === 'ide_1' ? { status: 200, body: { deleted: id } } : { status: 404, body: { error: { code: 'not-found', message: 'unknown' } } }),
   };
   const f = await setup({ ideation });
   try {
@@ -118,6 +120,16 @@ test('ideation routes pass through status/body and validate message content', as
     const routed = await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/route', f.token, { adapter: 'http-openai', model: 'm2' });
     assert.equal(routed.status, 200);
     assert.equal((routed.json.session as { model: string }).model, 'm2');
+
+    const titled = await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/title', f.token, { title: 'Renamed' });
+    assert.equal(titled.status, 200);
+    assert.equal((titled.json.session as { title: string }).title, 'Renamed');
+    assert.equal((await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/title', f.token, { title: '' })).status, 400);
+    const deleted = await request(f.port, 'DELETE', '/v1/ideation/sessions/ide_1', f.token);
+    assert.equal(deleted.status, 200);
+    assert.equal(deleted.json.deleted, 'ide_1');
+    assert.equal((await request(f.port, 'DELETE', '/v1/ideation/sessions/ide_x', f.token)).status, 404);
+    assert.equal((await request(f.port, 'DELETE', '/v1/ideation/sessions/ide_1')).status, 401);
   } finally {
     await f.cleanup();
   }

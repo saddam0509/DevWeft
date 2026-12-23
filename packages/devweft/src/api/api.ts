@@ -274,6 +274,10 @@ export interface IdeationSeam {
   getSession(id: string): SeamOutcome;
   /** Switch the session's adapter/model/route (web-chat-workspace); absent ⇒ 501. */
   updateRoute?(id: string, body: Record<string, unknown>): SeamOutcome;
+  /** Rename a session (web-chat-manage); absent ⇒ 501. */
+  renameSession?(id: string, body: Record<string, unknown>): SeamOutcome;
+  /** Delete a session and its messages, never project files (web-chat-manage); absent ⇒ 501. */
+  deleteSession?(id: string): SeamOutcome;
   sendMessage(id: string, content: string): Promise<SeamOutcome>;
   exportBrs(id: string, slug: string, overwrite: boolean): SeamOutcome;
   draftOpenSpec(id: string, slug: string, sync: boolean): Promise<SeamOutcome>;
@@ -718,7 +722,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript';
 }
 
 const ROUTES: readonly Route[] = [
@@ -885,6 +889,8 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'ideation', 'sessions'], scope: 'local', kind: 'ideation-session-create' },
   { method: 'GET', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'local', kind: 'ideation-session-get' },
   { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'route'], scope: 'local', kind: 'ideation-session-route' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'title'], scope: 'local', kind: 'ideation-session-title' },
+  { method: 'DELETE', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'local', kind: 'ideation-session-delete' },
   { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'messages'], scope: 'local', kind: 'ideation-message' },
   { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'export'], scope: 'local', kind: 'ideation-export' },
   { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'draft-openspec'], scope: 'local', kind: 'ideation-draft-openspec' },
@@ -4945,6 +4951,34 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             if (body === null) return;
             try {
               const out = internals.ideation.updateRoute(decodeURIComponent(params.id as string), body);
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-session-title': {
+            if (!internals.ideation?.renameSession) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readOptionalJsonObject(req, res, redactor);
+            if (body === null) return;
+            try {
+              const out = internals.ideation.renameSession(decodeURIComponent(params.id as string), body);
+              writeJson(res, out.status, out.body, redactor);
+            } catch (err) {
+              writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);
+            }
+            return;
+          }
+          case 'ideation-session-delete': {
+            if (!internals.ideation?.deleteSession) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const out = internals.ideation.deleteSession(decodeURIComponent(params.id as string));
               writeJson(res, out.status, out.body, redactor);
             } catch (err) {
               writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);

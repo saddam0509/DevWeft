@@ -77,6 +77,18 @@ export function updateIdeationRoute(id: string, input: IdeationRouteInput): Prom
   return postIdeation<IdeationDetailView>(`/v1/ideation/sessions/${encodeURIComponent(id)}/route`, input);
 }
 
+/** Rename a chat (web-chat-manage): 1–120 characters after trim, checked server-side. */
+export function renameIdeationSession(id: string, title: string): Promise<IdeationResult<{ session: IdeationSessionView }>> {
+  return postIdeation<{ session: IdeationSessionView }>(`/v1/ideation/sessions/${encodeURIComponent(id)}/title`, { title });
+}
+
+/** Delete a chat and its messages (web-chat-manage); saved BRS/OpenSpec files stay in the project. */
+export async function deleteIdeationSession(id: string): Promise<IdeationResult<{ deleted: string }>> {
+  const res = await sendJson(`/v1/ideation/sessions/${encodeURIComponent(id)}`, 'DELETE');
+  if (!res.ok) return { ok: false, message: res.serverMessage ?? res.failure.message };
+  return { ok: true, value: res.value as { deleted: string } };
+}
+
 export function sendIdeationMessage(id: string, content: string): Promise<IdeationResult<IdeationDetailView>> {
   return postIdeation<IdeationDetailView>(`/v1/ideation/sessions/${encodeURIComponent(id)}/messages`, { content });
 }

@@ -1358,10 +1358,24 @@ export function humanEventText(event: Record<string, unknown>): string {
       const line = str('line');
       return line || `${'·'}${who} log`;
     }
-    default:
+    default: {
+      const words = PLAIN_EVENT_WORDS[kind];
+      if (words !== undefined) return `${'·'}${who} ${words}`;
       return `${'·'}${who} ${sanitize(kind)}`;
+    }
   }
 }
+
+/** Wording for lifecycle events that carry no detail worth showing (the Activity feed reads as sentences). */
+const PLAIN_EVENT_WORDS: Readonly<Record<string, string>> = {
+  'knowledge.synced': 'knowledge index refreshed',
+  'session-created': 'agent session started',
+  'session-killed': 'agent session stopped',
+  'session-revived': 'agent session revived',
+  'checkout-pruned': 'task checkout cleaned up',
+  'queue-reconciled': 'queue reconciled',
+  'integration-merged': 'ai/integration merged into the target branch',
+};
 
 /** CPU-load note extracted from a capacity payload (CORRECTION 1 item 3). */
 function capacityNoteFromPayload(payload: Record<string, unknown>): string {

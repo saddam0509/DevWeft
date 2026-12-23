@@ -180,6 +180,8 @@ test('activityTextFor maps known kinds to human labels (R-N03 review)', () => {
   assert.deepEqual(activityTextFor(ev('integration-recorded',
     { mergeSha: 'abcdef1234567890', targetBranch: 'ai/integration', taskBranch: 'task/t1-x' }, 't1')),
     { label: 'Integrated', detail: 't1 abcdef1 ai/integration task/t1-x', mono: false });
+  assert.deepEqual(activityTextFor(ev('session-killed', {}, 't1')),
+    { label: 'Agent session stopped', detail: '', mono: false });
   // Unknown kinds fall back to the raw kind, rendered mono by the view.
   assert.deepEqual(activityTextFor(ev('task.created', { ref: 'task/t1-x' })),
     { label: 'task.created', detail: 'task/t1-x', mono: true });

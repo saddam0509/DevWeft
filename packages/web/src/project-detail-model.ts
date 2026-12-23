@@ -341,10 +341,23 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
         .filter((s) => s !== '').join(' ');
       return { label: 'Integrated', detail, mono: false };
     }
-    default:
-      return { label: event.kind, detail: eventDetail(event), mono: true };
+    default: {
+      const words = PLAIN_EVENT_LABELS[event.kind];
+      return words !== undefined ? { label: words, detail: eventDetail(event), mono: false } : { label: event.kind, detail: eventDetail(event), mono: true };
+    }
   }
 }
+
+/** Same wording as the TUI Activity feed for lifecycle events with no detail. */
+const PLAIN_EVENT_LABELS: Readonly<Record<string, string>> = {
+  'knowledge.synced': 'Knowledge index refreshed',
+  'session-created': 'Agent session started',
+  'session-killed': 'Agent session stopped',
+  'session-revived': 'Agent session revived',
+  'checkout-pruned': 'Task checkout cleaned up',
+  'queue-reconciled': 'Queue reconciled',
+  'integration-merged': 'ai/integration merged into the target branch',
+};
 
 function eventDetail(event: StoredEventLike): string {
   const p = (typeof event.payload === 'object' && event.payload !== null ? event.payload : {}) as Record<string, unknown>;

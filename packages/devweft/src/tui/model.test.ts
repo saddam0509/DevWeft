@@ -1836,3 +1836,9 @@ test('Learn opened from the workspace draws the workspace frame (TUI polish 2026
   const classic = frameRows(base, 120, 30, 0).map((r) => r.segs.map((s) => s.text).join(''));
   assert.ok(classic.some((l) => l.startsWith('learn missions:')));
 });
+
+test('lifecycle events with no detail read as words, unknown kinds stay as their name', () => {
+  assert.equal(humanEventText({ id: 1, kind: 'knowledge.synced', payload: {} }), '· knowledge index refreshed');
+  assert.equal(humanEventText({ id: 2, kind: 'checkout-pruned', taskId: 'add-license', payload: {} }), '· add-license task checkout cleaned up');
+  assert.equal(humanEventText({ id: 3, kind: 'brand-new-kind', payload: {} }), '· brand-new-kind');
+});

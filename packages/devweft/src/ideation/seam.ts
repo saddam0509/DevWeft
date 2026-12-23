@@ -139,7 +139,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
   return {
     listSessions: () => ({ sessions: deps.store.listIdeationSessions() }),
 
-    createSession(body): SeamOutcome {
+    createSession(body, seed): SeamOutcome {
       try {
         const config = parseIdeationConfig(body);
         const refusal = policyRefusal(config);
@@ -159,7 +159,8 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           costClass: config.costClass,
           policy: config.policy,
         });
-        return { status: 201, body: { session, messages: [] } };
+        if (seed !== undefined) deps.store.addIdeationMessage(id, 'system', seed);
+        return { status: 201, body: { session, messages: deps.store.listIdeationMessages(id) } };
       } catch (err) {
         return errorOutcome(err);
       }

@@ -29,7 +29,8 @@ export function createSeaUiAssetSource(deps: SeaUiAssetSourceDeps = {}): UiAsset
   if (!probeIsSea()) return null;
   let keys: readonly string[];
   try {
-    keys = (deps.getAssetKeys ?? getAssetKeys)();
+    // Bundled learning packs are installer input, not web files.
+    keys = (deps.getAssetKeys ?? getAssetKeys)().filter((k) => !k.startsWith('packs/'));
   } catch {
     return null;
   }

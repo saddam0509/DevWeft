@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DevWeft TUI — Agents</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.t{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:20px}
+.p{position:relative;border:1px solid #26324A;border-radius:6px}
+.lg{position:absolute;top:-11px;left:12px;background:#090E1C;padding:0 6px}
+.k{color:#80B2FF;font-weight:700}
+a{color:#80B2FF}a:hover{color:#B8D3FF}
+</style>
+</helmet>
+<div class="t" style="width:1600px;height:900px;box-sizing:border-box;background:#090E1C;color:#F1F5FF;display:flex;flex-direction:column;padding:8px 12px;gap:10px;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:16px;height:22px">
+<span style="font-weight:700;letter-spacing:6px;background:linear-gradient(90deg,#80B2FF,#22D3EE 55%,#14B8A6);-webkit-background-clip:text;background-clip:text;color:transparent">DEVWEFT</span>
+<span style="color:#8597B5">v0.9</span>
+<span style="color:#A9B7D0">habit-tracker <span style="color:#8597B5">⎇</span> main</span>
+<span style="flex:1"></span>
+<span style="color:#A9B7D0">4 agents</span>
+<span style="color:#60A5FA">◐ 1 working</span>
+<span style="color:#C4B5FD">◆ 1 review</span>
+<span style="color:#34D399">● 1 done</span>
+<span style="color:#A9B7D0">○ 1 idle</span>
+<span style="color:#8597B5">·</span>
+<span style="color:#34D399">free route</span>
+<span style="color:#8597B5">cpu <span style="color:#F1F5FF">11%</span> · ram <span style="color:#F1F5FF">52%</span> · 14:02</span>
+</div>
+
+<div style="flex:1;display:flex;gap:12px;min-height:0;padding-top:8px">
+
+<div style="width:440px;display:flex;flex-direction:column;gap:18px">
+<div class="p" style="flex:1;padding:14px 0 8px">
+<span class="lg" style="color:#80B2FF;font-weight:700">habit-tracker <span style="color:#60A5FA;font-weight:400">◐1</span> <span style="color:#C4B5FD;font-weight:400">◆1</span> <span style="color:#34D399;font-weight:400">●1</span></span>
+
+<div style="background:#18243B;padding:6px 12px;border-left:2px solid #60A5FA">
+<div style="display:flex;gap:8px"><span style="color:#60A5FA">◐</span><span style="font-weight:700">add-streaks</span><span style="background:#2563EB;color:#fff;padding:0 6px;border-radius:3px;font-size:11px;font-weight:700">FOCUS</span><span style="color:#60A5FA">working</span><span style="color:#8597B5">· opencode · 6m</span></div>
+<div style="color:#A9B7D0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">  <span style="color:#80B2FF">❯</span> Add a streak counter to HABITS.md and the CLI</div>
+<div style="color:#8597B5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">  ↳ ▶ npm test · 14 passed — writing the summary…</div>
+</div>
+
+<div style="padding:6px 12px">
+<div style="display:flex;gap:8px"><span style="color:#C4B5FD">◆</span><span style="font-weight:700">weekly-summary</span><span style="color:#C4B5FD">review</span><span style="color:#8597B5">· claude · 22m</span></div>
+<div style="color:#A9B7D0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">  <span style="color:#80B2FF">❯</span> Weekly summary with progress bars</div>
+<div style="color:#8597B5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">  ↳ Ready for review · 3 files · +86 −4</div>
+</div>
+
+<div style="padding:6px 12px">
+<div style="display:flex;gap:8px"><span style="color:#34D399">●</span><span style="font-weight:700">add-license</span><span style="color:#34D399">done</span><span style="color:#8597B5">· claude · 1h</span></div>
+<div style="color:#A9B7D0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">  <span style="color:#80B2FF">❯</span> Add an MIT LICENSE file</div>
+<div style="color:#8597B5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">  ↳ ✓ Passed review · merged into main</div>
+</div>
+
+<div style="padding:6px 12px">
+<div style="display:flex;gap:8px"><span style="color:#A9B7D0">○</span><span style="font-weight:700;color:#A9B7D0">shell</span><span style="color:#8597B5">idle · terminal · 12m</span></div>
+<div style="color:#8597B5">  ↳ $ git log --oneline -3</div>
+</div>
+
+<div style="padding:10px 12px 0;color:#8597B5;border-top:1px solid #1A2438;margin-top:8px">
+<div style="display:flex;gap:8px"><span style="color:#80B2FF">›</span><span style="color:#A9B7D0;font-weight:700">notes-app</span><span>○2 idle</span></div>
+<div style="display:flex;gap:8px"><span style="color:#80B2FF">›</span><span style="color:#A9B7D0;font-weight:700">recipes-api</span><span>no agents</span></div>
+</div>
+</div>
+
+<div class="p" style="padding:14px 12px 8px">
+<span class="lg" style="color:#8597B5">computer</span>
+<div style="display:grid;grid-template-columns:48px 1fr 120px;row-gap:2px;align-items:center">
+<span style="color:#8597B5">cpu</span><span style="height:6px;background:#18243B;border-radius:3px;margin-right:10px"><span style="display:block;width:11%;height:6px;background:#34D399;border-radius:3px"></span></span><span>11%</span>
+<span style="color:#8597B5">mem</span><span style="height:6px;background:#18243B;border-radius:3px;margin-right:10px"><span style="display:block;width:52%;height:6px;background:#FBBF24;border-radius:3px"></span></span><span>52% <span style="color:#8597B5">16/30G</span></span>
+<span style="color:#8597B5">disk</span><span style="height:6px;background:#18243B;border-radius:3px;margin-right:10px"><span style="display:block;width:91%;height:6px;background:#FDA4AF;border-radius:3px"></span></span><span>91% <span style="color:#8597B5">43G free</span></span>
+<span style="color:#8597B5">net</span><span style="color:#A9B7D0">↓ 43.5KB/s  ↑ 3.1KB/s</span><span></span>
+</div>
+</div>
+</div>
+
+<div class="p" style="flex:1;display:flex;flex-direction:column;min-width:0;padding-top:4px">
+<span class="lg" style="display:flex;gap:10px"><span style="font-weight:700">add-streaks</span><span style="background:#18243B;color:#67E8F9;padding:0 6px;border-radius:3px">opencode · qwen3-coder</span><span style="color:#8597B5">task #12</span></span>
+<div style="display:flex;padding:8px 14px 6px;color:#8597B5;gap:24px">
+<span>branch <span style="color:#A9B7D0">task/add-streaks</span></span>
+<span>dir <span style="color:#A9B7D0">./worktrees/add-streaks</span></span>
+<span style="flex:1"></span>
+<span style="color:#60A5FA">◐ working · 6m</span>
+<span>cpu <span style="color:#F1F5FF">3%</span> · ram <span style="color:#F1F5FF">410MB</span></span>
+</div>
+<div style="display:flex;gap:14px;padding:0 14px 8px;border-bottom:1px solid #1A2438">
+<span style="color:#F1F5FF;font-weight:700;border-bottom:2px solid #80B2FF">Chat</span>
+<span style="color:#8597B5">Raw CLI <span class="k">ctrl+t</span></span>
+<span style="color:#8597B5">Diff <span class="k">ctrl+d</span></span>
+<span style="color:#8597B5">Info</span>
+<span style="flex:1"></span>
+<span style="color:#8597B5">focused · <span class="k">ctrl+q</span> back · <span class="k">ctrl+r</span> review</span>
+</div>
+
+<div style="flex:1;overflow:hidden;padding:12px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="align-self:flex-end;max-width:70%;background:#1E3A8A;border-radius:8px;padding:8px 12px">Add a streak counter: count consecutive days per habit in HABITS.md and show it in <span style="color:#B8D3FF">habits list</span>. Acceptance: tests cover a gap day.</div>
+
+<div style="display:flex;gap:10px">
+<span style="color:#22D3EE;font-weight:700">◆</span>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<div><span style="font-weight:700">DevWeft agent</span> <span style="color:#8597B5">· opencode · turn 3</span></div>
+<div style="color:#A9B7D0">I'll read the habit format first, then add the counter and a test for a missed day.</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<span style="border:1px solid #26324A;border-radius:4px;padding:2px 8px;color:#A9B7D0"><span style="color:#67E8F9">▸ read</span> HABITS.md</span>
+<span style="border:1px solid #26324A;border-radius:4px;padding:2px 8px;color:#A9B7D0"><span style="color:#67E8F9">▸ read</span> src/habits.ts</span>
+<span style="border:1px solid #26324A;border-radius:4px;padding:2px 8px;color:#A9B7D0"><span style="color:#FBBF24">✎ edit</span> src/streak.ts <span style="color:#34D399">+24</span> <span style="color:#FDA4AF">−3</span></span>
+<span style="border:1px solid #26324A;border-radius:4px;padding:2px 8px;color:#A9B7D0"><span style="color:#FBBF24">✎ edit</span> test/streak.test.ts <span style="color:#34D399">+31</span></span>
+</div>
+<div style="background:#0C1322;border:1px solid #1A2438;border-radius:6px;padding:8px 12px">
+<div style="color:#8597B5;display:flex"><span>src/streak.ts</span><span style="flex:1"></span><span>ctrl+d full diff</span></div>
+<div style="color:#34D399">+ export function streak(days: string[], today: string): number {</div>
+<div style="color:#34D399">+   let n = 0; for (let d = today; days.includes(d); d = prevDay(d)) n++;</div>
+<div style="color:#34D399">+   return n;</div>
+<div style="color:#34D399">+ }</div>
+</div>
+<div style="display:flex;gap:8px"><span style="border:1px solid #26324A;border-radius:4px;padding:2px 8px;color:#A9B7D0"><span style="color:#34D399">▶ ran</span> npm test · <span style="color:#34D399">14 passed</span> · 1.8s</span></div>
+<div style="color:#F1F5FF">The counter works and the gap-day test passes. Writing a short summary for review<span style="background:#80B2FF;color:#80B2FF">▌</span></div>
+</div>
+</div>
+</div>
+
+<div style="display:flex;align-items:center;gap:10px;border-top:1px solid #1A2438;padding:7px 18px;background:#0D1424">
+<span style="color:#14B8A6;font-weight:700">◆ Ponytail</span>
+<div role="group" aria-label="Ponytail mode" style="display:flex;gap:4px">
+<sc-for list="{{ levels }}" as="lv" hint-placeholder-count="4">
+<button type="button" onClick="{{ lv.pick }}" aria-pressed="{{ lv.pressed }}" style="{{ lv.style }}">{{ lv.label }}</button>
+</sc-for>
+</div>
+<span style="color:#8597B5;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ levelNote }}</span>
+<span style="color:#8597B5"><span class="k">ctrl+p</span> cycle</span>
+<span style="color:#26324A">│</span>
+<button type="button" style="font:inherit;background:none;border:1px solid #26324A;border-radius:4px;color:#A9B7D0;padding:0 8px;cursor:pointer">review</button>
+<button type="button" style="font:inherit;background:none;border:1px solid #26324A;border-radius:4px;color:#A9B7D0;padding:0 8px;cursor:pointer">audit</button>
+<button type="button" style="font:inherit;background:none;border:1px solid #26324A;border-radius:4px;color:#A9B7D0;padding:0 8px;cursor:pointer">debt</button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid #1A2438;padding:8px 18px">
+<div><div style="color:#8597B5">task</div><div style="font-weight:700">#12 <span style="color:#60A5FA">running</span></div></div>
+<div><div style="color:#8597B5">tokens</div><div style="font-weight:700">41.2k</div></div>
+<div><div style="color:#8597B5">agent time</div><div style="font-weight:700">6m 10s</div></div>
+<div><div style="color:#8597B5">tests</div><div style="font-weight:700;color:#34D399">14 passed</div></div>
+<div><div style="color:#8597B5">cost</div><div style="font-weight:700;color:#34D399">free <span style="color:#8597B5;font-weight:400">· quota 82%</span></div></div>
+</div>
+<div style="border-top:1px solid #1A2438;padding:10px 18px;display:flex;gap:10px;color:#8597B5">
+<span style="color:#80B2FF">❯</span><span style="flex:1">Message add-streaks…  <span style="color:#56657F">(Enter send · Shift+Enter new line)</span></span><span>/brs /spec /tasks /model</span>
+</div>
+</div>
+</div>
+
+<div style="display:flex;gap:18px;align-items:center;height:22px">
+<span style="background:#2563EB;color:#fff;padding:0 8px;border-radius:3px;font-weight:700">Focused</span>
+<span><span class="k">ctrl+q</span> back</span>
+<span><span class="k">⏎</span> open</span>
+<span><span class="k">n</span> new task</span>
+<span><span class="k">N</span> new agent</span>
+<span><span class="k">ctrl+t</span> raw CLI</span>
+<span><span class="k">F2</span> command center</span>
+<span><span class="k">F3</span> chat &amp; spec</span>
+<span><span class="k">/</span> filter</span>
+<span><span class="k">:</span> commands</span>
+<span><span class="k">?</span> help</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { level: 'full' }; }
+  renderVals() {
+    const notes = {
+      off: 'off — the agent works without the minimal-change rules',
+      lite: 'lite — prefers the smallest change, explains less',
+      full: 'full — smallest complete change; names what it skipped and any risk',
+      ultra: 'ultra — strictest: no new abstractions, deletion first',
+    };
+    const levels = ['off', 'lite', 'full', 'ultra'].map((id) => {
+      const on = this.state.level === id;
+      return {
+        label: on ? '[ ' + id + ' ]' : id,
+        pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ level: id }),
+        style: 'font:inherit;cursor:pointer;border-radius:4px;padding:0 8px;' + (on ? 'background:#18243B;border:1px solid #14B8A6;color:#F1F5FF;font-weight:700' : 'background:none;border:1px solid transparent;color:#8597B5'),
+      };
+    });
+    return { levels, levelNote: notes[this.state.level] };
+  }
+}
+</script>
+</body>
+</html>

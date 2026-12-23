@@ -2077,6 +2077,7 @@ function productionCheckContext(store: Store, projectId: string): CheckRunContex
 function loadInstalledMissionPacks(
   packsDir: string,
   onRefused: (packDir: string, detail: string) => void,
+  packDirs?: Map<string, string>,
 ): Map<string, import('../learning/index.ts').Mission> {
   const missions = new Map<string, import('../learning/index.ts').Mission>();
   let rootStat;
@@ -2111,6 +2112,7 @@ function loadInstalledMissionPacks(
     const outcome = loadMissionPack(packDir);
     if (outcome.status === 'loaded') {
       missions.set(outcome.mission.id, outcome.mission);
+      packDirs?.set(outcome.mission.id, packDir);
     } else {
       onRefused(packDir, outcome.detail);
     }
@@ -6704,6 +6706,14 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? undefined,
     watcherInterval: 2000,
   });
+  // Ideation chat + BRS/OpenSpec pipeline (ai-requirements-chat-and-spec-pipeline).
+  const ideationSeam = createIdeationSeam({
+    store,
+    projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? null,
+    syncSpecs: (projectId, changeName, actor) => activeHandler.specSyncSeam().sync(projectId, changeName, actor),
+    createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
+    ideationDeps: { resolveApiKey: (baseUrl) => activeHandler.providerKeyForBaseUrl(baseUrl) },
+  });
   // learning-path-packs: set by the mission-progress binding so a freshly
   // installed bundled mission is served without a restart.
   const missionsDir = options.missionPacksDir !== undefined && isAbsolute(options.missionPacksDir)
@@ -6780,21 +6790,31 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         const packsDir = options.missionPacksDir !== undefined
           ? (isAbsolute(options.missionPacksDir) ? options.missionPacksDir : join(roots.data, options.missionPacksDir))
           : undefined;
+        const packDirs = new Map<string, string>();
         const missions = packsDir !== undefined
           ? loadInstalledMissionPacks(packsDir, (packDir, detail) => {
               logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
-            })
+            }, packDirs)
           : new Map<string, import('../learning/index.ts').Mission>();
         reloadMissions = () => {
           for (const [id, mission] of loadInstalledMissionPacks(missionsDir, (packDir, detail) => {
             logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
-          })) missions.set(id, mission);
+          }, packDirs)) missions.set(id, mission);
         };
         return createMissionProgressSeam({
           progress: createMissionProgress(store),
           missions,
           checkContext: (projectId) => productionCheckContext(store, projectId),
           projectExists: (projectId) => store.getProject(projectId) !== null,
+          packDir: (missionId) => packDirs.get(missionId),
+          notesDir: join(roots.data, 'learning-notes'),
+          chat: {
+            latestRoute: () => {
+              const s = store.listIdeationSessions()[0];
+              return s ? { adapter: s.adapter, model: s.model, baseUrl: s.baseUrl, command: s.command, costClass: s.costClass, policy: s.policy } : null;
+            },
+            createSession: (body, seed) => ideationSeam.createSession(body, seed),
+          },
         });
       })(),
       // project-files-and-overview (UF-12): LOCAL-scope files surface over
@@ -6886,14 +6906,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           return browseLocalDirectories(path, { registeredPaths: registered });
         },
       },
-      // Ideation chat + BRS/OpenSpec pipeline (ai-requirements-chat-and-spec-pipeline).
-      ideation: createIdeationSeam({
-        store,
-        projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? null,
-        syncSpecs: (projectId, changeName, actor) => activeHandler.specSyncSeam().sync(projectId, changeName, actor),
-        createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
-        ideationDeps: { resolveApiKey: (baseUrl) => activeHandler.providerKeyForBaseUrl(baseUrl) },
-      }),
+      ideation: ideationSeam,
       // Live agent sessions on a private tmux server (ADR-044, live-agent-sessions).
       sessions: sessionsSeam,
       // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).

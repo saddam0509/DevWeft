@@ -30,7 +30,7 @@ import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep,
 import type { LearningPathCatalogue } from '../learning/index.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
-import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
+import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnCatalogueFrom, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
 import type { TuiMouseEvent } from '../tui/pure.ts';
 
 /**
@@ -623,11 +623,12 @@ export async function runMissionOnce(
     ?? (options.args.find((a, i) => a === '--project' ? options.args[i + 1] : undefined)
       ?? (options.args.find((a) => a.startsWith('--project='))?.slice('--project='.length))
       ?? '');
-  const [reading, paths] = await Promise.all([
+  const [reading, paths, missions] = await Promise.all([
     projectId === ''
       ? Promise.resolve({ kind: 'unavailable' as const, message: 'Select a project first.' })
       : runTuiMissionProgress(client, projectId),
     runTuiLearningPaths(client),
+    runTuiMissions(client),
   ]);
   if (options.json) {
     io.stdout(`${jsonLine({
@@ -642,7 +643,7 @@ export async function runMissionOnce(
     catalogue: paths.catalogue,
     goal: paths.goal,
     ...(paths.message !== undefined ? { message: paths.message } : {}),
-  })) io.stdout(`${sanitize(line)}\n`);
+  }, missions ?? undefined)) io.stdout(`${sanitize(line)}\n`);
   return EXIT_OK;
 }
 
@@ -715,17 +716,58 @@ export async function runTuiMissionChapterAction(
   return { ok: true, chapterId: resolvedId };
 }
 
+/** The chat route from the DEVWEFT_IDEATION_* variables (used when the person has no chat yet). */
+function ideationRouteFromEnv(): Record<string, unknown> | null {
+  const adapter = process.env.DEVWEFT_IDEATION_ADAPTER ?? 'http-openai';
+  const model = process.env.DEVWEFT_IDEATION_MODEL ?? '';
+  if (model === '') return null;
+  return {
+    adapter,
+    model,
+    costClass: process.env.DEVWEFT_IDEATION_COST ?? 'free',
+    policy: process.env.DEVWEFT_IDEATION_POLICY ?? 'free-only',
+    ...(adapter === 'native-cli'
+      ? { command: process.env.DEVWEFT_IDEATION_COMMAND ?? 'opencode run' }
+      : { baseUrl: process.env.DEVWEFT_IDEATION_BASE_URL ?? 'http://127.0.0.1:8080/v1' }),
+  };
+}
+
+/** Installed missions over `GET /v1/learning/missions`; null when refused. */
+export async function runTuiMissions(client: TuiApiClient): Promise<import('../tui/pure.ts').TuiLearnCatalogueEntry[] | null> {
+  const res = await client.request<unknown>('GET', '/v1/learning/missions');
+  return res.ok ? learnCatalogueFrom(res.value) : null;
+}
+
 /** The loopback `learn` seam the Ink renderer binds (task 5.2). */
 export function learnSourceFrom(
   client: TuiApiClient,
 ): import('../tui/index.ts').TuiLearnSource {
   return {
+    getMissions: () => runTuiMissions(client),
     getProgress: (projectId, missionId) => runTuiMissionProgress(client, projectId, missionId),
     enrol: (projectId, missionId) => runTuiMissionEnrol(client, projectId, missionId),
     chapterAction: (projectId, missionId, chapterId, action, params) =>
       runTuiMissionChapterAction(client, projectId, missionId, chapterId, action, params),
+    getContent: async (projectId, missionId) => {
+      const res = await client.request<Partial<import('../tui/pure.ts').TuiLearnContent>>('GET', `${missionBase(projectId, missionId)}/content`);
+      if (!res.ok || !Array.isArray(res.value?.chapters) || !Array.isArray(res.value?.briefs)) return null;
+      return { chapters: res.value.chapters, briefs: res.value.briefs, glossary: res.value.glossary ?? null };
+    },
+    createChat: async (projectId, missionId, kind, id) => {
+      const route = ideationRouteFromEnv();
+      const res = await client.request<{ session?: { id?: unknown; title?: unknown } }>('POST', `${missionBase(projectId, missionId)}/chat`, { kind, id, ...(route ? { route } : {}) });
+      if (!res.ok) return { ok: false, message: res.message };
+      const session = res.value?.session;
+      return typeof session?.id === 'string'
+        ? { ok: true, sessionId: session.id, title: String(session.title ?? session.id) }
+        : { ok: false, message: 'controller returned no session id' };
+    },
     getPaths: () => runTuiLearningPaths(client),
     setGoal: (pathId) => runTuiSetLearningGoal(client, pathId),
+    installPath: async (pathId) => {
+      const res = await client.request<unknown>('POST', '/v1/learning/paths/install', { pathId });
+      return res.ok ? { ok: true } : { ok: false, message: res.message };
+    },
   };
 }
 
@@ -1284,20 +1326,11 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           return { ok: true, messages: parseIdeationMessages(res.value?.messages) };
         },
         createSession: async (projectId) => {
-          const adapter = process.env.DEVWEFT_IDEATION_ADAPTER ?? 'http-openai';
-          const model = process.env.DEVWEFT_IDEATION_MODEL ?? '';
-          if (model === '') {
+          const body = ideationRouteFromEnv();
+          if (body === null) {
             return { ok: false, message: 'set DEVWEFT_IDEATION_MODEL (plus DEVWEFT_IDEATION_ADAPTER / DEVWEFT_IDEATION_BASE_URL) or create a chat in the Web UI Idea & Spec panel' };
           }
-          const body: Record<string, unknown> = {
-            adapter,
-            model,
-            costClass: process.env.DEVWEFT_IDEATION_COST ?? 'free',
-            policy: process.env.DEVWEFT_IDEATION_POLICY ?? 'free-only',
-          };
           if (projectId !== null && projectId !== undefined && projectId !== '') body.projectId = projectId;
-          if (adapter === 'native-cli') body.command = process.env.DEVWEFT_IDEATION_COMMAND ?? 'opencode run';
-          else body.baseUrl = process.env.DEVWEFT_IDEATION_BASE_URL ?? 'http://127.0.0.1:8080/v1';
           const res = await client.request<{ session?: { id?: unknown } }>('POST', '/v1/ideation/sessions', body);
           if (!res.ok) return { ok: false, message: res.message };
           const id = typeof res.value?.session?.id === 'string' ? res.value.session.id : undefined;

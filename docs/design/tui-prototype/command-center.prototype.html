@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DevWeft TUI — Command Center</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.t{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:20px}
+.p{position:relative;border:1px solid #26324A;border-radius:6px;padding:14px 12px 8px}
+.lg{position:absolute;top:-11px;left:12px;background:#090E1C;padding:0 6px;color:#80B2FF;font-weight:700}
+.k{color:#80B2FF;font-weight:700}
+.m{color:#8597B5}
+.tile{border:1px solid #26324A;border-radius:6px;padding:8px 12px;display:flex;flex-direction:column}
+.tl{color:#8597B5;font-size:11px;letter-spacing:1px}
+.tv{font-size:24px;line-height:32px;font-weight:700}
+a{color:#80B2FF}a:hover{color:#B8D3FF}
+</style>
+</helmet>
+<div class="t" style="width:1600px;height:900px;box-sizing:border-box;background:#090E1C;color:#F1F5FF;display:flex;flex-direction:column;padding:8px 12px;gap:12px;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:16px;height:22px">
+<span style="font-weight:700;letter-spacing:6px;background:linear-gradient(90deg,#80B2FF,#22D3EE 55%,#14B8A6);-webkit-background-clip:text;background-clip:text;color:transparent">DEVWEFT</span>
+<span class="m">›</span><span style="color:#A9B7D0">habit-tracker</span><span class="m">›</span><span style="font-weight:700">Command Center</span>
+<span style="flex:1"></span>
+<span style="color:#34D399">● live</span>
+<span class="m">free-only · OmniRoute + Ollama</span>
+<span class="m">14:02</span>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px">
+<div class="tile"><span class="tl">RUNNING</span><span class="tv" style="color:#60A5FA">1</span><span class="m">of 3 worker slots</span></div>
+<div class="tile"><span class="tl">IN REVIEW</span><span class="tv" style="color:#C4B5FD">1</span><span class="m">waiting on you</span></div>
+<div class="tile"><span class="tl">READY</span><span class="tv" style="color:#67E8F9">2</span><span class="m">queued next</span></div>
+<div class="tile"><span class="tl">NEEDS INPUT</span><span class="tv" style="color:#FBBF24">6</span><span class="m">drafts missing detail</span></div>
+<div class="tile"><span class="tl">DONE TODAY</span><span class="tv" style="color:#34D399">3</span><span class="m">▲ +1 vs yesterday</span></div>
+<div class="tile"><span class="tl">FIRST-PASS</span><span class="tv">4/4</span><span class="m">last 4 reviews</span></div>
+<div class="tile"><span class="tl">FREE QUOTA</span><span class="tv" style="color:#34D399">82%</span><span class="m">resets 00:00</span></div>
+</div>
+
+<div style="flex:1;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;min-height:0;padding-top:8px">
+
+<div style="display:flex;flex-direction:column;gap:18px;min-height:0">
+<div class="p" style="flex:1">
+<span class="lg">Tasks <span class="m" style="font-weight:400">9</span></span>
+<div style="display:grid;grid-template-columns:20px 1fr 90px 90px 60px;row-gap:4px;padding-top:4px">
+<span class="m"></span><span class="m">title</span><span class="m">status</span><span class="m">agent</span><span class="m">age</span>
+<span style="color:#60A5FA">◐</span><span style="background:#18243B">Add a streak counter</span><span style="color:#60A5FA;background:#18243B">running</span><span style="background:#18243B">opencode</span><span class="m" style="background:#18243B">6m</span>
+<span style="color:#C4B5FD">◆</span><span>Weekly summary with progress bars</span><span style="color:#C4B5FD">review</span><span>claude</span><span class="m">22m</span>
+<span style="color:#67E8F9">○</span><span>Reminder at a set time</span><span style="color:#67E8F9">ready</span><span class="m">auto</span><span class="m">1h</span>
+<span style="color:#67E8F9">○</span><span>Export habits as CSV</span><span style="color:#67E8F9">ready</span><span class="m">auto</span><span class="m">1h</span>
+<span style="color:#FBBF24">!</span><span>Validate habit-streaks change</span><span style="color:#FBBF24">draft</span><span class="m">—</span><span class="m">7h</span>
+<span style="color:#34D399">●</span><span>Add an MIT LICENSE file</span><span style="color:#34D399">merged</span><span>claude</span><span class="m">1h</span>
+<span style="color:#34D399">●</span><span>Add a README for the habit tracker</span><span style="color:#34D399">merged</span><span>opencode</span><span class="m">1h</span>
+<span style="color:#34D399">●</span><span>Create a habit list file</span><span style="color:#34D399">done</span><span>opencode</span><span class="m">7h</span>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div class="p">
+<span class="lg">Providers</span>
+<div><span style="color:#34D399">●</span> ollama <span class="m">· local · free</span></div>
+<div><span style="color:#34D399">●</span> OmniRoute <span class="m">· free route · 82%</span></div>
+<div><span style="color:#FBBF24">◐</span> claude-code <span class="m">· needs trust prompt</span></div>
+</div>
+<div class="p">
+<span class="lg">Specs</span>
+<div style="display:flex;gap:10px"><span style="flex:1">habit-streaks</span><span style="color:#60A5FA">▰▰▱</span><span class="m">2/3</span></div>
+<div style="display:flex;gap:10px"><span style="flex:1">add-habit-list</span><span style="color:#34D399">▰▰▰</span><span class="m">3/3 · archive ready</span></div>
+<div style="display:flex;gap:10px"><span style="flex:1">weekly-summary</span><span style="color:#60A5FA">▰▱▱</span><span class="m">1/3</span></div>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:18px;min-height:0">
+<div class="p">
+<span class="lg" style="color:#FBBF24">Needs you <span class="m" style="font-weight:400">3</span></span>
+<div style="display:flex;gap:10px;padding:2px 0"><span style="color:#C4B5FD">◆</span><span style="flex:1">Review “Weekly summary” · +86 −4</span><span><span class="k">a</span> approve</span></div>
+<div style="display:flex;gap:10px;padding:2px 0"><span style="color:#FBBF24">!</span><span style="flex:1">6 drafts need an objective</span><span><span class="k">⏎</span> fill in</span></div>
+<div style="display:flex;gap:10px;padding:2px 0"><span style="color:#67E8F9">⇅</span><span style="flex:1">ai/integration is 2 ahead of main</span><span><span class="k">M</span> merge</span></div>
+</div>
+
+<div class="p" style="flex:1">
+<span class="lg">Activity</span>
+<div><span class="m">14:01</span> <span style="color:#60A5FA">◐</span> add-streaks attempt 1 launched <span class="m">· opencode</span></div>
+<div><span class="m">13:58</span> <span style="color:#34D399">✓</span> add-license merged into main <span class="m">· 3f2a91c</span></div>
+<div><span class="m">13:40</span> <span style="color:#C4B5FD">◆</span> weekly-summary ready for review</div>
+<div><span class="m">13:12</span> <span style="color:#FBBF24">!</span> drafts not scheduled <span class="m">· needs objective</span></div>
+<div><span class="m">12:55</span> <span style="color:#22D3EE">◆</span> habit-streaks linked to spec <span class="m">· 1.3</span></div>
+<div><span class="m">12:30</span> <span style="color:#34D399">✓</span> Learn · Design chapter verified</div>
+</div>
+
+<div class="p">
+<span class="lg">Quality stack</span>
+<div style="display:flex;gap:22px"><span><span style="color:#34D399">✓</span> OpenSpec <span class="m">2.4.2</span></span><span><span style="color:#34D399">✓</span> Graphify <span class="m">graph 2m old</span></span><span><span style="color:#14B8A6">◆</span> Ponytail <span style="background:#18243B;border:1px solid #14B8A6;border-radius:4px;padding:0 6px;font-weight:700">full</span> <span class="m">2 skipped items noted</span></span></div>
+</div>
+</div>
+</div>
+
+<div style="display:flex;gap:18px;align-items:center;height:22px">
+<span style="background:#18243B;color:#F1F5FF;padding:0 8px;border-radius:3px;font-weight:700">Command Center</span>
+<span><span class="k">F1</span> agents</span>
+<span><span class="k">⏎</span> open in Agents</span>
+<span><span class="k">a</span> approve</span>
+<span><span class="k">i</span> integrate</span>
+<span><span class="k">M</span> merge into main</span>
+<span><span class="k">n</span> new task</span>
+<span><span class="k">F3</span> chat &amp; spec</span>
+<span><span class="k">L</span> learn</span>
+<span><span class="k">?</span> help</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

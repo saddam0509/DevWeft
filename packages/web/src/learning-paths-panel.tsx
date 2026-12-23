@@ -1,8 +1,8 @@
 // Learning-path catalogue panel (learning-path-catalogue task 2.1): read-only
 // GET /v1/learning/paths, honest availability labels, and goal selection
 // through the goal-only career-paths record (GET/POST /v1/learning/goal).
-// Selecting a path writes only that goal; it never writes progress, installs
-// or downloads a pack, and the panel says so.
+// Selecting a path writes only that goal; it never writes progress. Install
+// copies bundled packs through POST /v1/learning/paths/install.
 import { useCallback, useEffect, useState } from 'react';
 import {
   buildLearningPathsView,
@@ -15,6 +15,13 @@ import {
   type LearningPathView,
   type LearningPathsView,
 } from './learning-paths-view.ts';
+import type { MissionCatalogueEntry } from './learn-mission.ts';
+
+interface PackActions {
+  busy: boolean;
+  onInstall: (body: { pathId: string } | { packId: string }) => void;
+  onOpenMission: (mission: MissionCatalogueEntry) => void;
+}
 
 async function fetchJson(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; payload: unknown }> {
   const res = await fetch(url, {
@@ -38,7 +45,7 @@ function errorDetail(payload: unknown): string | null {
   return typeof message === 'string' && message !== '' ? message : null;
 }
 
-function PackRow({ pack, usedBy }: { pack: LearningPathPackView; usedBy?: string[] }) {
+function PackRow({ pack, usedBy, actions }: { pack: LearningPathPackView; usedBy?: string[]; actions: PackActions }) {
   return (
     <li className="lp-pack" data-availability={pack.availability}>
       <div className="lp-pack-main">
@@ -46,6 +53,16 @@ function PackRow({ pack, usedBy }: { pack: LearningPathPackView; usedBy?: string
           {pack.packId}@{pack.version}
         </span>
         <span className={`lp-badge lp-badge-${pack.availability}`}>{packAvailabilityLabel(pack.availability)}</span>
+        {pack.availability === 'bundled' && (
+          <button type="button" className="btn btn-secondary btn-sm" disabled={actions.busy} aria-label={`Install ${pack.title}`} onClick={() => actions.onInstall({ packId: pack.packId })}>
+            Install
+          </button>
+        )}
+        {pack.mission !== undefined && (
+          <button type="button" className="btn btn-primary btn-sm" aria-label={`Open mission ${pack.mission.title}`} onClick={() => actions.onOpenMission(pack.mission!)}>
+            Open mission
+          </button>
+        )}
       </div>
       <details className="lp-pack-note">
         <summary>{pack.title}</summary>
@@ -62,10 +79,12 @@ function PathCard({
   path,
   selected,
   onSelect,
+  actions,
 }: {
   path: LearningPathView;
   selected: boolean;
   onSelect: () => void;
+  actions: PackActions;
 }) {
   return (
     <li className={`lp-card${selected ? ' lp-card-selected' : ''}`} data-path-id={path.pathId}>
@@ -90,13 +109,18 @@ function PathCard({
       </p>
       <ul className="lp-packs">
         {path.packs.filter((p) => p.sharedWith.length === 0).map((pack) => (
-          <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} />
+          <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} actions={actions} />
         ))}
       </ul>
       <div className="lp-card-actions">
+        {path.availability !== 'installed' && (
+          <button type="button" className="btn btn-primary btn-sm" disabled={actions.busy} aria-label={`Install ${path.title} path`} onClick={() => actions.onInstall({ pathId: path.pathId })}>
+            Install path
+          </button>
+        )}
         <button
           type="button"
-          className="lp-goal-btn"
+          className="btn lp-goal-btn"
           aria-pressed={selected}
           onClick={onSelect}
         >
@@ -108,7 +132,7 @@ function PathCard({
   );
 }
 
-export function LearningPathsPanel() {
+export function LearningPathsPanel({ onOpenMission = () => {} }: { onOpenMission?: (mission: MissionCatalogueEntry) => void } = {}) {
   const [view, setView] = useState<LearningPathsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [goalError, setGoalError] = useState<string | null>(null);
@@ -147,6 +171,31 @@ export function LearningPathsPanel() {
     void load();
   }, [load]);
 
+  const [installing, setInstalling] = useState(false);
+  const install = async (body: { pathId: string } | { packId: string }) => {
+    setInstalling(true);
+    setGoalError(null);
+    setNotice(null);
+    try {
+      const res = await fetchJson('/v1/learning/paths/install', {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        setGoalError(`Could not install: ${errorDetail(res.payload) ?? `request failed (${res.status})`}`);
+        return;
+      }
+      await load();
+      setNotice('Installed from the bundled folder. Use “Open mission” on a pack to start learning.');
+    } catch (err) {
+      setGoalError(`Could not install: ${err instanceof Error ? err.message : 'request failed'}`);
+    } finally {
+      setInstalling(false);
+    }
+  };
+  const actions: PackActions = { busy: installing, onInstall: (body) => void install(body), onOpenMission };
+
   const select = async (path: LearningPathView) => {
     if (saving !== null) return;
     setSaving(path.pathId);
@@ -168,7 +217,7 @@ export function LearningPathsPanel() {
         return;
       }
       setSelected(goal);
-      setNotice(`Goal set to ${path.title} in your learner goal record. Progress and evidence stay unchanged, and no pack was downloaded.`);
+      setNotice(`Goal set to ${path.title} in your learner goal record. Progress and evidence stay unchanged, and nothing was installed.`);
     } catch (err) {
       setGoalError(`Could not set the goal: ${err instanceof Error ? err.message : 'request failed'}`);
     } finally {
@@ -182,13 +231,13 @@ export function LearningPathsPanel() {
         <div>
           <h3 id="lp-title" className="lp-title">Learning paths</h3>
           <p className="lp-sub">
-            Five paths built over shared packs and skills. Availability comes from this machine only.
+            Five paths built over shared packs and skills. Their packs ship with DevWeft; installing downloads nothing.
           </p>
         </div>
         {view !== null && (
           <p className="lp-totals">
             {view.totals.paths} paths · {view.totals.packs} packs · {view.totals.installedPacks} installed ·{' '}
-            {view.totals.plannedPacks} planned · {view.totals.missingPacks} missing locally
+            {view.totals.bundledPacks} ready to install
           </p>
         )}
       </header>
@@ -196,7 +245,7 @@ export function LearningPathsPanel() {
       {error !== null && (
         <div className="lp-banner lp-banner-error" role="alert">
           <span>Could not load learning paths: {error}</span>
-          <button type="button" className="lp-retry" onClick={() => void load()}>
+          <button type="button" className="btn lp-retry" onClick={() => void load()}>
             Retry
           </button>
         </div>
@@ -232,6 +281,7 @@ export function LearningPathsPanel() {
               path={path}
               selected={selected === path.pathId}
               onSelect={() => void select(path)}
+              actions={actions}
             />
           ))}
         </ul>
@@ -242,14 +292,14 @@ export function LearningPathsPanel() {
           <h4 id="lp-shared-title" className="lp-pack-heading">Shared packs</h4>
           <ul className="lp-packs">
             {sharedPackRows(view.paths).map((pack) => (
-              <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} usedBy={packUsers(view.paths, pack)} />
+              <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} usedBy={packUsers(view.paths, pack)} actions={actions} />
             ))}
           </ul>
         </section>
       )}
 
       <p className="lp-note">
-        {view?.note ?? 'Selecting a path sets a goal only. Instances, evidence and progress stay unchanged, and no pack is downloaded.'}
+        {view?.note ?? 'Selecting a path sets a goal only. Instances, evidence and progress stay unchanged.'}
       </p>
     </section>
   );

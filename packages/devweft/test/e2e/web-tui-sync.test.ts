@@ -107,7 +107,8 @@ after(() => {
 /** One SSE subscription: resolves when an event matching `pred` arrives. */
 function followEvents(pred: (e: { kind: string }) => boolean): { done: Promise<void>; stop: () => void } {
   let resolveDone!: () => void;
-  const done = new Promise<void>((r) => { resolveDone = r; });
+  let rejectDone!: (e: Error) => void;
+  const done = new Promise<void>((r, j) => { resolveDone = r; rejectDone = j; });
   const source: TuiEventSource = {
     follow(handlers) {
       const req = new Request(`${H.base}/v1/events`, {
@@ -146,9 +147,9 @@ function followEvents(pred: (e: { kind: string }) => boolean): { done: Promise<v
     onEvent: () => { /* pred matched directly on the wire */ },
     onEnd: () => { /* stream closed */ },
   });
-  // Watchdog: never hang the suite past the deadline.
-  const timer = setTimeout(() => { stop(); resolveDone(); }, EVENT_TIMEOUT_MS);
-  void done.then(() => clearTimeout(timer));
+  // Watchdog: a missing event FAILS the check (it used to resolve, so it could never fail).
+  const timer = setTimeout(() => { stop(); rejectDone(new Error(`no matching event within ${EVENT_TIMEOUT_MS}ms`)); }, EVENT_TIMEOUT_MS);
+  void done.then(() => clearTimeout(timer), () => clearTimeout(timer));
   return { done, stop };
 }
 

@@ -131,7 +131,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
         <div>
           <h2 id="packs-panel-title" className="pk-title">Packs &amp; install profiles</h2>
           <p className="ov-muted pk-sub">
-            Local-first packs stored in your data folder. Nothing is bundled or downloaded by default.
+            Local-first packs stored in your data folder. Nothing is installed by default; learning path packs ship with DevWeft (install them under Learn).
           </p>
         </div>
         <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
@@ -152,9 +152,10 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
         <>
           <div className="pk-stats" role="list" aria-label="Pack storage totals">
             <div className="pk-stat" role="listitem"><span className="pk-stat-label">Packs</span><span className="pk-stat-value">{totals?.packs ?? 0}</span></div>
-            <div className="pk-stat" role="listitem"><span className="pk-stat-label">Installed</span><span className="pk-stat-value">{formatBytes(totals?.installedBytes ?? null)}</span></div>
-            <div className="pk-stat" role="listitem"><span className="pk-stat-label">Staging</span><span className="pk-stat-value">{formatBytes(totals?.stagingBytes ?? null)}</span></div>
-            <div className="pk-stat" role="listitem"><span className="pk-stat-label">User data</span><span className="pk-stat-value">{formatBytes(totals?.userOwnedBytes ?? null)}</span></div>
+            {([['Installed', totals?.installedBytes], ['Staging', totals?.stagingBytes], ['User data', totals?.userOwnedBytes]] as const)
+              // Unmeasured sizes are hidden rather than shown as "unknown".
+              .filter(([, bytes]) => typeof bytes === 'number')
+              .map(([label, bytes]) => <div className="pk-stat" role="listitem" key={label}><span className="pk-stat-label">{label}</span><span className="pk-stat-value">{formatBytes(bytes ?? null)}</span></div>)}
           </div>
 
           {view.empty ? (

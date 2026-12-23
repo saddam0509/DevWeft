@@ -96,7 +96,7 @@ export function buildPackStorageView(payload: unknown): PackStorageView {
       cacheBytes: numOrNull(totalsRaw.cacheBytes),
       userOwnedBytes: numOrNull(storageTotals.userOwnedBytes),
     },
-    note: 'Shared packs are labelled and counted once in totals. Nothing is bundled by default; packs are imported locally.',
+    note: 'Shared packs are labelled and counted once in totals. Nothing is installed by default; learning path packs ship with DevWeft and other packs are imported locally.',
   };
 }
 

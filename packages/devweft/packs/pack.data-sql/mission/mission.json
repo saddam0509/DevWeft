@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "data-sql-001",
+  "version": "1.0.0",
+  "title": "Bike Share Records",
+  "level": "beginner",
+  "objectives": [
+    "Model, query and check the loans of an invented bike-share club.",
+    "Answer questions with queries",
+    "Check data quality",
+    "Test queries and rules"
+  ],
+  "completionPaths": [
+    "local"
+  ],
+  "constraints": {
+    "synthetic_data_default": true,
+    "incremental_budget": 0,
+    "external_actions_require_approval": true
+  },
+  "chapters": [
+    {
+      "id": "design-the-schema",
+      "title": "Design the tables",
+      "content": "chapters/design-the-schema.md",
+      "evidence": [
+        "schema"
+      ],
+      "prerequisites": [],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "load-sample-data",
+      "title": "Load synthetic data",
+      "content": "chapters/load-sample-data.md",
+      "evidence": [
+        "sample-data"
+      ],
+      "prerequisites": [
+        "design-the-schema"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "write-queries",
+      "title": "Answer questions with queries",
+      "content": "chapters/write-queries.md",
+      "evidence": [
+        "queries"
+      ],
+      "prerequisites": [
+        "load-sample-data"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "check-data-quality",
+      "title": "Check data quality",
+      "content": "chapters/check-data-quality.md",
+      "evidence": [
+        "quality-notes"
+      ],
+      "prerequisites": [
+        "write-queries"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "test-the-queries",
+      "title": "Test queries and rules",
+      "content": "chapters/test-the-queries.md",
+      "evidence": [
+        "test-report"
+      ],
+      "prerequisites": [
+        "check-data-quality"
+      ],
+      "checks": [
+        "tests-pass"
+      ]
+    }
+  ]
+}

@@ -3,11 +3,9 @@
 // mission-progress seam (`/v1/learning/projects/:projectId/missions/
 // :missionId/...`, task 1.4). This module fetches nothing and invents
 // nothing: chapter states come from the server snapshot verbatim
-// (unknown values render as-is), progress counts count only what the
-// snapshot carries, and the interview / mentor / import seams — which
-// have no HTTP route yet — are named honestly as not connected rather
-// than dressed up with fake buttons. The API client in api.ts owns the
-// calls; this file owns the wording.
+// (unknown values render as-is) and progress counts count only what the
+// snapshot carries. The API client in api.ts owns the calls; this file
+// owns the wording.
 
 import type { FailureState } from './failure.ts';
 import type { ApiResult } from './api.ts';
@@ -1142,25 +1140,17 @@ export interface MissionChapterOutcomeView {
   chapter: MissionChapterProgressView;
 }
 
-/**
- * The settled seams with no HTTP route yet (tasks 2.1–2.3 shipped as
- * library ports only). The Learn view names each one as not connected
- * instead of offering a button that pretends to work.
- */
-export const UNWIRED_SEAM_NOTES: readonly { id: string; label: string; note: string }[] = [
-  {
-    id: 'interviews',
-    label: 'Stakeholder interviews',
-    note: 'Interviews are not connected to the web yet — no interview route is wired, so nothing is sent to a model from here.',
-  },
-  {
-    id: 'mentor',
-    label: 'Mentor hints',
-    note: 'Mentor hints are not connected to the web yet — hints stay in the terminal surface for now.',
-  },
-  {
-    id: 'imports',
-    label: 'Research imports',
-    note: 'Research imports are not connected to the web yet — imported notes stay local and untrusted, and are never sent to a model from here.',
-  },
-];
+/** Lesson, brief and glossary text of the installed pack (`GET .../content`). */
+export interface MissionContentView {
+  chapters: Array<{ id: string; title: string; markdown: string; evidence: string[] }>;
+  briefs: Array<{ id: string; title: string; markdown: string }>;
+  glossary: string | null;
+}
+
+/** One local research note: untrusted text, never sent to a model. */
+export interface MissionNoteView {
+  at: string;
+  text: string;
+}
+
+export type MissionChatKind = 'interview' | 'mentor';

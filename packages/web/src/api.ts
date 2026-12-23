@@ -1,6 +1,8 @@
 // Same-origin client for the consumed /v1 contract (M5-01, ADR-018).
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
+import type { MissionCatalogueEntry } from './learn-mission.ts';
+import { parseInstalledMissions } from './learning-paths-view.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { getJsonShared, type GetResult } from './http-get.ts';
 
@@ -1332,6 +1334,9 @@ export async function getCompanionGuidance(id: string): Promise<ApiResult<Compan
 import type {
   MissionChapterOutcomeView,
   MissionChapterProgressView,
+  MissionChatKind,
+  MissionContentView,
+  MissionNoteView,
   MissionProgressSnapshotView,
   MissionVerifyOutcomeView,
 } from './learn-mission.ts';
@@ -1447,6 +1452,50 @@ export async function resetMission(
   const result = await sendJson(`${missionBase(projectId, missionId)}/reset`, 'POST', {});
   if (!result.ok) return result;
   return { ok: true, value: { reset: true } };
+}
+
+/** `GET .../content` (read scope): lesson, brief and glossary text of the installed pack. */
+export async function getMissionContent(projectId: string, missionId: string): Promise<ApiResult<MissionContentView>> {
+  const result = await getJson(`${missionBase(projectId, missionId)}/content`);
+  if (!result.ok) return result;
+  const v = result.value as Partial<MissionContentView> | null;
+  return { ok: true, value: { chapters: Array.isArray(v?.chapters) ? v.chapters : [], briefs: Array.isArray(v?.briefs) ? v.briefs : [], glossary: typeof v?.glossary === 'string' ? v.glossary : null } };
+}
+
+/** Every installed mission (`GET /v1/learning/missions`). */
+export async function getInstalledMissions(): Promise<ApiResult<MissionCatalogueEntry[]>> {
+  const result = await getJson('/v1/learning/missions');
+  return result.ok ? { ok: true, value: parseInstalledMissions(result.value) } : result;
+}
+
+/** The learner's local research notes for one mission. */
+export async function getMissionNotes(projectId: string, missionId: string): Promise<ApiResult<MissionNoteView[]>> {
+  const result = await getJson(`${missionBase(projectId, missionId)}/notes`);
+  if (!result.ok) return result;
+  const notes = (result.value as { notes?: MissionNoteView[] } | null)?.notes;
+  return { ok: true, value: Array.isArray(notes) ? notes : [] };
+}
+
+export async function addMissionNote(projectId: string, missionId: string, text: string): Promise<ApiResult<MissionNoteView[]> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`${missionBase(projectId, missionId)}/notes`, 'POST', { text });
+  if (!result.ok) return result;
+  const notes = (result.value as { notes?: MissionNoteView[] } | null)?.notes;
+  return { ok: true, value: Array.isArray(notes) ? notes : [] };
+}
+
+/** `POST .../chat` (local scope): a seeded interview or mentor chat; `route` is used only when no chat exists yet. */
+export async function createMissionChat(
+  projectId: string,
+  missionId: string,
+  kind: MissionChatKind,
+  id: string,
+  route?: Record<string, unknown>,
+): Promise<ApiResult<{ sessionId: string }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`${missionBase(projectId, missionId)}/chat`, 'POST', { kind, id, ...(route ? { route } : {}) });
+  if (!result.ok) return result;
+  const sessionId = (result.value as { session?: { id?: unknown } } | null)?.session?.id;
+  if (typeof sessionId !== 'string') return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 502, code: 'malformed-response', message: 'The controller did not confirm the chat.' }) };
+  return { ok: true, value: { sessionId } };
 }
 
 /** `GET /v1/device` (read scope): profile + worker recommendation (R-N05). */

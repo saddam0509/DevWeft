@@ -100,11 +100,10 @@ test('GET /v1/learning/paths returns the read-only catalogue with honest availab
       ['web-foundations', 'data-and-sql', 'testing-and-release', 'security-foundations', 'ai-engineering'],
     );
     for (const path of paths) {
-      assert.equal(path.availability, 'missing-local');
+      assert.equal(path.availability, 'bundled');
       assert.equal(path.networkDownloads, 0);
       const packs = path.packs as Array<Record<string, unknown>>;
-      assert.ok(packs.some((p) => p.availability === 'missing-local'));
-      assert.ok(packs.some((p) => p.availability === 'planned'));
+      assert.ok(packs.some((p) => p.availability === 'bundled'));
     }
     assert.equal((res.json.sharedPacks as unknown[]).length, 1);
     assert.equal(f.store.listEvents({ limit: 100 }).length, eventCountBefore);

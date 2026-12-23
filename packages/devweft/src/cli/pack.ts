@@ -140,7 +140,7 @@ export async function runPackCommand(options: PackCliOptions, io: CliIo): Promis
     }
     if (sub === 'list') {
       if (body.packs.length === 0) {
-        io.stdout('No packs are installed. No learning content is bundled by default; import one with `devweft pack install --from <folder>`.\n');
+        io.stdout('No packs are installed. Learning path packs ship with DevWeft (install them under Learn); import others with `devweft pack install --from <folder>`.\n');
       }
       for (const p of body.packs) {
         io.stdout(`${sanitize(p.id)}@${sanitize(p.version)}  ${sanitize(p.visibleState)}  ${fmtBytes(p.measuredBytes)}  digest ${sanitize(p.digest.slice(0, 12))}  tier ${sanitize(p.tier)}  refs ${p.referenceCount}${p.pinned ? ' (pinned)' : ''}\n`);

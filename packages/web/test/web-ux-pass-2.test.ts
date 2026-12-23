@@ -64,7 +64,7 @@ test('V06: availability badge text meets 4.5:1 on the light surfaces', () => {
   const css = src('styles.css');
   const light = src('tokens.css').split('[data-theme="dark"] {')[0]!;
   const surfaces = ['bg-base', 'bg-surface'].map((n) => light.match(new RegExp(`--${n}: (#[0-9a-f]{6})`))![1]!);
-  for (const badge of ['missing-local', 'partial', 'planned', 'installed']) {
+  for (const badge of ['partial', 'bundled', 'installed']) {
     const text = css.match(new RegExp(`\\[data-theme="light"\\] \\.lp-badge-${badge} \\{[^}]*color: (#[0-9a-f]{6})`))
       ?? css.match(new RegExp(`\\[data-theme="light"\\] \\.lp-badge-${badge},[^{]*\\{[^}]*color: (#[0-9a-f]{6})`));
     assert.ok(text, `light colour for ${badge}`);

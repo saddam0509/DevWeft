@@ -503,7 +503,12 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
               </div>
             ) : null}
             {(active?.messages ?? []).map((m) => (
-              m.role === 'user' ? (
+              m.role === 'system' ? (
+                <details key={m.id} className="chat-context">
+                  <summary>Context given to the model</summary>
+                  <ChatMarkdown source={m.content} />
+                </details>
+              ) : m.role === 'user' ? (
                 <div key={m.id} className="chat-msg chat-msg-user">
                   <div className="chat-bubble chat-bubble-user">{m.content}</div>
                 </div>

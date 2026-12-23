@@ -6,9 +6,9 @@
 // check text stays inert data. The containers (fetch/mutation over the
 // settled mission-progress seam) live in main.tsx; outcome wording and
 // state derivation live in learn-mission.ts. Nothing here fabricates
-// progress: chapter states render exactly as the server returned them,
-// and the interview / mentor / import seams (no HTTP route yet) are
-// named as not connected instead of offering dead buttons.
+// progress: chapter states render exactly as the server returned them.
+// Lesson, brief, glossary and note text is inert (the escaped markdown
+// renderer / React escaping).
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import {
   CHAPTER_ACTION_LABELS,
@@ -16,7 +16,6 @@ import {
   FAILURE_LAB_SURFACE_LABEL,
   PLAYGROUND_ACTION_KEYS,
   PLAYGROUND_ACTION_LABELS,
-  UNWIRED_SEAM_NOTES,
   chapterActions,
   chapterStateLabel,
   aiEngineeringSurfaceViewModel,
@@ -31,6 +30,8 @@ import {
   type VerifyDraft,
   type VerifyInputField,
   type MissionCatalogueEntry,
+  type MissionContentView,
+  type MissionNoteView,
   type MissionAiEngineeringView,
   type MissionChapterAction,
   type MissionDebugLabView,
@@ -48,6 +49,7 @@ import {
   type PlaygroundFrameViewModel,
 } from './playground-frame.ts';
 import { Field, btnClass } from './primitives-view.ts';
+import { MarkdownWithDiagrams } from './markdown-view.ts';
 
 const h = createElement;
 
@@ -314,17 +316,6 @@ function aiEngineeringSurface(
   }, children as ReactNode);
 }
 
-/** Honest "not wired yet" notes for the seams with no HTTP route (5.1). */
-function unwiredSeams(): ReactElement {
-  const items = UNWIRED_SEAM_NOTES.map((s) =>
-    h('li', { key: s.id, className: 'lm-unwired-item' },
-      h('span', { className: 'lm-unwired-label' }, `${s.label}: `),
-      s.note));
-  return h('div', { key: 'unwired', className: 'lm-unwired', role: 'note' },
-    h('h3', { className: 'kn-subhead' }, 'Research and mentor'),
-    h('ul', { className: 'lm-unwired-list' }, items as ReactNode));
-}
-
 export interface LearnViewProps {
   /** The catalogue entry the Learn area lists (flagship first). */
   mission: MissionCatalogueEntry;
@@ -347,8 +338,7 @@ export interface LearnViewProps {
 
 /**
  * The Learn landing surface: the flagship mission first (synthetic,
- * zero incremental cost), its real enrolment state from the server,
- * and the honest not-connected notes for interviews/mentor/imports.
+ * zero incremental cost) and its real enrolment state from the server.
  */
 export function LearnView(props: LearnViewProps): ReactElement {
   const { mission, outcome, loading, canWrite, projectId, milestones, reducedMotion, onEnrol, onOpenMission, onRetry } = props;
@@ -415,7 +405,6 @@ export function LearnView(props: LearnViewProps): ReactElement {
   if (milestones !== undefined) {
     children.push(milestonesSurface(milestones, reducedMotion === true));
   }
-  children.push(unwiredSeams());
 
   return h(
     'section',
@@ -474,9 +463,60 @@ export interface MissionViewProps {
   /** Settled AI-engineering exercise record to label on this surface
    *  (learning-ai-engineering task 5.2); absent renders no exercise surface. */
   aiEngineering?: MissionAiEngineeringView | undefined;
+  /** Installed lesson/brief/glossary text; absent or null shows none. */
+  content?: MissionContentView | null | undefined;
+  notes?: readonly MissionNoteView[] | undefined;
+  onAddNote?: ((text: string) => void) | undefined;
+  onInterview?: ((briefId: string) => void) | undefined;
+  onMentor?: ((chapterId: string) => void) | undefined;
   onReset?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
+}
+
+/** One collapsible markdown document (lesson, brief, glossary). */
+function doc(key: string, summary: string, markdown: string, open: boolean, extra?: ReactNode): ReactElement {
+  return h('details', { key, className: 'lm-doc', open },
+    h('summary', null, summary),
+    h('div', { className: 'lm-doc-body' }, h(MarkdownWithDiagrams, { source: markdown })),
+    extra);
+}
+
+/** Stakeholder briefs (synthetic, interviewable) and the glossary. */
+function referenceSurface(content: MissionContentView, onInterview: ((briefId: string) => void) | undefined, canWrite: boolean): ReactElement {
+  return h('div', { key: 'reference', className: 'lm-reference' },
+    h('h3', { className: 'kn-subhead' }, 'Stakeholder briefs'),
+    h('p', { className: 'ov-muted' }, 'Synthetic stakeholders for this simulation. Interview opens a chat on your chat route that is given only that brief.'),
+    content.briefs.map((b) => h('div', { key: b.id, className: 'lm-brief' },
+      doc('d', `${b.title} (synthetic)`, b.markdown, false),
+      onInterview === undefined ? null : h('button', {
+        type: 'button', className: btnClass('secondary', 'lm-chapter-btn'), disabled: !canWrite,
+        'aria-label': `Interview ${b.title}`, onClick: () => onInterview(b.id),
+      }, 'Interview'))),
+    content.glossary === null ? null : doc('glossary', 'Glossary', content.glossary, false));
+}
+
+/** The learner's own research notes: stored locally, never sent to a model. */
+function notesSurface(notes: readonly MissionNoteView[], onAddNote: ((text: string) => void) | undefined, canWrite: boolean): ReactElement {
+  return h('div', { key: 'notes', className: 'lm-notes' },
+    h('h3', { className: 'kn-subhead' }, 'Research notes'),
+    h('p', { className: 'ov-muted' }, 'Paste what you found. Notes stay on this device, are treated as untrusted and are never sent to a model.'),
+    notes.length === 0 ? null : h('ul', { className: 'lm-note-list' },
+      notes.map((n, i) => h('li', { key: i },
+        h('span', { className: 'ov-muted' }, `${n.at.slice(0, 10)} `),
+        h('span', { className: 'lm-note-text' }, n.text)))),
+    onAddNote === undefined ? null : h('form', {
+      onSubmit: (e: { preventDefault: () => void; currentTarget: HTMLFormElement }) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const text = String(new FormData(form).get('note') ?? '').trim();
+        if (text === '') return;
+        onAddNote(text);
+        form.reset();
+      },
+    },
+      h('textarea', { name: 'note', 'aria-label': 'Research note', maxLength: 4000, rows: 3, disabled: !canWrite }),
+      h('button', { type: 'submit', className: btnClass('secondary', 'lm-chapter-btn'), disabled: !canWrite }, 'Save note')));
 }
 
 /** The mission surface: every chapter in pack order with its server state. */
@@ -530,7 +570,7 @@ function verifyForm(
 }
 
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, verifyDraft, onVerifyDraftChange, onVerifySubmit, onVerifyCancel, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, playgroundFrame, playgroundAvailability, onPlaygroundAction, debugLab, failureLab, onLabReset, aiEngineering, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, verifyDraft, onVerifyDraftChange, onVerifySubmit, onVerifyCancel, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, playgroundFrame, playgroundAvailability, onPlaygroundAction, debugLab, failureLab, onLabReset, aiEngineering, content, notes, onAddNote, onInterview, onMentor, onReset, onBack, onRetry } = props;
   // Availability (3.2): an explicit text-alternative outcome names the
   // missing runtime even when the legacy fallbackRuntime string is
   // absent; a ready-frame outcome embeds the frame unless superseded.
@@ -579,6 +619,16 @@ export function MissionView(props: MissionViewProps): ReactElement {
         h('span', { key: 's', className: `kn-tag lm-state-tag lm-state-${state}` }, chapterStateLabel(state)),
         h('span', { key: 'ck', className: 'lm-chapter-checks ov-muted' }, ` Checks: ${chapter.checks.join(', ')}`),
       ];
+      const lesson = content?.chapters.find((c) => c.id === chapter.id);
+      if (lesson) {
+        cell.push(doc('lesson', 'Read lesson', lesson.markdown, chapter.id === summary.nextChapterId,
+          h('div', null,
+            lesson.evidence.length === 0 ? null : h('p', { className: 'ov-muted' }, `Evidence to produce: ${lesson.evidence.join(', ')}`),
+            onMentor === undefined ? null : h('button', {
+              type: 'button', className: btnClass('secondary', 'lm-chapter-btn'), disabled: !canWrite,
+              'aria-label': `Ask mentor about chapter ${chapter.id}`, onClick: () => onMentor(chapter.id),
+            }, 'Ask mentor'))));
+      }
       if (progress !== null && progress !== undefined && progress.detail !== null && progress.detail !== '') {
         cell.push(h('p', { key: 'd', className: 'lm-chapter-detail ov-muted' }, progress.detail));
       }
@@ -658,7 +708,11 @@ export function MissionView(props: MissionViewProps): ReactElement {
           onClick: onReset,
         }, 'Reset mission progress')));
     }
-    children.push(unwiredSeams());
+
+    if (content) {
+      children.push(referenceSurface(content, onInterview, canWrite));
+      children.push(notesSurface(notes ?? [], onAddNote, canWrite));
+    }
   }
 
   return h(

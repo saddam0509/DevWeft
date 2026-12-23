@@ -160,7 +160,7 @@ Both surfaces stay open (no restart, no manual refresh). N = 10 s for the screen
 |---|---|---|---|---|
 | SYNC-01 | register existing project | event `project-registered` within 2 s; project listed; tree untouched | A✓ (web side) | P0 |
 | SYNC-02 | create new project | listed within N | A✓ (web to TUI); TUI to web A | P0 |
-| SYNC-03 | create task | event `spec-linked` with that task id within 2 s (no `task-created` kind exists); title within N | A✓ (web to TUI); TUI to web A | P0 |
+| SYNC-03 | create task | event `task-created` with that task id within 2 s (added 2026-12-24; it was missing); title within N on both surfaces | A✓ (web to TUI); TUI to web A | P0 |
 | SYNC-04 | status change (cancel, ready, review, integrate, merge) | new status within N | A✓ cancel; others A | P0 |
 | SYNC-05 | task created by CLI | in web list and TUI | A✓ | P1 |
 | SYNC-06 | chat create, message, rename, delete | same titles and turns on the other surface within N | A✓ (API level); TUI side A (F3) | P0 |

@@ -1,5 +1,15 @@
 # DevWeft — session handover
 
+## 2026-12-24 handover: web-only journey, one-click merge, chat workspace, consistency (read first)
+
+Owner requests 2026-12-23/24: the web app must work on its own; one-click "Merge into main" (owner approved; ADR-028 amended 2026-12-23); a ChatGPT-style chat with a model picker, several chats, rename and delete; polished task Overview/Activity, Settings and Setup; one title style (the Settings gradient) and consistent headers, buttons and cards on every page; DevWeft logo for chat replies; a TUI check the owner can watch. Owner note: "use multiple subagents based on the task weight" (replaces the one-subagent rule).
+
+Merged on docs/foundation (archived 2026-12-24): web-only-journey, one-click-merge (`POST /v1/projects/:id/merge-integration`, local human only; TUI key `M`), web-visual-polish, web-chat-manage, web-ui-consistency, web-session-terminal. Still open: web-chat-workspace (2.5: narrow widths 1024/390 not checked in Chrome).
+Fixes found in review: tasks created by Validate & Sync now get an objective and acceptance criteria (they could never start before); Overview "Needs attention" counts the project's own tasks; pages left-aligned so titles line up; TUI help wider, Info status not repeated, chat paths shown as `./`.
+Verified in Chrome on the isolated e2e home (habit-tracker): web merge button, chat send with markdown and code block, rename/delete, URL reopen, Setup tabs, Overview/Activity/Settings, light theme. TUI (tmux `-L dwlive` session `tui`, Ptyxis window): task run → approve → integrate → `M` merged into main.
+Known gaps: chat replies are not streamed; the three `habit-streaks-*` test tasks made before the fix have no objective; Setup's many unclassed buttons in older views use the catch-all style; page titles mix h1/h2 tags (look the same).
+Owner-only: trust prompts for claude-code and agy (answer once from the web terminal); `~/.grok/config.toml` line 23 duplicate key; OmniRoute key.
+
 ## 2026-12-23 overnight handover: usability overhaul (read first)
 
 Owner mandate (2026-12-23): hostile review, then fix everything so DevWeft replaces Agent Manager. Work goes to OpenCode workers; the architect reviews every module. Final check: a real end-to-end run in the owner's Chrome, web to TUI sync, then TUI to web. No MVP. Codex has no credits; Grok is first backup (watchdog config reordered).

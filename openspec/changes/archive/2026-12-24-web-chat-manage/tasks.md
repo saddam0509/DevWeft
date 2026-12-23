@@ -8,4 +8,4 @@
 - [x] 2.2 Open chat in the URL (`#/p/<project>/chat/<id>`), followed on reload and Back
 - [x] 2.3 DevWeft logo for the assistant avatar and empty state; chat CSS on design tokens; user bubble in the primary-button colour
 - [x] 2.4 Tests: chat URL round trip, brand avatar, no browser dialogs, token-only chat colours
-- [ ] 2.5 Lead architect verifies in Chrome (dark and light)
+- [x] 2.5 Lead architect verifies in Chrome (dark and light) — 2026-12-24: rename, delete, logo, URL reopen, light theme checked

@@ -7,4 +7,4 @@
 - [x] 1.6 Settings area cards, headings, pills, chips; licences table scroll wrapper
 - [x] 1.7 Thin themed scrollbars; no page-wide horizontal scroll
 - [x] 1.8 Tests: families, payload rows, banner, timeline render, CodeBlock, setup shell, router round-trip
-- [ ] 1.9 Lead architect verifies dark and light themes in Chrome
+- [x] 1.9 Lead architect verifies dark and light themes in Chrome — 2026-12-24

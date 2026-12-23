@@ -11,6 +11,6 @@
 - [x] Upgrade command (`cli/upgrade.ts`; `upgrade.test.ts`)
 - [x] Setup accounts reports sign-in failure (`cli/setup.ts`; `setup.test.ts`)
 - [x] Demo seed branches and checkouts (`scripts/demo/seed.ts`; `seed.test.ts`)
-- [ ] Follow-up: web caller for `PUT /v1/config/:key` (`packages/web`)
-- [ ] Follow-up: web caller for `POST /v1/vault/unlock` (`packages/web`)
+- [x] Follow-up: web caller for `PUT /v1/config/:key` (`packages/web`) — run-settings.tsx (web-only-journey)
+- [x] Follow-up: web caller for `POST /v1/vault/unlock` (`packages/web`) — vault-view.ts (web-only-journey)
 - [ ] `openspec validate --all --strict`, then PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect)

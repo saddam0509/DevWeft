@@ -557,7 +557,7 @@ The UI SHALL provide a Vault view backed by `GET /v1/vault/status` and `GET /v1/
 
 #### Scenario: Empty vault is contextual with a CLI hint
 - **WHEN** `GET /v1/vault/keys` returns an empty list
-- **THEN** the view shows "No keys in the vault yet" with the `devweft key add` hint, never a blank screen
+- **THEN** the view shows "No keys in the vault yet" with a hint naming the Add a key action (web-only-journey: not a CLI command), never a blank screen
 
 #### Scenario: Vault failure shows the server message
 - **WHEN** a vault route fails with an error envelope
@@ -2039,3 +2039,202 @@ Status badges SHALL meet a 4.5:1 text contrast ratio in the light and dark theme
 
 - **WHEN** a MISSING LOCALLY badge renders in the light theme
 - **THEN** its text-to-background contrast is at least 4.5:1
+
+### Requirement: One-click merge into the target branch
+An integrated task's merge step SHALL offer "Merge into <target>" that, after an inline confirmation, calls `POST /v1/projects/:id/merge-integration`. The controller SHALL accept only a local human principal, SHALL refuse conflicts and a checked-out target with uncommitted tracked changes without changing anything, SHALL abort a failed merge leaving the target unchanged, and on success SHALL approve every integrated task whose integration merge is now in the target.
+
+#### Scenario: Confirmed merge approves the task
+- **WHEN** a local person confirms Merge into main for an integrated task with a clean checkout
+- **THEN** main contains ai/integration and the task becomes approved-merge
+
+#### Scenario: Conflict changes nothing
+- **WHEN** ai/integration conflicts with main
+- **THEN** the page shows the conflict with its paths and main is unchanged
+
+#### Scenario: Remote session refused
+- **WHEN** a paired remote session calls the merge route
+- **THEN** it gets 403 and the repository is unchanged
+
+### Requirement: Requirements chat uses connected providers
+The Chat & spec page SHALL let a person start a requirements chat by picking a provider registered on Connections (with its known models) or a registered agent CLI, without typing a base URL. For a session whose base URL matches a registered provider, the controller SHALL send that provider's vault-bound key and SHALL NOT return or log it; the `DEVWEFT_IDEATION_API_KEY` environment variable remains a fallback.
+
+#### Scenario: Local provider chat needs no environment key
+- **WHEN** a person picks the registered local provider `ollama-e2e` and one of its models and starts a chat
+- **THEN** the session uses the provider's base URL, cost class free, and replies without any server environment variable
+
+#### Scenario: Registered key is used by reference
+- **WHEN** a session's base URL equals a registered provider's base URL that has a vault key bound
+- **THEN** the upstream call carries that key and no API response contains it
+
+### Requirement: Integrated tasks show the merge step
+A task in `integrated` SHALL show the merge step on the task page and on Reviews: the git command that merges `ai/integration` into the project's target branch, an action that opens a shell session in the project with that command typed but not run, and Approve merge, which calls `POST /v1/tasks/:id/approve-merge` and shows the controller's refusal text when the merge is not yet in the target branch. DevWeft SHALL NOT run the merge itself (ADR-028).
+
+#### Scenario: Approve before merging explains what to do
+- **WHEN** a person presses Approve merge before `ai/integration` is merged into `main`
+- **THEN** the page shows the controller's message naming the git command and the task stays `integrated`
+
+#### Scenario: Merge from the web terminal
+- **WHEN** a person presses Open terminal with the command
+- **THEN** a project shell session opens in the web terminal with the merge command typed and not executed
+
+### Requirement: Vault unlock from the Keys page
+When the vault is locked and the controller offers unlock, the Keys page SHALL show a passphrase field that calls `POST /v1/vault/unlock`; the passphrase SHALL NOT be stored in the browser or echoed back.
+
+#### Scenario: Unlock with a passphrase
+- **WHEN** a person enters the vault passphrase and presses Unlock
+- **THEN** the lock state refreshes to unlocked and Add a key becomes usable
+
+### Requirement: Run settings editable on the web
+Settings General SHALL edit `testCommand`, `maxWorkers` and `stallMinutes` through `PUT /v1/config/:key`, showing schema refusals inline. Spend, sandbox, egress, gateway and editor keys SHALL stay CLI-only.
+
+#### Scenario: Change the worker cap
+- **WHEN** a local person sets max workers to 3 and saves
+- **THEN** the controller stores 3 and the field shows the saved value
+
+### Requirement: Web-first empty states
+Empty states on Tasks and Keys SHALL name the web action that fills them (New task, Chat & spec, Add a key) rather than a CLI command. The project folder browser SHALL hide dot-folders.
+
+#### Scenario: Empty project tasks
+- **WHEN** a project has no tasks
+- **THEN** the empty state offers New task and Chat & spec, with no CLI command
+
+### Requirement: Chat rename and delete
+The Chat page SHALL give each chat in the list a Rename and a Delete action. Rename SHALL edit the title inline: Enter or leaving the field saves, Escape cancels. Clicking the thread title SHALL also rename the open chat. Delete SHALL ask for confirmation inline, without a browser dialog, and the confirmation SHALL state that saved BRS and OpenSpec files in the project are kept. Deleting the open chat SHALL open New chat. (DW-021; ADR-019)
+
+#### Scenario: Rename inline
+- **WHEN** the user chooses Rename on a chat, types a new name and presses Enter
+- **THEN** the list and the thread title show the new name
+
+#### Scenario: Cancel a rename
+- **WHEN** the user presses Escape while renaming
+- **THEN** the old name stays
+
+#### Scenario: Delete the open chat
+- **WHEN** the user chooses Delete on the open chat and confirms
+- **THEN** the chat leaves the list, New chat opens and the project files stay
+
+### Requirement: Open chat in the URL
+The open chat SHALL be addressable as `#/p/<project>/chat/<sessionId>`. Opening or creating a chat SHALL update the URL, and loading that URL SHALL reopen the chat. `#/p/<project>/chat` SHALL open a new chat. (DW-021)
+
+#### Scenario: Reload keeps the chat
+- **WHEN** the user reloads the page while a chat is open
+- **THEN** the same chat opens again
+
+### Requirement: Chat brand and design tokens
+The assistant avatar and the empty-state mark SHALL use the DevWeft logo mark used by the shell's brand link. The chat styles SHALL use the app's design tokens; the only literal colour SHALL be white text on the user bubble, whose background SHALL be the primary-button colour. (ADR-020)
+
+#### Scenario: Assistant reply shows the DevWeft logo
+- **WHEN** an assistant reply is shown
+- **THEN** its avatar is the DevWeft logo, not a generic bot icon
+
+#### Scenario: User bubble matches primary buttons
+- **WHEN** the user's message is shown in light or dark theme
+- **THEN** its bubble uses the primary-button background colour
+
+### Requirement: Setup renders in the app shell with working step navigation
+The web UI SHALL render the Setup section inside the normal application shell, with the sidebar and top bar shown as on every other section. Every step in the Setup step navigation other than the current one SHALL open its step when activated; opening a later step SHALL mark the steps passed over as skipped and SHALL keep every durable answer. (DW-003, DW-006, DW-024; ADR-019, ADR-041)
+
+#### Scenario: Setup keeps the sidebar
+- **WHEN** a person opens `#/setup`
+- **THEN** the sidebar and top bar are shown and the Setup step content renders in the main area
+
+#### Scenario: A later step opens from the step navigation
+- **WHEN** a person on the Detect step activates the "Add a key" step
+- **THEN** the Add a key step is shown and the Profile and Recipe steps show as skipped
+
+### Requirement: Task activity is a filterable, coloured timeline
+The task Activity tab SHALL show the task's events newest first as a timeline; each event SHALL show a family icon and colour (lifecycle, agent, review, integration, spec, problems), its label, the actor as a chip and its relative and absolute time. The timeline SHALL offer family filters with counts, keep its header visible and scroll in its own container. Event text SHALL render as text, never as HTML. (DW-003, DW-024; ADR-019)
+
+#### Scenario: A failed transition stands out
+- **WHEN** a task has a transition event to `failed`
+- **THEN** the event shows in the problems family colour and the Problems filter lists it
+
+### Requirement: Event payloads render as readable details
+Each timeline event with a payload SHALL offer collapsible details that render short values as key/value rows and nested or long values as code blocks, never as one raw JSON line. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Payload details are readable
+- **WHEN** an `attempt-launched` event carries an owner and a nested environment object
+- **THEN** its details show `owner` as a key/value row and the nested object in a JSON code block
+
+### Requirement: Task overview presents a status banner and a structured contract
+The task Overview tab SHALL show a status-aware banner naming the state and the next step, and SHALL present the task contract as separate sections (objective, acceptance criteria, in scope, out of scope, expected tests) each with its own heading colour and icon. Acceptance criteria SHALL render as a checklist that shows as met only when the task is verified (reviewed, integrated, approved-merge, done or completed). (DW-003, DW-024; ADR-019)
+
+#### Scenario: Review banner
+- **WHEN** a person opens the Overview of an `awaiting-review` task
+- **THEN** the banner reads "Ready for review" and points to the Changes tab
+
+#### Scenario: Checklist state
+- **WHEN** a task with acceptance criteria is `running`
+- **THEN** the checklist is labelled as not yet verified and no criterion shows a tick
+
+### Requirement: Code, long values and tables never widen the page
+The web UI SHALL render multi-line code and payload values in a shared code block with a language label, a copy control and its own scroll, SHALL render paths and identifiers as mono chips that wrap, SHALL place wide tables in a container that scrolls horizontally by itself, and SHALL style scrollbars thinly with theme tokens. The page itself SHALL NOT scroll horizontally. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Long payload line
+- **WHEN** an event payload holds a 2,000-character single-line value
+- **THEN** the value scrolls inside its code block and the page width is unchanged
+
+#### Scenario: Wide licences table on a phone
+- **WHEN** the About tab is shown at 390px wide
+- **THEN** the licences table scrolls inside its wrapper and the page does not scroll sideways
+
+### Requirement: One tab style across the web UI
+Every tab strip (area tabs, project tabs, task tabs) SHALL share one style: an optional icon, the label, an accent underline on the selected tab and an optional count badge. Tab strips SHALL support arrow keys, Home and End as WAI-ARIA tabs. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Keyboard on task tabs
+- **WHEN** focus is on the Overview task tab and the person presses End
+- **THEN** the Evidence tab is selected and focused
+
+### Requirement: Every page uses one page-title style
+The web UI SHALL render the top-level title of every page (Overview, Tasks, Reviews, Activity, Agents, Connections, Knowledge, Learn, Projects, Settings, Setup, a task page and a project page) with one shared style: the same font size, weight and line height and the brand gradient used by the Settings title, with a plain system colour under forced colours. A page inside a tabbed area SHALL show its own heading in one shared subtitle style below the area title. (DW-003, DW-024; ADR-019, ADR-041)
+
+#### Scenario: Tasks and Reviews titles match
+- **WHEN** a person opens the Tasks page and then the Reviews page
+- **THEN** both titles render with the same size, weight and brand gradient
+
+#### Scenario: Forced colours keep the title readable
+- **WHEN** the browser runs in forced-colours mode
+- **THEN** page titles render in the system text colour without the gradient
+
+### Requirement: Page headers follow one structure
+Each page header SHALL follow the order breadcrumb, title, lede, then tabs or actions, with the same spacing on every page, and a page SHALL NOT show two top-level titles. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Setup shows one title
+- **WHEN** a person opens Setup
+- **THEN** the page shows the single title "Get DevWeft ready" with one breadcrumb, and the wizard heading is available to screen readers only
+
+### Requirement: Sections share the Settings card language
+Section blocks across areas SHALL use the Settings card treatment (surface card, coloured uppercase heading) and list tables SHALL sit in a framed card with uppercase column headers, using design tokens only. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Agents sections are cards
+- **WHEN** a person opens Agents → Workers
+- **THEN** each section renders as a card with a coloured uppercase heading like Settings → General
+
+### Requirement: Buttons use one button family
+Every action button SHALL use the shared button family (base class plus a primary, secondary, ghost or destructive variant, small size in table rows), and a primary button in a form SHALL keep its natural width. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Save key is a normal primary button
+- **WHEN** a person reaches the Setup "Add a key" step with local scope
+- **THEN** "Save key for <provider>" renders as a normal-width primary button
+
+### Requirement: Task conversation has room to read
+The task Activity tab SHALL show the Conversation as a card whose message log scrolls within a height of up to the smaller of 60% of the viewport and 560 pixels, with Send as the primary action. (DW-003, DW-024; ADR-019)
+
+#### Scenario: A long conversation scrolls inside its card
+- **WHEN** a task has more conversation entries than fit in the card
+- **THEN** the log scrolls inside the card and the composer stays below it
+
+### Requirement: Web session terminal
+The web UI SHALL list the selected project's live agent sessions and SHALL open any of them in an in-browser terminal that renders the stream frames of `GET /v1/sessions/:id/stream` with their colours, sends typed keys to `POST /v1/sessions/:id/input`, and follows the panel size through `POST /v1/sessions/:id/resize`. A waiting session SHALL be visibly marked. Kill and revive SHALL be available from the list. Session text SHALL never be interpreted as HTML. (ADR-044; PRD DW-003, DW-024)
+
+#### Scenario: Watching a running session
+- **WHEN** a person opens a running `shell` session and the shell prints `dw-42`
+- **THEN** the terminal shows `dw-42` without a page reload
+
+#### Scenario: Answering a prompt
+- **WHEN** the session waits on a trust prompt and the person presses Enter in the terminal
+- **THEN** the key reaches the session and the status leaves `waiting`
+
+#### Scenario: Card opens the session
+- **WHEN** a person activates a live-session card on the Overview board
+- **THEN** that session opens in the web terminal

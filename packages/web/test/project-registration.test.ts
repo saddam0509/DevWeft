@@ -66,13 +66,17 @@ test('registration success reloads the Projects page list (scenario: First web p
   // views that keep their own project list (the Projects page) reload
   // instead of staying on a stale "No projects yet" state.
   const selectAt = shell.indexOf('onSelectProject(confirmed.id)');
-  const notifyAt = shell.indexOf('onProjectRegistered?.()');
+  const notifyAt = shell.indexOf('onProjectRegistered?.(confirmed.id)');
   assert.ok(selectAt >= 0 && notifyAt > selectAt, 'notify must follow the confirmed selection');
-  assert.match(shell, /onProjectRegistered\?: \(\) => void;/);
+  assert.match(shell, /onProjectRegistered\?: \(projectId: string\) => void;/);
   // The callback must be a dependency of the register callback.
   assert.match(shell, /\[onSelectProject, onProjectRegistered\]/);
   const main = src('main.tsx');
-  assert.match(main, /onProjectRegistered=\{\(\) => setProjectsNonce\(\(n\) => n \+ 1\)\}/);
+  assert.match(main, /onProjectRegistered=\{\(id\) => \{\s*setProjectsNonce\(\(n\) => n \+ 1\);/);
+  // Start from an idea with no project: the form opens with create ticked, then the new project's chat opens.
+  assert.match(main, /ideaAfterRegister\.current = true;\s*setRegistrationCreate\(true\);/);
+  assert.match(main, /navigate\(\{ section: 'idea', projectId: id \}\)/);
+  assert.match(shell, /if \(registrationCreate\) setRegistrationInput\(\(i\) => \(\{ \.\.\.i, create: true \}\)\);/);
   // The Projects page remounts on that nonce, re-running its loader.
   assert.match(main, /key=\{`projects-\$\{reloadNonce\}-\$\{projectsNonce\}`\}/);
 });

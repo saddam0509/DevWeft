@@ -1756,3 +1756,31 @@ export async function getTaskTranscript(taskId: string): Promise<TranscriptResul
     return { ok: false, missing: false, message: 'Controller unreachable.' };
   }
 }
+
+// --- Quality stack (default-quality-stack) ---------------------------------
+
+export interface QualityStatus {
+  openspec: { installed: boolean; version: string | null; initialised: boolean };
+  graphify: { installed: boolean; version: string | null; graphAgeMs: number | null };
+  ponytail: { level: string; installed: boolean };
+}
+export type QualityChange = { ponytail?: string; openspec?: 'init'; graphify?: 'build' };
+type QualityResult = ApiResult<QualityStatus> & { serverMessage?: string | undefined };
+
+const qualityPath = (projectId: string): string => `/v1/projects/${encodeURIComponent(projectId)}/quality`;
+
+export async function getQualityStack(projectId: string): Promise<QualityResult> {
+  return sendJson(qualityPath(projectId), 'GET') as Promise<QualityResult>;
+}
+
+export async function putQualityStack(projectId: string, change: QualityChange): Promise<QualityResult> {
+  return sendJson(qualityPath(projectId), 'PUT', change) as Promise<QualityResult>;
+}
+
+export async function installGraphify(): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/setup/quality/graphify/install', 'POST', {});
+}
+
+export async function installOpenSpec(): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/setup/quality/openspec/install', 'POST', {});
+}

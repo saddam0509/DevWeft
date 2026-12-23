@@ -24,6 +24,8 @@ export { CLI_ADAPTERS, adapterDefinition, cliAdapter, expandHome } from './cli-a
 export type { CliAdapter, CliLaunchOptions } from './cli-adapters.ts';
 export { buildQualityStack, qualityStackForProject, QUALITY_STACK_MAX_CHARS } from './quality-stack.ts';
 export type { QualityStackInput } from './quality-stack.ts';
+export { isPonytailLevel, onlyPonytailEdit, ponytailInstalled, writePonytail, PONYTAIL_LEVELS, type PonytailLevel } from './ponytail.ts';
+export { applyPonytail, buildGraph, findOnPath, graphIsTracked, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, openSpecStatus } from './quality-tools.ts';
 
 // ---------------------------------------------------------------------------
 // Types

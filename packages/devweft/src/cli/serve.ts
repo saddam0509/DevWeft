@@ -15,6 +15,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
+import { DEFAULT_MISSION_PACKS_DIR, installBundledPacks } from './missions-install.ts';
 import { chooseArchitectModel, detectStopSignal, planArchitecture, providerMatchesFamily } from '../architect/index.ts';
 import type { TaskWeight } from '../architect/index.ts';
 import { WEIGHT_ORDER } from '../architect/index.ts';
@@ -41,7 +42,7 @@ import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity
 import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, pruneCheckouts } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject } from '../execution/index.ts';
+import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
 import { createSessionsSeam } from '../sessions/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
@@ -1187,6 +1188,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         // and the project's real quality stack (missing capabilities omitted).
         prompt: buildTaskPrompt(row, ownerNotes.notes, {
           ...qualityStackForProject(checkout.path),
+          ponytail: store.getPonytailLevel(row.projectId) as PonytailLevel,
           approvedSkills: selectedSkills,
         }),
         ...(launchDefinitionId !== undefined ? { definitionId: launchDefinitionId } : {}),
@@ -2609,6 +2611,7 @@ export class ServeHandler implements TaskCommandHandler {
           targetBranch: project.targetBranch,
         });
         if (r.status === 'merged') {
+          this.refreshGraph(projectId);
           return { status: 'merged' as const, mergeSha: r.mergeSha, created: r.created };
         }
         if (r.status === 'conflict') {
@@ -4707,6 +4710,14 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && request.path === '/v1/projects') {
       return this.handleProjectAdd(request, body);
     }
+    const qualityMatch = /^\/v1\/projects\/([^/]+)\/quality$/.exec(request.path);
+    if (qualityMatch) return this.handleQuality(request, decodeURIComponent(qualityMatch[1] as string), body);
+    if (request.method === 'POST' && request.path === '/v1/setup/quality/graphify/install') {
+      return this.handleGraphifyInstall(request);
+    }
+    if (request.method === 'POST' && request.path === '/v1/setup/quality/openspec/install') {
+      return this.handleOpenSpecInstall(request);
+    }
     if (request.method === 'DELETE' && /^\/v1\/projects\/[^/]+$/.test(request.path)) {
       return this.handleProjectRemove(request);
     }
@@ -5066,6 +5077,7 @@ export class ServeHandler implements TaskCommandHandler {
           throw err;
         }
         this.store.appendEvent({ projectId, kind: 'integration-merged', actor: this.actor, payload: { ...merged } });
+        this.refreshGraph(projectId);
         const approved: string[] = [];
         for (const task of this.store.listTasks(projectId)) {
           if (task.status !== 'integrated') continue;
@@ -5785,7 +5797,7 @@ export class ServeHandler implements TaskCommandHandler {
     return null;
   }
 
-  private handleProjectAdd(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+  private async handleProjectAdd(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
     try {
       requireHumanPrincipal(request.principal);
     } catch (err) {
@@ -5847,7 +5859,111 @@ export class ServeHandler implements TaskCommandHandler {
     // R-K20 F5: index on registration so the project is searchable
     // immediately after the 201 (best-effort; never fails registration).
     this.syncKnowledgeBestEffort(id, 'manual');
-    return { status: 201, body: { project: row } };
+    const warnings = await this.installQualityStack(id, canonical, body.openspec !== false);
+    return { status: 201, body: { project: row, ...(warnings.length > 0 ? { warnings } : {}) } };
+  }
+
+  /** default-quality-stack: best effort, never fails registration. */
+  private async installQualityStack(projectId: string, root: string, openspec: boolean): Promise<string[]> {
+    const warnings: string[] = [];
+    if (openspec) {
+      const made = await initOpenSpec(root);
+      if (!made.ok) warnings.push(`openspec init failed: ${made.output}`);
+    }
+    try {
+      applyPonytail(root, 'full');
+    } catch (err) {
+      warnings.push(`ponytail rules not written: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    for (const warning of warnings) {
+      this.store.appendEvent({ projectId, kind: 'quality-warning', actor: this.actor, payload: { warning } });
+    }
+    this.refreshGraph(projectId);
+    return warnings;
+  }
+
+  /** Background graph build when graphify is installed; a failure is only recorded. */
+  private refreshGraph(projectId: string): void {
+    const root = this.repositories[projectId];
+    if (root === undefined || findOnPath('graphify') === null || graphIsTracked(root)) return;
+    void buildGraph(root).then((built) => {
+      if (!built.ok) {
+        this.store.appendEvent({ projectId, kind: 'quality-warning', actor: this.actor, payload: { warning: `graphify build failed: ${built.output}` } });
+      }
+    }).catch(() => {
+      // the store closed while the build was running
+    });
+  }
+
+  private async handleQuality(request: TaskCommandRequest, projectId: string, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    if (request.method !== 'GET') {
+      try {
+        requireHumanPrincipal(request.principal);
+      } catch (err) {
+        if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+        throw err;
+      }
+    }
+    const project = this.store.getProject(projectId);
+    if (!project) return envelope(404, 'not-found', `unknown project: ${projectId}`);
+    const root = project.repositoryPath;
+    if (request.method === 'PUT') {
+      const { ponytail, openspec, graphify } = body;
+      if (ponytail !== undefined && !isPonytailLevel(ponytail)) return envelope(400, 'bad-request', 'ponytail must be off, lite, full or ultra');
+      if (openspec !== undefined && openspec !== 'init') return envelope(400, 'bad-request', 'openspec must be "init"');
+      if (graphify !== undefined && graphify !== 'build') return envelope(400, 'bad-request', 'graphify must be "build"');
+      if (!existsSync(root)) return envelope(409, 'repository-missing', `repository path does not exist: ${root}`);
+      if (ponytail !== undefined) {
+        try {
+          applyPonytail(root, ponytail);
+        } catch (err) {
+          return envelope(409, 'ponytail-write-failed', err instanceof Error ? err.message : String(err));
+        }
+        this.store.setPonytailLevel(projectId, ponytail);
+      }
+      if (openspec === 'init') {
+        const made = await initOpenSpec(root);
+        if (!made.ok) return envelope(500, 'openspec-init-failed', made.output);
+      }
+      if (graphify === 'build') {
+        if (findOnPath('graphify') === null) return envelope(409, 'graphify-not-installed', 'install Graphify first');
+        const built = await buildGraph(root);
+        if (!built.ok) return envelope(500, 'graphify-build-failed', built.output);
+      }
+    }
+    const [openspecState, graphifyState] = await Promise.all([openSpecStatus(root), graphifyStatus(root)]);
+    return {
+      status: 200,
+      body: {
+        openspec: openspecState,
+        graphify: graphifyState,
+        ponytail: { level: this.store.getPonytailLevel(projectId), installed: ponytailInstalled(root) },
+      },
+    };
+  }
+
+  private async handleGraphifyInstall(request: TaskCommandRequest): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const done = await installGraphify();
+    if (!done.ok) return envelope(done.tool === null ? 409 : 500, done.tool === null ? 'installer-missing' : 'graphify-install-failed', done.output);
+    return { status: 200, body: { tool: done.tool, output: done.output } };
+  }
+
+  private async handleOpenSpecInstall(request: TaskCommandRequest): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const done = await installOpenSpec();
+    if (!done.ok) return envelope(done.tool === null ? 409 : 500, done.tool === null ? 'installer-missing' : 'openspec-install-failed', done.output);
+    return { status: 200, body: { tool: done.tool, output: done.output } };
   }
 
   /**
@@ -6588,6 +6704,12 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? undefined,
     watcherInterval: 2000,
   });
+  // learning-path-packs: set by the mission-progress binding so a freshly
+  // installed bundled mission is served without a restart.
+  const missionsDir = options.missionPacksDir !== undefined && isAbsolute(options.missionPacksDir)
+    ? options.missionPacksDir
+    : join(roots.data, options.missionPacksDir ?? DEFAULT_MISSION_PACKS_DIR);
+  let reloadMissions = (): void => {};
   let server: ApiServer;
   try {
     // --- M5-01 UI serving block (ADR-019) + sea-embed-web-ui-assets
@@ -6663,6 +6785,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
               logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
             })
           : new Map<string, import('../learning/index.ts').Mission>();
+        reloadMissions = () => {
+          for (const [id, mission] of loadInstalledMissionPacks(missionsDir, (packDir, detail) => {
+            logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
+          })) missions.set(id, mission);
+        };
         return createMissionProgressSeam({
           progress: createMissionProgress(store),
           missions,
@@ -6843,9 +6970,42 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           },
         });
         return {
-          list: () => service.list(),
+          // Installed packs also carry their mission outline so the web can open it.
+          list: () => {
+            const catalogue = service.list();
+            return {
+              ...catalogue,
+              paths: catalogue.paths.map((path) => ({
+                ...path,
+                packs: path.packs.map((pack) => {
+                  if (pack.availability !== 'installed') return pack;
+                  const loaded = loadMissionPack(join(missionsDir, pack.missionId));
+                  return loaded.status === 'loaded' ? { ...pack, mission: loaded.mission } : pack;
+                }),
+              })),
+            };
+          },
           goal: () => service.goal(),
           setGoal: (input: { pathId: string }) => service.setGoal(input),
+          install: (input: { pathId?: string; packId?: string }) => {
+            const paths = service.list().paths;
+            const packIds = input.pathId !== undefined
+              ? paths.find((p) => p.pathId === input.pathId)?.packs.map((p) => p.packId)
+              : paths.some((p) => p.packs.some((x) => x.packId === input.packId)) ? [input.packId as string] : undefined;
+            if (packIds === undefined) {
+              return input.pathId !== undefined
+                ? { ok: false as const, reason: 'no-path', detail: `no learning path "${input.pathId}" is in the catalogue` }
+                : { ok: false as const, reason: 'no-pack', detail: `"${input.packId}" is not a bundled pack` };
+            }
+            try {
+              const installed = installBundledPacks(store, roots, missionsDir, packIds);
+              reloadMissions();
+              return { ok: true as const, installed };
+            } catch (err) {
+              logger.log('warn', 'serve', 'bundled pack install refused', { error: err instanceof Error ? err.message : String(err) });
+              return { ok: false as const, reason: 'install-refused', detail: err instanceof Error ? err.message : String(err) };
+            }
+          },
         };
       })(),
       packs: {

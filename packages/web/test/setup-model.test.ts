@@ -145,7 +145,7 @@ test('progress round-trips and never contains a secret (scenario: Wizard progres
 test('parseProgress tolerates corrupt or partial storage (scenario: Wizard progress resumes without secrets)', () => {
   assert.deepEqual(parseProgress('not json'), defaultProgress());
   assert.deepEqual(parseProgress(null), defaultProgress());
-  assert.equal(parseProgress('{"stepIndex":99}').stepIndex, 5);
+  assert.equal(parseProgress('{"stepIndex":99}').stepIndex, 6);
   assert.equal(parseProgress('{"stepIndex":-1}').stepIndex, 0);
   assert.deepEqual(parseProgress('{"testedProviders":["a",42,null]}').testedProviders, ['a']);
 });
@@ -163,10 +163,10 @@ test('setupStepStates marks done, skipped, current and todo (scenario: Keyboard-
 });
 
 test('steps are never trapped and next clamps (scenario: Wizard progress resumes without secrets)', () => {
-  assert.deepEqual([...wizardSteps()], ['detect', 'profile', 'recipe', 'key', 'plugins', 'done']);
+  assert.deepEqual([...wizardSteps()], ['detect', 'profile', 'recipe', 'key', 'plugins', 'quality', 'done']);
   assert.equal(canLeaveStep(0), true);
   assert.equal(nextStepIndex(0), 1);
-  assert.equal(nextStepIndex(5), 5);
+  assert.equal(nextStepIndex(6), 6);
 });
 
 test('recordTested dedupes tested providers', () => {
@@ -190,7 +190,7 @@ test('resolveProgress keeps current <= furthest and clamps both (correction: rev
   // parse defaults current to it (pinned in the parse test below).
   // Out-of-range values clamp into the step order.
   const wild = resolveProgress({ ...defaultProgress(), stepIndex: 99, currentStepIndex: -3 });
-  assert.equal(wild.stepIndex, 5);
+  assert.equal(wild.stepIndex, 6);
   assert.equal(wild.currentStepIndex, 0);
 });
 

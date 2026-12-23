@@ -20,6 +20,7 @@
 //
 // Paths are built with `node:path` and normalised to `/` on the wire
 // (`tasks.md#<id>` anchors).
+import { onlyPonytailEdit } from '../execution/ponytail.ts';
 import { execFileSync } from 'node:child_process';
 import {
   closeSync,
@@ -968,7 +969,7 @@ export function commitSpecFiles(
       // Porcelain v1: two status chars, a space, then the path (renames
       // collapse to `orig -> new`; take the last segment).
       const path = l.slice(3).trim().replace(/^"(.*)"$/, '$1').split(' -> ').pop() as string;
-      return !ourFiles.has(path) && !isOwn(path);
+      return !ourFiles.has(path) && !isOwn(path) && !(path === 'AGENTS.md' && onlyPonytailEdit(repo));
     });
     if (unrelated.length > 0) {
       const named = unrelated.slice(0, 3).map((l) => l.slice(3).trim()).join(', ') + (unrelated.length > 3 ? ', …' : '');

@@ -2431,11 +2431,11 @@ table, td, th, .stat-value, time, .nav-count, .count-badge, .tab-count { font-va
 .shell-main { grid-area: main; min-width: 0; }
 .page {
   max-width: var(--content-max);
-  margin: 0 auto;
+  margin: 0; /* left-aligned on every page so titles line up when switching pages */
   padding: var(--space-6) var(--space-8) var(--space-16);
 }
 .section-tasks .page, .section-logs .page, .section-approvals .page, .section-agents .page,
-.section-providers .page, .section-models .page, .section-projects .page { max-width: none; }
+.section-providers .page, .section-models .page, .section-projects .page, .section-dashboard .page { max-width: none; }
 
 /* ---------- top bar (glass) ---------- */
 .topbar {

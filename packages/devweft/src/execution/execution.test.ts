@@ -54,6 +54,7 @@ console.log('env:ACCT=' + (process.env.DW_ACCT_SECRET ?? 'ABSENT'));
 console.log('env:FOREIGN=' + (process.env.DW_FOREIGN ?? 'ABSENT'));
 console.log('env:NODE=' + (process.env.NODE_OPTIONS ?? 'ABSENT'));
 console.log('env:RUNVAR=' + (process.env.DW_RUNVAR ?? 'ABSENT'));
+if (process.env.OPENCODE_CONFIG_CONTENT) fs.writeFileSync(process.cwd() + '/../occfg.json', process.env.OPENCODE_CONFIG_CONTENT);
 console.log('args:' + args.join(' '));
 console.error('fake-stderr');
 if (process.env.FAKE_TREE === 'yes') {
@@ -546,17 +547,21 @@ test('sandbox-unavailable level exits sandbox-unavailable with no process', { sk
 // opencode.json registration
 // ---------------------------------------------------------------------------
 
-test('start writes opencode.json into the checkout registering the devweft MCP server', { skip: linuxOnly, timeout: 30000 }, async () => {
+test('ORC-14: start registers the devweft MCP server through OPENCODE_CONFIG_CONTENT and never writes the work tree', { skip: linuxOnly, timeout: 30000 }, async () => {
   const w = makeWorld();
   try {
     const serverPath = join(w.dir, 'devweft-mcp');
     const { spawnSync } = await import('node:child_process');
     assert.equal(spawnSync('git', ['init', '-q', w.checkout.path]).status, 0);
+    // A project's own tracked opencode.json must survive untouched.
+    const own = '{"$schema":"https://opencode.ai/config.json","model":"project/own"}\n';
+    writeFileSync(join(w.checkout.path, 'opencode.json'), own);
     const handle = await leasedStart(w, { mcpServerPath: [serverPath] });
     await handle.exit;
-    const configPath = join(w.checkout.path, 'opencode.json');
-    assert.ok(existsSync(configPath), 'opencode.json missing in checkout');
-    const cfg = JSON.parse(readFileSync(configPath, 'utf8')) as {
+    assert.equal(readFileSync(join(w.checkout.path, 'opencode.json'), 'utf8'), own, 'tracked opencode.json was overwritten');
+    const dumped = join(w.checkout.path, '..', 'occfg.json');
+    assert.ok(existsSync(dumped), 'OPENCODE_CONFIG_CONTENT not passed to the agent');
+    const cfg = JSON.parse(readFileSync(dumped, 'utf8')) as {
       mcp: Record<string, { type: string; command: string[]; enabled?: boolean; environment: Record<string, string> }>;
     };
     const server = cfg.mcp.devweft;
@@ -566,9 +571,6 @@ test('start writes opencode.json into the checkout registering the devweft MCP s
     assert.equal(server.enabled, true);
     assert.equal(server.environment.DEVWEFT_TASK_ID, 't1');
     assert.equal(server.environment.DEVWEFT_FENCING_TOKEN, String(w.store.currentLease('t1')?.token ?? ''));
-    // The worker must not be able to commit it (local paths, fencing token).
-    const ignored = spawnSync('git', ['-C', w.checkout.path, 'check-ignore', '-q', 'opencode.json']);
-    assert.equal(ignored.status, 0, 'opencode.json is not excluded from commits');
     // The global OpenCode config must never be touched.
     const globalCfg = join(homedir(), '.config', 'opencode', 'opencode.json');
     const before = existsSync(globalCfg) ? readFileSync(globalCfg, 'utf8') : null;

@@ -407,3 +407,5 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
 export { taskBranchDiff } from './diff.ts';
 export { integrateTaskBranch, integrationBranchName } from './merge.ts';
 export type { IntegrateBranchInput, IntegrateBranchResult } from './merge.ts';
+export { CHECKOUT_RETENTION_MS, pruneCheckouts } from './prune.ts';
+export type { PruneCheckoutsInput, PrunedCheckout } from './prune.ts';

@@ -322,3 +322,30 @@ test('export/import require a passphrase; malformed bundle refused', () => {
     cleanup();
   }
 });
+
+test('WFN-10: with no OS keychain the owner unlocks the encrypted-file fallback without a server env var; a wrong passphrase stays locked', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-vault-unlock-'));
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    const { createUnavailableStore } = await import('./index.ts');
+    const unlock = (p: string) => createEncryptedFileStore(dir, p);
+    const svc = createVaultService({ store, secrets: createUnavailableStore('no keychain'), unlock });
+    assert.throws(() => svc.addKey({ provider: 'openrouter', label: 'k', secret: SECRET }), VaultError);
+    assert.throws(() => svc.unlock('short'), /at least 8/);
+    const status = svc.unlock('correct horse battery');
+    assert.equal(status.backend, 'encrypted-file');
+    assert.equal(status.locked, false);
+    const key = svc.addKey({ provider: 'openrouter', label: 'k', secret: SECRET });
+    assert.equal(svc.getSecret(key.id), SECRET);
+    // A restarted controller with the wrong passphrase refuses to unlock.
+    const again = createVaultService({ store, secrets: createUnavailableStore('no keychain'), unlock });
+    assert.throws(() => again.unlock('wrong passphrase!!'), /wrong passphrase/);
+    assert.equal(again.status().locked, true);
+    // An OS keychain is never swapped for the file fallback.
+    const os = createVaultService({ store, secrets: memoryBacking(), unlock });
+    assert.throws(() => os.unlock('correct horse battery'), /OS keychain/);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

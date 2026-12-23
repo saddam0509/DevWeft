@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../../store/index.ts';
@@ -442,4 +442,22 @@ test('contract: real agent-manager CLI round-trips a session it created', { skip
     store.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('ORC-14: a tracked project opencode.json is merged, kept, and hidden from commits (agent-manager)', async () => {
+  const w = makeWorld();
+  try {
+    const { spawnSync } = await import('node:child_process');
+    const g = (...a: string[]) => spawnSync('git', ['-C', w.checkout.path, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    assert.equal(g('init', '-q').status, 0);
+    writeFileSync(join(w.checkout.path, 'opencode.json'), '{"model":"project/own"}\n');
+    assert.equal(g('add', 'opencode.json').status, 0);
+    assert.equal(g('commit', '-qm', 'own').status, 0);
+    const handle = await leasedStart(w, { mcpServerPath: ['/fake/devweft-mcp'] });
+    const parsed = JSON.parse(readFileSync(join(w.checkout.path, 'opencode.json'), 'utf8')) as { model: string; mcp: { devweft: { command: string[] } } };
+    assert.equal(parsed.model, 'project/own', 'project settings kept');
+    assert.deepEqual(parsed.mcp.devweft.command, ['/fake/devweft-mcp']);
+    assert.equal(g('status', '--porcelain').stdout.trim(), '', 'local registration never shows as a change to commit');
+    await w.backend.stop(handle, 'operator-stop');
+  } finally { w.close(); }
 });

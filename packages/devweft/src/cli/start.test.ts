@@ -119,3 +119,24 @@ test('serveSpawnArgs: a single executable relaunches itself with only "serve"; s
   assert.deepEqual(serveSpawnArgs(false, '/repo/packages/devweft/src/main.ts'), ['/repo/packages/devweft/src/main.ts', 'serve']);
   assert.equal(serveSpawnArgs(false, undefined), null);
 });
+
+test('ORC-11: start names the no-runner fix, and applies the free route only on --free-route', async () => {
+  const client = {
+    request: async <T>(_m: string, path: string) => ({ ok: true, value: (path.startsWith('/v1/model-verdicts') ? { rows: [], total: 0 } : { url: 'http://127.0.0.1:1/ui' }) as T }),
+  } as never;
+  let applied = 0;
+  const deps = {
+    connect: async () => ({ ok: true as const, client }),
+    spawnServe: async () => {},
+    openUrl: () => {},
+    sleep: async () => {},
+    applyFreeRoute: async () => { applied += 1; return EXIT_OK; },
+  };
+  const a = makeIo();
+  assert.equal(await runStartCommand({ roots, args: ['--no-open'], json: false }, a.io, deps), EXIT_OK);
+  assert.match(a.out.join(''), /no runner configured .*--free-route/);
+  assert.equal(applied, 0, 'never applied without the owner flag');
+  const b = makeIo();
+  assert.equal(await runStartCommand({ roots, args: ['--no-open', '--free-route'], json: false }, b.io, deps), EXIT_OK);
+  assert.equal(applied, 1);
+});

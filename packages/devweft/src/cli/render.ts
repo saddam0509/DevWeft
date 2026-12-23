@@ -62,7 +62,9 @@ export function sanitize(text: string): string {
  * honestly labelled; JSON output keeps the raw state.
  */
 export function humanTaskStatus(status: string): string {
-  return status === 'draft' ? 'draft (not yet scheduled)' : status;
+  // ORC-19: a complete draft is promoted and may dispatch within a second;
+  // say so instead of implying it waits.
+  return status === 'draft' ? 'draft (starts on the next scheduler tick once objective and acceptance are set; `devweft task hold-draft <id>` keeps it a draft)' : status;
 }
 
 /** One JSON object on exactly one line (no embedded newlines). */

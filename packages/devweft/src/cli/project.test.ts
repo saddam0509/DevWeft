@@ -237,7 +237,8 @@ test('project subcommand usage errors exit 2', async () => {
     const cap = captureIo(f.home);
     assert.equal(await runProjectCommand({ roots: f.roots, args: ['bogus'], json: false }, cap.io), 2);
     const cap2 = captureIo(f.home);
-    assert.equal(await runProjectCommand({ roots: f.roots, args: ['add', 'only-id'], json: false }, cap2.io), 2);
+    // ORC-22: one positional is now a path (id derived); three are a usage error.
+    assert.equal(await runProjectCommand({ roots: f.roots, args: ['add', 'a', 'b', 'c'], json: false }, cap2.io), 2);
     const cap3 = captureIo(f.home);
     assert.equal(await runProjectCommand({ roots: f.roots, args: ['remove'], json: false }, cap3.io), 2);
   } finally {
@@ -381,4 +382,19 @@ test('project ids colliding with Object.prototype members stay own-key safe (sce
   } finally {
     await teardown(f);
   }
+});
+
+test('ORC-22: project add <path> derives the id from the folder name', async () => {
+  const calls: Array<{ path: string; body: unknown }> = [];
+  const client = {
+    request: async <T>(_m: string, path: string, body?: unknown) => {
+      calls.push({ path, body });
+      return { ok: true as const, value: { project: { id: 'my-repo', repositoryPath: '/x/My Repo', targetBranch: 'main' } } as T };
+    },
+  };
+  const out: string[] = [];
+  const io = { stdout: (t: string) => { out.push(t); }, stderr: () => {}, cwd: '/', env: {}, prompt: async () => '' };
+  const code = await runProjectCommand({ roots: {} as never, args: ['add', '/x/My Repo'], json: false, client: client as never }, io as never);
+  assert.equal(code, 0);
+  assert.equal((calls[0]?.body as { id?: string }).id, 'my-repo');
 });

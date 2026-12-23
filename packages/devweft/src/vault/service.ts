@@ -24,6 +24,13 @@ export interface VaultServiceOptions {
   testConnection?: TestConnection | undefined;
   /** Injectable clock (epoch ms); default `Date.now`. */
   now?: (() => number) | undefined;
+  /**
+   * WFN-10 (ADR-041 decision 2 fallback): build the passphrase-encrypted
+   * file store when no OS keychain answers, so the owner can unlock it from
+   * the UI instead of restarting serve with DEVWEFT_VAULT_PASSPHRASE. The
+   * passphrase lives only in controller memory.
+   */
+  unlock?: ((passphrase: string) => SecretStore) | undefined;
 }
 
 /** Input for `addKey`. */
@@ -116,8 +123,11 @@ export function createVaultService(options: VaultServiceOptions): {
   getSecret(keyId: string): string | null;
   exportBundle(passphrase: string): string;
   importBundle(file: string, passphrase: string): { imported: number; skipped: number };
+  /** WFN-10: unlock the encrypted-file fallback with the owner's passphrase. */
+  unlock(passphrase: string): VaultStatus;
 } {
-  const { store, secrets } = options;
+  const { store } = options;
+  let secrets = options.secrets;
   const now = options.now ?? Date.now;
   const testConnection = options.testConnection ?? stubTestConnection;
 
@@ -130,6 +140,23 @@ export function createVaultService(options: VaultServiceOptions): {
   return {
     status(): VaultStatus {
       return { backend: secrets.kind, detail: secrets.detail(), locked: secrets.locked() };
+    },
+
+    unlock(passphrase: string): VaultStatus {
+      // An OS keychain is never replaced by the weaker file fallback.
+      if (secrets.kind !== 'unavailable' && secrets.kind !== 'encrypted-file') {
+        throw new VaultError(`the vault uses the OS keychain (${secrets.kind}); nothing to unlock`, 'bad-request');
+      }
+      if (!secrets.locked()) return this.status();
+      if (options.unlock === undefined) throw new VaultError('vault unlock is not wired on this controller', 'unavailable');
+      if (typeof passphrase !== 'string' || passphrase.length < 8) {
+        throw new VaultError('the vault passphrase must be at least 8 characters', 'bad-request');
+      }
+      const candidate = options.unlock(passphrase);
+      // Wrong passphrase for an existing fallback file: refuse, stay locked.
+      for (const row of store.listVaultKeys()) candidate.get(row.id);
+      secrets = candidate;
+      return this.status();
     },
 
     listKeys(): VaultKey[] {

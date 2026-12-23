@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../store/index.ts';
+import { loadConfig } from '../config/index.ts';
+import { ServeHandler, commitIsInBranch } from './serve.ts';
+
+// ORC-16 (ADR-028 kept): approve-merge records only an owner git merge of
+// an integrated task; refusals name the next step and change nothing.
+const gitMissing = spawnSync('git', ['--version']).error !== undefined;
+
+test('ORC-16: commitIsInBranch answers from the target ref and refuses option-like input', { skip: gitMissing }, () => {
+  const repo = mkdtempSync(join(tmpdir(), 'devweft-approve-'));
+  try {
+    const g = (...a: string[]) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    g('commit', '-q', '--allow-empty', '-m', 'a');
+    g('checkout', '-q', '-b', 'ai/integration');
+    g('commit', '-q', '--allow-empty', '-m', 'b');
+    const sha = g('rev-parse', 'HEAD').stdout.trim();
+    assert.equal(commitIsInBranch(repo, sha, 'main'), false, 'not merged yet');
+    g('checkout', '-q', 'main');
+    g('merge', '-q', '--ff-only', 'ai/integration');
+    assert.equal(commitIsInBranch(repo, sha, 'main'), true, 'owner merged with git');
+    assert.equal(commitIsInBranch(repo, '--all', 'main'), false);
+    assert.equal(commitIsInBranch(repo, sha, '-x'), false);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('ORC-16: approve-merge refuses a remote principal and a task that is not integrated, unchanged', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-approve-h-'));
+  try {
+    mkdirSync(join(root, 'repo'));
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1' }));
+    const store = openStore(join(root, 'devweft.db'));
+    store.addProject({ id: 'p1', repositoryPath: join(root, 'repo'), targetBranch: 'main' });
+    const handler = new ServeHandler(store, loadConfig({ userFile: join(root, 'config.json') }), 'cli', root, root);
+    handler.controllerForDispatch().createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    const post = (principal: { kind: string; id: string; scopes: string[] }) => handler.handleCommand({
+      method: 'POST', path: '/v1/tasks/t1/approve-merge', principal, scopes: principal.scopes, body: {},
+    } as never);
+    const remote = await post({ kind: 'remote', id: 'phone', scopes: ['read', 'write'] });
+    assert.equal(remote.status, 403);
+    const local = await post({ kind: 'cli', id: 'cli', scopes: ['local'] });
+    assert.equal(local.status, 409);
+    assert.equal((local.body as { error: { code: string } }).error.code, 'not-integrated');
+    assert.notEqual(store.getTask('t1')?.status, 'approved-merge');
+    const refusals = store.listEvents({ taskId: 't1' }).filter((e) => e.kind === 'transition-refused');
+    assert.deepEqual(refusals.map((e) => (e.payload as { reason: string }).reason), ['human-approval-required', 'not-integrated']);
+    store.close();
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('WFN-14: pass-review refuses a task with no diff; a fail verdict still records', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-review-empty-'));
+  try {
+    mkdirSync(join(root, 'repo'));
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1' }));
+    const store = openStore(join(root, 'devweft.db'));
+    store.addProject({ id: 'p1', repositoryPath: join(root, 'repo'), targetBranch: 'main' });
+    const handler = new ServeHandler(store, loadConfig({ userFile: join(root, 'config.json') }), 'cli', root, root);
+    handler.controllerForDispatch().createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    store.updateTaskStatus('t1', 'awaiting-review');
+    const review = (verdict: string) => handler.handleCommand({
+      method: 'POST', path: '/v1/tasks/t1/commands', principal: { kind: 'cli', id: 'cli', scopes: ['local'] }, scopes: ['local'], body: { command: 'review', verdict },
+    } as never);
+    const pass = await review('pass');
+    assert.equal(pass.status, 409);
+    assert.equal((pass.body as { error: { code: string } }).error.code, 'empty-diff');
+    assert.equal(store.getTask('t1')?.status, 'awaiting-review', 'unchanged');
+    const fail = await review('fail');
+    assert.equal(fail.status, 200, JSON.stringify(fail.body));
+    store.close();
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

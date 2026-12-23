@@ -316,7 +316,7 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     let source: EventSource | null = null;
     try {
-      source = new EventSource('/v1/events');
+      source = new EventSource('/v1/events?tail=200');
       source.onmessage = (ev) => {
         try {
           const parsed = JSON.parse(ev.data) as StoredEventLike;
@@ -574,7 +574,7 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
     const poll = setInterval(() => { void reload(); }, DASHBOARD_POLL_MS);
     let source: EventSource | null = null;
     try {
-      source = new EventSource('/v1/events');
+      source = new EventSource('/v1/events?tail=0');
       source.onmessage = (ev) => {
         try {
           if (isTaskEventRefresh(JSON.parse(ev.data) as unknown)) void reload();

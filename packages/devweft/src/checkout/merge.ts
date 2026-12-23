@@ -63,7 +63,7 @@ function checkoutPathProblem(checkoutPath: string): string | null {
   try {
     stat = lstatSync(resolved);
   } catch {
-    return `task checkout not found at ${resolved}`;
+    return 'no worker checkout exists for this task (it never ran here, or its clone was removed), so there is no work to integrate';
   }
   if (stat.isSymbolicLink()) return `task checkout path is a symlink: ${resolved}`;
   if (!stat.isDirectory()) return `task checkout path is not a directory: ${resolved}`;

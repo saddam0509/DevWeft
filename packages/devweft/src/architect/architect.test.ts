@@ -115,7 +115,7 @@ test('the primary architect uses the light step for easy work and the deep step 
   assert.equal(hard.activeArchitect?.model, 'anthropic/claude-opus-4-5');
   assert.equal(hard.step, 'deep');
   assert.equal(hard.reviewer?.tierId, 'claude-code');
-  assert.equal(hard.workers[0]?.model, 'opencode/coding-free-fallback');
+  assert.equal(hard.workers[0]?.model, 'omniroute/coding-free-fallback');
 });
 
 test('a limit-paused architect hands over to the backup, then comes back by itself', () => {
@@ -210,8 +210,34 @@ test('a model that is not listed is never chosen; the plan says so instead', () 
   // Free workers only: the architect role has nothing, so no made-up model.
   const workersOnly = planArchitecture(config, 'standard', {
     now: NOW,
-    availableModels: ['opencode/coding-free-fallback'],
+    availableModels: ['omniroute/coding-free-fallback'],
   });
   assert.equal(workersOnly.activeArchitect, null);
   assert.equal(workersOnly.workers[0]?.available, true);
+});
+
+test('ORC-05: free-route 429 lines are rate-limit stops; code mentioning rate limits is not', () => {
+  const live = detectStopSignal('{"type":"retry","error":{"type":"provider.rate-limit","message":"[429]: You exceeded your current quota"}}', { now: NOW });
+  assert.ok(live, 'live OpenCode retry line recognised');
+  assert.equal(live.resetsAt, null, 'no reset named');
+  const plain = detectStopSignal('provider.rate-limit omniroute [429]: You exceeded your current quota, please check your plan', { now: NOW });
+  assert.equal(plain?.provider, 'opencode');
+  assert.equal(plain?.kind, 'quota-limit');
+  assert.equal(detectStopSignal('{"error":{"code":"rate_limit_exceeded","message":"slow down"}}', { now: NOW })?.kind, 'rate-limit');
+  const withReset = detectStopSignal('{"type":"retry","error":{"type":"provider.rate-limit","message":"[429]: You exceeded your current quota, please check your plan. (reset after 26s)","status":429}}', { now: NOW });
+  assert.equal(withReset?.resetsAt, NOW + 26_000, 'gateway reset-after seconds honoured');
+  assert.equal(detectStopSignal('{"statusCode": 429, "body": "Too Many Requests"}', { now: NOW })?.kind, 'rate-limit');
+  assert.equal(detectStopSignal('const RATE_LIMIT_CODE = 429; // handle rate_limit_exceeded', { now: NOW }), null);
+  assert.equal(detectStopSignal('{"text":"if (res.body.includes(\\"type\\":\\"rate_limit_exceeded\\"))"}', { now: NOW }), null, 'escaped JSON inside tool output is ignored');
+});
+
+test('ORC-05: agent prose and tool results never pause; only a provider error envelope does', () => {
+  for (const line of [
+    '{"type":"tool_use","part":{"tool":"bash","state":{"output":"You exceeded your current quota"}}}',
+    '{"type":"text","part":{"text":"The API says rate limit exceeded, so I added a retry."}}',
+    '{"type":"tool_use","part":{"tool":"webfetch","state":{"metadata":{"status":429}}}}',
+    '{"type":"text","part":{"text":"You exceeded your current quota (truncated',
+  ]) assert.equal(detectStopSignal(line, { now: NOW }), null, line);
+  const envelope = '{"type":"error","timestamp":1,"sessionID":"s","error":{"name":"APIError","data":{"message":"Too Many Requests","statusCode":429}}}';
+  assert.equal(detectStopSignal(envelope, { now: NOW })?.kind, 'rate-limit');
 });

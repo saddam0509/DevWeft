@@ -256,6 +256,10 @@ test('F08: concurrent leader set during a provider-stop failover leaves exactly 
   // writes are guaranteed on both sides of the failover.
   writeStandIn(h.bin, `n=0
 while [ ! -f go ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done
+# Only the first attempt is limited: the stop belongs to whichever route ran it (ORC-04),
+# so a repeat from the failover route would pause the backup architect too.
+[ -f stopped ] && exit 0
+: > stopped
 echo "You've hit your session limit · resets ${reset.text}"`);
   const claude = 'anthropic/claude-opus-4-1/claude-main';
   const codex = 'openai/gpt-5-codex/codex-backup';

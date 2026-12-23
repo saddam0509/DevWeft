@@ -4,7 +4,7 @@
 // The checkout is agent-writable: argv only (no shell), hardened -c
 // overrides and env from checkout/index.ts, a timeout and an output cap.
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { hardenedGitArgs, hardenedGitEnv } from './index.ts';
 
@@ -27,6 +27,16 @@ function git(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: string
   });
 }
 
+/** Where the sweep saves a merged task's diff before removing its clone. */
+export function savedDiffPath(checkoutsRoot: string, projectId: string, taskId: string): string {
+  return join(checkoutsRoot, projectId, '.diffs', `${taskId}.diff`);
+}
+
+function capped(diff: string): string {
+  // shortcut: cap by UTF-16 length ~ bytes; multi-byte text may exceed 512 KiB slightly. Upgrade if a hard byte bound is needed.
+  return diff.length > DIFF_CAP_BYTES ? `${diff.slice(0, DIFF_CAP_BYTES)}\n[diff truncated]\n` : diff;
+}
+
 /** Diff of the task branch against the project's target branch; '' when unavailable. */
 export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: string; taskId: string; targetBranch: string }): Promise<string> {
   const { checkoutsRoot, projectId, taskId, targetBranch } = input;
@@ -36,7 +46,11 @@ export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: 
   try {
     const root = realpathSync(checkoutsRoot);
     const candidate = join(root, projectId, taskId);
-    if (!existsSync(candidate)) return '';
+    if (!existsSync(candidate)) {
+      const saved = savedDiffPath(root, projectId, taskId);
+      if (!saved.startsWith(join(root, projectId, '.diffs') + sep) || projectId.includes('..')) return ''; // ids never escape the root
+      return existsSync(saved) ? capped(readFileSync(saved, 'utf8')) : '';
+    }
     dir = realpathSync(candidate);
     if (!dir.startsWith(root + sep)) return ''; // symlink escape
   } catch {
@@ -46,6 +60,5 @@ export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: 
   const base = remote.ok ? `origin/${targetBranch}` : targetBranch;
   const out = await git(dir, ['diff', '--no-color', `${base}...HEAD`]);
   if (!out.ok) return '';
-  // shortcut: cap by UTF-16 length ~ bytes; multi-byte text may exceed 512 KiB slightly. Upgrade if a hard byte bound is needed.
-  return out.stdout.length > DIFF_CAP_BYTES ? `${out.stdout.slice(0, DIFF_CAP_BYTES)}\n[diff truncated]\n` : out.stdout;
+  return capped(out.stdout);
 }

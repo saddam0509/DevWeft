@@ -47,14 +47,14 @@ interface SseResult {
   data: string;
 }
 
-function readEvents(port: number, headers: Record<string, string>, windowMs = 600): Promise<SseResult> {
+function readEvents(port: number, headers: Record<string, string>, windowMs = 600, path = '/v1/events'): Promise<SseResult> {
   return new Promise((resolve) => {
     const ids: number[] = [];
     let data = '';
     let buf = '';
     let status = 0;
     const req = http.get(
-      { host: '127.0.0.1', port, path: '/v1/events', headers: { host: `127.0.0.1:${port}`, ...headers } },
+      { host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}`, ...headers } },
       (res) => {
         status = res.statusCode ?? 0;
         if (status !== 200) {
@@ -444,6 +444,32 @@ test('SSE streams deliver stored events after Last-Event-ID and redact secrets (
 
     const fromZero = await readEvents(port, auth);
     assert.deepEqual(fromZero.ids, [id1, id2, id3]);
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ORC-17: a fresh SSE connection replays only a recent window; since= and Last-Event-ID resume; tail=0 is live only', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse-tail-'));
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(join(dir, 'devweft.db'));
+  const ids: number[] = [];
+  for (let i = 0; i < 250; i += 1) ids.push(store.appendEvent({ projectId: 'p1', kind: 'x', actor: 't', payload: { i } }));
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  const auth = { authorization: `Bearer ${token}` };
+  try {
+    const fresh = await readEvents(port, auth);
+    assert.equal(fresh.ids.length, 200, 'default window');
+    assert.equal(fresh.ids[0], ids[50]);
+    assert.deepEqual((await readEvents(port, auth, 600, '/v1/events?tail=3')).ids, ids.slice(-3));
+    assert.deepEqual((await readEvents(port, auth, 600, '/v1/events?tail=0')).ids, []);
+    assert.deepEqual((await readEvents(port, auth, 600, `/v1/events?since=${ids[246]}`)).ids, ids.slice(-3));
+    assert.equal((await readEvents(port, { ...auth, 'last-event-id': '0' })).ids.length, 250, 'explicit resume from 0 keeps the full history');
+    assert.equal((await readEvents(port, auth, 600, '/v1/events?tail=-1')).status, 400);
   } finally {
     await server.close();
     store.close();

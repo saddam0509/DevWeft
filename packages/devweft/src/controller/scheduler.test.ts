@@ -1101,3 +1101,149 @@ test('restarted controller sweeps expired leases from the store (scenario: Resta
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ORC-03/04/06 (orchestration-hardening): an accountless free route must never
+// strand a task. A limit on the only candidate pauses that candidate; the task
+// re-admits on the same candidate when the pause expires.
+function accountless(provider: string, model: string) {
+  const { account: _drop, ...rest } = freeWorkerCandidate({ provider, model });
+  return rest;
+}
+
+test('ORC-03: accountless single candidate re-admits after its candidate pause expires (never stranded)', () => {
+  const free = accountless('omniroute', 'coding-free-fallback');
+  const h = harness({ candidates: [free], maxAttempts: 3 });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    h.controller.tick();
+    const first = h.store.currentLease('t1');
+    assert.ok(first);
+    assert.equal(first.owner, 'omniroute/coding-free-fallback');
+    h.controller.markRunning('t1', first.owner, first.token);
+    const until = h.controller.pauseCandidate({ owner: first.owner, pausedUntil: null, reason: 'runner-output:rate-limit', taskId: 't1', projectId: 'p1' });
+    assert.equal(until, 1_700_000_000_000 + 15 * 60_000, 'no reset named: default 15 min pause');
+    h.controller.applyAttemptExit({ taskId: 't1', owner: first.owner, token: first.token, reason: 'limit', reported: false });
+    h.controller.tick();
+    const r = h.controller.tick();
+    assert.equal(h.store.currentLease('t1'), null, 'waits while paused');
+    assert.equal(r.queueState?.[0]?.classification, 'quota');
+    h.setNow(until + 1);
+    const after = h.controller.tick();
+    assert.deepEqual(after.leased, ['t1'], 'same candidate re-admitted at pause expiry');
+    assert.equal(h.store.currentLease('t1')?.owner, 'omniroute/coding-free-fallback');
+    assert.equal(h.store.getTask('t1')?.attempt, 2);
+  } finally { h.cleanup(); }
+});
+
+test('ORC-03: a crash on the only candidate retries the same candidate after a bounded backoff', () => {
+  const h = harness({ candidates: [accountless('omniroute', 'free')], maxAttempts: 3 });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    h.controller.tick();
+    const first = h.store.currentLease('t1');
+    assert.ok(first);
+    h.controller.markRunning('t1', first.owner, first.token);
+    h.controller.applyAttemptExit({ taskId: 't1', owner: first.owner, token: first.token, reason: 'crashed', reported: false });
+    h.controller.tick();
+    h.controller.tick();
+    assert.equal(h.store.currentLease('t1'), null, 'backoff holds the retry');
+    h.setNow(1_700_000_000_000 + 60_001);
+    const r = h.controller.tick();
+    assert.deepEqual(r.leased, ['t1'], 'retried on the same candidate after the backoff');
+  } finally { h.cleanup(); }
+});
+
+test('ORC-06: repeated default stop pauses double and cap; pauses survive a controller restart', () => {
+  const h = harness({ candidates: [accountless('omniroute', 'free')] });
+  try {
+    const t0 = 1_700_000_000_000;
+    const a = h.controller.pauseCandidate({ owner: 'omniroute/free', reason: 'x' });
+    assert.equal(a, t0 + 15 * 60_000);
+    h.setNow(a + 1);
+    const b = h.controller.pauseCandidate({ owner: 'omniroute/free', reason: 'x' });
+    assert.equal(b, a + 1 + 30 * 60_000, 'second consecutive stop doubles');
+    const named = h.controller.pauseCandidate({ owner: 'omniroute/free', pausedUntil: a + 999_999_999, reason: 'reset' });
+    assert.equal(named, a + 999_999_999, 'a named reset wins');
+    const again = createController(h.store, { now: () => a + 2, candidates: [accountless('omniroute', 'free')], projects: [{ id: 'p1', trainingConsent: true }] });
+    assert.deepEqual(again.candidatePauses().map((p) => p.key), ['omniroute/free'], 'seeded from candidate-paused events');
+  } finally { h.cleanup(); }
+});
+
+test('ORC-06: a hit while paused keeps the streak and never shortens a named reset', () => {
+  const h = harness({ candidates: [accountless('omniroute', 'free')] });
+  try {
+    const t0 = 1_700_000_000_000;
+    h.controller.pauseCandidate({ owner: 'omniroute/free', reason: 'x' });
+    assert.equal(h.controller.pauseCandidate({ owner: 'omniroute/free', reason: 'x' }), t0 + 15 * 60_000, 'same stop twice: no doubling');
+    const named = t0 + 3 * 60 * 60_000;
+    assert.equal(h.controller.pauseCandidate({ owner: 'omniroute/free', pausedUntil: named, reason: 'reset' }), named);
+    assert.equal(h.controller.pauseCandidate({ owner: 'omniroute/free', reason: 'x' }), named, 'defaulted pause keeps the named reset');
+    assert.equal(h.controller.pauseCandidate({ owner: 'omniroute/free', pausedUntil: t0 + 60_000, reason: 'reset' }), named);
+    h.setNow(named + 1);
+    assert.equal(h.controller.pauseCandidate({ owner: 'omniroute/free', reason: 'x' }), named + 1 + 30 * 60_000, 'one streak step, not four');
+  } finally { h.cleanup(); }
+});
+
+test('ORC-04: one account\'s limit does not block another account on the same route', () => {
+  const a = freeWorkerCandidate({ provider: 'prov', model: 'm' });
+  const b = { ...a, account: { id: 'acct-b', signedIn: true } };
+  assert.ok(a.account && a.account.id !== 'acct-b');
+  const h = harness({ candidates: [a, b] });
+  try {
+    h.controller.pauseCandidate({ owner: `prov/m/${a.account.id}`, reason: 'x' });
+    h.controller.createTask(completeTaskInput('t1'));
+    h.controller.tick();
+    assert.equal(h.store.currentLease('t1')?.owner, 'prov/m/acct-b');
+  } finally { h.cleanup(); }
+});
+
+test('ORC-03: an exit stamped in the future (clock skew) still waits the backoff', () => {
+  const h = harness({ candidates: [accountless('omniroute', 'free')], maxAttempts: 3 });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    h.controller.tick();
+    const first = h.store.currentLease('t1');
+    assert.ok(first);
+    h.controller.markRunning('t1', first.owner, first.token);
+    h.controller.applyAttemptExit({ taskId: 't1', owner: first.owner, token: first.token, reason: 'crashed', reported: false });
+    h.setNow(1_700_000_000_000 - 5_000);
+    h.controller.tick();
+    h.controller.tick();
+    assert.ok(h.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'no-eligible-candidate'), 'recovery held the candidate back');
+  } finally { h.cleanup(); }
+});
+
+test('ORC-11: with no runner configured the ready task names no-runner-configured (owner-only, not "awaiting the next tick")', () => {
+  const h = harness({ candidates: [] });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    const r = h.controller.tick();
+    assert.equal(r.queueState?.[0]?.classification, 'owner-only');
+    assert.ok(r.queueState?.[0]?.reasons.some((x) => x.includes('no-runner-configured')));
+  } finally { h.cleanup(); }
+});
+
+test('ORC-15: a clean exit without task_complete but with commits goes to review, not a re-run', () => {
+  const h = harness({ maxAttempts: 3 });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    h.controller.tick();
+    const lease = h.store.currentLease('t1');
+    assert.ok(lease);
+    h.controller.markRunning('t1', lease.owner, lease.token);
+    const row = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'completed', reported: false, commitsAhead: true });
+    assert.equal(row.status, 'awaiting-review');
+    assert.equal(h.store.currentLease('t1'), null, 'lease released');
+    assert.ok(h.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'completed-without-report'));
+  } finally { h.cleanup(); }
+  const n = harness({ maxAttempts: 3 });
+  try {
+    n.controller.createTask(completeTaskInput('t1'));
+    n.controller.tick();
+    const lease = n.store.currentLease('t1');
+    assert.ok(lease);
+    n.controller.markRunning('t1', lease.owner, lease.token);
+    const row = n.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'completed', reported: false, commitsAhead: false });
+    assert.equal(row.status, 'retryable', 'no commits: worker loss as before');
+  } finally { n.cleanup(); }
+});

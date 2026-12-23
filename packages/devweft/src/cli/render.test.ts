@@ -57,6 +57,6 @@ test('jsonLine emits exactly one JSON object per line', () => {
 });
 
 test('humanTaskStatus labels draft honestly and leaves other states (R-K12 F1)', () => {
-  assert.equal(humanTaskStatus('draft'), 'draft (not yet scheduled)');
+  assert.match(humanTaskStatus('draft'), /^draft \(starts on the next scheduler tick .*hold-draft/);
   assert.equal(humanTaskStatus('ready'), 'ready');
 });

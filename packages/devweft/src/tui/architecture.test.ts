@@ -14,7 +14,7 @@ const PAYLOAD = {
     handbackAt: HAND_BACK,
     activeArchitect: { tierId: 'codex', label: 'Codex', model: 'openai/gpt-5.5' },
     reviewer: { label: 'Claude Code', model: 'anthropic/claude-sonnet-4-5' },
-    workers: [{ tierId: 'opencode-free', model: 'opencode/coding-free-fallback' }],
+    workers: [{ tierId: 'opencode-free', model: 'omniroute/coding-free-fallback' }],
     note: 'Architect moved to backup codex on openai/gpt-5.5 because claude-code is limit-paused.',
   },
 };
@@ -25,7 +25,7 @@ test('architectureLines shows the active backup, the step and the hand-back time
   assert.match(text, /active architect: Codex \(codex\) on openai\/gpt-5\.5/);
   assert.match(text, /state: backup — hands back to the primary at .*UTC/);
   assert.match(text, /reviewer: Claude Code on anthropic\/claude-sonnet-4-5/);
-  assert.match(text, /workers: opencode-free on opencode\/coding-free-fallback/);
+  assert.match(text, /workers: opencode-free on omniroute\/coding-free-fallback/);
   assert.match(text, /note: Architect moved to backup/);
 });
 

@@ -1502,10 +1502,13 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
         : undefined,
     });
 
-    // (5) Per-checkout opencode.json (never the global config). The
-    // capability and socket path ride in the worker (MCP child) process
-    // environment only — never in this file, Git or logs (M1-12 design);
-    // this file carries no database path or general credential either.
+    // (5) MCP registration through OPENCODE_CONFIG_CONTENT (ORC-14): OpenCode
+    // merges this inline config over the project's own opencode.json, so the
+    // work tree is never written — a project's tracked opencode.json is
+    // never overwritten and the fencing token and local paths can never be
+    // committed. Never the global config. The capability and socket path
+    // ride in the MCP child environment only (M1-12 design); this config
+    // carries no database path or general credential either.
     if (input.mcpServerPath) {
       const environment: Record<string, string> = {
         DEVWEFT_TASK_ID: input.taskId,
@@ -1525,14 +1528,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
           },
         },
       };
-      writeFileSync(join(input.checkout.path, 'opencode.json'), JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-      // Keep it out of the worker's commits: it holds local paths and the fencing token.
-      const exclude = join(input.checkout.path, '.git', 'info', 'exclude');
-      if (existsSync(join(input.checkout.path, '.git'))) {
-        mkdirSync(dirname(exclude), { recursive: true });
-        const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
-        if (!current.split('\n').includes('/opencode.json')) appendFileSync(exclude, '/opencode.json\n');
-      }
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify(cfg);
     }
 
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;

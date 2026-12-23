@@ -30,10 +30,13 @@ export interface StartDeps {
   sleep(ms: number): Promise<void>;
   /** Total wait after spawning serve (default 30000 ms; cold first-run seeding can take ~12 s). */
   waitMs?: number | undefined;
+  /** ORC-11: apply the free OmniRoute gateway recipe (only on `--free-route`, the owner's confirmation). */
+  applyFreeRoute?: (() => Promise<number>) | undefined;
 }
 
 const START_USAGE =
-  'Usage: devweft start [--tui] [--no-open] [--project <id>]\n' +
+  'Usage: devweft start [--tui] [--no-open] [--project <id>] [--free-route]\n' +
+  '  --free-route applies the free OmniRoute gateway recipe when no runner is configured.\n' +
   '  Reuse a healthy controller or start devweft serve, print a fresh Web UI URL,\n' +
   '  open it in the browser (unless --no-open), or attach the TUI (--tui).';
 
@@ -74,7 +77,7 @@ function spawnServeDefault(): Promise<void> {
   return Promise.resolve();
 }
 
-function defaultDeps(options: StartOptions): StartDeps {
+function defaultDeps(options: StartOptions, io: CliIo): StartDeps {
   return {
     connect: async () => {
       const res = await LoopbackClient.connect({ roots: options.roots, host: options.host, port: options.port });
@@ -84,21 +87,27 @@ function defaultDeps(options: StartOptions): StartDeps {
     spawnServe: spawnServeDefault,
     openUrl: openUrlDefault,
     sleep: sleepDefault,
+    applyFreeRoute: async () => {
+      const { runRecipeCommand } = await import('./recipe.ts');
+      return runRecipeCommand({ roots: options.roots, args: ['apply', 'omniroute-gateway', '--confirm-overlay'], json: false, host: options.host, port: options.port }, io);
+    },
   };
 }
 
 export async function runStartCommand(
   options: StartOptions,
   io: CliIo,
-  deps: StartDeps = defaultDeps(options),
+  deps: StartDeps = defaultDeps(options, io),
 ): Promise<number> {
   let tui = false;
   let noOpen = false;
+  let freeRoute = false;
   let project: string | undefined;
   for (let i = 0; i < options.args.length; i += 1) {
     const arg = options.args[i] as string;
     if (arg === '--tui') tui = true;
     else if (arg === '--no-open') noOpen = true;
+    else if (arg === '--free-route') freeRoute = true;
     else if (arg === '--project') {
       const next = options.args[i + 1];
       if (next === undefined || next.startsWith('--')) {
@@ -141,6 +150,18 @@ export async function runStartCommand(
     return EXIT_FAILURE;
   }
   if (reused) io.stdout('devweft start: reusing the running controller.\n');
+  // ORC-11: a fresh install has no runner, so nothing would ever run. Say so
+  // and offer the one fix; apply it only on the owner's explicit --free-route.
+  const verdicts = await connected.client.request<{ rows?: unknown }>('GET', '/v1/model-verdicts?limit=100').catch(() => null);
+  if (verdicts?.ok === true && Array.isArray(verdicts.value?.rows) && verdicts.value.rows.length === 0) {
+    if (freeRoute && deps.applyFreeRoute) {
+      io.stdout('devweft start: no runner configured — applying the free OmniRoute gateway recipe (--free-route).\n');
+      const applied = await deps.applyFreeRoute();
+      if (applied !== EXIT_OK) io.stderr('devweft start: the free route recipe did not apply; see the message above.\n');
+    } else {
+      io.stdout('devweft start: no runner configured — tasks will wait and nothing runs. Fix: devweft start --free-route (applies devweft recipe apply omniroute-gateway --confirm-overlay).\n');
+    }
+  }
   if (options.json) io.stdout(`${JSON.stringify({ url, reused })}\n`);
   else io.stdout(`DevWeft is ready. Web UI URL (one-time login): ${url}\n`);
 

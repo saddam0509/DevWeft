@@ -72,7 +72,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
       const result = await getLearningExplanations(task.id);
       if (!cancelled && result.ok) setLearningExplanations(result.value.rows);
     })();
-    const source = new EventSource('/v1/events');
+    const source = new EventSource('/v1/events?tail=200');
     source.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data) as StoredEventView;

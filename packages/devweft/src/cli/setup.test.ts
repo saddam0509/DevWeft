@@ -384,3 +384,43 @@ test('setup plugins without a controller reports unreachable (exit 4)', async ()
     assert.equal(code, EXIT_UNREACHABLE, cap.err.join(''));
   });
 });
+
+test('ORC-10: setup accounts turns signed-in agent CLIs into accounts only after confirmation', async () => {
+  const calls: string[] = [];
+  const client = {
+    request: async <T>(method: string, path: string, body?: unknown) => {
+      calls.push(`${method} ${path} ${JSON.stringify(body ?? {})}`);
+      if (path === '/v1/setup/discovery') {
+        return { ok: true as const, value: { scannedAt: '', agents: [
+          { id: 'claude-code', name: 'Claude Code', installed: true, path: null, version: '2', signedIn: true, models: [] },
+          { id: 'codex', name: 'Codex', installed: true, path: null, version: '1', signedIn: true, models: [] },
+          { id: 'grok', name: 'Grok', installed: true, path: null, version: '1', signedIn: null, models: [] },
+        ] } as T };
+      }
+      if (path.startsWith('/v1/accounts?')) return { ok: true as const, value: { rows: [{ id: 'codex' }] } as T };
+      return { ok: true as const, value: {} as T };
+    },
+  };
+  const mk = (answer: string) => ({ stdout: () => {}, stderr: () => {}, cwd: '/', env: {}, prompt: async () => answer });
+  assert.equal(await runSetupCommand({ roots: {} as DataRoots, args: ['accounts'], json: false, client } as never, mk('n') as never), EXIT_USAGE);
+  assert.ok(!calls.some((c) => c.startsWith('POST /v1/accounts ')), 'nothing created without confirmation');
+  assert.equal(await runSetupCommand({ roots: {} as DataRoots, args: ['accounts', '--yes'], json: false, client } as never, mk('') as never), EXIT_OK);
+  const created = calls.filter((c) => c.startsWith('POST /v1/accounts '));
+  assert.deepEqual(created, ['POST /v1/accounts {"id":"claude-code","provider":"claude"}'], 'only the signed-in agent without an account');
+});
+
+test('ORC-10: setup accounts reports a failed sign-in instead of "signed in"', async () => {
+  const client = {
+    request: async (method: string, path: string) => {
+      if (path === '/v1/setup/discovery') return { ok: true, value: { scannedAt: '', agents: [{ id: 'codex', name: 'Codex', installed: true, path: null, version: '1', signedIn: true, models: [] }] } };
+      if (method === 'POST' && path.endsWith('/commands')) return { ok: false, message: 'sign-in refused', exitCode: 7 };
+      return { ok: true, value: { rows: [] } };
+    },
+  };
+  let out = '';
+  let err = '';
+  const io = { stdout: (s: string) => { out += s; }, stderr: (s: string) => { err += s; }, cwd: '/', env: {}, prompt: async () => 'y' };
+  assert.equal(await runSetupCommand({ roots: {} as DataRoots, args: ['accounts', '--yes'], json: false, client } as never, io as never), 7);
+  assert.match(err, /sign-in failed: sign-in refused/);
+  assert.doesNotMatch(out, /signed in/);
+});

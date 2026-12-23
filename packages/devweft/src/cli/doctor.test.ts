@@ -287,3 +287,15 @@ test('doctor suggests sandboxToolchainPaths for a home-installed node (text)', {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ORC-11: doctor warns when no runner is configured and names the fix', async () => {
+  const { runnerDoctorInfo } = await import('./doctor.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-runner-'));
+  try {
+    const none = runnerDoctorInfo(dir);
+    assert.equal(none.status, 'warn');
+    assert.match(none.detail, /recipe apply omniroute-gateway --confirm-overlay/);
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1', allowedRunners: ['omniroute/coding-free-fallback'] }));
+    assert.equal(runnerDoctorInfo(dir).status, 'ok');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

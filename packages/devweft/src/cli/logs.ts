@@ -41,9 +41,46 @@ interface LogRecord {
   [key: string]: unknown;
 }
 
-function renderRecord(record: LogRecord, json: boolean): string {
+/**
+ * ORC-16: OpenCode `run --format json` prints one JSON envelope per line.
+ * Render the parts a person reads (assistant text, tool calls, rate-limit
+ * retries, errors) and drop step bookkeeping; anything else is printed as is.
+ * Returns null for a line that should be hidden.
+ */
+export function humanizeAgentLine(text: string): string | null {
+  const t = text.trim();
+  if (!t.startsWith('{')) return text;
+  let e: { type?: unknown; part?: Record<string, unknown>; error?: { type?: unknown; message?: unknown } };
+  try { e = JSON.parse(t) as typeof e; } catch { return text; }
+  const part = e.part ?? {};
+  switch (e.type) {
+    case 'step_start':
+    case 'step_finish':
+      return null;
+    case 'text':
+      return typeof part.text === 'string' ? `agent: ${part.text}` : null;
+    case 'tool_use': {
+      const state = (part.state ?? {}) as { status?: unknown; input?: unknown; error?: unknown };
+      const input = state.input === undefined ? '' : JSON.stringify(state.input);
+      const short = input.length > 160 ? `${input.slice(0, 160)}…` : input;
+      const status = typeof state.status === 'string' ? ` [${state.status}]` : '';
+      return `tool ${typeof part.tool === 'string' ? part.tool : '?'} ${short}${status}`;
+    }
+    case 'retry':
+      return `retry: ${typeof e.error?.type === 'string' ? e.error.type : 'error'} ${typeof e.error?.message === 'string' ? e.error.message : ''}`.trim();
+    case 'error':
+      return `error: ${typeof e.error?.message === 'string' ? e.error.message : JSON.stringify(e.error ?? {})}`;
+    default:
+      return text;
+  }
+}
+
+function renderRecord(record: LogRecord, json: boolean): string | null {
   if (json) return jsonLine(record);
-  if (typeof record.text === 'string') return sanitize(record.text);
+  if (typeof record.text === 'string') {
+    const human = humanizeAgentLine(record.text);
+    return human === null ? null : sanitize(human);
+  }
   if (typeof record.msg === 'string') return sanitize(record.msg);
   return sanitize(JSON.stringify(record));
 }
@@ -126,7 +163,10 @@ export async function runLogs(options: LogsOptions, io: CliIo): Promise<number> 
   for (const file of files) {
     const { records, offset } = readHistory(file);
     offsets.set(file, offset);
-    for (const record of records) io.stdout(`${renderRecord(record, options.json)}\n`);
+    for (const record of records) {
+      const line = renderRecord(record, options.json);
+      if (line !== null) io.stdout(`${line}\n`);
+    }
   }
 
   if (!options.follow) return EXIT_OK;
@@ -178,7 +218,8 @@ export async function runLogs(options: LogsOptions, io: CliIo): Promise<number> 
         offsets.set(file, offset + Buffer.byteLength(complete, 'utf8'));
         for (const line of complete.split('\n')) {
           const rec = parseLine(line);
-          if (rec) io.stdout(`${renderRecord(rec, options.json)}\n`);
+          const rendered = rec ? renderRecord(rec, options.json) : null;
+          if (rendered !== null) io.stdout(`${rendered}\n`);
         }
       }
     }, 100);

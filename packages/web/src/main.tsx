@@ -250,7 +250,7 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
 
   const stickRef = useRef(true);
   useEffect(() => {
-    const source = new EventSource('/v1/events');
+    const source = new EventSource('/v1/events?tail=1000');
     let batch: StoredEventView[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flush = () => {

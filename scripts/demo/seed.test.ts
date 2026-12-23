@@ -72,6 +72,14 @@ test('seedDemoHome fills a temp home with the designed counts and artefacts', ()
       assert.equal(total, 42);
       assert.deepEqual(summary.byStatus, EXPECTED_BY_STATUS);
 
+      // WFN seed fix: a task awaiting review has the controller's branch
+      // name and a real checkout whose diff against main is not empty.
+      const alpha05 = store.getTask('alpha-05');
+      assert.equal(alpha05?.branch, 'task/alpha-05-alpha-05');
+      const co = join(roots.data, 'checkouts', 'demo-alpha', 'alpha-05');
+      assert.equal(git(co, 'rev-parse', '--abbrev-ref', 'HEAD'), 'task/alpha-05-alpha-05');
+      assert.match(git(co, 'diff', 'origin/main...HEAD'), /alpha-05/);
+
       // Events span roughly 12 hours (design D2).
       const events = store.listEvents({ limit: 10000 });
       assert.ok(events.length > 100, `expected a rich event history, got ${events.length}`);

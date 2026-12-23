@@ -127,7 +127,7 @@ export function DashboardView({
     const poll = setInterval(() => { void reload(); }, DASHBOARD_POLL_MS);
     let source: EventSource | null = null;
     try {
-      source = new EventSource('/v1/events');
+      source = new EventSource('/v1/events?tail=0');
       source.onmessage = (ev) => {
         let parsed: unknown = null;
         try {

@@ -196,13 +196,14 @@ function envelopeMessage<T>(result: RawResult<T>): EnvelopeError | null {
 
 const ADMISSION_CODES = new Set(['unauthenticated', 'insufficient-scope', 'bad-host', 'bad-origin', 'ui-origin-required', 'no-scope-declared', 'bootstrap-token-reused']);
 
+const APPROVAL_REFUSALS = new Set(['protected-approval-unavailable', 'not-integrated', 'merge-not-in-target', 'human-approval-required']);
+
 function exitCodeForStatus(status: number, envelope: EnvelopeError | null): number {
   if (status === 401 || status === 403 || status === 421) return EXIT_NOT_ADMITTED;
   if (envelope && ADMISSION_CODES.has(envelope.code)) return EXIT_NOT_ADMITTED;
-  // Protected-branch merge approval is unavailable in M1 (ADR-028; architect
-  // decision 2026-12-09): the CLI reports the envelope and exits 3, like a
-  // refusal, with no state change.
-  if (envelope?.code === 'protected-approval-unavailable') return EXIT_NOT_ADMITTED;
+  // Approve-merge refusals (ADR-028, ORC-16): the CLI reports the envelope
+  // and exits 3, like a refusal, with no state change.
+  if (envelope && APPROVAL_REFUSALS.has(envelope.code)) return EXIT_NOT_ADMITTED;
   return EXIT_FAILURE;
 }
 
@@ -323,6 +324,8 @@ export class LoopbackClient {
     signal: AbortSignal;
     retryWindowMs?: number;
     roots?: DataRoots;
+    /** ORC-17: with lastId 0, replay only the newest N events instead of the full history. */
+    tail?: number | undefined;
   }): Promise<{ lastId: number; interrupted: boolean; message?: string }> {
     const windowMs = opts.retryWindowMs ?? 5000;
     let lastId = opts.lastId;
@@ -344,7 +347,7 @@ export class LoopbackClient {
       if (roundRefusal !== null) {
         return { lastId, interrupted: true, message: roundRefusal };
       }
-      const outcome = await this.streamOnce(host, port, lastId, opts.onEvent, opts.signal, undefined, opts.onOpen);
+      const outcome = await this.streamOnce(host, port, lastId, opts.onEvent, opts.signal, undefined, opts.onOpen, lastId === 0 ? opts.tail : undefined);
       if (outcome.lastId > lastId) lastId = outcome.lastId;
       if (outcome.message) lastMessage = outcome.message;
       if (opts.signal.aborted) return { lastId, interrupted: false };
@@ -440,6 +443,8 @@ export class LoopbackClient {
     onReplayComplete?: ((lastId: number) => void) | undefined,
     /** CORRECTION 3 item 1: notified once the 200 response headers arrive (stream open), before any frame. */
     onOpen?: (() => void) | undefined,
+    /** ORC-17: no resume id; ask for the newest N events only. */
+    tail?: number | undefined,
   ): Promise<{ lastId: number; endedCleanly: boolean; connected: boolean; message?: string }> {
     // Hard boundary (ADR-018): never dial a non-loopback host from the SSE
     // path either (followEvents() refuses earlier with the user report).
@@ -459,11 +464,11 @@ export class LoopbackClient {
         {
           host,
           port,
-          path: '/v1/events',
+          path: tail !== undefined ? `/v1/events?tail=${Math.max(0, Math.floor(tail))}` : '/v1/events',
           headers: {
             host: `${host}:${port}`,
             authorization: `Bearer ${this.token}`,
-            'last-event-id': String(afterId),
+            ...(tail !== undefined ? {} : { 'last-event-id': String(afterId) }),
           },
         },
         (res) => {

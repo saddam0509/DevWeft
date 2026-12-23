@@ -20,12 +20,13 @@ import { splitMermaidBlocks } from './markdown.ts';
 import { ConversationSection, composedText } from './conversation.ts';
 import { highlightLine, parseDiffFiles, splitPath, type DiffFile } from './diff-files.ts';
 import { StatusBadge } from './state-chip.ts';
-import { diffSourceLabel, taskTitle } from './tasks-model.ts';
+import { diffSourceLabel, taskChangeLabel, taskModel, taskRole, taskTitle } from './tasks-model.ts';
+import { agentHue } from './progress-board.ts';
 import { EmptyStateView } from './primitives-view.ts';
 import { TASK_TABS, type TaskTab } from './router.ts';
 import { SkeletonRows } from './shell.tsx';
 import { relativeTime } from './time.ts';
-import { changesTaskDetail, isEmptyDiff, transcriptStatus } from './task-page-model.ts';
+import { changesTaskDetail, isEmptyDiff, TASK_STAGES, taskStage, transcriptStatus } from './task-page-model.ts';
 
 const TAB_LABELS: Record<TaskTab, string> = {
   overview: 'Overview',
@@ -258,6 +259,18 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
     diagramContent: hasDiagrams ? <MarkdownWithDiagrams source={contractText} /> : null,
   };
   const updated = shown.updatedAt ?? shown.createdAt ?? null;
+  const model = taskModel(shown, events);
+  const change = taskChangeLabel(shown);
+  const stage = taskStage(shown.status);
+  const facts: Array<[string, string]> = [
+    ['ID', shown.id],
+    ['Agent / model', model ?? 'Not assigned yet'],
+    ['Role', taskRole(shown) ?? '—'],
+    ['Change', change ?? 'None'],
+    ...(shown.branch ? [['Branch', shown.branch] as [string, string]] : []),
+    ['Attempts', String(shown.attempt ?? 0)],
+    ...(shown.createdAt ? [['Created', relativeTime(shown.createdAt, Date.now())] as [string, string]] : []),
+  ];
 
   return (
     <div className="task-page">
@@ -270,13 +283,21 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
         <div className="task-page-title">
           <h1 id="task-page-heading" className="page-title">{title}</h1>
           <div className="task-page-meta">
-            <span className="id-chip mono">{shown.id}</span>
             <StatusBadge state={shown.status} blockedReason={shown.blockedReason ?? null} />
-            {shown.branch ? <span className="meta-item mono" title="Task branch">{shown.branch}</span> : null}
+            {change ? <span className="tp-chip tp-chip-change" title="OpenSpec change · tasks.md line">{change}</span> : null}
+            {model ? <span className={`tp-chip tp-chip-agent pb-hue-${agentHue(model.split('/')[0] ?? '')}`} title="Agent / model">{model}</span> : null}
             {updated !== null ? <span className="meta-item">Updated {relativeTime(updated, Date.now())}</span> : null}
           </div>
         </div>
       </header>
+      <ol className={`tp-steps tp-tone-${stage.tone}`} aria-label={`Progress: ${TASK_STAGES[stage.index]}`}>
+        {TASK_STAGES.map((label, i) => (
+          <li key={label} className={i < stage.index ? 'tp-step done' : i === stage.index ? 'tp-step current' : 'tp-step'} aria-current={i === stage.index ? 'step' : undefined}>
+            <span className="tp-step-dot" aria-hidden="true">{i < stage.index || (i === stage.index && stage.tone === 'done') ? '✓' : i + 1}</span>
+            <span className="tp-step-label">{label}</span>
+          </li>
+        ))}
+      </ol>
       <div className="tabs" role="tablist" aria-label="Task sections">
         {TASK_TABS.map((t) => (
           <button
@@ -321,7 +342,14 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
         ) : null}
         {tab === 'evidence' ? TaskSheet({ ...sheetProps, tab: 'evidence' }) : null}
       </div>
-      {renderActions ? <aside className="task-page-side" aria-label="Task actions">{renderActions(shown, reload)}</aside> : null}
+      <aside className="task-page-side" aria-label="Task details and actions">
+        <dl className="tp-facts">
+          {facts.map(([k, v]) => (
+            <div key={k} className="tp-fact"><dt>{k}</dt><dd className={k === 'Branch' || k === 'ID' ? 'mono' : undefined}>{v}</dd></div>
+          ))}
+        </dl>
+        {renderActions ? <div className="tp-actions">{renderActions(shown, reload)}</div> : null}
+      </aside>
       </div>
     </div>
   );

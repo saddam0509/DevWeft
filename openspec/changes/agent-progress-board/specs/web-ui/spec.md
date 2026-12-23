@@ -46,3 +46,30 @@ The Web UI SHALL open in the dark theme when no theme choice is stored. The Over
 #### Scenario: Flow counts are real
 - **WHEN** tasks are running and others await review
 - **THEN** the running and in-review tiles carry their real counts, and an unknown count is not shown as zero
+
+### Requirement: Overview metrics come only from real counts
+The Overview SHALL show four count tiles — Running, In review, Blocked, Done — counted from the selected project's tasks (`GET /v1/tasks`), or from `taskCounts` of `GET /v1/dashboard` when no project is selected, plus one compact line of the shared `overview` KPIs (review age, first-pass, utilisation, quota headroom, integrations today) rendered verbatim from `GET /v1/dashboard`; a null KPI is left out of the line, never guessed; no series is derived from any tile total; every tile drills into its list. (DW-003, DW-024; ADR-041; UF-10, UF-14)
+
+#### Scenario: Absent state renders unknown
+- **WHEN** no task data has loaded for the selected project
+- **THEN** each tile shows `—` and no invented number
+
+#### Scenario: Missing state beside real counts is zero
+- **WHEN** tasks exist but none awaits review
+- **THEN** the In review tile shows 0
+
+#### Scenario: No fabricated trend
+- **WHEN** the Overview renders
+- **THEN** no tile sparkline is present and no series is derived from any tile total
+
+#### Scenario: Metric drills into Tasks
+- **WHEN** the user activates the In review tile
+- **THEN** the Tasks view opens filtered to `awaiting-review`
+
+#### Scenario: KPI tiles render the shared view-model verbatim
+- **WHEN** `GET /v1/dashboard` returns `overview` with a first-pass fraction and today's integrations, and a null review age
+- **THEN** the KPI line shows the fraction with its denominator and today's integrations exactly as reported, and leaves out review age; the TUI reads the same payload
+
+#### Scenario: KPI tile drills into its list
+- **WHEN** the user activates the first-pass entry of the KPI line
+- **THEN** the review list opens filtered to the tasks behind that number

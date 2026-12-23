@@ -97,7 +97,8 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
   // every selection change so in-flight fetch callbacks can check
   // currency against the CURRENT selection (React state alone lags a
   // render — see `isCurrentSelection`).
-  const selectedRecipeRef = useRef<string | null>(null);
+  // Seeded from restored progress: otherwise a plan for the restored recipe is dropped as stale.
+  const selectedRecipeRef = useRef<string | null>(progress.recipeId);
   const [skipped, setSkipped] = useState<ReadonlySet<SetupStepId>>(new Set());
   const [canWrite, setCanWrite] = useState(false);
   const [discovery, setDiscovery] = useState<DiscoveryReport | null>(null);
@@ -378,6 +379,15 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
       setRecipeDetail(result.value);
     }
   }, [setProgress]);
+
+  // A recipe restored from saved progress needs its detail fetched once.
+  useEffect(() => {
+    const id = progress.recipeId;
+    if (id === null || recipeDetail !== null) return;
+    let live = true;
+    void getRecipe(id).then((r) => { if (live && r.ok && isCurrentSelection(id, selectedRecipeRef.current)) setRecipeDetail(r.value); });
+    return () => { live = false; };
+  }, [progress.recipeId, recipeDetail]);
 
   const doPlan = useCallback(async (id: string) => {
     if (inFlightRef.current.has(`plan:${id}`)) return;

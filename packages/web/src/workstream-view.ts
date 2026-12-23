@@ -179,6 +179,7 @@ export function OverviewRail({
   architect,
   recovery,
   providers,
+  registered = [],
   tokenEconomizer,
   now,
   onDrill,
@@ -189,6 +190,8 @@ export function OverviewRail({
   architect: DashboardArchitect | null;
   recovery: Recovery | null;
   providers: readonly DashboardProvider[];
+  /** Registered endpoints from `GET /v1/providers` (not accounts): id and enabled flag. */
+  registered?: ReadonlyArray<{ id: string; enabled: boolean }>;
   tokenEconomizer?: readonly TokenEconomizerRow[] | undefined;
   now: number;
   onDrill?: (state: string) => void;
@@ -244,7 +247,9 @@ export function OverviewRail({
       ? [h('p', { key: 'n', className: 'ov-muted' }, 'No recovery pending')]
       : [h('p', { key: 'p', className: 'ov-strong' }, `${recovery.provider} · ${clock(recovery.at)}`), h('p', { key: 'w', className: 'ov-tone-wait br-state-waiting' }, h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, '!'), ' Quota waiting')])),
     entry('prov', 'Providers', h('ul', { className: 'ov-providers' },
-      providers.length === 0 ? h('li', { key: 'none', className: 'ov-muted' }, 'No providers reported') : null,
+      providers.length === 0 && registered.length === 0 ? h('li', { key: 'none', className: 'ov-muted' }, 'No providers connected yet') : null,
+      ...registered.filter((r) => !providers.some((p) => p.id === r.id)).map((r) =>
+        h('li', { key: `reg-${r.id}` }, h('span', null, r.id), ' ', h('span', { className: r.enabled ? 'ov-tone-ok' : 'ov-tone-idle' }, r.enabled ? 'enabled' : 'disabled'))),
       ...providers.map((p) => {
         const s = providerStatus(p);
         return h('li', { key: p.id }, h('span', null, p.id), ' ', h('span', { className: `ov-tone-${s.tone}` }, s.label));

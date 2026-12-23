@@ -254,6 +254,11 @@ const ACTIVITY_KINDS: readonly { value: ActivityKind; label: string }[] = [
   { value: 'review', label: 'Reviews' },
   { value: 'other', label: 'Other' },
 ];
+/** "session-created" → "Session": the specific family of an event the filters group as Other. */
+function otherKindLabel(kind: string): string {
+  const head = kind.split(/[-.]/)[0] ?? kind;
+  return head === '' ? 'Other' : head.charAt(0).toUpperCase() + head.slice(1);
+}
 function activityKindOf(kind: string): Exclude<ActivityKind, 'all'> {
   if (kind === 'transition' || kind === 'task-transition') return 'transition';
   if (kind.startsWith('attempt')) return 'attempt';
@@ -400,7 +405,7 @@ function LogsView({ onSummary, projectId, onOpenTask }: { onSummary: (text: stri
             return (
               <div role="row" key={e.id} className="activity-row">
                 <span role="cell" className="cell-muted" title={abs || undefined}>{relativeTime(e.createdAt, now)}</span>
-                <span role="cell"><span className={`kind-chip kind-${k}`}>{ACTIVITY_KINDS.find((x) => x.value === k)?.label ?? k}</span></span>
+                <span role="cell"><span className={`kind-chip kind-${k}`}>{k === 'other' ? otherKindLabel(e.kind) : ACTIVITY_KINDS.find((x) => x.value === k)?.label ?? k}</span></span>
                 <span role="cell">{e.taskId ? (
                   <a className="mono link-quiet" href={formatRoute({ section: 'tasks', projectId: e.projectId ?? projectId, taskId: e.taskId })} onClick={(ev) => { if (!e.projectId || e.projectId === projectId) { ev.preventDefault(); onOpenTask(e.taskId!); } }}>{e.taskId}</a>
                 ) : <span className="cell-muted">—</span>}</span>

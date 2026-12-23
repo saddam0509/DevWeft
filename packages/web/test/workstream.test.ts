@@ -125,7 +125,7 @@ test('rail empty states (R-H17)', SKIP, async () => {
   assert.match(html, /No architect lease/);
   assert.match(html, /Leadership is not configured for this project\./);
   assert.match(html, /No recovery pending/);
-  assert.match(html, /No providers reported/);
+  assert.match(html, /No providers connected yet/);
 });
 
 test('recent activity: at most five lines, time · task · reason, inert (R-H17)', SKIP, async () => {

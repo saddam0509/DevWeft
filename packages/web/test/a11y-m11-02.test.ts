@@ -210,7 +210,9 @@ test('visible focus ring and reduced-motion contracts present (M11-02)', () => {
   // `.shell-main:focus`, where the main landmark takes skip-link
   // focus itself and is not a control. Every other outline removal
   // still fails here.
-  const withoutMain = styles.replace(/\.shell-main:focus\s*\{[^}]*\}/, '');
+  // agent-progress-board adds the view-switch heading target (not a control, focused
+  // programmatically for screen readers) to that exception.
+  const withoutMain = styles.replace(/\.shell-main:focus\s*\{[^}]*\}/, '').replace(/h1\[tabindex="-1"\]:focus[^{]*\{[^}]*\}/, '');
   assert.doesNotMatch(withoutMain, /outline:\s*(none|0)\b/, 'no rule may remove the focus outline');
   const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(reduced, /animation-duration:\s*0\.01ms !important/);

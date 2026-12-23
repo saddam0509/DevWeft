@@ -75,6 +75,7 @@ export function DashboardView({
   const [branch, setBranch] = useState<string | null>(null);
   const reloadInFlight = useRef(false);
   const [sessions, setSessions] = useState<BoardSession[]>([]);
+  const [registered, setRegistered] = useState<Array<{ id: string; enabled: boolean }>>([]);
   const [activity, setActivity] = useState<ReadonlyMap<string, string>>(new Map());
   const [clockNow, setClockNow] = useState(() => Date.now());
 
@@ -88,6 +89,10 @@ export function DashboardView({
         if (r.ok) { setTasks(r.value.rows); setTasksFailure(null); } else { setTasksFailure(r.failure); }
       });
       void loadQuotaRows().then(setQuotaRows);
+      void fetch('/v1/providers').then((r) => (r.ok ? r.json() : null)).then((body: unknown) => {
+        const rows = (body as { rows?: unknown } | null)?.rows;
+        if (Array.isArray(rows)) setRegistered(rows.map((r) => ({ id: String((r as { id?: unknown }).id), enabled: (r as { enabled?: unknown }).enabled === true })));
+      }).catch(() => undefined);
       void fetch('/v1/sessions').then((r) => (r.ok ? r.json() : null)).then((body: unknown) => {
         const list = (body as { sessions?: unknown } | null)?.sessions;
         if (Array.isArray(list)) setSessions(list as BoardSession[]);
@@ -302,6 +307,7 @@ export function DashboardView({
         architect={architect}
         recovery={nextRecovery(quotaRows, now)}
         providers={data.providers}
+        registered={registered}
         tokenEconomizer={data.tokenEconomizer}
         now={now}
         onDrill={onViewTasksInState}

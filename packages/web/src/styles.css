@@ -49,7 +49,7 @@
 }
 
 .note {
-  font-style: italic;
+  font-style: normal;
   color: var(--text-muted);
 }
 
@@ -3103,7 +3103,7 @@ input.palette-input:not([type="checkbox"]) {
 .activity-page { display: flex; flex-direction: column; }
 .activity-table { overflow: hidden; }
 .activity-row {
-  display: grid; grid-template-columns: 120px 120px 120px minmax(0, 1fr) 160px; align-items: center;
+  display: grid; grid-template-columns: 110px 120px minmax(0, 220px) minmax(0, 1fr) 140px; align-items: center;
   height: 36px; padding: 0 var(--space-3); gap: var(--space-3); font-size: var(--text-sm);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -3377,3 +3377,9 @@ td.row-actions { display: table-cell; }
 /* The task page shows these facts in its header chips and side card. */
 .task-page .sheet-facts { display: none; }
 .task-page .tab[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--link); }
+
+/* Grid rows: the table-cell max-width trick collapses grid cells to 1px. */
+.activity-row > .cell-truncate, .activity-row > span > .mono { max-width: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-row > span:nth-child(3) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* View-switch focus lands on the heading for screen readers; no visible ring for that programmatic focus. */
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus, main[tabindex="-1"]:focus { outline: none; box-shadow: none; }

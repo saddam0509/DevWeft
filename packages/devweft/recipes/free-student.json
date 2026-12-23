@@ -5,7 +5,7 @@
   "description": "Spends nothing by default: free-only policy with learning mode on, prioritizing lightweight free cloud endpoints (OpenCode, OmniRoute, free-tier APIs) and falling back to Ollama or LM Studio only when offline or explicitly configured.",
   "audience": "student",
   "costClass": "free",
-  "evidenceDate": "2026-12-20",
+  "evidenceDate": "2026-12-24",
   "requires": [
     { "kind": "agent", "id": "opencode", "optional": false }
   ],
@@ -26,5 +26,11 @@
       { "role": "docs", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } }
     ]
   },
-  "overlayEntries": []
+  "overlayEntries": [],
+  "runnerCandidates": [
+    {"provider": "opencode", "model": "deepseek-v4.1-flash-free", "access": "free-tier", "claimedFree": true, "evidence": "OpenCode Zen docs, checked 2026-12-24: DeepSeek V4.1 Flash 1214 Free is listed Free for a limited time; its provider follows a zero-retention policy and does not use your data for model training.", "evidenceUrl": "https://opencode.ai/docs/zen/"},
+    {"provider": "opencode", "model": "hy4-flash-free", "access": "free-tier", "claimedFree": true, "evidence": "OpenCode Zen docs, checked 2026-12-24: Hy4 flash Free is listed Free for a limited time; its provider follows a zero-retention policy and does not use your data for model training.", "evidenceUrl": "https://opencode.ai/docs/zen/"},
+    {"provider": "opencode", "model": "mimo-v2.6-flash-free", "access": "free-tier", "claimedFree": true, "evidence": "OpenCode Zen docs, checked 2026-12-24: MiMo-V2.6-Flash Free is listed Free for a limited time; the team collects feedback during the free period and no retention or training exception is listed.", "evidenceUrl": "https://opencode.ai/docs/zen/"},
+    {"provider": "omniroute", "model": "coding-free-fallback", "access": "local", "claimedFree": true, "evidence": "Technology register: OmniRoute 3.8.54, MIT; development worker route coding-free-fallback; first product gateway adapter (ADR-038 §5). The route is local; its upstream members keep their own eligibility evidence and are never assumed free.", "evidenceUrl": "https://github.com/cheaper-inference/OmniRoute"}
+  ]
 }

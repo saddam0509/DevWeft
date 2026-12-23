@@ -126,7 +126,8 @@ test('plan reports missing requirements with fixes against a fake machine', () =
   const satisfied = planRecipe(freeStudent, machine({
     present: new Set(freeStudent.requires.map((r) => `${r.kind}:${r.id}`)),
   }), {});
-  assert.equal(satisfied.missing.length, 0);
+  // The runner entry is not a requirement: it needs a discovery listing (tested below).
+  assert.deepEqual(satisfied.missing.filter((m) => m.kind !== 'runner'), []);
 });
 
 test('an agent the discovery report found installed off PATH satisfies the recipe requirement', () => {
@@ -326,4 +327,51 @@ test('bundled recipes round-trip: planned overlay entries load cleanly', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// free-recipe-runner: planning picks a discovered, evidence-bound runner.
+
+function withAgent(models: string[], installed = true): MachineState {
+  return machine({
+    discovery: { agents: [{ id: 'opencode', installed, models }], gateways: [], localServers: [] } as unknown as MachineState['discovery'],
+  });
+}
+const [candA, candB] = (freeStudent.runnerCandidates ?? []).map((c) => `${c.provider}/${c.model}`) as [string, string];
+const runnerChanges = (m: MachineState) => planRecipe(freeStudent, m, { now: () => 0 }).changes.filter((c) => c.runner);
+
+test('first candidate in recipe order that discovery lists becomes the runner', () => {
+  const m = withAgent([candB, candA]);
+  const picked = runnerChanges(m);
+  assert.deepEqual(picked.map((c) => [c.kind, c.key]), [['overlay', candA]]);
+  assert.equal(picked[0]?.runner?.source, 'https://opencode.ai/docs/zen/');
+  assert.ok(!planRecipe(freeStudent, m).missing.some((x) => x.kind === 'runner'));
+  assert.deepEqual(runnerChanges(m), picked, 'deterministic');
+  // Stored but not yet allowed still needs the apply; stored and allowed does not.
+  assert.equal(runnerChanges({ ...m, overlayKeys: [candA] }).length, 1);
+  const done = { ...m, overlayKeys: [candA], config: { ...m.config, allowedRunners: [candA] } };
+  assert.equal(runnerChanges(done).length, 0);
+  assert.ok(!planRecipe(freeStudent, done).missing.some((x) => x.kind === 'runner'));
+});
+
+test('no listed candidate, or agent not installed, or no discovery: runner is missing with a fix', () => {
+  for (const m of [withAgent(['openai/gpt-5']), withAgent([candA], false), machine()]) {
+    assert.equal(runnerChanges(m).length, 0);
+    const miss = planRecipe(freeStudent, m).missing.find((x) => x.kind === 'runner');
+    assert.match(miss?.fix ?? '', /opencode models/);
+  }
+});
+
+test('runner candidates are evidence-bound and schema-checked', () => {
+  const bad = (change: Record<string, unknown>) => {
+    const r = structuredClone(freeStudent) as unknown as { runnerCandidates: Array<Record<string, unknown>> };
+    Object.assign(r.runnerCandidates[0] as object, change);
+    return validateRecipe(r);
+  };
+  assert.ok(bad({ evidenceUrl: null }).some((i) => /runnerCandidates\[0\].*evidenceUrl/.test(i)));
+  assert.ok(bad({ evidenceUrl: null, access: 'local' }).length > 0, 'local access does not excuse a candidate');
+  assert.ok(bad({ evidence: '' }).length > 0);
+  assert.ok(bad({ port: 1 }).some((i) => /unknown key "port"/.test(i)));
+  assert.ok(validateRecipe({ ...freeStudent, runnerCandidates: {} }).includes('runnerCandidates must be an array'));
+  const disk = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'recipes', 'free-student.json'), 'utf8')) as Recipe;
+  assert.deepEqual(disk.runnerCandidates, freeStudent.runnerCandidates, 'disk and embedded candidates match');
 });

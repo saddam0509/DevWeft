@@ -13,6 +13,7 @@ import { loadReviewedOverlay } from '../models/index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { ServeHandler } from './serve.ts';
+import { runnerDoctorInfo } from './doctor.ts';
 
 // M9-05 (#88, ADR-041 decisions 3–4): POST /v1/overlay/entries and the
 // recipe routes. Mutations are local-scope and human-gated server-side;
@@ -558,5 +559,36 @@ test('handler helper: human principal passes the gate (sanity)', async () => {
     assert.equal(result.status, 200, JSON.stringify(result));
   } finally {
     await teardown(f);
+  }
+});
+
+test('free-student runner: confirmed apply allows it (doctor ok), unconfirmed leaves allowedRunners alone', async () => {
+  const report = {
+    agents: [{ id: 'opencode', installed: true, models: ['opencode/hy4-flash-free'] }], gateways: [], localServers: [],
+  } as unknown as import('../discovery/index.ts').DiscoveryReport;
+  for (const confirmOverlay of [false, true]) {
+    const f = await setup({ discoveryReport: report });
+    try {
+      const planned = await request(f.port, 'POST', '/v1/recipes/free-student/plan', { token: f.token, body: {} });
+      const plan = planned.json.plan as { planId: string; changes: Array<{ key: string; runner?: unknown }> };
+      assert.deepEqual(plan.changes.filter((c) => c.runner).map((c) => c.key), ['opencode/hy4-flash-free']);
+      const applied = await request(f.port, 'POST', '/v1/recipes/free-student/apply', {
+        token: f.token, body: { planId: plan.planId, confirmOverlay },
+      });
+      assert.equal(applied.status, 200, applied.body);
+      assert.ok((applied.json.applied as typeof plan).changes.some((c) => c.runner), 'runner stays named in the result');
+      const config = JSON.parse(readFileSync(join(f.roots.config, 'config.json'), 'utf8')) as { allowedRunners?: string[] };
+      const overlayFile = join(f.roots.config, 'reviewed-overlay.json');
+      if (confirmOverlay) {
+        assert.deepEqual(config.allowedRunners, ['opencode/hy4-flash-free']);
+        assert.equal(runnerDoctorInfo(f.roots.config).status, 'ok');
+        assert.deepEqual(loadReviewedOverlay(overlayFile).entries.map((e) => [e.model, e.cost]), [['hy4-flash-free', { input: 0, output: 0 }]]);
+      } else {
+        assert.equal(config.allowedRunners, undefined);
+        assert.equal(existsSync(overlayFile), false);
+      }
+    } finally {
+      await teardown(f);
+    }
   }
 });

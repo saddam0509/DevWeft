@@ -70,6 +70,8 @@ export interface Recipe extends RecipeSummary {
   config: Record<string, unknown>;
   roles: RolesConfig;
   overlayEntries: RecipeOverlayEntry[];
+  /** Ordered runner choices; planning takes the first one discovery lists. */
+  runnerCandidates?: RecipeOverlayEntry[] | undefined;
 }
 
 export interface RecipePlanChange {
@@ -77,6 +79,8 @@ export interface RecipePlanChange {
   key: string;
   from: unknown;
   to: unknown;
+  /** Set on the overlay change chosen from `runnerCandidates`. */
+  runner?: { source: string | null } | undefined;
 }
 
 export interface RecipePlanMissing {
@@ -118,7 +122,7 @@ export const BUNDLED_RECIPE_IDS = [
 
 const RECIPE_KEYS = new Set([
   'id', 'name', 'tagline', 'description', 'audience', 'costClass',
-  'evidenceDate', 'requires', 'config', 'roles', 'overlayEntries',
+  'evidenceDate', 'requires', 'config', 'roles', 'overlayEntries', 'runnerCandidates',
 ]);
 const REQUIRE_KINDS = new Set(['agent', 'gateway', 'local-server', 'key']);
 const AUDIENCES = new Set(['student', 'learner', 'professional', 'team']);
@@ -142,6 +146,40 @@ function isHttpUrl(value: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+/** Schema and evidence rules for one overlay or runner-candidate entry. */
+function entryIssues(raw: unknown, at: string, runner: boolean): string[] {
+  const issues: string[] = [];
+  if (!isPlainObject(raw)) {
+    issues.push(`${at} must be an object`);
+    return issues;
+  }
+  for (const key of Object.keys(raw)) {
+    if (key !== 'provider' && key !== 'model' && key !== 'access' && key !== 'claimedFree' && key !== 'evidence' && key !== 'evidenceUrl') {
+      issues.push(`unknown key "${key}" in ${at}`);
+    }
+  }
+  if (!isNonEmptyString(raw.provider)) issues.push(`${at}.provider must be a non-empty string`);
+  if (!isNonEmptyString(raw.model)) issues.push(`${at}.model must be a non-empty string`);
+  if (!isNonEmptyString(raw.access)) issues.push(`${at}.access must be a non-empty string`);
+  if (typeof raw.claimedFree !== 'boolean') issues.push(`${at}.claimedFree must be a boolean`);
+  if (!isNonEmptyString(raw.evidence)) issues.push(`${at}.evidence must be a non-empty string`);
+  if (raw.evidenceUrl !== null && !isHttpUrl(raw.evidenceUrl)) {
+    issues.push(`${at}.evidenceUrl must be an http(s) URL or null`);
+  }
+  // A claimed-free non-local entry needs the public source that
+  // states it; local access is free by class (ADR-021) and has no
+  // price page to cite.
+  if (raw.claimedFree === true && raw.evidenceUrl === null && (runner || raw.access !== 'local')) {
+    issues.push(`${at}.claimedFree requires an evidenceUrl`);
+  }
+  // The loader rules apply to the stored shape as well.
+  const probe = buildOverlayEntry(raw as unknown as RecipeOverlayEntry);
+  const checked = validateOverlayEntry(probe);
+  for (const issue of checked.issues) issues.push(`${at}: ${issue}`);
+  if (checked.gateway) issues.push(`${at}: gateway-route-evidence-required`);
+  return issues;
 }
 
 /**
@@ -209,41 +247,15 @@ export function validateRecipe(value: unknown): string[] {
     issues.push(`roles: ${issue}`);
   }
 
-  const entries = value.overlayEntries;
-  if (!Array.isArray(entries)) {
+  if (!Array.isArray(value.overlayEntries)) {
     issues.push('overlayEntries must be an array');
   } else {
-    entries.forEach((raw, i) => {
-      const at = `overlayEntries[${i}]`;
-      if (!isPlainObject(raw)) {
-        issues.push(`${at} must be an object`);
-        return;
-      }
-      for (const key of Object.keys(raw)) {
-        if (key !== 'provider' && key !== 'model' && key !== 'access' && key !== 'claimedFree' && key !== 'evidence' && key !== 'evidenceUrl') {
-          issues.push(`unknown key "${key}" in ${at}`);
-        }
-      }
-      if (!isNonEmptyString(raw.provider)) issues.push(`${at}.provider must be a non-empty string`);
-      if (!isNonEmptyString(raw.model)) issues.push(`${at}.model must be a non-empty string`);
-      if (!isNonEmptyString(raw.access)) issues.push(`${at}.access must be a non-empty string`);
-      if (typeof raw.claimedFree !== 'boolean') issues.push(`${at}.claimedFree must be a boolean`);
-      if (!isNonEmptyString(raw.evidence)) issues.push(`${at}.evidence must be a non-empty string`);
-      if (raw.evidenceUrl !== null && !isHttpUrl(raw.evidenceUrl)) {
-        issues.push(`${at}.evidenceUrl must be an http(s) URL or null`);
-      }
-      // A claimed-free non-local entry needs the public source that
-      // states it; local access is free by class (ADR-021) and has no
-      // price page to cite.
-      if (raw.claimedFree === true && raw.evidenceUrl === null && raw.access !== 'local') {
-        issues.push(`${at}.claimedFree requires an evidenceUrl`);
-      }
-      // The loader rules apply to the stored shape as well.
-      const probe = buildOverlayEntry(raw as unknown as RecipeOverlayEntry);
-      const checked = validateOverlayEntry(probe);
-      for (const issue of checked.issues) issues.push(`${at}: ${issue}`);
-      if (checked.gateway) issues.push(`${at}: gateway-route-evidence-required`);
-    });
+    value.overlayEntries.forEach((raw, i) => issues.push(...entryIssues(raw, `overlayEntries[${i}]`, false)));
+  }
+  const candidates = value.runnerCandidates;
+  if (candidates !== undefined) {
+    if (!Array.isArray(candidates)) issues.push('runnerCandidates must be an array');
+    else candidates.forEach((raw, i) => issues.push(...entryIssues(raw, `runnerCandidates[${i}]`, true)));
   }
   return issues;
 }
@@ -432,7 +444,27 @@ export function planRecipe(recipe: Recipe, machine: MachineState, options: PlanR
       missing.push({ kind: req.kind, id: req.id, fix: fixFor(req) });
     }
   }
-  const unverifiedFree = recipe.overlayEntries
+  if (recipe.runnerCandidates && recipe.runnerCandidates.length > 0) {
+    const listed = new Set((report?.agents ?? [])
+      .filter((a) => a.installed && recipe.requires.some((r) => r.kind === 'agent' && r.id === a.id))
+      .flatMap((a) => a.models));
+    const pick = recipe.runnerCandidates.find((e) => listed.has(`${e.provider}/${e.model}`));
+    if (!pick) {
+      missing.push({
+        kind: 'runner',
+        id: 'free-model',
+        fix: 'no free model from this recipe is listed by `opencode models`; add one (then run `devweft setup detect --refresh`) or use the OmniRoute recipe',
+      });
+    } else {
+      const key = `${pick.provider}/${pick.model}`;
+      const allowed = machine.config.allowedRunners;
+      // A stored entry that is not yet allowed still needs the apply to list it.
+      if (!stored.has(key) || !(Array.isArray(allowed) && allowed.includes(key))) {
+        changes.push({ kind: 'overlay', key, from: null, to: buildOverlayEntry(pick), runner: { source: pick.evidenceUrl } });
+      }
+    }
+  }
+  const unverifiedFree = [...recipe.overlayEntries, ...(recipe.runnerCandidates ?? [])]
     .filter((e) => e.claimedFree && !isVerifiedFree(e))
     .map((e) => `${e.provider}/${e.model}`);
   const now = (options.now ?? Date.now)();

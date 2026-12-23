@@ -126,6 +126,18 @@ export const recipeRows = (body: unknown): TableRow[] => list(body, 'recipes').m
   const o = obj(r);
   return row(str(o.id), [o.title ?? o.name ?? o.id, o.summary ?? o.tagline ?? o.description], r);
 });
+/** Recipe plan as confirm-dialog lines: changes, then anything still missing. */
+export function recipePlanLines(plan: unknown): { changes: string[]; count: number } {
+  const p = obj(plan);
+  const changes = (Array.isArray(p.changes) ? p.changes : []).map((x) => {
+    const c = obj(x);
+    if (!c.runner) return `${String(c.kind)} ${String(c.key)}`;
+    const cost = obj(obj(c.to).cost);
+    return `Runner: ${String(c.key)} (${cost.input === 0 && cost.output === 0 ? 'free' : 'unknown cost'} — ${String(obj(c.runner).source ?? 'no public source')})`;
+  });
+  const missing = (Array.isArray(p.missing) ? p.missing : []).map((x) => `missing ${String(obj(x).kind)}: ${String(obj(x).fix)}`);
+  return { changes: [...changes, ...missing], count: changes.length };
+}
 export function setupRows(body: unknown): TableRow[] {
   const o = obj(body);
   const out: TableRow[] = [];

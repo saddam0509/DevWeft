@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'reac
 import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'ink';
 import type { Instance } from 'ink';
 import type { ChatRoute, FormState, Level, Overlay, PendingAction, ScreenId, SysInfo, TableTab, WsSession, WsState, WsTask } from './store.ts';
+import { recipePlanLines } from './tables.ts';
 import {
   AGENT_TABS, CONN_TABS, LEVELS, SCREENS, SET_TABS, agentItems, agentRows, centerTasks, chatSession, createWsState, currentProject, isLiveSession, levelFor,
   missingDetail, needsYou, paneAgent, reduce, selectedItem, selectedTableRow, selectedTask, tableTab, visibleChats,
@@ -639,9 +640,9 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'recipe.plan': if (row) void client.send('POST', `/v1/recipes/${rid}/plan`, {}).then((r) => {
         if (!r.ok) { toast(r.message, 'err'); return; }
         const plan = obj(r.value.plan);
-        const changes = (Array.isArray(plan.changes) ? plan.changes : []).map((c) => `${String(obj(c).kind)} ${String(obj(c).key)}`);
+        const { changes, count } = recipePlanLines(plan);
         if (typeof plan.planId === 'string') recipePlans.current[row.key] = { planId: plan.planId, changes };
-        toast(`plan ready for ${row.key}: ${changes.length} change(s) — a shows them and applies`, 'ok');
+        toast(`plan ready for ${row.key}: ${count} change(s) — a shows them and applies`, 'ok');
       }); return;
       case 'recipe.apply': if (row) {
         const plan = recipePlans.current[row.key];

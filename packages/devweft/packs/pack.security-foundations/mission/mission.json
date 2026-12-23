@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "security-foundations-001",
+  "version": "1.0.0",
+  "title": "Chess Club File Drop",
+  "level": "beginner",
+  "objectives": [
+    "Defend a local file drop for an invented chess club.",
+    "Roles and access",
+    "Accept files safely",
+    "Test the refusals"
+  ],
+  "completionPaths": [
+    "local"
+  ],
+  "constraints": {
+    "synthetic_data_default": true,
+    "incremental_budget": 0,
+    "external_actions_require_approval": true
+  },
+  "chapters": [
+    {
+      "id": "threats-first",
+      "title": "Think about threats first",
+      "content": "chapters/threats-first.md",
+      "evidence": [
+        "threat-list"
+      ],
+      "prerequisites": [],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "password-login",
+      "title": "Store passwords and check logins",
+      "content": "chapters/password-login.md",
+      "evidence": [
+        "login-code"
+      ],
+      "prerequisites": [
+        "threats-first"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "roles-and-access",
+      "title": "Roles and access",
+      "content": "chapters/roles-and-access.md",
+      "evidence": [
+        "access-rules"
+      ],
+      "prerequisites": [
+        "password-login"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "safe-uploads",
+      "title": "Accept files safely",
+      "content": "chapters/safe-uploads.md",
+      "evidence": [
+        "upload-code"
+      ],
+      "prerequisites": [
+        "roles-and-access"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "prove-the-controls",
+      "title": "Test the refusals",
+      "content": "chapters/prove-the-controls.md",
+      "evidence": [
+        "test-report"
+      ],
+      "prerequisites": [
+        "safe-uploads"
+      ],
+      "checks": [
+        "tests-pass"
+      ]
+    }
+  ]
+}

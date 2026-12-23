@@ -15,6 +15,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
+import { DEFAULT_MISSION_PACKS_DIR, installBundledPacks } from './missions-install.ts';
 import { chooseArchitectModel, detectStopSignal, planArchitecture, providerMatchesFamily } from '../architect/index.ts';
 import type { TaskWeight } from '../architect/index.ts';
 import { WEIGHT_ORDER } from '../architect/index.ts';
@@ -6598,6 +6599,12 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
     ideationDeps: { resolveApiKey: (baseUrl) => activeHandler.providerKeyForBaseUrl(baseUrl) },
   });
+  // learning-path-packs: set by the mission-progress binding so a freshly
+  // installed bundled mission is served without a restart.
+  const missionsDir = options.missionPacksDir !== undefined && isAbsolute(options.missionPacksDir)
+    ? options.missionPacksDir
+    : join(roots.data, options.missionPacksDir ?? DEFAULT_MISSION_PACKS_DIR);
+  let reloadMissions = (): void => {};
   let server: ApiServer;
   try {
     // --- M5-01 UI serving block (ADR-019) + sea-embed-web-ui-assets
@@ -6674,6 +6681,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
               logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
             }, packDirs)
           : new Map<string, import('../learning/index.ts').Mission>();
+        reloadMissions = () => {
+          for (const [id, mission] of loadInstalledMissionPacks(missionsDir, (packDir, detail) => {
+            logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
+          }, packDirs)) missions.set(id, mission);
+        };
         return createMissionProgressSeam({
           progress: createMissionProgress(store),
           missions,
@@ -6856,9 +6868,42 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           },
         });
         return {
-          list: () => service.list(),
+          // Installed packs also carry their mission outline so the web can open it.
+          list: () => {
+            const catalogue = service.list();
+            return {
+              ...catalogue,
+              paths: catalogue.paths.map((path) => ({
+                ...path,
+                packs: path.packs.map((pack) => {
+                  if (pack.availability !== 'installed') return pack;
+                  const loaded = loadMissionPack(join(missionsDir, pack.missionId));
+                  return loaded.status === 'loaded' ? { ...pack, mission: loaded.mission } : pack;
+                }),
+              })),
+            };
+          },
           goal: () => service.goal(),
           setGoal: (input: { pathId: string }) => service.setGoal(input),
+          install: (input: { pathId?: string; packId?: string }) => {
+            const paths = service.list().paths;
+            const packIds = input.pathId !== undefined
+              ? paths.find((p) => p.pathId === input.pathId)?.packs.map((p) => p.packId)
+              : paths.some((p) => p.packs.some((x) => x.packId === input.packId)) ? [input.packId as string] : undefined;
+            if (packIds === undefined) {
+              return input.pathId !== undefined
+                ? { ok: false as const, reason: 'no-path', detail: `no learning path "${input.pathId}" is in the catalogue` }
+                : { ok: false as const, reason: 'no-pack', detail: `"${input.packId}" is not a bundled pack` };
+            }
+            try {
+              const installed = installBundledPacks(store, roots, missionsDir, packIds);
+              reloadMissions();
+              return { ok: true as const, installed };
+            } catch (err) {
+              logger.log('warn', 'serve', 'bundled pack install refused', { error: err instanceof Error ? err.message : String(err) });
+              return { ok: false as const, reason: 'install-refused', detail: err instanceof Error ? err.message : String(err) };
+            }
+          },
         };
       })(),
       packs: {

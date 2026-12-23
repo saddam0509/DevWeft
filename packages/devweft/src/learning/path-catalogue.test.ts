@@ -13,7 +13,7 @@ import {
 import type { CheckRunContext, Mission } from './index.ts';
 import { createMissionProgress } from './progress.ts';
 
-test('catalogue ships the five planned paths over shared packs and skills', () => {
+test('catalogue ships the five paths over shared packs and skills', () => {
   const cat = buildLearningPathCatalogue();
   assert.deepEqual(cat.paths.map((p) => p.pathId), [
     'web-foundations',
@@ -38,18 +38,15 @@ test('catalogue ships the five planned paths over shared packs and skills', () =
   assert.ok(cat.paths.every((p) => p.packs[1]?.packId === 'pack.local-projects' && p.packs[1]?.version === '1.0.0'));
 });
 
-test('availability is honest: planned and missing locally by default, installed overrides', () => {
+test('availability is honest: bundled by default, installed overrides', () => {
   const bare = buildLearningPathCatalogue();
   for (const path of bare.paths) {
-    assert.equal(path.availability, 'missing-local');
+    assert.equal(path.availability, 'bundled');
     assert.equal(path.installedCount, 0);
-    assert.equal(path.packs.find((p) => p.packId === 'pack.local-projects')?.availability, 'missing-local');
-    assert.equal(path.packs.find((p) => p.packId !== 'pack.local-projects')?.availability, 'planned');
-    assert.match(path.packs[0]!.note, /planned|not installed locally/);
+    assert.ok(path.packs.every((p) => p.availability === 'bundled' && /ships with DevWeft/.test(p.note)));
   }
   assert.equal(bare.totals.installedPacks, 0);
-  assert.equal(bare.totals.plannedPacks, 5);
-  assert.equal(bare.totals.missingPacks, 1);
+  assert.equal(bare.totals.bundledPacks, 6);
 
   const withShared = buildLearningPathCatalogue([{ id: 'pack.local-projects', version: '1.0.0', digest: 'a'.repeat(64) }]);
   assert.equal(withShared.totals.installedPacks, 1);
@@ -70,7 +67,7 @@ test('a different local version is reported, never treated as the pinned version
   const cat = buildLearningPathCatalogue([{ id: 'pack.web-foundations', version: '2.0.0' }]);
   const web = cat.paths.find((p) => p.pathId === 'web-foundations');
   const pack = web?.packs.find((p) => p.packId === 'pack.web-foundations');
-  assert.equal(pack?.availability, 'planned');
+  assert.equal(pack?.availability, 'bundled');
   assert.equal(pack?.installedVersion, '2.0.0');
   assert.equal(cat.totals.installedPacks, 0);
 });

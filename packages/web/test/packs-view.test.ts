@@ -28,5 +28,5 @@ test('buildPackStorageView (R-Q05) explains the empty state and tolerates missin
   assert.equal(view.empty, true);
   assert.equal(view.appliedProfileId, 'essential');
   assert.equal(formatBytes(null), 'unknown');
-  assert.match(view.note, /Nothing is bundled/);
+  assert.match(view.note, /Nothing is installed by default/);
 });

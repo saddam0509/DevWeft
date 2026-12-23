@@ -36,7 +36,7 @@ export function packStorageLines(input: TuiPackStorageInput, width = 80, selecte
   const narrow = width < 60;
   const lines: string[] = [];
   if (input.packs.length === 0) {
-    lines.push('No packs installed. No learning content is bundled by default.');
+    lines.push('No packs installed. Learning path packs ship with DevWeft: install them in Learn (Tab, then i).');
   }
   for (const p of input.packs) {
     if (narrow) {

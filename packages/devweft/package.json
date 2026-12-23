@@ -16,6 +16,7 @@
   "files": [
     "src",
     "recipes",
+    "packs",
     "THIRD-PARTY-NOTICES.md"
   ],
   "optionalDependencies": {

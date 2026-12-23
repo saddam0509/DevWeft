@@ -2,9 +2,9 @@
 // DW-025; EDU-21, EDU-26; AC-21; ADR-013). Five named paths compose over
 // shared packs and skills through the career-paths reference graph: a path
 // never copies a pack body, never grants permissions and never downloads.
-// Availability is derived only from whatever is installed locally; missing
-// and planned packs are named with an honest label and an empty registry
-// leaves everything un-fetched.
+// Availability is derived only from whatever is installed locally; a pack
+// that ships with DevWeft (packages/devweft/packs/<packId>/) but is not
+// installed reads `bundled`, and nothing installs without the person asking.
 import type { LearningInstances } from './instances.ts';
 import {
   createCareerPaths,
@@ -23,23 +23,23 @@ export interface InstalledPackFact {
   state?: string;
 }
 
-export type PathPackAvailability = 'installed' | 'missing-local' | 'planned';
-export type PathAvailability = 'installed' | 'partial' | 'planned' | 'missing-local';
+export type PathPackAvailability = 'installed' | 'bundled';
+export type PathAvailability = 'installed' | 'partial' | 'bundled';
 
 interface CataloguePackDefinition extends SharedPackRecord {
   title: string;
-  planned: boolean;
+  /** Id of the hands-on mission the pack folder ships under `mission/`. */
+  missionId: string;
 }
 
-/** Shared pack registry entries. `pack.local-projects` is an un-bundled local
- *  pack (missing locally until imported); the rest are planned content packs. */
-const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
+/** Shared pack registry entries; every one is bundled with DevWeft. */
+export const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
   {
     packId: 'pack.local-projects',
     version: '1.0.0',
     digest: 'builtin:pack.local-projects@1.0.0',
     title: 'Local project starter',
-    planned: false,
+    missionId: 'local-projects-001',
     skills: ['git-basics', 'project-setup'],
   },
   {
@@ -47,7 +47,7 @@ const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
     version: '1.0.0',
     digest: 'builtin:pack.web-foundations@1.0.0',
     title: 'Web application foundations',
-    planned: true,
+    missionId: 'web-foundations-001',
     skills: ['html-css', 'javascript', 'web-accessibility'],
   },
   {
@@ -55,7 +55,7 @@ const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
     version: '1.0.0',
     digest: 'builtin:pack.data-sql@1.0.0',
     title: 'Data and SQL foundations',
-    planned: true,
+    missionId: 'data-sql-001',
     skills: ['sql-queries', 'schema-design', 'data-quality'],
   },
   {
@@ -63,7 +63,7 @@ const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
     version: '1.0.0',
     digest: 'builtin:pack.testing-release@1.0.0',
     title: 'Testing and release basics',
-    planned: true,
+    missionId: 'testing-release-001',
     skills: ['automated-tests', 'backup-restore', 'safe-release'],
   },
   {
@@ -71,7 +71,7 @@ const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
     version: '1.0.0',
     digest: 'builtin:pack.security-foundations@1.0.0',
     title: 'Security foundations',
-    planned: true,
+    missionId: 'security-foundations-001',
     skills: ['authentication', 'roles-and-access', 'safe-file-uploads'],
   },
   {
@@ -79,7 +79,7 @@ const CATALOGUE_PACKS: readonly CataloguePackDefinition[] = [
     version: '1.0.0',
     digest: 'builtin:pack.ai-engineering@1.0.0',
     title: 'AI engineering basics',
-    planned: true,
+    missionId: 'ai-engineering-001',
     skills: ['prompt-design', 'mcp-tools', 'model-evaluation'],
   },
 ];
@@ -151,6 +151,7 @@ export interface CataloguePathPack {
   skillId?: string;
   availability: PathPackAvailability;
   note: string;
+  missionId: string;
   installedVersion?: string;
   sharedWith: string[];
 }
@@ -175,8 +176,7 @@ export interface LearningPathCatalogue {
     packs: number;
     sharedPacks: number;
     installedPacks: number;
-    plannedPacks: number;
-    missingPacks: number;
+    bundledPacks: number;
   };
   networkDownloads: 0;
   note: string;
@@ -248,21 +248,12 @@ export function buildLearningPathCatalogue(
       const sharedWith = pathsUsingPack(ref.packId, ref.version).filter((id) => id !== path.pathId);
       const pinned = factFor(ref.packId, ref.version);
       const otherVersions = anyVersionOf(ref.packId).filter((v) => v !== ref.version);
-      let availability: PathPackAvailability;
-      let note: string;
-      if (pinned) {
-        availability = 'installed';
-        note = 'installed locally; counted once even when several paths pin it';
-      } else if (def.planned) {
-        availability = 'planned';
-        note = 'planned content pack; nothing is downloaded and no registry is configured';
-      } else {
-        availability = 'missing-local';
-        note =
-          otherVersions.length > 0
-            ? `local version ${otherVersions.join(', ')} is installed, but this path pins ${ref.version}; nothing is downloaded`
-            : 'not installed locally; no registry is configured and nothing was fetched';
-      }
+      const availability: PathPackAvailability = pinned ? 'installed' : 'bundled';
+      const note = pinned
+        ? 'installed locally; counted once even when several paths pin it'
+        : otherVersions.length > 0
+          ? `local version ${otherVersions.join(', ')} is installed, but this path pins ${ref.version}; the bundled copy can be installed`
+          : 'ships with DevWeft; install copies it from this machine, nothing is downloaded';
       const row: CataloguePathPack = {
         packId: ref.packId,
         version: ref.version,
@@ -270,6 +261,7 @@ export function buildLearningPathCatalogue(
         skills: [...def.skills],
         availability,
         note,
+        missionId: def.missionId,
         sharedWith,
       };
       if ('skillId' in ref && ref.skillId !== undefined) row.skillId = ref.skillId;
@@ -283,15 +275,12 @@ export function buildLearningPathCatalogue(
       throw new Error(`catalogue path ${path.pathId} did not resolve`);
     }
     const installedCount = packs.filter((p) => p.availability === 'installed').length;
-    const missingCount = packs.filter((p) => p.availability === 'missing-local').length;
     const availability: PathAvailability =
       installedCount === packs.length && packs.length > 0
         ? 'installed'
         : installedCount > 0
           ? 'partial'
-          : missingCount > 0
-            ? 'missing-local'
-            : 'planned';
+          : 'bundled';
     pathRows.push({
       pathId: path.pathId,
       title: path.title,
@@ -331,11 +320,10 @@ export function buildLearningPathCatalogue(
       packs: uniquePacks.size,
       sharedPacks: sharedPacks.length,
       installedPacks: statuses.filter((s) => s === 'installed').length,
-      plannedPacks: statuses.filter((s) => s === 'planned').length,
-      missingPacks: statuses.filter((s) => s === 'missing-local').length,
+      bundledPacks: statuses.filter((s) => s === 'bundled').length,
     },
     networkDownloads: 0,
-    note: 'Selecting a path sets a goal only. Instances, evidence and progress stay unchanged, and no pack is downloaded.',
+    note: 'Selecting a path sets a goal only. Instances, evidence and progress stay unchanged. Install copies bundled packs; nothing is downloaded.',
   };
 }
 

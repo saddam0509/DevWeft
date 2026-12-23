@@ -756,6 +756,10 @@ export function learnSourceFrom(
     },
     getPaths: () => runTuiLearningPaths(client),
     setGoal: (pathId) => runTuiSetLearningGoal(client, pathId),
+    installPath: async (pathId) => {
+      const res = await client.request<unknown>('POST', '/v1/learning/paths/install', { pathId });
+      return res.ok ? { ok: true } : { ok: false, message: res.message };
+    },
   };
 }
 

@@ -1,20 +1,18 @@
 // TUI plain-text learning-path list (learning-path-catalogue task 2.2). Pure:
 // no network, no store access, non-TTY safe. Availability labels stay honest
-// (installed / missing locally / planned) and the selected goal is a marker
+// (installed / partly installed / bundled) and the selected goal is a marker
 // only — progress and packs never change here.
 import type { LearningPathCatalogue, PathPackAvailability } from '../learning/index.ts';
 
 const LABELS: Record<PathPackAvailability, string> = {
   installed: 'installed',
-  'missing-local': 'missing locally',
-  planned: 'planned',
+  bundled: 'bundled, not installed',
 };
 
-const PATH_LABELS: Record<'installed' | 'partial' | 'planned' | 'missing-local', string> = {
+const PATH_LABELS: Record<'installed' | 'partial' | 'bundled', string> = {
   installed: 'installed',
   partial: 'partly installed',
-  planned: 'planned',
-  'missing-local': 'missing locally',
+  bundled: 'bundled, not installed',
 };
 
 export interface LearningPathLinesOptions {
@@ -49,9 +47,9 @@ export function learningPathLines(catalogue: LearningPathCatalogue, options: Lea
   }
   const t = catalogue.totals;
   lines.push(
-    `paths: ${t.paths}  packs: ${t.packs} (installed ${t.installedPacks}, planned ${t.plannedPacks}, missing locally ${t.missingPacks})  shared packs: ${t.sharedPacks}`,
+    `paths: ${t.paths}  packs: ${t.packs} (installed ${t.installedPacks}, bundled ${t.bundledPacks})  shared packs: ${t.sharedPacks}`,
   );
-  lines.push('No pack is downloaded; packs stay optional. Selecting a path changes only your goal.');
+  lines.push('No pack is downloaded; bundled packs stay optional. Selecting a path changes only your goal.');
   return lines;
 }
 
@@ -79,9 +77,10 @@ export function learningPathOverlayLines(
       lines.push(`    packs: ${path.packs.map((pack) => `${pack.packId}@${pack.version} ${LABELS[pack.availability]}`).join('; ')}`);
     }
   }
+  if (options.focused === true) lines.push('  Enter sets the goal · i installs the highlighted path (bundled, no download)');
   const t = catalogue.totals;
   lines.push(
-    `  paths: ${t.paths}  packs: ${t.packs} (installed ${t.installedPacks}, planned ${t.plannedPacks}, missing locally ${t.missingPacks})  shared packs: ${t.sharedPacks}`,
+    `  paths: ${t.paths}  packs: ${t.packs} (installed ${t.installedPacks}, bundled ${t.bundledPacks})  shared packs: ${t.sharedPacks}`,
   );
   return lines;
 }

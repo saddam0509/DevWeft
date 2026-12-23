@@ -342,6 +342,8 @@ export interface TuiLearnSource {
     goal: string | null;
     message?: string | undefined;
   }>;
+  /** Install the bundled packs of one path (local copy, no download). */
+  installPath?(pathId: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Goal-only selection through the career-paths record (never progress). */
   setGoal?(pathId: string): Promise<{ ok: true; goal: string } | { ok: false; message: string }>;
 }
@@ -1345,6 +1347,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         setState((s) => cancelLearnMission(s));
       } else if (key.tab === true) {
         setState((s) => toggleLearnMissionFocus(s));
+      } else if (input === 'i' && current.learnMissionFocus === 'paths') {
+        const path = learnPathSelection(current);
+        if (path === null) return;
+        if (!props.learn?.installPath) {
+          setState((s) => setLearnPathsFailure(s, 'install unavailable — no learning-path seam wired (start devweft serve, then reopen Learn)'));
+          return;
+        }
+        void props.learn.installPath(path.pathId).then(
+          (result) => (result.ok ? loadLearnPaths() : setState((s) => setLearnPathsFailure(s, result.message))),
+          () => setState((s) => setLearnPathsFailure(s, 'not installed — request failed')),
+        );
       } else if (key.upArrow === true || input === 'k') {
         setState((s) => (s.learnMissionFocus === 'paths' ? moveLearnPathsSelection(s, -1) : moveLearnMissionSelection(s, -1)));
       } else if (key.downArrow === true || input === 'j') {

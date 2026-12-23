@@ -1,8 +1,11 @@
 // Web UI learning-path catalogue view model (learning-path-catalogue task 2.1):
 // pure projection over GET /v1/learning/paths. Availability stays honest and
-// nothing is downloaded; selecting a path is a goal only.
-export type PathPackAvailability = 'installed' | 'missing-local' | 'planned';
-export type PathAvailability = 'installed' | 'partial' | 'planned' | 'missing-local';
+// nothing is downloaded; selecting a path is a goal only, and Install copies
+// the packs bundled with DevWeft.
+import type { MissionCatalogueEntry } from './learn-mission.ts';
+
+export type PathPackAvailability = 'installed' | 'bundled';
+export type PathAvailability = 'installed' | 'partial' | 'bundled';
 
 export interface LearningPathPackView {
   packId: string;
@@ -13,6 +16,8 @@ export interface LearningPathPackView {
   availability: PathPackAvailability;
   note: string;
   installedVersion?: string;
+  /** Present once the pack is installed: its hands-on mission outline. */
+  mission?: MissionCatalogueEntry;
   sharedWith: string[];
 }
 
@@ -30,29 +35,27 @@ export interface LearningPathView {
 export interface LearningPathsView {
   paths: LearningPathView[];
   sharedPacks: Array<{ packId: string; version: string; title: string; paths: string[] }>;
-  totals: { paths: number; packs: number; sharedPacks: number; installedPacks: number; plannedPacks: number; missingPacks: number };
+  totals: { paths: number; packs: number; sharedPacks: number; installedPacks: number; bundledPacks: number };
   note: string;
 }
 
 const PACK_LABEL: Record<PathPackAvailability, string> = {
   installed: 'Installed',
-  'missing-local': 'Missing locally',
-  planned: 'Planned',
+  bundled: 'Not installed',
 };
 
 const PATH_LABEL: Record<PathAvailability, string> = {
   installed: 'Installed',
   partial: 'Partly installed',
-  'missing-local': 'Missing locally',
-  planned: 'Planned',
+  bundled: 'Not installed',
 };
 
 export function packAvailabilityLabel(value: PathPackAvailability): string {
-  return PACK_LABEL[value] ?? 'Missing locally';
+  return PACK_LABEL[value] ?? 'Not installed';
 }
 
 export function pathAvailabilityLabel(value: PathAvailability): string {
-  return PATH_LABEL[value] ?? 'Missing locally';
+  return PATH_LABEL[value] ?? 'Not installed';
 }
 
 /** Parse `GET /v1/learning/goal` (or the POST answer) into the goal path id.
@@ -66,15 +69,31 @@ export function parseLearningGoal(payload: unknown): string | null {
 }
 
 function asAvailability(v: unknown): PathPackAvailability {
-  return v === 'installed' || v === 'planned' ? v : 'missing-local';
+  return v === 'installed' ? v : 'bundled';
 }
 
 function asPathAvailability(v: unknown): PathAvailability {
-  return v === 'installed' || v === 'partial' || v === 'planned' ? v : 'missing-local';
+  return v === 'installed' || v === 'partial' ? v : 'bundled';
 }
 
 function strArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** The served mission manifest narrowed to what the Learn view renders. */
+function asMission(value: unknown): MissionCatalogueEntry | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const m = value as Record<string, unknown>;
+  if (typeof m.id !== 'string' || typeof m.title !== 'string' || !Array.isArray(m.chapters)) return null;
+  return {
+    id: m.id,
+    title: m.title,
+    costLine: 'Synthetic data · Zero incremental cost · Local route, no account needed',
+    objectives: strArray(m.objectives),
+    chapters: m.chapters
+      .filter((c): c is Record<string, unknown> => typeof c === 'object' && c !== null)
+      .map((c) => ({ id: String(c.id ?? ''), title: String(c.title ?? ''), checks: strArray(c.checks) })),
+  };
 }
 
 export function buildLearningPathsView(payload: unknown): LearningPathsView {
@@ -97,6 +116,8 @@ export function buildLearningPathsView(payload: unknown): LearningPathsView {
           };
           if (typeof x.skillId === 'string') row.skillId = x.skillId;
           if (typeof x.installedVersion === 'string') row.installedVersion = x.installedVersion;
+          const mission = asMission(x.mission);
+          if (mission !== null) row.mission = mission;
           return row;
         });
       return {
@@ -128,10 +149,9 @@ export function buildLearningPathsView(payload: unknown): LearningPathsView {
       packs: num(totalsRaw.packs, 0),
       sharedPacks: num(totalsRaw.sharedPacks, 0),
       installedPacks: num(totalsRaw.installedPacks, 0),
-      plannedPacks: num(totalsRaw.plannedPacks, 0),
-      missingPacks: num(totalsRaw.missingPacks, 0),
+      bundledPacks: num(totalsRaw.bundledPacks, 0),
     },
-    note: typeof root.note === 'string' ? root.note : 'Selecting a path sets a goal only. No pack is downloaded.',
+    note: typeof root.note === 'string' ? root.note : 'Selecting a path sets a goal only. Bundled packs install from this machine; nothing is downloaded.',
   };
 }
 

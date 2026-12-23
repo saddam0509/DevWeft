@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "ai-engineering-001",
+  "version": "1.0.0",
+  "title": "Repair Cafe Triage",
+  "level": "beginner",
+  "objectives": [
+    "Build a guarded, measurable triage helper without spending anything.",
+    "Design a narrow tool (MCP)",
+    "Measure before you believe",
+    "Test the guards and report honestly"
+  ],
+  "completionPaths": [
+    "local"
+  ],
+  "constraints": {
+    "synthetic_data_default": true,
+    "incremental_budget": 0,
+    "external_actions_require_approval": true
+  },
+  "chapters": [
+    {
+      "id": "write-a-prompt",
+      "title": "Write a clear prompt",
+      "content": "chapters/write-a-prompt.md",
+      "evidence": [
+        "prompt"
+      ],
+      "prerequisites": [],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "check-the-answer",
+      "title": "Never trust the output",
+      "content": "chapters/check-the-answer.md",
+      "evidence": [
+        "output-guard"
+      ],
+      "prerequisites": [
+        "write-a-prompt"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "a-safe-tool",
+      "title": "Design a narrow tool (MCP)",
+      "content": "chapters/a-safe-tool.md",
+      "evidence": [
+        "tool"
+      ],
+      "prerequisites": [
+        "check-the-answer"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "evaluate",
+      "title": "Measure before you believe",
+      "content": "chapters/evaluate.md",
+      "evidence": [
+        "evaluation"
+      ],
+      "prerequisites": [
+        "a-safe-tool"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "test-and-report",
+      "title": "Test the guards and report honestly",
+      "content": "chapters/test-and-report.md",
+      "evidence": [
+        "test-report"
+      ],
+      "prerequisites": [
+        "evaluate"
+      ],
+      "checks": [
+        "tests-pass"
+      ]
+    }
+  ]
+}

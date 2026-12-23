@@ -740,6 +740,11 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'projects'], scope: 'read', kind: 'project-list' },
   { method: 'POST', segments: ['v1', 'projects'], scope: 'local', kind: 'command' },
   { method: 'DELETE', segments: ['v1', 'projects', ':id'], scope: 'local', kind: 'command' },
+  // default-quality-stack: OpenSpec/Graphify/Ponytail per project.
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'quality'], scope: 'read', kind: 'command' },
+  { method: 'PUT', segments: ['v1', 'projects', ':id', 'quality'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'setup', 'quality', 'graphify', 'install'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'setup', 'quality', 'openspec', 'install'], scope: 'local', kind: 'command' },
   // Fresh UI bootstrap (M8-04, ADR-018; DW-003): authenticated local-only
   // mint of a new one-time token; delegated to the handler seam.
   { method: 'POST', segments: ['v1', 'ui', 'bootstrap'], scope: 'local', kind: 'ui-bootstrap' },

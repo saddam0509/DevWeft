@@ -295,9 +295,9 @@ export function pluginInstallBody(agent: string): { agent: string; confirm: true
 
 // --- Wizard progress (localStorage; no secret member by construction) ----
 
-export type SetupStepId = 'detect' | 'profile' | 'profiles' | 'recipe' | 'key' | 'plugins' | 'done';
+export type SetupStepId = 'detect' | 'profile' | 'profiles' | 'recipe' | 'key' | 'plugins' | 'quality' | 'done';
 
-export const SETUP_STEP_ORDER: readonly SetupStepId[] = ['detect', 'profile', 'recipe', 'key', 'plugins', 'done'];
+export const SETUP_STEP_ORDER: readonly SetupStepId[] = ['detect', 'profile', 'recipe', 'key', 'plugins', 'quality', 'done'];
 
 export const SETUP_STEP_LABELS: Record<SetupStepId, string> = {
   detect: 'Detect',
@@ -306,6 +306,7 @@ export const SETUP_STEP_LABELS: Record<SetupStepId, string> = {
   recipe: 'Recipe',
   key: 'Add a key',
   plugins: 'Agent plugins',
+  quality: 'Quality stack',
   done: 'Done',
 };
 

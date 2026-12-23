@@ -304,6 +304,19 @@ function readJson<T>(path: string): T {
  * fails the gate (an undetectable tree); a workspace with none bundles
  * nothing.
  */
+/** Third-party text copied into the source tree (not an npm package). */
+function vendoredComponents(root: string): Component[] {
+  if (!existsSync(join(root, 'packages', 'devweft', 'src', 'execution', 'ponytail.ts'))) return [];
+  return [{
+    name: 'ponytail',
+    version: '5.3.3',
+    license: 'MIT',
+    source: 'https://github.com/dietrichgebert/ponytail',
+    bundled: true,
+    notice: 'MIT License. Copyright (c) 2026 DietrichGebert. Rule text condensed into packages/devweft/src/execution/ponytail.ts.',
+  }];
+}
+
 export function collect(root: string): Component[] {
   const lockPath = join(root, 'package-lock.json');
   if (existsSync(lockPath)) {
@@ -313,7 +326,7 @@ export function collect(root: string): Component[] {
     const webBundled = lock.packages?.[WEB_WORKSPACE_REL_PATH]
       ? loadBundledPackagesManifest(root)
       : undefined;
-    return collectFromLockfile(lock, defaultNoticeReader(root), webBundled);
+    return [...collectFromLockfile(lock, defaultNoticeReader(root), webBundled), ...vendoredComponents(root)];
   }
   const manifests = [join(root, 'package.json')];
   const packagesDir = join(root, 'packages');

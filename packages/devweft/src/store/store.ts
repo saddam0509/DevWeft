@@ -1098,6 +1098,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 30, sql: MIGRATION_30_SQL },
   // live-agent-sessions: tasks.agent_id/model + agent_sessions (migration 31).
   { version: 31, sql: MIGRATION_31_SQL },
+  // default-quality-stack: per-project Ponytail level (migration 32).
+  { version: 32, sql: "ALTER TABLE projects ADD COLUMN ponytail_level TEXT NOT NULL DEFAULT 'full';" },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1778,6 +1780,9 @@ export interface Store {
   getProject(id: string): StoredProject | null;
   /** Every stored project row, in id order. */
   listProjects(): StoredProject[];
+  /** default-quality-stack: stored Ponytail level ('full' for unknown projects). */
+  getPonytailLevel(projectId: string): string;
+  setPonytailLevel(projectId: string, level: string): void;
   /** Remove one project row; `true` when a row existed. */
   removeProject(id: string): boolean;
   // --- R-U02b provider/agent registry (migration 18, ADR-017/021/041) ---
@@ -3699,6 +3704,17 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         .prepare('SELECT id, repository_path, target_branch, created_at FROM projects ORDER BY id')
         .all() as unknown as ProjectDbRow[];
       return rows.map(toProject);
+    },
+
+    getPonytailLevel(projectId: string): string {
+      assertOpen();
+      const row = db.prepare('SELECT ponytail_level AS level FROM projects WHERE id = ?').get(projectId) as { level: string } | undefined;
+      return row?.level ?? 'full';
+    },
+
+    setPonytailLevel(projectId: string, level: string): void {
+      assertOpen();
+      db.prepare('UPDATE projects SET ponytail_level = ? WHERE id = ?').run(level, projectId);
     },
 
     removeProject(id: string): boolean {

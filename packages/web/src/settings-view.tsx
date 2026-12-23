@@ -15,6 +15,7 @@
 // stored.
 import { Cpu, FolderGit2, FolderTree, Globe, Stethoscope } from 'lucide-react';
 import { RunSettings } from './run-settings.tsx';
+import { QualityStack } from './quality-stack.ts';
 import { sessionScopes } from './api.ts';
 import { useEffect, useState } from 'react';
 import { getDiscovery, getDoctor } from './api.ts';
@@ -170,6 +171,7 @@ export function SettingsView({
       )}
 
       <RunSettings canWrite={canWrite} />
+      {projectId !== '' ? <QualityStack projectId={projectId} canWrite={canWrite} /> : null}
       <p role="note" className="ov-note">{SETTINGS_READONLY_NOTE}</p>
     </section>
   );

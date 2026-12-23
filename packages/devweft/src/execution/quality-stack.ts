@@ -4,10 +4,14 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { ponytailRule, type PonytailLevel } from './ponytail.ts';
+import { findOnPath } from './quality-tools.ts';
 
 export interface QualityStackInput {
   hasOpenSpec: boolean;
   hasGraphify: boolean;
+  /** Per-project level; default full. */
+  ponytail?: PonytailLevel | undefined;
   approvedSkills?: readonly string[] | undefined;
 }
 
@@ -16,7 +20,7 @@ export function qualityStackForProject(root: string | null | undefined): Quality
   if (root === null || root === undefined || root === '') return { hasOpenSpec: false, hasGraphify: false };
   return {
     hasOpenSpec: existsSync(join(root, 'openspec')),
-    hasGraphify: existsSync(join(root, 'graphify-out', 'graph.json')),
+    hasGraphify: existsSync(join(root, 'graphify-out', 'graph.json')) && findOnPath('graphify') !== null,
   };
 }
 
@@ -35,7 +39,8 @@ export function buildQualityStack(input: QualityStackInput): string {
   if (input.hasGraphify) {
     rules.push('- Graphify: before broad source reads, run `graphify query "<question>"` against graphify-out/graph.json; verify every finding in the source file.');
   }
-  rules.push('- Minimal change (Ponytail): do the smallest complete fix; do not refactor or add unrequested scope.');
+  const ponytail = ponytailRule(input.ponytail ?? 'full');
+  if (ponytail !== '') rules.push(`- ${ponytail}`);
   const skills = (input.approvedSkills ?? []).map((s) => s.trim()).filter((s) => s !== '').slice(0, 12);
   if (skills.length > 0) {
     rules.push(`- Approved skills only: ${skills.join(', ')}.`);

@@ -86,14 +86,14 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [LLMFit](https://github.com/AlexsJones/llmfit) | Hardware recommendation | Model fit and programmatic CLI/TUI |
 | [CanIRunLLM](https://canirunllm.dev/) | Model discovery | Alternative UI reference |
 | [LocalModel.run](https://github.com/ansumanshah/localmodel.run) | Model discovery | Alternative candidate |
-| [Ponytail](https://github.com/dietrichgebert/ponytail) | Global policy | Avoid overengineering |
+| [Ponytail](https://github.com/dietrichgebert/ponytail) | Global policy | Adopted: rule text shipped with DevWeft, 5.3.3, MIT, (c) 2026 DietrichGebert; written into user projects, no hooks (default-quality-stack) |
 | [Caveman](https://github.com/juliusbrussee/caveman) | Global policy | Concise communication; exceptions |
-| [Graphify](https://github.com/Graphify-Labs/graphify) | Knowledge | Adopted for DevWeft development, 0.9.120, local deterministic extraction ([ADR-037](../decisions/ADR-037-GRAPHIFY-AND-SKILLS.md)); product adapter still optional (ADR-025) |
+| [Graphify](https://github.com/Graphify-Labs/graphify) | Knowledge | Adopted for DevWeft development, 0.9.120, local deterministic extraction ([ADR-037](../decisions/ADR-037-GRAPHIFY-AND-SKILLS.md)); for user projects, installed only on click (`graphifyy` via pipx or uv) and built locally (default-quality-stack) |
 | [RTK](https://github.com/rtk-ai/rtk) | Efficiency | Command output compression; retain raw logs |
 | [Headroom](https://github.com/headroomlabs-ai/headroom) | Efficiency | Context compression candidate |
 | [GSD Core](https://github.com/open-gsd/gsd-core) | Workflow | Structured development, selective activation |
 | [Superpowers](https://github.com/obra/superpowers) | Workflow | Engineering methodology, task-specific |
-| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Workflow | Adopted as DevWeft's mandatory development workflow, 1.16.1 ([ADR-036](../decisions/ADR-036-OPENSPEC-WORKFLOW.md)); product integration for user projects still a candidate |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Workflow | Adopted as DevWeft's mandatory development workflow, 1.16.1 ([ADR-036](../decisions/ADR-036-OPENSPEC-WORKFLOW.md)); for user projects, `@fission-ai/openspec` 2.4.2 (MIT) is installed user-level on click (`npm -g`), not bundled: its dependency tree includes BlueOak-1.0.0 packages outside the ADR-028 allowlist (bundling needs an owner exception, OA) (default-quality-stack) |
 | [Agent Skills](https://agentskills.io/specification) | Standard | Portable skill format |
 | [Vercel Skills](https://github.com/vercel-labs/skills) | Skill manager | Discovery, install/sync after security review |
 | [Lightpanda](https://github.com/lightpanda-io/browser) | Browser | Chosen light DOM engine, separate process, not bundled (AGPL-3.0); screenshots ignore CSS ([ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md)) |

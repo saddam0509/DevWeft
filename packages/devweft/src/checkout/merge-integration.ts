@@ -4,6 +4,7 @@
 // checkout, refused with tracked changes and pre-checked for conflicts
 // (nothing written on a conflict). Not checked out: plumbing, no checkout
 // touched. Hardened git argv/env.
+import { onlyPonytailEdit } from '../execution/ponytail.ts';
 import { execFileSync } from 'node:child_process';
 import { hardenedGitArgs, hardenedGitEnv } from './index.ts';
 
@@ -76,9 +77,10 @@ export function mergeIntegrationIntoTarget(repoRoot: string, target: string): Me
   if (checkout !== null) {
     const dirty = git(checkout, ['status', '--porcelain', '--untracked-files=no']);
     if (dirty.status !== 0) throw new MergeIntegrationError('git-failed', `git status failed: ${tail(dirty)}`);
-    if (dirty.stdout.trim() !== '') {
+    const blocking = dirty.stdout.split('\n').filter((l) => l !== '' && !(l.slice(3) === 'AGENTS.md' && onlyPonytailEdit(checkout)));
+    if (blocking.length > 0) {
       throw new MergeIntegrationError('dirty', `${target} has uncommitted changes in ${checkout}; commit or stash them first`,
-        dirty.stdout.split('\n').filter(Boolean).map((l) => l.slice(3)));
+        blocking.map((l) => l.slice(3)));
     }
     const merged = fastForward
       ? git(checkout, ['merge', '--ff-only', INTEGRATION])

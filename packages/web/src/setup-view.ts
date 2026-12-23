@@ -31,6 +31,7 @@ import {
 } from './setup-model.ts';
 import { wizardSteps, SETUP_PROFILES, verdictText } from './setup-model.ts';
 import { btnClass } from './primitives-view.ts';
+import { QualityStack } from './quality-stack.ts';
 import { formatBytes } from './packs-view.ts';
 
 export interface SetupWizardViewProps {
@@ -902,6 +903,14 @@ function doneStep(props: SetupWizardViewProps): ReactElement {
   return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
 }
 
+function qualityStep(props: SetupWizardViewProps): ReactElement {
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' },
+    h('h2', { id: 'setup-heading' }, 'Quality stack'),
+    h('p', null, 'OpenSpec and Ponytail are set up when a project is registered. Graphify is installed only when you click.'),
+    h(QualityStack, { canWrite: props.canWrite }),
+    stepFooter(props, []));
+}
+
 /** The full wizard view: sticky step nav + the current step body. */
 export function SetupWizardView(props: SetupWizardViewProps): ReactElement {
   const body = (() => {
@@ -912,6 +921,7 @@ export function SetupWizardView(props: SetupWizardViewProps): ReactElement {
       case 'recipe': return recipeStep(props);
       case 'key': return keyStep(props);
       case 'plugins': return pluginStep(props);
+      case 'quality': return qualityStep(props);
       case 'done': return doneStep(props);
     }
   })();

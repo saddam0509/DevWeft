@@ -2601,6 +2601,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             { scope: 'read' },
           );
           if (!uiResult.ok) {
+            // A browser page load with no session (cookie expired, cleared, or another
+            // instance on this host replaced it) gets the guidance page, not raw JSON.
+            if (uiResult.code === 'unauthenticated' && method === 'GET' && (req.headers.accept ?? '').includes('text/html')) {
+              const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DevWeft: sign in again</title><style>${EXPIRED_STYLE}</style></head><body><main><h1>This browser is not signed in to DevWeft</h1><p>Run <code>devweft ui</code> in your terminal and open the one-time link it prints.</p></main></body></html>\n`;
+              res.writeHead(401, {
+                'content-type': 'text/html; charset=utf-8',
+                'content-security-policy': `default-src 'none'; style-src '${EXPIRED_STYLE_HASH}'`,
+                'x-content-type-options': 'nosniff',
+                'cache-control': 'no-store',
+              });
+              res.end(html);
+              return;
+            }
             writeAdmitRefusal(res, uiResult.status, uiResult.code, redactor);
             return;
           }

@@ -103,6 +103,20 @@ test('unadmitted browser is refused static content and receives no bytes (scenar
   } finally { rmSync(fx.dir, { recursive: true, force: true }); }
 });
 
+test('unadmitted browser page load gets the sign-in guidance page, never the app (scenario: Unadmitted browser is refused static content)', async () => {
+  const fx = makeFixtureDist();
+  try {
+    await withServer(async ({ port }) => {
+      const res = await request(port, 'GET', '/', { accept: 'text/html,application/xhtml+xml' });
+      assert.equal(res.status, 401);
+      assert.match(res.headers['content-type'] ?? '', /text\/html/);
+      assert.match(String(res.headers['content-security-policy'] ?? ''), /default-src 'none'/);
+      assert.match(res.body, /devweft ui/);
+      assert.doesNotMatch(res.body, /console\.log|<script/, 'no app bytes, no script');
+    }, { dist: fx.dist });
+  } finally { rmSync(fx.dir, { recursive: true, force: true }); }
+});
+
 test('hashed asset serves with CSP; unknown asset is the 404 envelope (scenario: Built UI loads at the origin)', async () => {
   const fx = makeFixtureDist();
   try {

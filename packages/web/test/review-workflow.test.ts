@@ -144,8 +144,8 @@ test('review controls require local scope and render refusals (scenario: Protect
   assert.match(view, /role: 'alert'/);
   // Protected merge stays fenced and is never labelled as approval of
   // the local workflow.
-  assert.match(view, /Protected-branch merge is not automatic/);
-  assert.match(view, /only when you press Merge/);
+  assert.match(view, /integrate it into ai\/integration/);
+  assert.match(view, /Nothing reaches your main branch until you press Merge into main/);
   assert.doesNotMatch(main + view, /Approval recorded for/);
 });
 

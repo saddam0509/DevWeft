@@ -307,7 +307,10 @@ export function DashboardView({
         <RecentActivity events={data.recentEscalations} onOpenTask={onOpenTask} />
       </div>
       <OverviewRail
-        attention={attentionItems(data)}
+        attention={attentionItems(projectId !== '' && tasks !== null
+          // Same scope as the tiles: this project's own tasks, not every project's.
+          ? { ...data, taskCounts: tasks.reduce<Record<string, number>>((m, t) => ({ ...m, [t.status]: (m[t.status] ?? 0) + 1 }), {}) }
+          : data)}
         architect={architect}
         recovery={nextRecovery(quotaRows, now)}
         providers={data.providers}

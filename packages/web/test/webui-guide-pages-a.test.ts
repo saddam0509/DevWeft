@@ -45,7 +45,7 @@ test('approvals render two guide tables: Task | State | Updated with ID · title
   assert.match(html, /class="badge state-chip br-chip br-state-verified"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Reviewed</);
   assert.match(html, /1 hour ago/);
   assert.match(html, /<h2 class="section-title">Ready to integrate<span class="count-badge">1</);
-  assert.match(html, /ADR-028/);
+  assert.match(html, /Nothing reaches your main branch until you press Merge into main/);
   assert.doesNotMatch(html, /<ul class="tasks"/);
 });
 

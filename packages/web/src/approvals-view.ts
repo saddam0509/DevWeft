@@ -199,7 +199,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     h('div', { className: 'page-header' },
       h('div', { className: 'page-header-title' },
         h('h1', { id: 'approvals-heading', className: 'page-title' }, 'Reviews'),
-        h('p', { className: 'page-lede' }, 'Pass or fail finished work and integrate it into ai/integration. Protected-branch merge is not automatic: DevWeft merges your main branch only when you press Merge on the task page (or merge it with git yourself), then the task is approved (ADR-028, amended).'))),
+        h('p', { className: 'page-lede' }, 'Pass or fail finished work, then integrate it into ai/integration. Nothing reaches your main branch until you press Merge into main on the task page.'))),
     props.notice ? h('p', { role: 'status' }, props.notice) : null,
     props.refusal ? h('p', { role: 'alert', className: 'review-refusal' }, props.refusal) : null,
     canReviewLocally ? null : h('p', { className: 'gp-sub' }, 'Your session cannot review or integrate into ai/integration (needs local scope). Items are shown for review only.'),

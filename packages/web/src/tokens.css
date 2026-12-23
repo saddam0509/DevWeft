@@ -16,8 +16,7 @@
 
 :root {
   color-scheme: light;
-  /* Geist/Inter are used when installed locally; bundling the OFL-1.1 @fontsource files waits for an owner licence exception (OWNER-ACTIONS).
-     Until then the system stack applies. */
+  /* Geist/Inter are self-hosted from the OFL-1.1 @fontsource packages (owner exception OA-47, 2026-12-23); system stack is the fallback. */
   --font-sans: "Geist Variable", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 

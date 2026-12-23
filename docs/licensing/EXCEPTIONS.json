@@ -1,8 +1,39 @@
 {
-    "exceptions": [
-      { "package": "elkjs", "version": "0.12.2", "licence": "EPL-2.0 OR GPL-3.0-or-later", "reason": "Owner-reviewed: used under EPL-2.0 via mermaid", "date":
-  "2026-12-14" },
-      { "package": "khroma", "version": "2.1.0", "licence": "NOASSERTION", "reason": "Owner-reviewed: ships an MIT licence file; package.json lacks the field",
-  "date": "2026-12-14" }
-    ]
-  }
+  "exceptions": [
+    {
+      "package": "elkjs",
+      "version": "0.12.2",
+      "licence": "EPL-2.0 OR GPL-3.0-or-later",
+      "reason": "Owner-reviewed: used under EPL-2.0 via mermaid",
+      "date": "2026-12-14"
+    },
+    {
+      "package": "khroma",
+      "version": "2.1.0",
+      "licence": "NOASSERTION",
+      "reason": "Owner-reviewed: ships an MIT licence file; package.json lacks the field",
+      "date": "2026-12-14"
+    },
+    {
+      "package": "@fontsource-variable/geist",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "reason": "Owner-approved OA-47: brand font files self-hosted in the web app; OFL-1.1 permits bundling with software",
+      "date": "2026-12-23"
+    },
+    {
+      "package": "@fontsource-variable/geist-mono",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "reason": "Owner-approved OA-47: brand font files self-hosted in the web app; OFL-1.1 permits bundling with software",
+      "date": "2026-12-23"
+    },
+    {
+      "package": "@fontsource-variable/inter",
+      "version": "5.3.2",
+      "licence": "OFL-1.1",
+      "reason": "Owner-approved OA-47: brand font files self-hosted in the web app; OFL-1.1 permits bundling with software",
+      "date": "2026-12-23"
+    }
+  ]
+}

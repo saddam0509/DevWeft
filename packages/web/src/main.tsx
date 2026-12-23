@@ -189,6 +189,9 @@ import { readStoredProject, rememberProject } from './projects.ts';
 import { EmptyStateView, Field, ModalDialog, SegmentedControl, btnClass } from './primitives-view.ts';
 import { ErrorBoundary } from './error-boundary.tsx';
 import { Pager, type PagerPageSize } from './pager.ts';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/inter';
 import './styles.css';
 
 function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: () => void }) {

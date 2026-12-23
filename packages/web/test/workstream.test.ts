@@ -137,10 +137,10 @@ test('recent activity: at most five lines, time · task · reason, inert (R-H17)
   assert.equal(await renderEl('RecentActivity', { events: [], onOpenTask: () => undefined }), '');
 });
 
-test('overview source drops tiles with icons, Live agents and the TokenEconomizer panel (R-H17)', async () => {
+test('overview keeps the TokenEconomizer panel off and shows the agent progress board (agent-progress-board)', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/dashboard-view.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /Live agents|TokenEconomizerPanel|StatTile|kpi-row|free-model runs|Provider health/);
-  assert.match(src, /OverviewStats/);
+  assert.doesNotMatch(src, /TokenEconomizerPanel|StatTile|kpi-row|free-model runs|Provider health|DependencyFlow|TrendBars/);
+  assert.match(src, /ProgressBoard/);
   assert.match(src, /OverviewRail/);
 });

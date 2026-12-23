@@ -1,9 +1,9 @@
 ## 1. Web
-- [ ] 1.1 Overview: project header, colour state tiles, hide empty widgets
-- [ ] 1.2 Agent progress board component (tasks + dashboard agents + sessions + transcript tail), on Overview
-- [ ] 1.3 Task detail header and tab bar redesign
+- [x] 1.1 Overview: project header, colour state tiles, hide empty widgets
+- [x] 1.2 Agent progress board component (tasks + dashboard agents + sessions + transcript tail), on Overview
+- [x] 1.3 Task detail header and tab bar redesign
 - [ ] 1.4 Palette: more colour in state accents, same primary
-- [ ] 1.5 Tests for board model; verified in Chrome
+- [x] 1.5 Tests for board model; verified in Chrome
 
 ## 2. TUI
 - [ ] 2.1 Paint brand canvas, blue accents (truecolor/256/16; NO_COLOR untouched)

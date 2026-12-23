@@ -145,7 +145,7 @@ export function WorkstreamTable({
             className: 'ov-task-link',
             'aria-label': `Open task ${task.id}`,
             onClick: () => onOpenTask(task.id),
-          }, h('span', { className: 'ov-task-id' }, task.id), ` · ${taskTitle(task)}`)),
+          }, h('span', { className: 'ov-task-id' }, task.id), `\u00a0· ${taskTitle(task)}`)),
         h('td', null, h(StatusBadge, { state: task.status, blockedReason: task.blockedReason ?? null })),
         h('td', { className: 'ov-owner' }, task.owner
           ? task.owner

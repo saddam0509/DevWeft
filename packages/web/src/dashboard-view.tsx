@@ -14,17 +14,16 @@ import { FlaskConical } from 'lucide-react';
 import {
   attentionItems,
   DASHBOARD_POLL_MS,
-  flowStages,
   isTaskEventRefresh,
   loadDashboard,
   loadQuotaRows,
   nextRecovery,
   overviewKpiTiles,
-  overviewMetrics,
   type Dashboard,
 } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
-import { DependencyFlow, OverviewRail, OverviewStats, RecentActivity, TrendBars, WorkstreamTable } from './workstream-view.ts';
+import { OverviewRail, RecentActivity, WorkstreamTable } from './workstream-view.ts';
+import { activityLine, boardCards, ProgressBoard, TILE_GROUPS, tileCounts, type BoardSession } from './progress-board.ts';
 import { listTasks, type TaskSummary } from './api.ts';
 import { loadTasks } from './tasks-model.ts';
 import { SkeletonRows } from './shell.tsx';
@@ -75,6 +74,9 @@ export function DashboardView({
   const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
   const [branch, setBranch] = useState<string | null>(null);
   const reloadInFlight = useRef(false);
+  const [sessions, setSessions] = useState<BoardSession[]>([]);
+  const [activity, setActivity] = useState<ReadonlyMap<string, string>>(new Map());
+  const [clockNow, setClockNow] = useState(() => Date.now());
 
   const reload = useCallback(async () => {
     if (reloadInFlight.current) return;
@@ -86,6 +88,10 @@ export function DashboardView({
         if (r.ok) { setTasks(r.value.rows); setTasksFailure(null); } else { setTasksFailure(r.failure); }
       });
       void loadQuotaRows().then(setQuotaRows);
+      void fetch('/v1/sessions').then((r) => (r.ok ? r.json() : null)).then((body: unknown) => {
+        const list = (body as { sessions?: unknown } | null)?.sessions;
+        if (Array.isArray(list)) setSessions(list as BoardSession[]);
+      }).catch(() => undefined);
       const result = await loadDashboard();
       if (result.ok) {
         setData(result.data);
@@ -135,7 +141,12 @@ export function DashboardView({
         } catch {
           return;
         }
-        if (isTaskEventRefresh(parsed)) void reload();
+        const live = parsed as { taskId?: unknown; kind?: unknown } | null;
+        if (live && typeof live.taskId === 'string') {
+          const line = activityLine(live);
+          if (line !== null) setActivity((prev) => new Map(prev).set(live.taskId as string, line));
+        }
+        if (isTaskEventRefresh(parsed) || (typeof live?.kind === 'string' && live.kind.startsWith('session-'))) void reload();
       };
     } catch {
       source = null;
@@ -145,6 +156,12 @@ export function DashboardView({
       source?.close();
     };
   }, [reload]);
+
+  // Elapsed times on the board tick once a second.
+  useEffect(() => {
+    const t = setInterval(() => setClockNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   if (failure) {
     return (
@@ -170,19 +187,24 @@ export function DashboardView({
     );
   }
 
-  const now = Date.now();
+  const now = clockNow;
+  const counts = tileCounts(projectId === '' ? null : tasks, projectId === '' ? data.taskCounts : null);
+  const kpis = data.overview ? overviewKpiTiles(data).filter((k) => k.display !== '—' && k.key !== 'utilisation') : [];
   const architects = data.architects ?? [];
   const architect = architects.find((a) => a.projectId === projectId) ?? architects[0] ?? null;
   const meta = [
     branch,
-    refreshedAt === null ? null : `last refresh ${new Date(refreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+    tasks && projectId !== '' ? `${tasks.length} task${tasks.length === 1 ? '' : 's'}` : null,
+    refreshedAt === null ? null : `refreshed ${new Date(refreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
   ].filter((v): v is string => v !== null && v !== '');
 
   return (
     <section className="ov" aria-labelledby="dashboard-heading">
       <div className="ov-workspace">
-        <h2 id="dashboard-heading" className="ov-title">Development overview</h2>
-        {meta.length > 0 ? <p className="ov-meta">{meta.join(' · ')}</p> : null}
+        <header className="ov-hero">
+          <h2 id="dashboard-heading" className="ov-title">{projectId === '' ? 'All projects' : projectId}</h2>
+          {meta.length > 0 ? <p className="ov-meta">{meta.join(' · ')}</p> : null}
+        </header>
         {setupBanner ? (
           <div className="setup-banner panel" role="status" aria-label="Finish setup">
             <p>
@@ -224,18 +246,7 @@ export function DashboardView({
               </div>
             </div>
           </section>
-        ) : (
-          <nav className="panel ov-lifecycle" aria-label="Project lifecycle">
-            <strong className="ov-label ov-caps">Lifecycle</strong>
-            <ol className="ov-steps">
-              <li>{onStartIdea ? <button type="button" className="ov-step" onClick={onStartIdea}>1. Idea &amp; BRS</button> : <span className="ov-step">1. Idea &amp; BRS</span>}</li>
-              <li><span className="ov-step">2. OpenSpec</span></li>
-              <li>{onViewTasksInState ? <button type="button" className="ov-step" onClick={() => onViewTasksInState('running')}>3. Build ({data.taskCounts.running ?? '—'})</button> : <span className="ov-step">3. Build</span>}</li>
-              <li>{onViewTasksInState ? <button type="button" className="ov-step" onClick={() => onViewTasksInState('awaiting-review')}>4. Review ({data.taskCounts['awaiting-review'] ?? '—'})</button> : <span className="ov-step">4. Review</span>}</li>
-              <li><span className="ov-step">5. Deploy (human-approved)</span></li>
-            </ol>
-          </nav>
-        )}
+        ) : null}
         {source === 'fixture' ? (
           <p className="fixture-banner" role="status">
             <FlaskConical size={16} aria-hidden="true" />
@@ -245,32 +256,38 @@ export function DashboardView({
             </span>
           </p>
         ) : null}
-        {/* Metrics come from taskCounts only (overviewMetrics): unknown is `—`, never a guessed zero. */}
-        <OverviewStats metrics={overviewMetrics(data)} onDrill={onViewTasksInState} />
-        {/* Shared overview KPIs render verbatim from the server payload (D7);
-            absent on older controllers => no tiles (honest absence). */}
-        {data.overview ? (
-          <div className="ov-kpis" role="group" aria-label="Overview KPIs">
-            {overviewKpiTiles(data).map((tile) => (
-              <button
-                key={tile.key}
-                type="button"
-                className={`ov-kpi ov-kpi-${tile.key} br-glass`}
-                disabled={!onViewTasksInState || !tile.drillState}
-                aria-label={`${tile.label}: ${tile.display}${tile.detail ? ` (${tile.detail})` : ''}`}
-                onClick={tile.drillState ? () => onViewTasksInState?.(tile.drillState as string) : undefined}
-              >
-                <span className="ov-label">{tile.label}</span>
-                <strong className="ov-value">{tile.display}</strong>
-                {tile.detail ? <span className="ov-detail">{tile.detail}</span> : null}
+        <div className="ov-tiles" role="group" aria-label="Task states">
+          {TILE_GROUPS.map((g) => {
+            const n = counts[g.key];
+            return (
+              <button key={g.key} type="button" className={`ov-tile ov-tile-${g.key}`} disabled={!onViewTasksInState}
+                aria-label={`${g.label}: ${n ?? 'unknown'}`} onClick={() => onViewTasksInState?.(g.drill)}>
+                <span className="ov-tile-label">{g.label}</span>
+                <strong className="ov-tile-value">{n ?? '—'}</strong>
               </button>
+            );
+          })}
+        </div>
+        {kpis.length > 0 ? (
+          <p className="ov-kpi-line" aria-label="Delivery KPIs">
+            {kpis.map((k, i) => (
+              <span key={k.key}>
+                {i > 0 ? <span className="ov-kpi-sep" aria-hidden="true">·</span> : null}
+                {k.drillState && onViewTasksInState
+                  ? <button type="button" className="ov-kpi-link" onClick={() => onViewTasksInState(k.drillState as string)}>{k.label} <strong>{k.display}</strong></button>
+                  : <>{k.label} <strong>{k.display}</strong></>}
+              </span>
             ))}
-          </div>
+          </p>
         ) : null}
-        {data.overview?.integrations ? (
-          <TrendBars trend={data.overview.integrations.trend} />
-        ) : null}
-        <DependencyFlow stages={flowStages(data)} onDrill={onViewTasksInState} />
+        <ProgressBoard
+          cards={boardCards({ projectId, tasks, agents: data.agents, sessions, activity })}
+          now={clockNow}
+          projectLabel={projectId === '' ? 'any project' : projectId}
+          onOpenTask={onOpenTask}
+          onViewReady={onViewTasksInState ? () => onViewTasksInState('ready') : undefined}
+        />
+        {projectId !== '' ? <h3 className="pb-title ov-section-title">Recent tasks</h3> : null}
         <WorkstreamTable
           projectId={projectId}
           tasks={tasks}

@@ -97,7 +97,7 @@ test('note security: UI cookie session needs its own Origin', async () => {
     const oneTime = f.server.mintUiBootstrapToken();
     const boot = await new Promise<string>((resolve, reject) => {
       http.get({ host: '127.0.0.1', port: f.port, path: `/ui?t=${oneTime}`, headers: { host: `127.0.0.1:${f.port}` } }, (res) => {
-        res.resume(); resolve(/dw_session=([^;]+)/.exec(String(res.headers['set-cookie'] ?? ''))?.[1] ?? '');
+        res.resume(); resolve(/dw_session(?:_\d+)?=([^;]+)/.exec(String(res.headers['set-cookie'] ?? ''))?.[1] ?? '');
       }).on('error', reject);
     });
     const h = { cookie: `dw_session=${boot}`, 'content-type': 'application/json' };

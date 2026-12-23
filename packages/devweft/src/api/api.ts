@@ -45,6 +45,10 @@ import type {
 
 const DEFAULT_API_VERSION = '1.0.0';
 const COOKIE_NAME = 'dw_session';
+/** The port this request reached: the session cookie name carries it (cookies ignore ports). */
+function localPort(req: import('node:http').IncomingMessage): number {
+  return req.socket.localPort ?? 0;
+}
 // M7-03 remote access (ADR-027): pairing codes live 5 minutes, remote
 // sessions 12 h; the session cookie is a `__Host-` cookie.
 const REMOTE_COOKIE_NAME = '__Host-dw_remote';
@@ -2444,7 +2448,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           options.store.addUiSession(hashId(sid), now());
           res.writeHead(303, {
             location: '/',
-            'set-cookie': `${COOKIE_NAME}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
+            'set-cookie': `${COOKIE_NAME}_${localPort(req)}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
           });
           res.end();
           return;

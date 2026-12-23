@@ -301,3 +301,11 @@ test('admitted principal lacking the route scope is refused 403 insufficient-sco
   );
   assert.deepEqual(res, { ok: false, status: 403, code: 'insufficient-scope' });
 });
+
+test('port-suffixed session cookies: the value this store knows is admitted, another instance cookie is ignored', () => {
+  const both = 'dw_session_42510=otherinstance; dw_session_42403=abc123';
+  const ok = admitWith({ headers: { host: HOST, cookie: both }, hasUiSession: (id) => id === 'abc123' }, 'read');
+  assert.equal(ok.ok, true);
+  const none = admitWith({ headers: { host: HOST, cookie: 'dw_session_42510=otherinstance' }, hasUiSession: (id) => id === 'abc123' }, 'read');
+  assert.equal(none.ok, false);
+});

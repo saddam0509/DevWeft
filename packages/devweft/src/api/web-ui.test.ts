@@ -189,10 +189,10 @@ test('UI bootstrap cookie session reaches the SPA and /v1 stays admitted (scenar
       const boot = await request(port, 'GET', `/ui?t=${t}`);
       assert.equal(boot.status, 303);
       const cookie = (boot.headers['set-cookie'] ?? [])[0] ?? '';
-      assert.match(cookie, /^dw_session=/);
+      assert.match(cookie, /^dw_session_\d+=/);
       assert.match(cookie, /HttpOnly/);
       assert.match(cookie, /SameSite=Strict/);
-      const sid = /^dw_session=([^;]+)/.exec(cookie)?.[1] as string;
+      const sid = /^dw_session(?:_\d+)?=([^;]+)/.exec(cookie)?.[1] as string;
       const page = await request(port, 'GET', '/', { cookie: `dw_session=${sid}` });
       assert.equal(page.status, 200);
       assert.equal(page.body, INDEX_HTML);

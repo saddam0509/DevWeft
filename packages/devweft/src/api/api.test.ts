@@ -559,7 +559,7 @@ test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict co
     const setCookie = String(boot.headers['set-cookie'] ?? '');
     assert.match(setCookie, /HttpOnly/);
     assert.match(setCookie, /SameSite=Strict/);
-    const sid = /dw_session=([^;]+)/.exec(setCookie)?.[1];
+    const sid = /dw_session(?:_\d+)?=([^;]+)/.exec(setCookie)?.[1];
     assert.ok(sid);
 
     // M8-04 (DW-003): spent/invalid tokens get the small HTML guidance page
@@ -655,7 +655,7 @@ test('UI session stored hashed survives a server restart on the same store file 
       store.close();
     }
   }
-  const sid = /dw_session=([^;]+)/.exec(cookie)?.[1];
+  const sid = /dw_session(?:_\d+)?=([^;]+)/.exec(cookie)?.[1];
   assert.ok(sid);
   {
     const store = openStore(dbFile);

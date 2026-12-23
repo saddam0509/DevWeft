@@ -26,9 +26,16 @@ function tokenEqual(presented: string | undefined, expected: string): boolean {
 
 /** Extract the `dw_session` cookie value, if present. */
 export function sessionCookieId(cookieHeader: string | undefined): string | null {
-  if (!cookieHeader) return null;
-  const m = /(?:^|;\s*)dw_session=([A-Za-z0-9_-]+)/.exec(cookieHeader);
-  return m ? (m[1] as string) : null;
+  return sessionCookieIds(cookieHeader)[0] ?? null;
+}
+
+/**
+ * Every `dw_session` / `dw_session_<port>` value. Cookies ignore the port, so each
+ * controller sets its own port-suffixed name and admits whichever value its store knows.
+ */
+export function sessionCookieIds(cookieHeader: string | undefined): string[] {
+  if (!cookieHeader) return [];
+  return [...cookieHeader.matchAll(/(?:^|;\s*)dw_session(?:_\d+)?=([A-Za-z0-9_-]+)/g)].map((m) => m[1] as string);
 }
 
 /** Extract the `__Host-dw_remote` cookie value, if present (M7-03, ADR-027). */
@@ -129,8 +136,8 @@ export function admit(input: AdmitInput, route: RouteDecl): AdmitResult {
     if (presented !== undefined && tokenEqual(presented, input.bearerToken)) {
       principal = { kind: 'cli', id: 'cli', scopes: ['local'] };
     } else {
-      const sid = sessionCookieId(input.headers.cookie);
-      if (sid !== null && input.hasUiSession(sid)) {
+      const sid = sessionCookieIds(input.headers.cookie).find((id) => input.hasUiSession(id)) ?? null;
+      if (sid !== null) {
         // Cookie-authenticated mutations must prove same-origin (CSRF).
         if (method !== 'GET' && !(origin !== undefined && input.origins.has(origin))) {
           return { ok: false, status: 403, code: 'ui-origin-required' };

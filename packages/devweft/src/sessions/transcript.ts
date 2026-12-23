@@ -14,6 +14,8 @@ export interface TranscriptTurn {
   tool?: string;
   args?: unknown;
   result?: string;
+  /** The tool call reported an error (absent = it did not). */
+  failed?: boolean;
 }
 
 const MAX_FIELD = 4000;
@@ -30,7 +32,7 @@ export function normaliseEvent(ts: string, j: Record<string, unknown>): Transcri
   if (type === 'text' && typeof part.text === 'string') return [{ ts, role: 'assistant', text: cut(part.text) }];
   if (type === 'tool_use' && typeof part.tool === 'string') {
     const state = (part.state ?? {}) as Record<string, unknown>;
-    return [{ ts, role: 'tool', tool: part.tool, args: state.input, result: cut(state.output ?? state.error) }];
+    return [{ ts, role: 'tool', tool: part.tool, args: state.input, result: cut(state.output ?? state.error), ...(state.status === 'error' || state.error !== undefined ? { failed: true } : {}) }];
   }
   if (type === 'step_start' || type === 'step_finish' || type === 'reasoning') return [];
   if (type === 'error' || type === 'retry') return [{ ts, role: 'error', text: cut(j.error ?? j.message ?? j) }];
@@ -43,7 +45,7 @@ export function normaliseEvent(ts: string, j: Record<string, unknown>): Transcri
     for (const c of content as Array<Record<string, unknown>>) {
       if (c.type === 'text') turns.push({ ts, role: type, text: cut(c.text) });
       else if (c.type === 'tool_use') turns.push({ ts, role: 'tool', tool: String(c.name ?? 'tool'), args: c.input });
-      else if (c.type === 'tool_result') turns.push({ ts, role: 'tool', tool: 'result', result: cut(c.content) });
+      else if (c.type === 'tool_result') turns.push({ ts, role: 'tool', tool: 'result', result: cut(c.content), ...(c.is_error === true ? { failed: true } : {}) });
     }
     return turns;
   }
@@ -53,7 +55,7 @@ export function normaliseEvent(ts: string, j: Record<string, unknown>): Transcri
   if (type === 'item.completed' && typeof j.item === 'object' && j.item !== null) {
     const item = j.item as Record<string, unknown>;
     if (item.type === 'agent_message') return [{ ts, role: 'assistant', text: cut(item.text) }];
-    if (item.type === 'command_execution') return [{ ts, role: 'tool', tool: 'shell', args: item.command, result: cut(item.aggregated_output) }];
+    if (item.type === 'command_execution') return [{ ts, role: 'tool', tool: 'shell', args: item.command, result: cut(item.aggregated_output), ...(typeof item.exit_code === 'number' && item.exit_code !== 0 ? { failed: true } : {}) }];
     return [{ ts, role: 'system', text: cut(item) }];
   }
   return null;

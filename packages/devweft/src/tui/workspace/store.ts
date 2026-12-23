@@ -24,7 +24,13 @@ export interface WsSession {
 }
 export interface WsCli { id: string; label: string; models: string[]; paid: boolean }
 export interface WsEvent { id: number; projectId: string | null; taskId: string | null; text: string; at: number }
-export interface ChatLine { who: string; text: string; tone: 'you' | 'agent' | 'tool' | 'ctrl' | 'error' }
+export interface ChatLine {
+  who: string; text: string; tone: 'you' | 'agent' | 'tool' | 'ctrl' | 'error';
+  /** Tool turns: name, main argument, result text, failure and edit size. */
+  tool?: string; arg?: string; result?: string; failed?: boolean; added?: number; removed?: number;
+}
+/** One leased/running task from `GET /v1/dashboard`. */
+export interface WsAgent { taskId: string; title: string; model: string; state: string; startedAt: number | null; attempt: number }
 
 export type FieldKind = 'text' | 'path' | 'select' | 'check';
 export interface Field { key: string; label: string; kind: FieldKind; value: string; options?: string[]; placeholder?: string; hint?: string }
@@ -54,6 +60,8 @@ export interface WsState {
   tab: TabId; zoom: boolean; detailScroll: number; diffFile: number;
   detail: Record<string, DetailData>;
   events: WsEvent[];
+  /** Progress view (key 4): shown instead of the panels and detail. */
+  progress: boolean; progressSel: number; agents: WsAgent[] | null; activity: Record<string, string>;
   overlay: Overlay | null;
   toast: { text: string; tone: 'ok' | 'err' | 'info'; until: number } | null;
   clock: string;
@@ -66,7 +74,7 @@ export function createWsState(init: Partial<WsState> = {}): WsState {
     focus: 'tasks', lastList: 'tasks',
     sel: { projects: null, sessions: null, tasks: null }, scroll: { projects: 0, sessions: 0, tasks: 0 },
     filter: { projects: '', sessions: '', tasks: '' }, filtering: null,
-    tab: 'chat', zoom: false, detailScroll: 0, diffFile: 0, detail: {}, events: [], overlay: null, toast: null, clock: '',
+    tab: 'chat', zoom: false, detailScroll: 0, diffFile: 0, detail: {}, events: [], progress: false, progressSel: 0, agents: null, activity: {}, overlay: null, toast: null, clock: '',
     ...init,
   };
 }
@@ -206,6 +214,30 @@ export function taskCountFor(s: WsState, projectId: string | null): number {
   return (s.tasks ?? []).filter((t) => projectId === null || t.projectId === projectId).length;
 }
 
+/** One agent at work: a leased/running task, or a live session not already shown as one. */
+export interface ProgressRow {
+  key: string; status: string; agent: string; taskId: string | null; title: string; startedAt: number | null; activity: string;
+  session: WsSession | null;
+}
+export function progressRows(s: WsState): ProgressRow[] {
+  const tasks = new Map(scopedTasks(s).map((t) => [t.id, t]));
+  const lastEvent = (taskId: string | null): string => (taskId === null ? '' : s.events.findLast((e) => e.taskId === taskId)?.text ?? '');
+  const rows: ProgressRow[] = (s.agents ?? []).filter((a) => tasks.has(a.taskId)).map((a) => ({
+    key: `task:${a.taskId}`, status: a.state, agent: a.model || '?', taskId: a.taskId, title: a.title || (tasks.get(a.taskId)?.title ?? a.taskId),
+    startedAt: a.startedAt, activity: s.activity[`task:${a.taskId}`] || lastEvent(a.taskId), session: null,
+  }));
+  const shown = new Set(rows.map((r) => r.taskId));
+  for (const x of scopedSessions(s)) {
+    if (!isLiveSession(x.status) || (x.taskId !== null && shown.has(x.taskId))) continue;
+    rows.push({
+      key: `session:${x.id}`, status: x.status, agent: `${x.agentId}${x.model ? ` · ${x.model}` : ''}`, taskId: x.taskId,
+      title: (x.taskId === null ? undefined : tasks.get(x.taskId)?.title) ?? x.name, startedAt: x.createdAt || null,
+      activity: s.activity[`session:${x.id}`] || lastEvent(x.taskId), session: x,
+    });
+  }
+  return rows;
+}
+
 // ---- reducer
 export type WsAction =
   | { type: 'resize'; cols: number; rows: number }
@@ -265,6 +297,11 @@ export function reduce(s: WsState, a: WsAction): WsState {
       return selectIndex(focused, a.panel, a.index);
     }
     case 'move': {
+      if (s.progress) {
+        const last = Math.max(0, progressRows(s).length - 1);
+        const to = a.delta === 'top' ? 0 : a.delta === 'bottom' ? last : s.progressSel + a.delta;
+        return { ...s, progressSel: Math.max(0, Math.min(last, to)) };
+      }
       if (s.focus === 'detail') {
         if (a.delta === 'top') return { ...s, detailScroll: 0 };
         if (a.delta === 'bottom') return { ...s, detailScroll: Number.MAX_SAFE_INTEGER };
@@ -293,7 +330,7 @@ export function reduce(s: WsState, a: WsAction): WsState {
     case 'upsertTask': {
       // Optimistic insert after create, selected at once (TUI-35).
       const tasks = [...(s.tasks ?? []).filter((t) => t.id !== a.task.id), a.task];
-      return ensureVisible({ ...s, tasks, sel: { ...s.sel, tasks: a.task.id }, focus: 'tasks', lastList: 'tasks' }, 'tasks');
+      return ensureVisible({ ...s, tasks, sel: { ...s.sel, tasks: a.task.id }, focus: 'tasks', lastList: 'tasks', progress: false }, 'tasks');
     }
   }
 }

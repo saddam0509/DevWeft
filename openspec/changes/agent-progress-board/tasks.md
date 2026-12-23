@@ -6,7 +6,7 @@
 - [ ] 1.5 Tests for board model; verified in Chrome
 
 ## 2. TUI
-- [ ] 2.1 Paint brand canvas, blue accents (truecolor/256/16; NO_COLOR untouched)
-- [ ] 2.2 Chat pane colours: person, agent, tool, file edit, diff
-- [ ] 2.3 Progress view on key 4
-- [ ] 2.4 Tests; verified in a real PTY with colour capture
+- [x] 2.1 Paint brand canvas, blue accents (truecolor/256/16; NO_COLOR untouched)
+- [x] 2.2 Chat pane colours: person, agent, tool, file edit, diff
+- [x] 2.3 Progress view on key 4
+- [x] 2.4 Tests; verified in a real PTY with colour capture

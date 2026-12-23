@@ -2,7 +2,7 @@
 // rectangles and hitTest reads the same ones, so a click maps to the row
 // index under the pointer, never to a text match (TUI-10).
 import type { Panel, TabId, WsState } from './store.ts';
-import { PANELS, TABS, TAB_LABELS, panelRows } from './store.ts';
+import { PANELS, TABS, TAB_LABELS, panelRows, progressRows } from './store.ts';
 import { footerBindings, keyLabel, paletteCommands, helpLines } from './keymap.ts';
 import type { Binding } from './keymap.ts';
 
@@ -90,6 +90,11 @@ export function footerChips(s: WsState): Chip[] {
   return out;
 }
 
+// ---- progress view: a column header, then two lines per agent.
+export const PROGRESS_ROW_Y = 3;
+export const progressViewRows = (rows: number): number => Math.max(1, Math.floor((Math.max(8, rows) - 5) / 2));
+export const progressTop = (s: WsState): number => Math.max(0, s.progressSel - progressViewRows(s.rows) + 1);
+
 // ---- overlays
 export interface OverlayGeometry {
   rect: Rect;
@@ -171,6 +176,7 @@ export type Target =
   | { kind: 'tab'; tab: TabId }
   | { kind: 'detail'; line: number }
   | { kind: 'diff-file'; index: number }
+  | { kind: 'progress-row'; index: number }
   | { kind: 'chip'; binding: Binding }
   | { kind: 'overlay-item'; index: number }
   | { kind: 'overlay-field'; index: number }
@@ -195,6 +201,11 @@ export function hitTest(s: WsState, x: number, y: number): Target {
   if (y === L.footerY) {
     for (const c of footerChips(s)) if (x >= c.x && x < c.x + c.w) return { kind: 'chip', binding: c.binding };
     return { kind: 'none' };
+  }
+  if (s.progress) {
+    const i = Math.floor((y - PROGRESS_ROW_Y) / 2);
+    const index = progressTop(s) + i;
+    return y >= PROGRESS_ROW_Y && i < progressViewRows(s.rows) && index < progressRows(s).length ? { kind: 'progress-row', index } : { kind: 'none' };
   }
   for (const p of PANELS) {
     const r = L.panels[p];

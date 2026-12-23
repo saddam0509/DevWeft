@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'reac
 import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'ink';
 import type { Instance } from 'ink';
 import type { FormState, Overlay, Panel, PendingAction, WsSession, WsState, WsTask } from './store.ts';
-import { PANELS, TABS, createWsState, cursorIndex, detailKey, isLiveSession, panelRows, reduce, selectedRow, sessionForTask, subject } from './store.ts';
+import { PANELS, TABS, createWsState, cursorIndex, detailKey, isLiveSession, panelRows, reduce, progressRows, selectedRow, sessionForTask, subject } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
 import { bindingById, canRun, keyToken, paletteCommands, resolveKey, splitKeys, targetLabel, LIVE } from './keymap.ts';
@@ -13,6 +13,7 @@ import { computeLayout, hitTest, listViewRows, overlayGeometry } from './layout.
 import type { Target } from './layout.ts';
 import { paintWorkspace } from './render.ts';
 import type { WorkspaceClient } from './client.ts';
+import { parseAnsiLines } from './ansi.ts';
 import { confirmRepoForm, focusTo, formKey, newProjectForm, newSessionForm, newTaskForm, openRepoForm, slug, taskBody, textForm, validate, value, DEFAULT_MODEL } from './forms.ts';
 import type { TuiMouseEvent } from '../mouse.ts';
 import { humanEventText } from '../model.ts';
@@ -79,6 +80,29 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     else if (ref.current.sessionsNote !== r.message || ref.current.sessions === null) dispatch({ type: 'patch', patch: { sessions: [], sessionsNote: r.message } });
   }, [client]);
 
+  // Progress view: agents from the dashboard, then each row's latest line.
+  const loadProgress = useCallback(async () => {
+    const r = await client.agents();
+    if (!r.ok) { toast(`progress: ${r.message}`, 'err'); return; }
+    if (!same(r.value, ref.current.agents)) dispatch({ type: 'patch', patch: { agents: r.value } });
+    const entries = await Promise.all(progressRows(ref.current).map(async (row): Promise<[string, string]> => {
+      if (row.session === null) return [row.key, await client.activity(row.taskId as string)];
+      const screen = await client.screen(row.session.id);
+      const lines = screen.ok ? parseAnsiLines(screen.value).map((runs) => runs.map((x) => x.text).join('').trim()).filter(Boolean) : [];
+      return [row.key, lines.pop() ?? ''];
+    }));
+    const activity = Object.fromEntries(entries);
+    if (!same(activity, ref.current.activity)) dispatch({ type: 'patch', patch: { activity } });
+  }, [client]);
+  useEffect(() => {
+    if (!state.progress) return undefined;
+    void loadProgress();
+    // The tick also repaints the elapsed column.
+    const t = setInterval(() => { void loadProgress(); dispatch({ type: 'patch', patch: {} }); }, poll.detail);
+    t.unref?.();
+    return () => clearInterval(t);
+  }, [state.progress, state.scope, loadProgress]);
+
   useEffect(() => {
     void loadProjectsAndTasks();
     void loadSessions();
@@ -103,7 +127,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const projectId = typeof payload.projectId === 'string' ? payload.projectId : typeof e.projectId === 'string' ? e.projectId : null;
         buf.push({ id: typeof e.id === 'number' ? e.id : 0, projectId, taskId: typeof e.taskId === 'string' ? e.taskId : null, text: humanEventText(e), at: typeof e.createdAt === 'number' ? e.createdAt : Date.now() });
         if (flush === null) flush = setTimeout(() => { flush = null; const b = buf; buf = []; dispatch({ type: 'events', events: b }); }, 100);
-        if (pending === null) pending = setTimeout(() => { pending = null; void loadProjectsAndTasks(); }, 400);
+        if (pending === null) pending = setTimeout(() => { pending = null; void loadProjectsAndTasks().then(() => (ref.current.progress ? loadProgress() : undefined)); }, 400);
       },
     });
     return () => { stop(); if (pending) clearTimeout(pending); if (flush) clearTimeout(flush); };
@@ -212,9 +236,21 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'zoom': dispatch({ type: 'patch', patch: { zoom: !s.zoom, focus: s.zoom ? s.lastList : 'detail' } }); return;
       case 'refresh': void loadProjectsAndTasks(); void loadSessions(); toast('refreshing…'); return;
       case 'filter': dispatch({ type: 'patch', patch: { filtering: s.focus as Panel } }); return;
-      case 'focus.projects': case 'focus.sessions': case 'focus.tasks': dispatch({ type: 'focus', focus: id.slice(6) as Panel }); return;
+      case 'view.progress': dispatch({ type: 'patch', patch: { progress: !s.progress, progressSel: 0, filtering: null } }); return;
+      case 'progress.newTask': setForm(newTaskForm(s)); return;
+      case 'progress.open': {
+        const row = progressRows(s)[s.progressSel];
+        if (!row) return;
+        if (row.session !== null) { attach(row.session); return; }
+        dispatch({ type: 'patch', patch: { progress: false, focus: 'detail', lastList: 'tasks', tab: 'chat', detailScroll: 0, diffFile: 0, sel: { ...s.sel, tasks: row.taskId }, filter: { ...s.filter, tasks: '' } } });
+        return;
+      }
+      case 'focus.projects': case 'focus.sessions': case 'focus.tasks':
+        if (s.progress) dispatch({ type: 'patch', patch: { progress: false } });
+        dispatch({ type: 'focus', focus: id.slice(6) as Panel }); return;
       case 'focus.detail': dispatch({ type: 'focus', focus: 'detail' }); return;
       case 'focus.next': case 'focus.prev': {
+        if (s.progress) return;
         const order = [...PANELS, 'detail'] as const;
         const i = order.indexOf(s.focus);
         dispatch({ type: 'focus', focus: order[(i + (id === 'focus.next' ? 1 : order.length - 1)) % order.length]! });
@@ -236,6 +272,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         return;
       }
       case 'back':
+        if (s.progress) { dispatch({ type: 'patch', patch: { progress: false } }); return; }
         if (s.focus !== 'detail' && s.filter[s.focus] !== '') { dispatch({ type: 'patch', patch: { filter: { ...s.filter, [s.focus]: '' } } }); return; }
         if (s.zoom) { dispatch({ type: 'patch', patch: { zoom: false } }); return; }
         if (s.focus === 'detail') dispatch({ type: 'focus', focus: s.lastList });
@@ -471,6 +508,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       const d = e.kind === 'wheel-down' ? 3 : -3;
       if (s.overlay?.kind === 'help') setOverlay({ ...s.overlay, scroll: Math.max(0, s.overlay.scroll + d) });
       else if (s.overlay?.kind === 'palette') { const n = paletteCommands(s, s.overlay.text).length; setOverlay({ ...s.overlay, idx: Math.max(0, Math.min(n - 1, s.overlay.idx + Math.sign(d))) }); }
+      else if (s.progress) dispatch({ type: 'move', delta: Math.sign(d) });
       else if (target.kind === 'row' || target.kind === 'panel') dispatch({ type: 'select', panel: target.panel, index: cursorIndex(s, target.panel) + d, focus: false });
       else if (target.kind === 'detail' || target.kind === 'diff-file' || target.kind === 'tab') {
         if (target.kind === 'diff-file') { run(d > 0 ? 'diff.nextFile' : 'diff.prevFile'); return; }
@@ -508,6 +546,10 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         setForm(f);
         return;
       }
+      case 'progress-row':
+        dispatch({ type: 'patch', patch: { progressSel: target.index } });
+        if (dbl) run('progress.open');
+        return;
       case 'row':
         dispatch({ type: 'select', panel: target.panel, index: target.index });
         if (dbl) {
@@ -536,7 +578,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const canvas = useMemo(() => paintWorkspace(state, Date.now()), [state]);
   return h(Box, { flexDirection: 'column', width: state.cols, height: state.rows },
     ...canvas.runs().map((runs, i) => h(Text, { key: i, wrap: 'truncate' },
-      ...runs.map((r, j) => h(Text, { key: j, ...(r.fg ? { color: r.fg } : {}), ...(r.bg ? { backgroundColor: r.bg } : {}), bold: r.bold === true, inverse: r.inverse === true, underline: r.underline === true }, r.text)))));
+      ...runs.map((r, j) => h(Text, { key: j, ...(r.fg ? { color: r.fg } : {}), ...(r.bg ? { backgroundColor: r.bg } : {}), bold: r.bold === true, inverse: r.inverse === true, underline: r.underline === true, italic: r.italic === true }, r.text)))));
 }
 
 /** Chat and Logs follow the newest line: their scroll counts up from the bottom. */

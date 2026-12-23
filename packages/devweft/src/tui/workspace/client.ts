@@ -2,7 +2,7 @@
 // transcript and agent-CLI routes come from ADR-044 (task/live-agent-sessions);
 // until they are integrated a 404/501 reads as "not available on this
 // controller", never as an error that breaks the other panes.
-import type { ChatLine, WsCli, WsProject, WsSession, WsTask } from './store.ts';
+import type { ChatLine, WsAgent, WsCli, WsProject, WsSession, WsTask } from './store.ts';
 import type { DiffFile } from './diff.ts';
 import { parseUnifiedDiff } from './diff.ts';
 import { parseConversation } from '../conversation.ts';
@@ -70,6 +70,21 @@ export function toSession(v: unknown): WsSession | null {
     status: str(o.status) ?? 'unknown', exitCode: num(o.exitCode) ?? null, createdAt: num(o.createdAt) ?? 0,
   };
 }
+const lineCount = (v: unknown): number => (typeof v === 'string' && v !== '' ? v.replace(/\n$/, '').split('\n').length : 0);
+/** A transcript tool turn as a chat line: the argument a person reads, and the size of an edit. */
+export function toolLine(t: Record<string, unknown>): ChatLine {
+  const name = str(t.tool) ?? 'tool';
+  const a = obj(t.args);
+  const main = str(a.file_path) ?? str(a.filePath) ?? str(a.path) ?? str(a.command) ?? str(a.pattern) ?? str(a.query) ?? str(a.url) ?? str(a.description);
+  const arg = (main ?? (t.args === undefined ? '' : typeof t.args === 'string' ? t.args : JSON.stringify(t.args))).slice(0, 200);
+  const added = lineCount(a.new_string ?? a.newString ?? (/write|create/i.test(name) ? a.content : undefined));
+  const removed = lineCount(a.old_string ?? a.oldString);
+  const result = str(t.result);
+  return {
+    who: 'tool', tone: 'tool', text: `${name} ${arg}`.trim(), tool: name, arg,
+    ...(result ? { result } : {}), ...(t.failed === true ? { failed: true } : {}), ...(added || removed ? { added, removed } : {}),
+  };
+}
 const notNull = <T>(x: T | null): x is T => x !== null;
 
 export function createWorkspaceClient(req: Req) {
@@ -128,9 +143,7 @@ export function createWorkspaceClient(req: Req) {
           const at = Date.parse(str(t.ts) ?? '') || 0;
           const role = str(t.role) ?? 'raw';
           if (role === 'tool') {
-            const args = t.args === undefined ? '' : typeof t.args === 'string' ? t.args : JSON.stringify(t.args);
-            const result = str(t.result);
-            timed.push({ at, line: { who: 'tool', tone: 'tool', text: `▸ ${str(t.tool) ?? 'tool'} ${args.slice(0, 200)}${result ? `\n  ${result.split('\n')[0]!.slice(0, 200)}` : ''}` } });
+            timed.push({ at, line: toolLine(t) });
           } else {
             const tone: ChatLine['tone'] = role === 'assistant' ? 'agent' : role === 'user' ? 'you' : role === 'error' ? 'error' : 'ctrl';
             timed.push({ at, line: { who: role === 'assistant' ? 'agent' : role === 'raw' ? 'output' : role, tone, text: str(t.text) ?? '' } });
@@ -142,6 +155,28 @@ export function createWorkspaceClient(req: Req) {
       }
       timed.sort((a, b) => a.at - b.at);
       return { ok: true, value: { lines: timed.map((x) => x.line), ...(note ? { note } : {}) } };
+    },
+    /** Agents at work (leased/running tasks) from the dashboard view. */
+    async agents(): Promise<Result<WsAgent[]>> {
+      return call(req, 'GET', '/v1/dashboard', undefined, (v) => {
+        const rows = obj(v).agents;
+        return (Array.isArray(rows) ? rows as unknown[] : []).map(obj).filter((a) => str(a.taskId) !== undefined).map((a) => ({
+          taskId: str(a.taskId) as string, title: str(a.title) ?? '', model: str(a.model) ?? '', state: str(a.state) ?? 'running',
+          startedAt: Date.parse(str(a.startedAt) ?? '') || null, attempt: num(a.attempt) ?? 0,
+        }));
+      });
+    },
+    /** Last thing a task's worker said or did; '' when there is no transcript. */
+    async activity(taskId: string): Promise<string> {
+      const r = await call(req, 'GET', `/v1/tasks/${enc(taskId)}/transcript?maxBytes=16384`, undefined, (v) => obj(v).turns);
+      const turns = r.ok && Array.isArray(r.value) ? r.value as unknown[] : [];
+      for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const t = obj(turns[i]);
+        const text = t.role === 'tool' ? toolLine(t).text : str(t.text) ?? '';
+        const last = text.trim().split('\n').pop() ?? '';
+        if (last !== '') return last.slice(0, 300);
+      }
+      return '';
     },
     async diff(taskId: string): Promise<Result<DiffFile[]>> {
       return call(req, 'GET', `/v1/tasks/${enc(taskId)}/diff`, undefined, (v) => {

@@ -3,7 +3,7 @@
 import { displayWidth } from '../model.ts';
 import { oneLine } from '../conversation.ts';
 
-export interface Style { fg?: string | undefined; bg?: string | undefined; bold?: boolean | undefined; inverse?: boolean | undefined; underline?: boolean | undefined }
+export interface Style { fg?: string | undefined; bg?: string | undefined; bold?: boolean | undefined; inverse?: boolean | undefined; underline?: boolean | undefined; italic?: boolean | undefined }
 interface Cell extends Style { ch: string }
 export interface Run extends Style { text: string }
 
@@ -16,10 +16,13 @@ export class Canvas {
   readonly cols: number;
   readonly rows: number;
   private grid: Cell[][];
-  constructor(cols: number, rows: number) {
+  private base: Style;
+  /** `base` fills every cell that sets no fg/bg of its own (the brand canvas). */
+  constructor(cols: number, rows: number, base: Style = {}) {
+    this.base = base;
     this.cols = cols;
     this.rows = rows;
-    this.grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ ch: ' ' })));
+    this.grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ ch: ' ', ...base })));
   }
 
   /** Write text at (x,y), clipped to `maxW` cells; returns cells used. Control chars are stripped. */
@@ -48,7 +51,7 @@ export class Canvas {
   set(x: number, y: number, ch: string, style: Style): void {
     const row = this.grid[y];
     if (!row || x < 0 || x >= this.cols) return;
-    row[x] = { ch, ...style };
+    row[x] = { ch, ...style, fg: style.fg ?? this.base.fg, bg: style.bg ?? this.base.bg };
   }
 
   /** Restyle a span without changing its characters (selection bars). */
@@ -57,7 +60,7 @@ export class Canvas {
     if (!row) return;
     for (let i = Math.max(0, x); i < Math.min(this.cols, x + w); i += 1) {
       const c = row[i] as Cell;
-      row[i] = { ...c, ...style };
+      row[i] = { ...c, ...style, fg: style.fg ?? c.fg, bg: style.bg ?? c.bg };
     }
   }
 
@@ -82,8 +85,8 @@ export class Canvas {
       for (const c of row) {
         if (c.ch === '') continue;
         const last = out[out.length - 1];
-        if (last && last.fg === c.fg && last.bg === c.bg && last.bold === c.bold && last.inverse === c.inverse && last.underline === c.underline) last.text += c.ch;
-        else out.push({ text: c.ch, fg: c.fg, bg: c.bg, bold: c.bold, inverse: c.inverse, underline: c.underline });
+        if (last && last.fg === c.fg && last.bg === c.bg && last.bold === c.bold && last.inverse === c.inverse && last.underline === c.underline && last.italic === c.italic) last.text += c.ch;
+        else out.push({ text: c.ch, fg: c.fg, bg: c.bg, bold: c.bold, inverse: c.inverse, underline: c.underline, italic: c.italic });
       }
       return out;
     });

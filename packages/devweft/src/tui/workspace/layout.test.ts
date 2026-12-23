@@ -20,13 +20,13 @@ test('canvas renders exactly rows x cols with no extra line', () => {
     assert.equal(lines.length, rows, `${cols}x${rows}: expected ${rows} lines, got ${lines.length}`);
     // Each line must be at most `cols` display cells wide
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      const line = lines[i]!;
       assert.ok(line.length <= cols, `${cols}x${rows}: line ${i} width ${line.length} > ${cols}: ${JSON.stringify(line)}`);
     }
     // No completely empty line at the end (no trailing newline artifact)
     if (lines.length > 0) {
       // Last line should have content (footer or border), not be entirely blank
-      const lastLine = lines[lines.length - 1];
+      const lastLine = lines[lines.length - 1]!;
       assert.ok(lastLine.trim().length > 0 || lastLine.includes('╰') || lastLine.includes('└') || lastLine.includes('┘') || lastLine.includes('┴'), 
         `${cols}x${rows}: last line should not be blank: "${lastLine}"`);
     }

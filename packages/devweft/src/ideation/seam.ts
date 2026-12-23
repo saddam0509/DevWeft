@@ -26,6 +26,7 @@ import {
   validateSlug,
   type IdeationConfig,
   type IdeationDeps,
+  type IdeationStream,
   type IdeationTurn,
   type OpenSpecValidationResult,
 } from './index.ts';
@@ -107,6 +108,32 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
     const root = deps.projectRoot(session.projectId);
     if (root === null) throw new IdeationError(`no repository path registered for project ${session.projectId}`, 404, 'not-found');
     return root;
+  };
+
+  // Shared by sendMessage and sendMessageStream (chat-streaming): same gate and storage rules.
+  const send = async (id: string, content: string, stream?: IdeationStream): Promise<SeamOutcome> => {
+    try {
+      const session = requireSession(id);
+      const config = configFromRow(session);
+      const refusal = policyRefusal(config);
+      if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
+      // A retry after a provider error re-sends the unanswered last user turn: do not store it twice.
+      const last = deps.store.listIdeationMessages(id).at(-1);
+      if (!(last?.role === 'user' && last.content === content)) deps.store.addIdeationMessage(id, 'user', content);
+      const turns = turnsFrom(deps.store.listIdeationMessages(id));
+      const result = await reply(config, turns, deps.ideationDeps, stream);
+      if (stream?.signal?.aborted) {
+        return { status: 499, body: { error: { code: 'aborted', message: 'client stopped the reply' }, messages: deps.store.listIdeationMessages(id) } };
+      }
+      if (!result.ok) {
+        return { status: result.status, body: { error: { code: result.code, message: result.message }, messages: deps.store.listIdeationMessages(id) } };
+      }
+      deps.store.addIdeationMessage(id, 'assistant', result.content);
+      const next = deps.store.getIdeationSession(id) as IdeationSessionRow;
+      return { status: 200, body: { session: next, messages: deps.store.listIdeationMessages(id) } };
+    } catch (err) {
+      return errorOutcome(err);
+    }
   };
 
   return {
@@ -191,27 +218,9 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
       return { status: 200, body: { deleted: id } };
     },
 
-    async sendMessage(id, content): Promise<SeamOutcome> {
-      try {
-        const session = requireSession(id);
-        const config = configFromRow(session);
-        const refusal = policyRefusal(config);
-        if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
-        // A retry after a provider error re-sends the unanswered last user turn: do not store it twice.
-        const last = deps.store.listIdeationMessages(id).at(-1);
-        if (!(last?.role === 'user' && last.content === content)) deps.store.addIdeationMessage(id, 'user', content);
-        const turns = turnsFrom(deps.store.listIdeationMessages(id));
-        const result = await reply(config, turns, deps.ideationDeps);
-        if (!result.ok) {
-          return { status: result.status, body: { error: { code: result.code, message: result.message }, messages: deps.store.listIdeationMessages(id) } };
-        }
-        deps.store.addIdeationMessage(id, 'assistant', result.content);
-        const next = deps.store.getIdeationSession(id) as IdeationSessionRow;
-        return { status: 200, body: { session: next, messages: deps.store.listIdeationMessages(id) } };
-      } catch (err) {
-        return errorOutcome(err);
-      }
-    },
+    sendMessage: (id, content) => send(id, content),
+
+    sendMessageStream: (id, content, stream) => send(id, content, stream),
 
     exportBrs(id, slug, overwrite): SeamOutcome {
       try {

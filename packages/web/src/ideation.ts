@@ -93,6 +93,79 @@ export function sendIdeationMessage(id: string, content: string): Promise<Ideati
   return postIdeation<IdeationDetailView>(`/v1/ideation/sessions/${encodeURIComponent(id)}/messages`, { content });
 }
 
+export type IdeationStreamResult = IdeationResult<IdeationDetailView> | { ok: false; aborted: true; message: string };
+
+/**
+ * chat-streaming: send a message with `?stream=1` and report reply text as it
+ * arrives. Same same-origin request as sendJson (no token in the URL). A
+ * controller that answers JSON (older build, or a failure before any text)
+ * is handled like sendIdeationMessage; 404/501 retries the plain route.
+ */
+export async function streamIdeationMessage(
+  id: string,
+  content: string,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<IdeationStreamResult> {
+  const path = `/v1/ideation/sessions/${encodeURIComponent(id)}/messages`;
+  let res: Response;
+  try {
+    res = await fetch(`${path}?stream=1`, {
+      method: 'POST',
+      headers: { accept: 'text/event-stream, application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ content }),
+      ...(signal ? { signal } : {}),
+    });
+  } catch {
+    if (signal?.aborted) return { ok: false, aborted: true, message: 'Stopped.' };
+    return { ok: false, message: 'Could not reach the DevWeft controller.' };
+  }
+  if (res.status === 404 || res.status === 501) return sendIdeationMessage(id, content);
+  if (!(res.headers.get('content-type') ?? '').includes('text/event-stream') || res.body === null) {
+    let parsed: { error?: { message?: string } } | null = null;
+    try { parsed = await res.json() as { error?: { message?: string } }; } catch { parsed = null; }
+    if (!res.ok || parsed?.error) return { ok: false, message: parsed?.error?.message ?? `request failed (${res.status})` };
+    return { ok: true, value: parsed as unknown as IdeationDetailView };
+  }
+  let outcome: IdeationStreamResult = { ok: false, message: 'The reply ended before it finished.' };
+  try {
+    await readSse(res.body, (event, data) => {
+      if (event === 'delta' && typeof data.text === 'string') onDelta(data.text);
+      else if (event === 'done') outcome = { ok: true, value: data as unknown as IdeationDetailView };
+      else if (event === 'error') outcome = { ok: false, message: typeof data.message === 'string' ? data.message : 'The reply failed.' };
+    });
+  } catch {
+    if (signal?.aborted) return { ok: false, aborted: true, message: 'Stopped.' };
+  }
+  return outcome;
+}
+
+/** Parse a `text/event-stream` body into (event, JSON data) pairs; comments and bad frames are skipped. */
+export async function readSse(body: ReadableStream<Uint8Array>, onEvent: (event: string, data: Record<string, unknown>) => void): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const flush = (block: string): void => {
+    let event = 'message';
+    let data = '';
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data += line.slice(5).trim();
+    }
+    if (data === '') return;
+    try { onEvent(event, JSON.parse(data) as Record<string, unknown>); } catch { /* skip a malformed frame */ }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    const blocks = buffer.split(/\r?\n\r?\n/);
+    buffer = blocks.pop() ?? '';
+    blocks.forEach(flush);
+    if (done) break;
+  }
+  flush(buffer);
+}
+
 export function exportIdeationBrs(id: string, slug: string, overwrite = false): Promise<IdeationResult<{ path: string }>> {
   return postIdeation<{ path: string }>(`/v1/ideation/sessions/${encodeURIComponent(id)}/export`, { slug, overwrite });
 }

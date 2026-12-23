@@ -1,0 +1,30 @@
+ D E V W E F T   ›  demo  ›  Chat & spec                                  ● live  free-only · Ollama + OmniRoute  05:00
+╭─ Chats 1 ──────────────╮ ╭─ I want a tiny CLI that prints hello. Ask me one question.…─╮ ╭─ Spec ────────────────────╮
+│ I want a tiny CLI…  2m │ │                                                             │ │ change: i-want-a-tiny-cl… │
+│                        │ │                       I want a tiny CLI that prints hello.  │ │ ○ BRS  b · /brs           │
+│                        │ │                       Ask me one question.                  │ │   save requirements       │
+│                        │ │                                                             │ │ ↓                         │
+│                        │ │ ◆ DevWeft agent · qwen3:4b-instruct-2507-q4_K_M · turn 1    │ │ ○ OpenSpec  s · /spec     │
+│                        │ │   What specific context or purpose do you have for this     │ │   draft + validate the c… │
+│                        │ │   "tiny CLI" (e.g., for a personal project, a script, a     │ │ ↓                         │
+│                        │ │   learning exercise, or something else)?                    │ │ ○ Tasks  t · /tasks       │
+│                        │ │                                                             │ │   create tasks from it    │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │─────────────────────────────────────────────────────────────│ │                           │
+│                        │ │ ❯ Message I want a tiny CLI that…  /brs /spec /tasks /model │ │                           │
+╰────────────────────────╯ ╰─────────────────────────────────────────────────────────────╯ ╰───────────────────────────╯
+  Chat & spec   F1 agents   F2 command center   n new chat   ⏎ open   b BRS   s OpenSpec   t tasks   m model   r rename

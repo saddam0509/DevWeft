@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Settings                                                                                                                     ● live  free-only · Ollama + OmniRoute  04:59
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Device 5 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ reading                                   value                                                                  │ │ os.value            linux/x64                                                   │
+│ profile                                   os.value=linux/x64 · os.source=os · os.confidence=measured · cpus.va…  │ │ os.source           os                                                          │
+│ maxWorkers                                2                                                                      │ │ os.confidence       measured                                                    │
+│ recommendation                            workers=2 · reasons=configured maxWorkers cap (2) is the binding con…  │ │ cpus.value          8                                                           │
+│ sandbox                                   level=L1 · label=L1 · reasons=L1 is available on this device           │ │ cpus.source         os                                                          │
+│ running                                   0                                                                      │ │ cpus.confidence     measured                                                    │
+│                                                                                                                  │ │ totalRamMb.value    31263                                                       │
+│                                                                                                                  │ │ totalRamMb.source   os memory (totalmem)                                        │
+│                                                                                                                  │ │ totalRamMb.confide… measured                                                    │
+│                                                                                                                  │ │ freeRamMb.value     8574                                                        │
+│                                                                                                                  │ │ freeRamMb.source    os memory (freemem)                                         │
+│                                                                                                                  │ │ freeRamMb.confiden… measured                                                    │
+│                                                                                                                  │ │ load1.value         2.05                                                        │
+│                                                                                                                  │ │ load1.source        os loadavg                                                  │
+│                                                                                                                  │ │ load1.confidence    measured                                                    │
+│                                                                                                                  │ │ freeDiskMb.value    8529                                                        │
+│                                                                                                                  │ │ freeDiskMb.source   fs.statfs (data root)                                       │
+│                                                                                                                  │ │ freeDiskMb.confide… measured                                                    │
+│                                                                                                                  │ │ nearlyFull          no                                                          │
+│                                                                                                                  │ │ gpusList            —                                                           │
+│                                                                                                                  │ │ gpusReading.value   —                                                           │
+│                                                                                                                  │ │ gpusReading.source  gpu probe                                                   │
+│                                                                                                                  │ │ gpusReading.confid… unknown                                                     │
+│                                                                                                                  │ │ gpusReading.source… os (no GPU source in this build), local-models capability   │
+│                                                                                                                  │ │                     (later task)                                                │
+│                                                                                                                  │ │ tools               —                                                           │
+│                                                                                                                  │ │ sandboxLevels.value L0, L1, L2                                                  │
+│                                                                                                                  │ │ sandboxLevels.sour… sandbox backend levels()                                    │
+│                                                                                                                  │ │ sandboxLevels.conf… measured                                                    │
+│                                                                                                                  │ │ sandboxAvailabilit… L0                                                          │
+│                                                                                                                  │ │ sandboxAvailabilit… yes                                                         │
+│                                                                                                                  │ │ sandboxAvailabilit… L0 (reduced isolation)                                      │
+│                                                                                                                  │ │ sandboxAvailabilit… L1                                                          │
+│                                                                                                                  │ │ sandboxAvailabilit… yes                                                         │
+│                                                                                                                  │ │ sandboxAvailabilit… L1                                                          │
+│                                                                                                                  │ │ sandboxAvailabilit… L2                                                          │
+│                                                                                                                  │ │ sandboxAvailabilit… yes                                                         │
+│                                                                                                                  │ │ sandboxAvailabilit… L2 (sealed)                                                 │
+│                                                                                                                  │ │ cpuCount            8                                                           │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   r reload   / filter   ? help

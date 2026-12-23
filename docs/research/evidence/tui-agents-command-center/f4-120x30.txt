@@ -1,0 +1,30 @@
+ D E V W E F T   ›  demo  ›  Connections                                  ● live  free-only · Ollama + OmniRoute  05:00
+  Providers   Accounts   Agents   Models   Vault
+╭─ Providers 2 ──────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ provider          kind  state   base url                   models  │ │ id                  ollama                    │
+│ Ollama            local enabled http://127.0.0.1:11434/v1  0       │ │ kind                local                     │
+│ OmniRoute         cust… enabled http://127.0.0.1:20128/v1  1       │ │ displayName         Ollama                    │
+│                                                                    │ │ baseUrl             http://127.0.0.1:11434/v1 │
+│                                                                    │ │ enabled             yes                       │
+│                                                                    │ │ createdAt           1798066533596             │
+│                                                                    │ │ updatedAt           1798066533596             │
+│                                                                    │ │                                               │
+│                                                                    │ │ actions                                       │
+│                                                                    │ │ a      Add a provider (POST /v1/providers)    │
+│                                                                    │ │ e      Edit name, base URL, vault key and mo… │
+│                                                                    │ │ t      Test the connection (one minimal requ… │
+│                                                                    │ │ Space  Enable or disable the provider         │
+│                                                                    │ │ D      Remove the provider (confirm)          │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add   e edit   t test   Space enable/disable   D delete   r reload

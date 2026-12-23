@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Chat & spec                                                                                                                  ● live  free-only · Ollama + OmniRoute  04:58
+╭─ Chats 1 ────────────────────────────╮ ╭─ I want a tiny CLI that prints hello. Ask me one question.   qwen3:4b-instruct-2507-q4_K_M · free  ────────────╮ ╭─ Spec ───────────────────────────────────╮
+│ I want a tiny CLI that prints …  46s │ │                                                                                                                │ │ change: i-want-a-tiny-cli-that-prints-h… │
+│                                      │ │                                                     I want a tiny CLI that prints hello. Ask me one question.  │ │ ● BRS  b · /brs                          │
+│                                      │ │                                                                                                                │ │   saved docs/requirements/i-want-a-tiny… │
+│                                      │ │ ◆ DevWeft agent · qwen3:4b-instruct-2507-q4_K_M · turn 1                                                       │ │ ↓                                        │
+│                                      │ │   What specific context or purpose do you have for this "tiny CLI" (e.g., for a personal project, a script, a  │ │ ✖ OpenSpec  s · /spec                    │
+│                                      │ │   learning exercise, or something else)?                                                                       │ │   working tree is dirty (1 unrelated en… │
+│                                      │ │                                                                                                                │ │ ↓                                        │
+│                                      │ │                                                                                                                │ │ ○ Tasks  t · /tasks                      │
+│                                      │ │                                                                                                                │ │   create tasks from it                   │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │                                                                                                                │ │                                          │
+│                                      │ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│ │                                          │
+│                                      │ │ ❯ ▏Message I want a tiny CLI that prints hello. Ask me one question.…  (Enter send …  /brs /spec /tasks /model │ │                                          │
+╰──────────────────────────────────────╯ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────────╯
+  Chat & spec   ctrl+q back   ⏎ send   F1 agents   F2 command center   : commands   ? help

@@ -1,0 +1,50 @@
+ D E V W E F T   v0.1.0   demo ⎇ main                                                                      1 agents  ◐ 0 working  ◆ 0 review  ● 0 done  ○ 1 idle  ·  free route  cpu 9%  ram 71%  05:01
+╭─ demo ───────────────────────────────────────────────╮ ╭─ claude-code   claude-code  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│▎ ○ claude-code  FOCUS  idle · claude-code · 39s      │ │ dir .                                                                                                                          ○ idle · 39s │
+│▎ ↳ enter to confirm · esc to cancel                  │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                                                                          ⏎ focus · ctrl+r review │
+│                                                      │ │─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│──────────────────────────────────────────────────────│ │                                                                                                                                             │
+│ › zeta no agents                                     │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │╭─ Commands ──────────────────────────────────────────────────────────────────────── × ╮                                                       │
+│                                                      ││ : ▏                                                                                  │                                                       │
+│                                                      ││──────────────────────────────────────────────────────────────────────────────────────│                                                       │
+│                                                      ││ agents                 Agents: every agent, its chat and terminal                 F1 │                                                       │
+│                                                      ││ command center         Command Center: KPIs, tasks, needs you, activity           F2 │                                                       │
+│                                                      ││ chat & spec            Chat & spec: requirements chats → BRS → OpenSpec → …       F3 │                                                       │
+│                                                      ││ connections            Connections: providers, accounts, agents, models, v…       F4 │                                                       │
+│                                                      ││ settings               Settings, security, device, local models, plugins, …       F5 │                                                       │
+│                                                      ││ learn                  Open Learn missions                                         L │                                                       │
+│                                                      ││ raw CLI                Raw CLI: the live terminal screen (again: back to C…   ctrl+t │                                                       │
+│                                                      ││ full diff              Diff: what the agent changed (again: back to Chat)     ctrl+d │                                                       │
+│                                                      ││ cycle                  Ponytail level: off → lite → full → ultra (stored f…   ctrl+p │                                                       │
+│                                                      ││ review                 Review: approve a task waiting for review, else ask…   ctrl+r │                                                       │
+│                                                      ││ Ponytail review        Ask the agent to review its diff for over-engineeri…          │                                                       │
+│                                                      ││ Ponytail audit         Ask the agent for a whole-repo bloat audit                    │                                                       │
+│                                                      ││ Ponytail debt          Ask the agent to list shortcut and TODO debt                  │                                                       │
+│                                                      ││ info                   Info: task and session details                         ctrl+o │                                                       │
+│                                                      ││ open                   Focus the agent (type to it); on a project: expand …        ⏎ │                                                       │
+│                                                      ││ new task               Create a task (title, objective, agent, model)              n │                                                       │
+│                                                      ││ new agent              Start an interactive agent session (CLI, model, pro…        N │                                                       │
+│                                                      ││ attach                 Take over the agent terminal (detach: Ctrl-b d)             A │                                                       │
+│                                                      ││ kill                   Stop the agent session (confirm)                            x │                                                       │
+│                                                      │╰──────────────────────────────────────────────────────────────────────────────────────╯                                                       │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │                                                                                                                                             │
+│                                                      │ │─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+╰──────────────────────────────────────────────────────╯ │ ◆ Ponytail   off  lite  full  [ ultra ]   ultra — strictest: no new abstractions, deletion first     ctrl+p cycle │  review   audit   debt  │
+╭─ computer ───────────────────────────────────────────╮ │─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 9%             │ │ task                       tokens                     agent time                 tests                      cost                            │
+│ mem  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 71% 22/31G     │ │ —                          —                          39s                        —                          free                            │
+│ disk ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 86% 40G free   │ │─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 1.5KB/s  ↑ 2.8KB/s                            │ │ ❯ Message claude-code…  (Enter send · Shift+Enter new line)                                                        /brs /spec /tasks /model │
+╰──────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec   / filter   : commands   ? help

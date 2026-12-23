@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Settings                                                                                                                     ● live  free-only · Ollama + OmniRoute  04:59
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Plugins 2 ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ plugin                         agent          state             summary                                          │ │ id                  tokeneconomizer                                             │
+│ TokenEconomizer                [object Objec… available         Learns per-repository facts from earlier sessi…  │ │ name                TokenEconomizer                                             │
+│ Elephant-Goldfish Model        [object Objec… available         Fresh-eyes reviewer skills and ten reviewer ag…  │ │ licence             MIT                                                         │
+│                                                                                                                  │ │ summary             Learns per-repository facts from earlier sessions, injects  │
+│                                                                                                                  │ │                     them at session start, and proposes pruning unused tools to │
+│                                                                                                                  │ │                     cut session cost.                                           │
+│                                                                                                                  │ │ changes             Installs session hooks (SessionStart, UserPromptSubmit,     │
+│                                                                                                                  │ │                     PostToolUse, PostToolUseFailure, Stop, SessionEnd) that run │
+│                                                                                                                  │ │                     a local Python dispatcher (Python 3.10+)., Stores learned   │
+│                                                                                                                  │ │                     state in ~/.tokeneconomizer; model calls go through your    │
+│                                                                                                                  │ │                     own agent login, with no outside network use., DevWeft sets │
+│                                                                                                                  │ │                     tool pruning to propose-only (toolprune=propose): nothing   │
+│                                                                                                                  │ │                     is hidden until you run te toolprune apply yourself., For   │
+│                                                                                                                  │ │                     OpenCode, DevWeft links tokeneconomizer.ts into your        │
+│                                                                                                                  │ │                     OpenCode plugins folder; no other OpenCode configuration is │
+│                                                                                                                  │ │                     changed.                                                    │
+│                                                                                                                  │ │ agents[0].agent     claude-code                                                 │
+│                                                                                                                  │ │ agents[0].installed yes                                                         │
+│                                                                                                                  │ │ agents[0].installa… yes                                                         │
+│                                                                                                                  │ │ agents[0].reason    —                                                           │
+│                                                                                                                  │ │ agents[1].agent     codex                                                       │
+│                                                                                                                  │ │ agents[1].installed no                                                          │
+│                                                                                                                  │ │ agents[1].installa… no                                                          │
+│                                                                                                                  │ │ agents[1].reason    Codex marketplace install is not offered yet                │
+│                                                                                                                  │ │ agents[2].agent     opencode                                                    │
+│                                                                                                                  │ │ agents[2].installed yes                                                         │
+│                                                                                                                  │ │ agents[2].installa… yes                                                         │
+│                                                                                                                  │ │ agents[2].reason    —                                                           │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │ actions                                                                         │
+│                                                                                                                  │ │ i      Install the selected agent plugin (consent, confirm)                     │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   i install   r reload   / filter   ? help

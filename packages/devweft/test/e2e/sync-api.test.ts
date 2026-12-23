@@ -1,7 +1,7 @@
 // SYNC-* and API-level cases from docs/acceptance/TEST-CASES-2026-12.md. "Web" writes go through
 // the packages/web client functions against a real isolated controller; "TUI" reads come from the
 // real `devweft tui` in tmux, asserting only text that any TUI design must show. Cases for features
-// not yet merged are skipped with the owning OpenSpec change; set DEVWEFT_E2E_UNMERGED=1 to run them.
+// for unmerged features are skipped with the owning OpenSpec change.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -15,9 +15,8 @@ import { startFakeProvider, type FakeProvider } from './harness/fake-provider.ts
 const web = await import('../../../web/src/api.ts');
 const chat = await import('../../../web/src/ideation.ts');
 
-const unmerged = (change: string): false | string => process.env.DEVWEFT_E2E_UNMERGED === '1' ? false : `not merged yet: openspec change ${change}`;
-const NEW_TUI = unmerged('tui-agents-command-center');
-const QUALITY = unmerged('default-quality-stack');
+const NEW_TUI = false; // tui-agents-command-center
+const QUALITY = false; // default-quality-stack merged
 const noTmux = spawnSync('tmux', ['-V']).status !== 0 && 'tmux not installed';
 const SYNC_MS = 10_000;
 
@@ -71,6 +70,11 @@ test('SYNC-02 web creates a new project: folder is a git repo and the open TUI s
   value(await web.registerProject({ id: 'sync-new', repositoryPath: path, targetBranch: 'main', create: true }));
   assert.ok(existsSync(join(path, '.git')));
   await t.waitFor('sync-new', SYNC_MS);
+  // Task rows live on F2 Command Center, per project: switch to the new one (p) so SYNC-03..05 watch it.
+  t.sendKeys('F2');
+  await t.waitFor('IN REVIEW');
+  t.sendKeys('p');
+  await t.waitFor('›  sync-new  ›  Command Center', SYNC_MS);
 });
 
 test('SYNC-03 web creates a task: event within 2 s, TUI shows the title', { skip: noTmux }, async () => {
@@ -175,7 +179,16 @@ test('SYNC-08 projects and tasks survive a controller restart', async () => {
 
 test('SYNC-09 TUI Ponytail level (ctrl+p) is stored and served to the web', { skip: NEW_TUI || QUALITY || noTmux }, async () => {
   const t = await screen();
-  await t.waitFor('Ponytail');
+  t.sendKeys('F2');
+  await t.waitFor('IN REVIEW');
+  // SYNC-02 switched to sync-new; after the SYNC-08 restart the TUI may be back on the first project.
+  if (!t.capture().includes('›  sync-existing  ›')) {
+    t.sendKeys('p');
+    await t.waitFor('›  sync-existing  ›  Command Center', SYNC_MS);
+  }
+  t.sendKeys('F1');
+  await t.waitFor('computer'); // F1 (F2's Quality stack also says Ponytail)
+  await t.waitFor('◆ Ponytail');
   assert.equal((await c.api.ok('GET', '/v1/projects/sync-existing/quality')).ponytail.level, 'full');
   t.sendKeys('C-p');
   await waitFor(async () => (await c.api.ok('GET', '/v1/projects/sync-existing/quality')).ponytail.level === 'ultra', 'level ultra', SYNC_MS);
@@ -201,8 +214,10 @@ test('TUI-SCR-01/05 F1 Agents is default, F2 is Command Center', { skip: NEW_TUI
   const t = await screen();
   await t.waitFor('D E V W E F T');
   await t.waitFor('Ponytail');
+  t.sendKeys('F1');
+  await t.waitFor('computer');
   t.sendKeys('F2');
-  await t.waitFor('Command Center');
+  await t.waitFor('IN REVIEW');
   const s = t.capture();
   for (const label of ['RUNNING', 'IN REVIEW', 'READY', 'NEEDS INPUT', 'DONE TODAY', 'FIRST-PASS', 'FREE QUOTA', 'Needs you', 'Activity', 'Providers', 'Specs', 'Quality stack']) assert.ok(s.includes(label), label);
   assert.equal(t.cell(0, 0).bg, '#090e1c');

@@ -1,0 +1,30 @@
+ D E V W E F T   ›  demo  ›  Settings                                     ● live  free-only · Ollama + OmniRoute  05:00
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Settings 9 ───────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ setting                 value                                      │ │ key                 allowedRunners            │
+│ allowedRunners          —                                          │ │ value               —                         │
+│ testCommand             —                                          │ │ edit                e changes it (PUT         │
+│ stallMinutes            15                                         │ │                     /v1/config/<key>)         │
+│ maxWorkers              2                                          │ │                                               │
+│ check · execution-vers… ok                                         │ │ actions                                       │
+│ path · config           /tmp/tmp.seCRXExy26/config                 │ │ e      Change the setting (PUT /v1/config/<k… │
+│ path · data             /tmp/tmp.seCRXExy26/data                   │ │                                               │
+│ path · logs             /tmp/tmp.seCRXExy26/logs                   │ │                                               │
+│ path · cache            /tmp/tmp.seCRXExy26/cache                  │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   e edit   r reload   / filter   ? help

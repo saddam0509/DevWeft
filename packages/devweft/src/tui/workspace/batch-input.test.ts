@@ -24,12 +24,13 @@ test('a single key and a key with flags pass through unchanged', () => {
 
 test('text typed into a form stays one edit unless it holds Tab or Enter', () => {
   assert.deepEqual(splitKeys('hello world', {}, true), [['hello world', {}]]);
-  assert.deepEqual(tokens('ab\tc', {}, true), ['a', 'b', 'tab', 'c']);
+  assert.deepEqual(tokens('ab\tc', {}, true), ['ab', 'tab', 'c']);
+  // typed text followed by ^S in one chunk still submits
+  assert.deepEqual(tokens('qwen3\x13', {}, true), ['qwen3', 'ctrl-s']);
 });
 
-test('L opens Learn from any panel', () => {
-  const b = bindingById('workspace.learn');
-  assert.ok(b);
+test('L opens Learn (a global binding)', () => {
+  const b = bindingById('learn');
   assert.deepEqual(b.keys, ['L']);
-  assert.equal(b.anywhere, true);
+  assert.equal(b.scope, 'global');
 });

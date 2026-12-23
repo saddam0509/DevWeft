@@ -1,0 +1,24 @@
+ D E V W E F T   ›  demo  ›  Connections                          ● live  05:00
+  Providers   Accounts   Agents   Models   Vault
+╭─ Providers 2 ────────────────────────────────────────────────────────────────╮
+│ provider            kind   state    base url                       models    │
+│ Ollama              local  enabled  http://127.0.0.1:11434/v1      0         │
+│ OmniRoute           custom enabled  http://127.0.0.1:20128/v1      1         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add   e edit   t test

@@ -3,6 +3,7 @@
 // detection, and runs the attach loop — Ink unmounts, `tmux attach` owns the
 // terminal (mouse tracking off), then the workspace comes back with its state.
 import { spawnSync, execFileSync } from 'node:child_process';
+import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,7 +12,7 @@ import type { DataRoots } from '../platform/index.ts';
 import type { TuiMouseEvent } from '../tui/pure.ts';
 import { colorDepthFromEnv, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
 import type { TuiApiClient } from './tui.ts';
-import { readTaskLogLines } from './tui.ts';
+import { splitFnKeys } from '../tui/workspace/keymap.ts';
 
 export function expandHome(p: string, home = homedir()): string {
   return p === '~' ? home : p.startsWith('~/') ? join(home, p.slice(2)) : p;
@@ -65,18 +66,86 @@ export interface WorkspaceRunOptions {
   signal: AbortSignal;
 }
 
+/** Take F1–F5 out of stdin data before Ink sees it. */
+export function installFnKeyFilter(stdin: NodeJS.ReadStream, onKey: (key: string) => void): () => void {
+  const original = stdin.emit.bind(stdin);
+  const patched = ((event: string | symbol, ...args: unknown[]): boolean => {
+    if (event !== 'data') return original(event, ...args);
+    const raw = args[0];
+    const chunk = typeof raw === 'string' ? raw : Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw ?? '');
+    const { keys, rest } = splitFnKeys(chunk);
+    for (const k of keys) onKey(k);
+    if (keys.length === 0) return original(event, ...args);
+    return rest === '' ? false : original(event, Buffer.from(rest, 'utf8'));
+  }) as typeof stdin.emit;
+  stdin.emit = patched;
+  return () => { if (stdin.emit === patched) stdin.emit = original as typeof stdin.emit; };
+}
+
+/** Streamed ideation reply over the loopback API (`?stream=1`, SSE delta/done/error); null when the client is not loopback. */
+export function streamChatFor(client: unknown): ((id: string, content: string, onDelta: (t: string) => void) => Promise<{ ok: true } | { ok: false; message: string }>) | undefined {
+  const lb = client as { host?: unknown; port?: unknown; token?: unknown };
+  if (typeof lb.host !== 'string' || typeof lb.port !== 'number' || typeof lb.token !== 'string') return undefined;
+  const { host, port, token } = lb as { host: string; port: number; token: string };
+  return (id, content, onDelta) => new Promise((resolveP) => {
+    const payload = JSON.stringify({ content });
+    const req = http.request({
+      host, port, method: 'POST', path: `/v1/ideation/sessions/${encodeURIComponent(id)}/messages?stream=1`,
+      headers: { host: `${host}:${port}`, authorization: `Bearer ${token}`, accept: 'text/event-stream', 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
+    }, (res) => {
+      let buf = '';
+      let result: { ok: true } | { ok: false; message: string } | null = null;
+      const sse = /text\/event-stream/.test(String(res.headers['content-type'] ?? ''));
+      res.on('data', (c: Buffer) => {
+        buf += c.toString('utf8');
+        if (!sse) return;
+        let i: number;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const frame = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const name = /^event: (.*)$/m.exec(frame)?.[1];
+          const data = /^data: (.*)$/m.exec(frame)?.[1];
+          if (!name || data === undefined) continue;
+          let v: Record<string, unknown> = {};
+          try { v = JSON.parse(data) as Record<string, unknown>; } catch { /* keep {} */ }
+          if (name === 'delta' && typeof v.text === 'string') onDelta(v.text);
+          else if (name === 'done') result = { ok: true };
+          else if (name === 'error') result = { ok: false, message: typeof v.message === 'string' ? v.message : 'reply failed' };
+        }
+      });
+      res.on('end', () => {
+        if (result !== null) { resolveP(result); return; }
+        if (!sse) {
+          let message = `HTTP ${res.statusCode ?? 0}`;
+          try { const e = (JSON.parse(buf) as { error?: { message?: string } }).error; if (e?.message) message = e.message; } catch { /* keep status */ }
+          resolveP((res.statusCode ?? 500) < 300 ? { ok: true } : { ok: false, message });
+          return;
+        }
+        resolveP({ ok: false, message: 'the reply stream ended early' });
+      });
+      res.on('error', (e) => resolveP({ ok: false, message: e.message }));
+    });
+    req.on('error', (e) => resolveP({ ok: false, message: e.message }));
+    req.end(payload);
+  });
+}
+
 export async function runWorkspace(opts: WorkspaceRunOptions): Promise<void> {
   const ink = await import('../tui/index.ts');
   const req = (m: string, p: string, b?: unknown) => opts.client.request<unknown>(m, p, b);
   const wsClient = ink.createWorkspaceClient(req);
   const listeners = new Set<(e: TuiMouseEvent) => void>();
+  const fnListeners = new Set<(key: string) => void>();
   let mouse = { active: false, disable: () => {} };
   let removeFilter = (): void => {};
+  let removeFn = (): void => {};
   const mouseOn = (): void => {
     mouse = enableMouseMode({ stdout: process.stdout, enabled: !opts.noMouse });
     removeFilter = mouse.active ? installMouseInputFilter(process.stdin, (e) => { for (const l of listeners) l(e); }) : () => {};
+    // Installed after the mouse filter so it sees the stream first: Ink reports F1–F5 with no key flag.
+    removeFn = installFnKeyFilter(process.stdin, (k) => { for (const l of fnListeners) l(k); });
   };
-  const mouseOff = (): void => { removeFilter(); mouse.disable(); };
+  const mouseOff = (): void => { removeFn(); removeFilter(); mouse.disable(); };
   const offOnExit = (): void => mouse.disable();
   process.once('exit', offOnExit);
   const depth = opts.noColor ? 'none' : colorDepthFromEnv(process.env);
@@ -98,7 +167,8 @@ export async function runWorkspace(opts: WorkspaceRunOptions): Promise<void> {
         completePath: (p) => completeDirs(p),
         detectRepo,
         resolvePath: (p) => resolveUserPath(p),
-        taskLog: async (id) => readTaskLogLines(opts.roots, id),
+        fnKeys: { subscribe: (cb) => { fnListeners.add(cb); return () => { fnListeners.delete(cb); }; } },
+        streamChat: streamChatFor(opts.client),
         mouse: mouse.active ? { subscribe: (cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; } } : undefined,
         events: {
           follow: (h) => {

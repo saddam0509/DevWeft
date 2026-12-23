@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Settings                                                                                                                     ● live  free-only · Ollama + OmniRoute  04:59
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ About 27 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ item                                     value                                                                   │ │ api                 1.0.0                                                       │
+│ api                                      1.0.0                                                                   │ │                                                                                 │
+│ devweft                                  0.1.0                                                                   │ │                                                                                 │
+│ licence · @alcalzone/ansi-tokenize       MIT                                                                     │ │                                                                                 │
+│ licence · @braintree/sanitize-url        MIT                                                                     │ │                                                                                 │
+│ licence · @chevrotain/cst-dts-gen        Apache-2.0                                                              │ │                                                                                 │
+│ licence · @chevrotain/gast               Apache-2.0                                                              │ │                                                                                 │
+│ licence · @chevrotain/regexp-to-ast      Apache-2.0                                                              │ │                                                                                 │
+│ licence · @chevrotain/utils              Apache-2.0                                                              │ │                                                                                 │
+│ licence · @iconify/utils                 MIT                                                                     │ │                                                                                 │
+│ licence · @mermaid-js/parser             MIT                                                                     │ │                                                                                 │
+│ licence · @upsetjs/venn.js               MIT                                                                     │ │                                                                                 │
+│ licence · @xterm/addon-fit               MIT                                                                     │ │                                                                                 │
+│ licence · @xterm/xterm                   MIT                                                                     │ │                                                                                 │
+│ licence · ansi-escapes                   MIT                                                                     │ │                                                                                 │
+│ licence · ansi-regex                     MIT                                                                     │ │                                                                                 │
+│ licence · ansi-styles                    MIT                                                                     │ │                                                                                 │
+│ licence · ansi-styles                    MIT                                                                     │ │                                                                                 │
+│ licence · ansi-styles                    MIT                                                                     │ │                                                                                 │
+│ licence · auto-bind                      MIT                                                                     │ │                                                                                 │
+│ licence · chalk                          MIT                                                                     │ │                                                                                 │
+│ licence · chevrotain                     Apache-2.0                                                              │ │                                                                                 │
+│ licence · cli-boxes                      MIT                                                                     │ │                                                                                 │
+│ licence · cli-cursor                     MIT                                                                     │ │                                                                                 │
+│ licence · cli-truncate                   MIT                                                                     │ │                                                                                 │
+│ licence · code-excerpt                   MIT                                                                     │ │                                                                                 │
+│ licence · convert-to-spaces              MIT                                                                     │ │                                                                                 │
+│ licence · cose-base                      MIT                                                                     │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   r reload   / filter   ? help

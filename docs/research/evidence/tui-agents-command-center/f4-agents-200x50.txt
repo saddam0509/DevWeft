@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Connections                                                                                                                  ● live  free-only · Ollama + OmniRoute  04:58
+  Providers   Accounts   Agents   Models   Vault
+╭─ Agents 4 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ agent                        kind              state         command                                             │ │ id                  claude-code                                                 │
+│ claude-code                  discovered        enabled       /home/sadi/.local/bin/claude                        │ │ kind                discovered                                                  │
+│ codex                        discovered        enabled       /home/sadi/.local/bin/codex                         │ │ displayName         —                                                           │
+│ grok                         discovered        enabled       /home/sadi/.local/bin/grok                          │ │ command             /home/sadi/.local/bin/claude                                │
+│ opencode                     discovered        enabled       /home/sadi/.opencode/bin/opencode                   │ │ sandboxLevel        L1                                                          │
+│                                                                                                                  │ │ enabled             yes                                                         │
+│                                                                                                                  │ │ createdAt           1798061330185                                               │
+│                                                                                                                  │ │ updatedAt           1798061330185                                               │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │ actions                                                                         │
+│                                                                                                                  │ │ a      Register a custom agent CLI                                              │
+│                                                                                                                  │ │ e      Edit a custom agent CLI                                                  │
+│                                                                                                                  │ │ Space  Enable or disable the agent CLI                                          │
+│                                                                                                                  │ │ D      Remove a custom agent CLI (confirm)                                      │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add   e edit   Space enable/disable   D delete   r reload   / filter   ? help

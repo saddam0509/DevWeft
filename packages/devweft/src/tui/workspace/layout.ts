@@ -1,99 +1,217 @@
-// Workspace geometry (tui-lazygit-redesign): the renderer paints from these
-// rectangles and hitTest reads the same ones, so a click maps to the row
-// index under the pointer, never to a text match (TUI-10).
-import type { Panel, TabId, WsState } from './store.ts';
-import { PANELS, TABS, TAB_LABELS, panelRows, progressRows } from './store.ts';
-import { footerBindings, keyLabel, paletteCommands, helpLines } from './keymap.ts';
+// Workspace geometry (tui-agents-command-center): the renderer paints from
+// these rectangles and hitTest reads the same ones, so a click maps to the
+// row, tab or button under the pointer, never to a text match.
+import type { AgentTab, Level, ListItem, TableTab, WsState } from './store.ts';
+import { AGENT_TABS, CONN_TABS, LEVELS, SET_TABS, TAB_TITLES, agentCursor, agentItems, centerTasks, currentProject, levelFor, needsYou, paneAgent, tableCursor, tableRows, visibleChats } from './store.ts';
+import { footerBindings, helpLines, keyLabel, paletteCommands, SCREEN_BADGE, footerKey } from './keymap.ts';
 import type { Binding } from './keymap.ts';
+import { displayWidth } from '../model.ts';
 
 export interface Rect { x: number; y: number; w: number; h: number }
-export interface WsLayout {
-  header: Rect;
-  footerY: number;
-  panels: Record<Panel, Rect | null>;
-  detail: Rect | null;
-  tabs: Array<{ tab: TabId; x: number; w: number }>;
-  single: boolean;
+export const inRect = (r: Rect | null, x: number, y: number): boolean => r !== null && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+
+const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
+export const NARROW = 100;
+export const body = (s: WsState): Rect => ({ x: 0, y: 1, w: Math.max(20, s.cols), h: Math.max(6, s.rows) - 2 });
+
+// ---- F1 Agents
+export interface PaneGeo {
+  rect: Rect; infoY: number; tabsY: number; contentY: number; contentH: number;
+  ptY: number | null; statsY: number | null; inputY: number; inputH: number;
+  tabs: Array<{ tab: AgentTab; x: number; w: number }>;
+  levels: Array<{ level: Level; x: number; w: number }>;
+  buttons: Array<{ id: 'pt.review' | 'pt.audit' | 'pt.debt'; x: number; w: number }>;
+  noteX: number; noteW: number; cycleX: number | null;
 }
+export interface AgentsGeo { list: Rect | null; comp: Rect | null; pane: PaneGeo | null; narrow: boolean }
 
-export const SINGLE_BELOW = 90;
+export const TAB_TEXT: Record<AgentTab, [string, string]> = { chat: ['Chat', ''], raw: ['Raw CLI', 'ctrl+t'], diff: ['Diff', 'ctrl+d'], info: ['Info', ''] };
+export const inputLines = (s: WsState): number => clamp(s.input.split('\n').length, 1, 3);
 
-function leftWidth(cols: number): number {
-  if (cols >= 160) return 44;
-  if (cols >= 120) return 38;
-  return 34;
-}
-
-export function computeLayout(s: WsState): WsLayout {
-  const cols = Math.max(20, s.cols);
-  const rows = Math.max(8, s.rows);
-  const bodyY = 1;
-  const bodyH = rows - 2;
-  const single = cols < SINGLE_BELOW;
-  const showDetail = s.zoom || !single || s.focus === 'detail';
-  const showLeft = !s.zoom && (!single || s.focus !== 'detail');
-  const lw = !showLeft ? 0 : showDetail ? leftWidth(cols) : cols;
-  const panels: Record<Panel, Rect | null> = { projects: null, sessions: null, tasks: null };
-  if (showLeft) {
-    const nP = panelRows(s, 'projects').length;
-    const nS = Math.max(1, panelRows(s, 'sessions').length);
-    const cap = Math.max(3, Math.floor(bodyH * 0.3));
-    let hp = Math.max(3, Math.min(nP + 2, cap));
-    let hs = Math.max(3, Math.min(nS + 2, cap));
-    // Tasks keep at least 5 rows; shrink the others first.
-    while (bodyH - hp - hs < 5 && (hp > 3 || hs > 3)) { if (hp >= hs && hp > 3) hp -= 1; else hs -= 1; }
-    const ht = Math.max(3, bodyH - hp - hs);
-    panels.projects = { x: 0, y: bodyY, w: lw, h: hp };
-    panels.sessions = { x: 0, y: bodyY + hp, w: lw, h: hs };
-    panels.tasks = { x: 0, y: bodyY + hp + hs, w: lw, h: ht };
+export function paneGeo(s: WsState, rect: Rect): PaneGeo {
+  const inputH = inputLines(s);
+  const inputY = rect.y + rect.h - 1 - inputH;
+  const showStats = rect.h >= 20;
+  const showPt = rect.h >= 13;
+  const statsY = showStats ? inputY - 1 - 2 : null;
+  const ptY = showPt ? (statsY ?? inputY) - 2 : null;
+  const contentY = rect.y + 4;
+  const contentEnd = (ptY ?? inputY) - 1; // separator row above the bar
+  const tabs: PaneGeo['tabs'] = [];
+  let x = rect.x + 2;
+  for (const tab of AGENT_TABS) {
+    const [name, key] = TAB_TEXT[tab];
+    const w = displayWidth(name) + (key ? key.length + 1 : 0);
+    if (x + w > rect.x + rect.w - 2) break;
+    tabs.push({ tab, x, w });
+    x += w + 3;
   }
-  const detail = showDetail ? { x: lw, y: bodyY, w: cols - lw, h: bodyH } : null;
-  const tabs: WsLayout['tabs'] = [];
-  if (detail) {
-    let x = detail.x + 2;
-    for (const tab of TABS) {
-      const w = TAB_LABELS[tab].length + 2;
-      if (x + w > detail.x + detail.w - 2) break;
-      tabs.push({ tab, x, w });
-      x += w + 1;
+  // Ponytail bar: ◆ Ponytail, the levels, the meaning, ctrl+p cycle │ review audit debt (right-aligned).
+  const levels: PaneGeo['levels'] = [];
+  const buttons: PaneGeo['buttons'] = [];
+  let noteX = 0;
+  let noteW = 0;
+  let cycleX: number | null = null;
+  if (ptY !== null) {
+    const cur = levelFor(s, paneAgent(s)?.projectId ?? currentProject(s)).level;
+    let lx = rect.x + 2 + displayWidth('◆ Ponytail') + 3;
+    for (const lv of LEVELS) {
+      const w = lv === cur ? lv.length + 4 : lv.length;
+      levels.push({ level: lv, x: lx, w });
+      lx += w + 2;
     }
+    let rx = rect.x + rect.w - 2;
+    for (const id of ['pt.debt', 'pt.audit', 'pt.review'] as const) {
+      const w = id.slice(3).length + 2;
+      rx -= w;
+      buttons.unshift({ id, x: rx, w });
+      rx -= 1;
+    }
+    const cycleW = 'ctrl+p cycle'.length;
+    if (rx - 3 - cycleW > lx + 8) { cycleX = rx - 2 - cycleW; rx = cycleX; }
+    noteX = lx + 1;
+    noteW = Math.max(0, rx - 2 - noteX);
+    if (buttons[0]!.x <= lx) buttons.length = 0;
   }
-  return { header: { x: 0, y: 0, w: cols, h: 1 }, footerY: rows - 1, panels, detail, tabs, single };
+  return { rect, infoY: rect.y + 1, tabsY: rect.y + 2, contentY, contentH: Math.max(1, contentEnd - contentY), ptY, statsY, inputY, inputH, tabs, levels, buttons, noteX, noteW, cycleX };
 }
 
-/** Visible list rows in a panel (its height minus the border). */
-export function listViewRows(s: WsState, panel: Panel): number {
-  const r = computeLayout(s).panels[panel];
-  return r === null ? 10 : Math.max(1, r.h - 2);
+export function agentsGeo(s: WsState): AgentsGeo {
+  const b = body(s);
+  const narrow = s.cols < NARROW;
+  const showList = !narrow || s.agentFocus === 'list';
+  const showPane = !narrow || s.agentFocus === 'pane';
+  const lw = narrow ? b.w : clamp(Math.round(b.w * 0.28), 30, 60);
+  const compH = showList && b.h >= 16 ? 6 : 0;
+  const list = showList ? { x: 0, y: b.y, w: lw, h: b.h - compH } : null;
+  const comp = compH > 0 ? { x: 0, y: b.y + b.h - compH, w: lw, h: compH } : null;
+  const px = showList ? lw + 1 : 0;
+  const pane = showPane ? paneGeo(s, { x: px, y: b.y, w: b.w - px, h: b.h }) : null;
+  return { list, comp, pane, narrow };
 }
 
-/** Diff tab split: changed-file list on the left of the detail content. */
-export function diffSplit(detail: Rect): { listW: number; bodyX: number; bodyW: number } {
-  const inner = detail.w - 2;
-  const listW = inner >= 70 ? Math.min(40, Math.floor(inner * 0.32)) : 0;
-  return { listW, bodyX: detail.x + 1 + (listW > 0 ? listW + 1 : 0), bodyW: inner - (listW > 0 ? listW + 1 : 0) };
+/** Lines one list item takes: an agent is head + ❯ + ↳ + a blank; a project header or rule is one. */
+export function itemHeight(it: ListItem): number {
+  if (it.kind !== 'agent') return 1;
+  return 1 + (it.row.prompt ? 1 : 0) + 1 + 1;
 }
-
-export const diffListTop = (fileIdx: number, viewH: number): number => Math.max(0, fileIdx - viewH + 1);
-
-export interface Chip { x: number; w: number; binding: Binding; text: string }
-/** Footer chips that fit whole, left to right. */
-export function footerChips(s: WsState): Chip[] {
-  const out: Chip[] = [];
-  let x = 1;
-  for (const b of footerBindings(s)) {
-    const text = `${keyLabel(b.keys[0] as string)} ${b.label}`;
-    if (x + text.length > s.cols - 1) break;
-    out.push({ x, w: text.length, binding: b, text });
-    x += text.length + 2;
+/** Visible items with their y, scrolled so the cursor's item is whole. */
+export function listRows(s: WsState, r: Rect): Array<{ index: number; y: number; h: number }> {
+  const items = agentItems(s);
+  // No agent in the current project: two message lines come first.
+  const skip = items.length > 0 && items[0]!.kind !== 'agent' ? 2 : 0;
+  const viewH = r.h - 2 - skip;
+  const cur = agentCursor(s);
+  let top = 0;
+  const heightTo = (from: number, to: number): number => { let h = 0; for (let i = from; i <= to; i += 1) h += itemHeight(items[i]!); return h; };
+  while (top < cur && heightTo(top, cur) - 1 > viewH) top += 1;
+  const out: Array<{ index: number; y: number; h: number }> = [];
+  let y = r.y + 1 + skip;
+  for (let i = top; i < items.length && y < r.y + 1 + skip + viewH; i += 1) {
+    const h = itemHeight(items[i]!);
+    out.push({ index: i, y, h });
+    y += h;
   }
   return out;
 }
 
-// ---- progress view: a column header, then two lines per agent.
-export const PROGRESS_ROW_Y = 3;
-export const progressViewRows = (rows: number): number => Math.max(1, Math.floor((Math.max(8, rows) - 5) / 2));
-export const progressTop = (s: WsState): number => Math.max(0, s.progressSel - progressViewRows(s.rows) + 1);
+// ---- F2 Command Center
+export interface CenterGeo { tiles: Rect[]; tasks: Rect; providers: Rect | null; specs: Rect | null; needs: Rect | null; activity: Rect | null; quality: Rect | null; tableTop: number }
+export const KPI_IDS = ['running', 'review', 'ready', 'input', 'done', 'firstpass', 'quota'] as const;
+export function centerGeo(s: WsState): CenterGeo {
+  const b = body(s);
+  const perRow = b.w >= 120 ? 7 : 4;
+  const tileH = s.rows >= 30 ? 5 : 3;
+  const rowsN = Math.ceil(KPI_IDS.length / perRow);
+  const tw = Math.floor((b.w - (perRow - 1)) / perRow);
+  const tiles: Rect[] = KPI_IDS.map((_, i) => ({ x: (i % perRow) * (tw + 1), y: b.y + Math.floor(i / perRow) * tileH, w: tw, h: tileH }));
+  const y0 = b.y + rowsN * tileH;
+  const h = b.y + b.h - y0;
+  const narrow = b.w < NARROW;
+  const lw = narrow ? b.w : Math.round((b.w - 1) * 1.35 / 2.35);
+  const bottomH = !narrow && h >= 16 ? 5 : 0;
+  const needsN = Math.max(1, needsYou(s).length);
+  const needsH = narrow ? (h >= 12 ? Math.min(needsN + 2, 6) : 0) : Math.min(needsN + 2, Math.max(3, Math.floor(h / 3)));
+  const tasks = { x: 0, y: y0, w: lw, h: h - bottomH - (narrow ? needsH : 0) };
+  const half = Math.floor((lw - 1) / 2);
+  const providers = bottomH > 0 ? { x: 0, y: y0 + h - bottomH, w: half, h: bottomH } : null;
+  const specs = bottomH > 0 ? { x: half + 1, y: y0 + h - bottomH, w: lw - half - 1, h: bottomH } : null;
+  if (narrow) return { tiles, tasks, providers, specs, needs: needsH > 0 ? { x: 0, y: y0 + tasks.h, w: b.w, h: needsH } : null, activity: null, quality: null, tableTop: 0 };
+  const rx = lw + 1;
+  const rw = b.w - rx;
+  const qualityH = h >= 14 ? 4 : 0;
+  const needs = { x: rx, y: y0, w: rw, h: needsH };
+  const activity = { x: rx, y: y0 + needsH, w: rw, h: h - needsH - qualityH };
+  const quality = qualityH > 0 ? { x: rx, y: y0 + h - qualityH, w: rw, h: qualityH } : null;
+  return { tiles, tasks, providers, specs, needs, activity, quality, tableTop: 0 };
+}
+/** First visible task row (the header takes one line). */
+export function centerTop(s: WsState, r: Rect): number {
+  const view = Math.max(1, r.h - 3);
+  return Math.max(0, Math.min(s.centerSel, centerTasks(s).length - 1) - view + 1);
+}
+
+// ---- F3 Chat & spec
+export interface ChatGeo { list: Rect | null; conv: Rect | null; rail: Rect | null; inputY: number }
+export function chatGeo(s: WsState): ChatGeo {
+  const b = body(s);
+  const narrow = b.w < NARROW;
+  const showList = !narrow || s.chatFocus === 'list';
+  const showConv = !narrow || s.chatFocus === 'input';
+  const lw = narrow ? b.w : clamp(Math.round(b.w * 0.22), 24, 40);
+  const rw = narrow ? 0 : clamp(Math.round(b.w * 0.24), 28, 44);
+  const list = showList ? { x: 0, y: b.y, w: lw, h: b.h } : null;
+  const cx = showList ? lw + 1 : 0;
+  const conv = showConv ? { x: cx, y: b.y, w: b.w - cx - (rw > 0 ? rw + 1 : 0), h: b.h } : null;
+  const rail = rw > 0 ? { x: b.w - rw, y: b.y, w: rw, h: b.h } : null;
+  return { list, conv, rail, inputY: b.y + b.h - 2 };
+}
+
+// ---- F4/F5 tables
+export interface TableGeo { tabs: Array<{ tab: TableTab; x: number; w: number }>; list: Rect; detail: Rect | null }
+export function tableGeo(s: WsState): TableGeo {
+  const b = body(s);
+  const all = s.screen === 'conn' ? CONN_TABS : SET_TABS;
+  const active = s.screen === 'conn' ? s.connTab : s.setTab;
+  const lay = (start: number): TableGeo['tabs'] => {
+    const out: TableGeo['tabs'] = [];
+    let x = 1;
+    for (const tab of all.slice(start)) {
+      const w = TAB_TITLES[tab].length + 2;
+      if (x + w > b.w - 1) break;
+      out.push({ tab, x, w });
+      x += w + 1;
+    }
+    return out;
+  };
+  // Slide the tab bar so the active tab is always on screen.
+  let tabs = lay(0);
+  for (let start = 1; start < all.length && !tabs.some((t) => t.tab === active); start += 1) tabs = lay(start);
+  const y = b.y + 1;
+  const h = b.h - 1;
+  const narrow = b.w < NARROW;
+  const lw = narrow ? b.w : Math.round(b.w * 0.58);
+  return { tabs, list: { x: 0, y, w: lw, h }, detail: narrow ? null : { x: lw + 1, y, w: b.w - lw - 1, h } };
+}
+export function tableTop(s: WsState, r: Rect): number {
+  const view = Math.max(1, r.h - 3);
+  return Math.max(0, tableCursor(s) - view + 1);
+}
+
+// ---- footer
+export interface Chip { x: number; w: number; binding: Binding; text: string }
+export function footerChips(s: WsState): { badge: string; chips: Chip[] } {
+  const badge = SCREEN_BADGE[footerKey(s)] ?? SCREEN_BADGE[s.screen] ?? '';
+  const out: Chip[] = [];
+  let x = 1 + displayWidth(badge) + 2 + 2;
+  for (const b of footerBindings(s)) {
+    const text = `${keyLabel(b.keys[0] as string)} ${b.label}`;
+    if (x + displayWidth(text) > s.cols - 1) break;
+    out.push({ x, w: displayWidth(text), binding: b, text });
+    x += displayWidth(text) + 3;
+  }
+  return { badge, chips: out };
+}
 
 // ---- overlays
 export interface OverlayGeometry {
@@ -101,12 +219,10 @@ export interface OverlayGeometry {
   items: Array<{ y: number; index: number }>;
   fields: Array<{ y: number; h: number; index: number }>;
   buttons: Array<{ x: number; y: number; w: number; id: string }>;
-  /** First body row and visible rows for scrolling content. */
   bodyY: number;
   bodyH: number;
 }
-
-export const FIELD_ROWS = (kind: string): number => (kind === 'text' || kind === 'path' ? 2 : 1);
+export const FIELD_ROWS = (kind: string): number => (kind === 'text' || kind === 'path' || kind === 'secret' ? 2 : 1);
 
 export function overlayGeometry(s: WsState): OverlayGeometry | null {
   const o = s.overlay;
@@ -120,15 +236,14 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
   };
   const geo: OverlayGeometry = { rect: { x: 0, y: 0, w: 0, h: 0 }, items: [], fields: [], buttons: [], bodyY: 0, bodyH: 0 };
   if (o.kind === 'help') {
-    const lines = helpLines().length;
-    geo.rect = center(92, lines + 4);
+    geo.rect = center(96, helpLines(s).length + 4);
     geo.bodyY = geo.rect.y + 1;
     geo.bodyH = geo.rect.h - 3;
     return geo;
   }
   if (o.kind === 'palette') {
     const cmds = paletteCommands(s, o.text);
-    geo.rect = center(84, Math.max(8, Math.min(cmds.length, 16) + 5));
+    geo.rect = center(88, Math.max(8, Math.min(cmds.length, 18) + 5));
     geo.bodyY = geo.rect.y + 3;
     geo.bodyH = geo.rect.h - 4;
     const top = Math.max(0, o.idx - geo.bodyH + 1);
@@ -136,7 +251,7 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
     return geo;
   }
   if (o.kind === 'confirm') {
-    geo.rect = center(Math.max(44, Math.min(80, Math.max(o.title.length, ...o.lines.map((l) => l.length)) + 6)), o.lines.length + 5);
+    geo.rect = center(Math.max(44, Math.min(90, Math.max(o.title.length, ...o.lines.map((l) => displayWidth(l))) + 6)), o.lines.length + 5);
     const by = geo.rect.y + geo.rect.h - 2;
     const yes = o.danger ? '[ y  Yes, do it ]' : '[ y  Confirm ]';
     const no = '[ n  Cancel ]';
@@ -145,7 +260,7 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
     return geo;
   }
   const f = o.form;
-  let h = 2; // border
+  let h = 2;
   for (const fld of f.fields) h += FIELD_ROWS(fld.kind);
   const sugRows = Math.min(6, f.suggestions.length);
   h += sugRows + 3 + (f.error ? 1 : 0);
@@ -171,12 +286,19 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
 
 // ---- hit testing
 export type Target =
-  | { kind: 'row'; panel: Panel; index: number }
-  | { kind: 'panel'; panel: Panel }
-  | { kind: 'tab'; tab: TabId }
-  | { kind: 'detail'; line: number }
-  | { kind: 'diff-file'; index: number }
-  | { kind: 'progress-row'; index: number }
+  | { kind: 'agent-item'; index: number }
+  | { kind: 'pane-tab'; tab: AgentTab }
+  | { kind: 'level'; level: Level }
+  | { kind: 'pt-button'; id: string }
+  | { kind: 'pane'; input: boolean }
+  | { kind: 'list' }
+  | { kind: 'center-row'; index: number }
+  | { kind: 'needs'; index: number }
+  | { kind: 'chat-row'; index: number }
+  | { kind: 'chat-pane' }
+  | { kind: 'step'; id: 'chat.brs' | 'chat.spec' | 'chat.tasks' }
+  | { kind: 'table-tab'; tab: TableTab }
+  | { kind: 'table-row'; index: number }
   | { kind: 'chip'; binding: Binding }
   | { kind: 'overlay-item'; index: number }
   | { kind: 'overlay-field'; index: number }
@@ -185,7 +307,9 @@ export type Target =
   | { kind: 'overlay-outside' }
   | { kind: 'none' };
 
-const inRect = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+/** Spec rail step rows: three steps, two lines each, under the rail title. */
+export const RAIL_STEPS = ['chat.brs', 'chat.spec', 'chat.tasks'] as const;
+export const railStepY = (rail: Rect, i: number): number => rail.y + 2 + i * 3;
 
 /** `x`,`y` are 0-based cells. */
 export function hitTest(s: WsState, x: number, y: number): Target {
@@ -197,33 +321,62 @@ export function hitTest(s: WsState, x: number, y: number): Target {
     for (const f of geo.fields) if (y >= f.y && y < f.y + f.h) return { kind: 'overlay-field', index: f.index };
     return { kind: 'overlay-inside' };
   }
-  const L = computeLayout(s);
-  if (y === L.footerY) {
-    for (const c of footerChips(s)) if (x >= c.x && x < c.x + c.w) return { kind: 'chip', binding: c.binding };
+  if (y === s.rows - 1) {
+    for (const c of footerChips(s).chips) if (x >= c.x && x < c.x + c.w) return { kind: 'chip', binding: c.binding };
     return { kind: 'none' };
   }
-  if (s.progress) {
-    const i = Math.floor((y - PROGRESS_ROW_Y) / 2);
-    const index = progressTop(s) + i;
-    return y >= PROGRESS_ROW_Y && i < progressViewRows(s.rows) && index < progressRows(s).length ? { kind: 'progress-row', index } : { kind: 'none' };
-  }
-  for (const p of PANELS) {
-    const r = L.panels[p];
-    if (r === null || !inRect(r, x, y)) continue;
-    const rowY = y - r.y - 1;
-    if (rowY < 0 || rowY >= r.h - 2 || x === r.x || x === r.x + r.w - 1) return { kind: 'panel', panel: p };
-    const index = s.scroll[p] + rowY;
-    return index < panelRows(s, p).length ? { kind: 'row', panel: p, index } : { kind: 'panel', panel: p };
-  }
-  if (L.detail && inRect(L.detail, x, y)) {
-    if (y === L.detail.y) {
-      for (const t of L.tabs) if (x >= t.x && x < t.x + t.w) return { kind: 'tab', tab: t.tab };
+  if (s.screen === 'agents') {
+    const g = agentsGeo(s);
+    if (g.list && inRect(g.list, x, y)) {
+      for (const r of listRows(s, g.list)) if (y >= r.y && y < r.y + r.h) return agentItems(s)[r.index]?.kind === 'sep' ? { kind: 'list' } : { kind: 'agent-item', index: r.index };
+      return { kind: 'list' };
     }
-    if (s.tab === 'diff') {
-      const split = diffSplit(L.detail);
-      if (split.listW > 0 && x > L.detail.x && x <= L.detail.x + split.listW && y > L.detail.y) return { kind: 'diff-file', index: diffListTop(s.diffFile, L.detail.h - 2) + y - L.detail.y - 1 };
+    const p = g.pane;
+    if (p && inRect(p.rect, x, y)) {
+      if (y === p.tabsY) for (const t of p.tabs) if (x >= t.x && x < t.x + t.w) return { kind: 'pane-tab', tab: t.tab };
+      if (y === p.ptY) {
+        for (const l of p.levels) if (x >= l.x && x < l.x + l.w) return { kind: 'level', level: l.level };
+        for (const b of p.buttons) if (x >= b.x && x < b.x + b.w) return { kind: 'pt-button', id: b.id };
+      }
+      return { kind: 'pane', input: y >= p.inputY - 1 };
     }
-    return { kind: 'detail', line: y - L.detail.y - 1 };
+    return { kind: 'none' };
+  }
+  if (s.screen === 'center') {
+    const g = centerGeo(s);
+    if (inRect(g.tasks, x, y)) {
+      const i = y - g.tasks.y - 2;
+      const index = centerTop(s, g.tasks) + i;
+      return i >= 0 && i < g.tasks.h - 3 && index < centerTasks(s).length ? { kind: 'center-row', index } : { kind: 'none' };
+    }
+    if (g.needs && inRect(g.needs, x, y)) {
+      const i = y - g.needs.y - 1;
+      return i >= 0 && i < needsYou(s).length ? { kind: 'needs', index: i } : { kind: 'none' };
+    }
+    return { kind: 'none' };
+  }
+  if (s.screen === 'chat') {
+    const g = chatGeo(s);
+    if (g.list && inRect(g.list, x, y)) {
+      const index = y - g.list.y - 1;
+      return index >= 0 && index < visibleChats(s).length ? { kind: 'chat-row', index } : { kind: 'list' };
+    }
+    if (g.rail && inRect(g.rail, x, y)) {
+      for (const [i, id] of RAIL_STEPS.entries()) if (y >= railStepY(g.rail, i) && y < railStepY(g.rail, i) + 2) return { kind: 'step', id };
+      return { kind: 'none' };
+    }
+    if (g.conv && inRect(g.conv, x, y)) return { kind: 'chat-pane' };
+    return { kind: 'none' };
+  }
+  const g = tableGeo(s);
+  if (y === g.list.y - 1) {
+    for (const t of g.tabs) if (x >= t.x && x < t.x + t.w) return { kind: 'table-tab', tab: t.tab };
+    return { kind: 'none' };
+  }
+  if (inRect(g.list, x, y)) {
+    const i = y - g.list.y - 2;
+    const index = tableTop(s, g.list) + i;
+    return i >= 0 && i < g.list.h - 3 && index < tableRows(s).length ? { kind: 'table-row', index } : { kind: 'none' };
   }
   return { kind: 'none' };
 }

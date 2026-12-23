@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Connections                                                                                                                  ● live  free-only · Ollama + OmniRoute  04:59
+  Providers   Accounts   Agents   Models   Vault
+╭─ Vault 1 ────────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ key                           provider            label                     fingerprint         verified         │ │ backend             unavailable                                                 │
+│ status                        backend=unavailabl…                                                                │ │ detail              no OS keychain tool is available and the vault is locked:   │
+│                                                                                                                  │ │                     no vault passphrase is set (unlock the encrypted-file       │
+│                                                                                                                  │ │                     fallback with a passphrase: POST /v1/vault/unlock, or set   │
+│                                                                                                                  │ │                     DEVWEFT_VAULT_PASSPHRASE where serve runs); refusing to     │
+│                                                                                                                  │ │                     store secrets                                               │
+│                                                                                                                  │ │ locked              yes                                                         │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │ actions                                                                         │
+│                                                                                                                  │ │ a      Add a provider key (typed once, masked, never shown again)               │
+│                                                                                                                  │ │ v      Verify the key against its provider                                      │
+│                                                                                                                  │ │ D      Delete the key and its secret (confirm)                                  │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add key   v verify   D delete   r reload   / filter   ? help

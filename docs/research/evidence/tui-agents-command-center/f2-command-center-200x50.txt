@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Command Center                                                                                                                                    ● live  free-only  03:30
+╭─────────────────────────╮ ╭─────────────────────────╮ ╭─────────────────────────╮ ╭─────────────────────────╮ ╭─────────────────────────╮ ╭─────────────────────────╮ ╭─────────────────────────╮
+│ RUNNING                 │ │ IN REVIEW               │ │ READY                   │ │ NEEDS INPUT             │ │ DONE TODAY              │ │ FIRST-PASS              │ │ FREE QUOTA              │
+│ 0                       │ │ 0                       │ │ 1                       │ │ 1                       │ │ 0                       │ │ —                       │ │ —                       │
+│ of 2 worker slots       │ │ waiting on you          │ │ queued next             │ │ drafts missing detail   │ │ same as yesterday       │ │ no reviews yet          │ │ quota not reported      │
+╰─────────────────────────╯ ╰─────────────────────────╯ ╰─────────────────────────╯ ╰─────────────────────────╯ ╰─────────────────────────╯ ╰─────────────────────────╯ ╰─────────────────────────╯
+╭─ Tasks 2 ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Needs you 1 ─────────────────────────────────────────────────────────────────────╮
+│   title                                                                           status     agent       age   │ │ ! 1 draft needs an objective                                            ⏎ fill in │
+│ ○ Draft idea                                                                      ready      auto        7s    │ ╰───────────────────────────────────────────────────────────────────────────────────╯
+│ ! Add hello file                                                                  draft      —           1m    │ ╭─ Activity ────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                │ │ 03:30 ◆ queue-reconciled                                                          │
+│                                                                                                                │ │ 03:30 ! draft-1 no-eligible-candidate                                             │
+│                                                                                                                │ │ 03:30 ! draft-1 draft → ready (scheduler) · draft-complete                        │
+│                                                                                                                │ │ 03:30 ! draft-1 task-command                                                      │
+│                                                                                                                │ │ 03:29 ◆ queue-reconciled                                                          │
+│                                                                                                                │ │ 03:29 ! hello-1 not scheduled · needs acceptance criteria                         │
+│                                                                                                                │ │ 03:29 ! draft-1 not scheduled · needs objective, acceptance criteria              │
+│                                                                                                                │ │ 03:29 ! draft-1 linked to spec hello · M2                                         │
+│                                                                                                                │ │ 03:29 ◆ hello-1 linked to spec hello · M1                                         │
+│                                                                                                                │ │ 03:29 ◆ queue-reconciled                                                          │
+│                                                                                                                │ │ 03:28 ◆ knowledge.synced                                                          │
+│                                                                                                                │ │ 03:28 ◆ project-registered                                                        │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+│                                                                                                                │ │                                                                                   │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │                                                                                   │
+╭─ Providers ──────────────────────────────────────────╮ ╭─ Specs ───────────────────────────────────────────────╮ ╰───────────────────────────────────────────────────────────────────────────────────╯
+│ none registered — F4 adds one                        │ │ no open OpenSpec change                               │ ╭─ Quality stack ───────────────────────────────────────────────────────────────────╮
+│                                                      │ │                                                       │ │ ✖ OpenSpec not set up   ✖ Graphify no graph   ◆ Ponytail  full  (local)           │
+│                                                      │ │                                                       │ │                                                                                   │
+╰──────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Command Center   F1 agents   ⏎ open in Agents   n new task   F3 chat & spec   L learn   ? help

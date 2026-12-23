@@ -34,7 +34,9 @@ test('dropping the sample does not drop the real evidence renderers', () => {
   assert.match(view, /export function MermaidDiagram/);
   assert.match(view, /renderMarkdown\(/);
   assert.match(view, /diagramSourceView\(/);
-  const sheet = readFileSync(join(here, '..', 'src', 'tasks-sheet.tsx'), 'utf8');
+  // web-premium-shell: the task page builds the contract's diagram content
+  // with it and hands it to the shared task sections.
+  const sheet = readFileSync(join(here, '..', 'src', 'task-page.tsx'), 'utf8');
   assert.match(sheet, /MarkdownWithDiagrams/);
   // ...and their modules are untouched.
   const markdown = readFileSync(join(here, '..', 'src', 'markdown.ts'), 'utf8');

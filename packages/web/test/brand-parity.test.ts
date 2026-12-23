@@ -132,11 +132,15 @@ test('tokens.css projects the canonical status colours and locked tints', () => 
 test('tokens.css projects spacing, radius and motion steps', () => {
   assert.equal(cssVar('light', 'space-1'), canonical.spacing['1']);
   assert.equal(cssVar('light', 'space-6'), canonical.spacing['6']);
+  // web-premium-shell (WEB-UX-REVIEW §design system): controls keep the
+  // canonical 6px; panels/cards tighten to 8/12 and panel motion to
+  // 220ms. brand.tokens.json still says 10/16/240 — open question for
+  // the brand owner, recorded in the change's design.md.
   assert.equal(cssVar('light', 'radius-sm'), canonical.radius.control);
-  assert.equal(cssVar('light', 'radius-md'), canonical.radius.panel);
-  assert.equal(cssVar('light', 'radius-lg'), canonical.radius.card);
+  assert.equal(cssVar('light', 'radius-md'), '8px');
+  assert.equal(cssVar('light', 'radius-lg'), '12px');
   assert.equal(cssVar('light', 'dur-fast'), canonical.motion.fast);
-  assert.equal(cssVar('light', 'dur-med'), canonical.motion.panel);
+  assert.equal(cssVar('light', 'dur-med'), '220ms');
   // Accent thread roles: Cyan/Teal primitives verbatim; link-role accent.
   assert.equal(cssVar('light', 'accent-2'), canonical.primitives.cyan.toLowerCase());
   assert.equal(cssVar('light', 'accent-3'), canonical.primitives.teal.toLowerCase());

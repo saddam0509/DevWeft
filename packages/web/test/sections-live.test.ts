@@ -47,9 +47,13 @@ const COMING_NEXT_COPY = [
   /SECTION_FIXTURES/,
 ];
 
-test('every SectionId is in LIVE_SECTION_IDS (no placeholder ids remain)', () => {
-  assert.deepEqual([...LIVE_SECTION_IDS].sort(), [...SECTION_IDS].sort());
-  for (const id of SECTION_IDS) {
+test('every SectionId is live except the declared SessionTerminal boundary (ADR-044)', async () => {
+  const { PLACEHOLDER_SECTION_IDS } = await import('../src/sections.ts');
+  // web-premium-shell: `sessions` is the one sanctioned boundary — an
+  // explicit "not available yet" state until /v1/sessions lands.
+  assert.deepEqual([...PLACEHOLDER_SECTION_IDS], ['sessions']);
+  assert.deepEqual([...LIVE_SECTION_IDS, ...PLACEHOLDER_SECTION_IDS].sort(), [...SECTION_IDS].sort());
+  for (const id of LIVE_SECTION_IDS) {
     assert.equal(isLiveSection(id), true, `${id} must be live`);
     assert.ok(LIVE_SECTION_IDS.includes(id), `${id} missing from LIVE_SECTION_IDS`);
   }
@@ -59,21 +63,21 @@ test('every SectionId is in LIVE_SECTION_IDS (no placeholder ids remain)', () =>
 // ninth area per ADR-041 amendment 1): the nine areas partition
 // SECTION_IDS exactly once, so every route stays reachable; the
 // phone bar shows the first four areas.
-test('areas partition SECTION_IDS exactly once (R-H16)', async () => {
+// web-premium-shell (WEB-UX-REVIEW §IA): Project / Workspace / System
+// groups; the areas still partition SECTION_IDS exactly once.
+test('areas partition SECTION_IDS exactly once (web-premium-shell IA)', async () => {
   const s = await import('../src/sections.ts');
   const all = AREAS.flatMap((a) => [...a.sections]);
   assert.deepEqual([...all].sort(), [...SECTION_IDS].sort());
   assert.equal(new Set(all).size, SECTION_IDS.length);
-  assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'projects', 'tasks-reviews', 'agents']);
-  assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'learn', 'activity', 'settings']);
-  assert.equal(SECTION_IDS.length, 23);
-  // ADR-041 amendment 1: Learn is its own area after Knowledge.
+  assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'tasks', 'reviews', 'agents']);
+  assert.equal(SECTION_IDS.length, 25);
   assert.deepEqual(AREAS.find((a) => a.id === 'learn')!.sections, ['learn']);
-  // R-N05: Security, Device and Local models are real Settings-area
-  // sections, so the shell's single area tab strip shows them.
+  assert.deepEqual(AREAS.find((a) => a.id === 'setup')!.sections, ['setup']);
   assert.deepEqual(AREAS.find((a) => a.id === 'settings')!.sections, [
-    'setup', 'settings', 'security', 'device', 'local', 'about',
+    'settings', 'security', 'device', 'local', 'integrations', 'about',
   ]);
+  assert.deepEqual(AREAS.find((a) => a.id === 'agents')!.sections, ['agents', 'roles', 'sessions']);
 });
 
 test('the section-fixture module is deleted, not emptied', () => {

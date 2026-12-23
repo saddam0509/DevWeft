@@ -41,44 +41,41 @@ test('approvals render two guide tables: Task | State | Updated with ID · title
   const html = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps());
   assert.deepEqual(headers(html), ['Task', 'State', 'Updated', 'Actions', 'Task', 'State', 'Updated', 'Actions']);
   assert.match(html, /par-div · Create divide\.js/);
-  assert.match(html, /class="[^"]*ov-tone-review[^"]*"[^>]*>(?:<span class="br-symbol"[^>]*>[^<]*<\/span> )?Awaiting review</);
-  assert.match(html, /class="[^"]*ov-tone-ok[^"]*"[^>]*>(?:<span class="br-symbol"[^>]*>[^<]*<\/span> )?Reviewed</);
+  assert.match(html, /class="badge state-chip br-chip br-state-review"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Awaiting review</);
+  assert.match(html, /class="badge state-chip br-chip br-state-verified"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Reviewed</);
   assert.match(html, /1 hour ago/);
-  assert.match(html, /class="[^"]*gp-label[^"]*"[^>]*>Reviewed</);
+  assert.match(html, /<h2 class="section-title">Ready to integrate<span class="count-badge">1</);
   assert.match(html, /ADR-028/);
   assert.doesNotMatch(html, /<ul class="tasks"/);
 });
 
-test('approvals row actions are quiet buttons calling the same openers; nothing sends before confirmation', { skip: SKIP }, async () => {
+test('approvals row actions are inline buttons calling the same openers; nothing sends before confirmation', { skip: SKIP }, async () => {
   const calls: string[] = [];
   const React = (await import('react')).default;
   const mod = await import('../src/approvals-view.ts');
-  const clickItems = (node: unknown): void => {
-    if (Array.isArray(node)) { node.forEach(clickItems); return; }
+  const click = (node: unknown): void => {
+    if (Array.isArray(node)) { node.forEach(click); return; }
     if (!React.isValidElement(node)) return;
-    const p = node.props as { open?: boolean; items?: { onSelect?: () => void }[]; children?: unknown };
-    if (typeof node.type === 'function' && p.open === true && Array.isArray(p.items)) {
-      for (const item of p.items) item.onSelect?.();
-    }
-    clickItems(p.children);
+    const p = node.props as { onClick?: () => void; disabled?: boolean; children?: unknown };
+    if (node.type === 'button' && !p.disabled) p.onClick?.();
+    click(p.children);
   };
   const tree = mod.ApprovalsTable(approvalsProps({
     onOpenReview: (id: string, v: string) => calls.push(`review:${id}:${v}`),
     onOpenIntegrate: (id: string) => calls.push(`integrate:${id}`),
+    onConfirmReview: () => calls.push('SENT'),
+    onConfirmIntegrate: () => calls.push('SENT'),
   }) as never);
-  clickItems(tree);
-  assert.deepEqual(calls, [], 'closed menus expose no clickable items — nothing sends');
-  const html = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps());
-  assert.match(html, /aria-haspopup="menu"/, 'row actions are a kebab (3.2)');
-  const openerProps = { onToggleMenu: () => undefined, onOpenReview: (id: string, v: string) => calls.push(`review:${id}:${v}`), onOpenIntegrate: (id: string) => calls.push(`integrate:${id}`) };
-  clickItems(mod.ApprovalsTable(approvalsProps({ openMenuId: 'par-div', ...openerProps }) as never));
-  clickItems(mod.ApprovalsTable(approvalsProps({ openMenuId: 'c-div', ...openerProps }) as never));
+  click(tree);
+  // WUX-44: verdicts sit inline; clicking them only opens the confirm step.
   assert.deepEqual(calls, ['review:par-div:pass', 'review:par-div:fail', 'integrate:c-div']);
-  const open = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps({ openMenuId: 'par-div', onToggleMenu: () => undefined }));
-  assert.match(open, /Pass review par-div/);
-  assert.match(open, /Fail review par-div/);
-  const openC = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps({ openMenuId: 'c-div', onToggleMenu: () => undefined }));
-  assert.match(openC, /Integrate into ai\/integration c-div/);
+  const html = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps());
+  assert.match(html, /aria-label="Pass review par-div"/);
+  assert.match(html, /aria-label="Fail review par-div"/);
+  assert.match(html, /aria-label="Integrate into ai\/integration c-div"/);
+  // WUX-04: no menu with nothing in it.
+  assert.doesNotMatch(html, /aria-haspopup="menu"/);
+  assert.doesNotMatch(html, new RegExp(SECRET));
 });
 
 test('approvals confirmation names the item and diff summary; without local scope no controls render', { skip: SKIP }, async () => {
@@ -177,6 +174,9 @@ test('keys page is titled Keys with a Provider | Label | Account | Last 4 | Expi
 
 test('logs view shows a real empty state with guide mono lines', () => {
   const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.match(main, /No log lines yet\. Logs appear here while agents run\./);
-  assert.match(main, /className="log-viewport gp-log"/);
+  // WUX-29: the log page is the Activity table.
+  assert.match(main, /message="No events yet"/);
+  assert.match(main, /Events appear here as agents and reviewers work\./);
+  assert.match(main, /className="log-viewport activity-body"/);
+  assert.match(main, /aria-label="Event rows"/);
 });

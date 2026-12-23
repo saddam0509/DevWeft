@@ -12,19 +12,19 @@ const SKIP = available ? false : 'SKIP: react-dom not installed';
 const src = (f: string): string => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
 test('F2: every section has an AREA / PAGE eyebrow from its area (R-H16)', () => {
-  assert.equal(sectionEyebrow('tasks'), 'Tasks & reviews / Tasks');
-  assert.equal(sectionEyebrow('approvals'), 'Tasks & reviews / Approvals');
-  assert.equal(sectionEyebrow('vault'), 'Providers / Keys');
+  // web-premium-shell: tabbed areas read Area / Tab, single pages Group / Page.
+  assert.equal(sectionEyebrow('tasks'), 'Project / Tasks');
+  assert.equal(sectionEyebrow('approvals'), 'Project / Reviews');
+  assert.equal(sectionEyebrow('vault'), 'Connections / Keys');
   assert.equal(sectionEyebrow('plugins'), 'Knowledge / Plugins');
   assert.equal(sectionEyebrow('settings'), 'Settings / General');
-  // R-N05: one tab strip — the new Settings sections eyebrow from the area.
   assert.equal(sectionEyebrow('security'), 'Settings / Security');
   assert.equal(sectionEyebrow('device'), 'Settings / Device');
   assert.equal(sectionEyebrow('local'), 'Settings / Local models');
   assert.equal(sectionEyebrow('agents'), 'Agents / Workers');
-  assert.equal(sectionEyebrow('providers'), 'Providers / Connections');
-  assert.equal(sectionEyebrow('projects'), 'Projects / All projects');
-  assert.equal(sectionEyebrow('logs'), 'Activity / Logs');
+  assert.equal(sectionEyebrow('providers'), 'Connections / Providers');
+  assert.equal(sectionEyebrow('projects'), 'Workspace / Projects');
+  assert.equal(sectionEyebrow('logs'), 'Project / Activity');
   assert.equal(sectionEyebrow('about'), 'Settings / About');
   assert.equal(sectionEyebrow('dashboard'), 'Project / Overview');
   for (const id of SECTION_IDS) assert.match(sectionEyebrow(id), /^.+ \/ .+$/);
@@ -85,6 +85,6 @@ test('state column shows Ready with its icon; no separate status guide (R-H18)',
     filter: 'all', query: '', now: 0, onOpenTask: () => undefined,
   }));
   assert.doesNotMatch(html, /Status guide/);
-  // R-H20 correction: symbol glyph (+) then label — no lucide svg.
-  assert.match(html, /state-chip[^>]*><span class="br-symbol"[^>]*>\+<\/span><span>Ready<\/span>/);
+  // WUX-07/20: one badge everywhere — decorative tone icon, then the label.
+  assert.match(html, /state-chip[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Ready<\/span>/);
 });

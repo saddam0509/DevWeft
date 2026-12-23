@@ -10,8 +10,6 @@ import type { FailureState } from './failure.ts';
 import {
   architectCopy,
   providerStatus,
-  stateMeta,
-  stateTone,
   type AttentionItem,
   type DashboardArchitect,
   type DashboardEscalation,
@@ -22,7 +20,7 @@ import {
   type TokenEconomizerRow,
 } from './dashboard.ts';
 import { taskTitle, workstreamRows } from './tasks-model.ts';
-import { statusToneOf } from './status-tone.ts';
+import { StatusBadge } from './state-chip.ts';
 import { describeReasonText } from './failure-reason.ts';
 import { btnClass } from './primitives-view.ts';
 
@@ -148,13 +146,7 @@ export function WorkstreamTable({
             'aria-label': `Open task ${task.id}`,
             onClick: () => onOpenTask(task.id),
           }, h('span', { className: 'ov-task-id' }, task.id), ` · ${taskTitle(task)}`)),
-        h('td', null, h('span', { className: `ov-state ov-tone-${stateTone(task.status)} br-state-cell br-state-${statusToneOf(task.status).tone}` },
-          h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, statusToneOf(task.status).symbol),
-          ' ',
-          stateMeta(task.status).label,
-          statusToneOf(task.status).tone === 'running'
-            ? h('span', { className: 'br-run-dot', 'aria-hidden': 'true' })
-            : null)),
+        h('td', null, h(StatusBadge, { state: task.status, blockedReason: task.blockedReason ?? null })),
         h('td', { className: 'ov-owner' }, task.owner
           ? task.owner
           : h('span', { className: 'ov-muted', 'aria-label': 'no owner' }, '—')),

@@ -37,7 +37,7 @@ async function renderEl(name: string, props: Record<string, unknown>): Promise<s
 }
 const render = (props: Record<string, unknown>) => renderEl('WorkstreamTable', { onOpenTask: () => undefined, ...props });
 
-test('workstream table: Task | State | Owner, coloured-text state (no pill), owner dash, view-all, inert text (R-H17)', SKIP, async () => {
+test('workstream table: Task | State | Owner, shared status badge, owner dash, view-all, inert text (R-H17)', SKIP, async () => {
   const html = await render({
     projectId: 'p',
     failure: null,
@@ -48,12 +48,13 @@ test('workstream table: Task | State | Owner, coloured-text state (no pill), own
     onViewAll: () => undefined,
   });
   assert.deepEqual([...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]), ['Task', 'State', 'Owner']);
-  assert.doesNotMatch(html, /panel|Workstream|state-chip|<svg/);
+  assert.doesNotMatch(html, /panel|Workstream/);
   assert.match(html, /UI-042/);
   assert.match(html, /Setup &lt;b&gt;flow&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>flow/);
-  assert.match(html, /class="ov-state ov-tone-running br-state-cell br-state-running"><span class="br-symbol"[^>]*>&gt;<\/span> Running/);
-  assert.match(html, /class="ov-state ov-tone-waiting br-state-cell br-state-waiting"><span class="br-symbol"[^>]*>!<\/span> Blocked/);
+  // WUX-07: icon (decorative) + label, so state is never colour-only.
+  assert.match(html, /br-state-running"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Running<\/span>/);
+  assert.match(html, /br-state-waiting"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><span>Blocked/);
   assert.match(html, /omniroute\/x/);
   assert.match(html, /aria-label="no owner"/);
   assert.match(html, /View all 2 tasks/);

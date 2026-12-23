@@ -35,7 +35,7 @@ const ACTION_LABELS: Record<PaletteActionId, string> = {
 export const SECTION_LABELS: Record<SectionId, string> = {
   dashboard: 'Overview',
   projects: 'Projects',
-  idea: 'Idea & Spec',
+  idea: 'Chat & spec',
   agents: 'Agents',
   tasks: 'Tasks',
   providers: 'Providers',
@@ -43,32 +43,31 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   models: 'Models',
   setup: 'Setup',
   roles: 'Roles',
-  vault: 'Vault',
+  vault: 'Keys',
   recipes: 'Recipes',
-  logs: 'Logs',
-  approvals: 'Approvals',
-  knowledge: 'Knowledge',
+  logs: 'Activity',
+  approvals: 'Reviews',
+  knowledge: 'Knowledge search',
   learn: 'Learn',
   skills: 'Skills',
   plugins: 'Plugins',
-  settings: 'Settings',
+  settings: 'General settings',
   security: 'Security',
   device: 'Device',
   local: 'Local models',
+  integrations: 'Integrations',
+  sessions: 'Live sessions',
   about: 'About',
 };
 
-/** Tabs renamed so no tab repeats its area (R-H16, R-H19). */
+/** Tab labels inside a multi-section area (no tab repeats its area). */
 const TAB_RENAMES: Partial<Record<SectionId, string>> = {
   agents: 'Workers',
-  providers: 'Connections',
-  vault: 'Keys',
-  settings: 'General',
+  sessions: 'Sessions',
   knowledge: 'Search',
-  projects: 'All projects',
+  settings: 'General',
 };
 
-/** Tab label inside an area: the section label unless renamed above. */
 export function tabLabel(id: SectionId): string {
   return TAB_RENAMES[id] ?? SECTION_LABELS[id];
 }
@@ -79,10 +78,10 @@ export function tabLabel(id: SectionId): string {
  * "Workspace / Learn", as in the guide's nav.
  */
 export function sectionEyebrow(id: SectionId): string {
-  if (id === 'dashboard') return 'Project / Overview';
-  const area = areaOf(id).label;
+  const area = areaOf(id);
   const page = tabLabel(id);
-  return `${area === page ? 'Workspace' : area} / ${page}`;
+  const group = area.group === 'project' ? 'Project' : area.group === 'workspace' ? 'Workspace' : 'System';
+  return area.sections.length > 1 ? `${area.label} / ${page}` : `${group} / ${page}`;
 }
 
 function sectionItems(): PaletteItem[] {
@@ -123,8 +122,10 @@ const MAX_TASK_RESULTS = 8;
 export function filterPaletteItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return [...items];
+  // Section ids are the old names ("vault", "approvals", "logs"): keep them searchable.
   return items.filter((item) =>
-    item.label.toLowerCase().includes(needle) || item.detail.toLowerCase().includes(needle),
+    item.label.toLowerCase().includes(needle) || item.detail.toLowerCase().includes(needle)
+    || (item.kind === 'section' && item.id.includes(needle)),
   );
 }
 

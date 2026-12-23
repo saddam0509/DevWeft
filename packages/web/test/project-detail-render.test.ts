@@ -120,27 +120,16 @@ test('busy state disables the running action and announces progress', SKIP, asyn
   assert.match(html, /disabled/);
 });
 
-test('styles.css carries one trailing .prj- block and redefines nothing else', () => {
+test('project detail styles: underline tabs, no italic notes, no filled-pill tab', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  const marker = '/* 3afd77be web-project-git-onboarding */';
-  const at = css.indexOf(marker);
-  assert.ok(at > 0, 'prj block marker missing');
-  // Up to the next appended feature block (`/* <8-hex task id> ...`), or the end of the file.
-  const rest = css.slice(at + marker.length);
-  const next = rest.search(/\/\* [0-9a-f]{8} /);
-  const block = next < 0 ? css.slice(at) : css.slice(at, at + marker.length + next);
-  assert.match(block, /\.prj-tab/);
-  assert.match(block, /\.prj-danger/);
-  assert.doesNotMatch(block, /\.(gb-|ov-|task-|page-title)\b/);
-  assert.equal(css.slice(0, at).includes('.prj-tab'), false, 'prj classes must live only in the trailing block');
+  assert.match(css, /\.prj-tab/);
+  assert.match(css, /\.prj-danger/);
   // Architect review (R-N03): no italic body copy in .prj-; the tab
-  // selection is the area-tab underline, never a filled pill.
-  assert.doesNotMatch(block, /font-style:\s*italic/);
-  assert.match(block, /\.prj-note\s*\{[^}]*font-style:\s*normal/);
-  assert.match(block, /\.prj-tab\[aria-selected="true"\]/);
-  assert.doesNotMatch(block, /\.prj-tab-active/);
-  // No filled-pill tab: the .prj-tab rules must not paint a background.
-  assert.doesNotMatch(block, /\.prj-tab[^{]*\{[^}]*background/);
+  // selection is the underline, never a filled pill.
+  assert.doesNotMatch(css, /\.prj-[^{]*\{[^}]*font-style:\s*italic/);
+  assert.match(css, /\.prj-tab\[aria-selected="true"\]/);
+  assert.doesNotMatch(css, /\.prj-tab-active/);
+  assert.doesNotMatch(css, /\.prj-tab[^{,]*\{[^}]*background:/);
 });
 
 test('recent activity renders human labels; push preview collapses past five', SKIP, async () => {

@@ -1,0 +1,34 @@
+# Tasks: web-premium-shell
+
+## 1. Foundations
+
+- [x] 1.1 Dependencies: add `@radix-ui/react-dropdown-menu`, `@radix-ui/react-tooltip`, `@fontsource-variable/{geist,geist-mono,inter}` to `packages/web/package.json`; record in `docs/technology-register/` (licence + reason). Check: `npm ci`, build. Done without `react-dropdown-menu` (in-house `RowMenu`; see design.md 6).
+- [x] 1.2 Tokens: rewrite `packages/web/src/tokens.css` to the review's roles/scale over canonical hues. Check: `brand-parity.test.ts`, `tokens-contrast.test.ts`.
+- [ ] 1.3 Components: `packages/web/src/ui.tsx` (Button, IconButton, Card, StatusBadge, EmptyState, Skeleton, Tabs, SegmentedControl, Menu, Tooltip, PageHeader). Check: render tests in `test/ui-system.test.ts`.
+- [ ] 1.4 Stylesheet: rewrite `packages/web/src/styles.css` (system layer + normalised legacy layer). Check: test asserting ≤10 font sizes and on-scale spacing.
+
+## 2. Shell and routing
+
+- [x] 2.1 `packages/web/src/router.ts` + `useHashRoute`; `sections.ts` areas/groups; `main.tsx` drives section from the route. Check: `test/router.test.ts` (parse/format round trip, unknown route, query).
+- [x] 2.2 `packages/web/src/connection.ts` reducer + app-level stream; top bar status. Check: `test/connection.test.ts`. Tests: `test/shell-routing.test.ts`.
+- [ ] 2.3 Shell: `shell.tsx`, `nav.ts`, `bottom-bar.ts`, `project-switcher.ts`, `palette-view.tsx` (grouped, platform shortcut). Check: shell render tests.
+
+## 3. Task page
+
+- [x] 3.1 `packages/web/src/diff-files.ts` (`parseDiffFiles`, `highlightLine`). Check: `test/diff-files.test.ts`. Tests: `test/shell-routing.test.ts`.
+- [ ] 3.2 `packages/web/src/task-page.tsx` (Overview, Changes, Activity with transcript fallback, Evidence); `api.ts` `getTaskTranscript`. Check: `test/task-page.test.ts`.
+- [ ] 3.3 `packages/web/src/session-terminal.tsx` placeholder at `#/agents/sessions` and `#/p/:project/chat/:session`. Check: render test.
+
+## 4. Findings
+
+- [ ] 4.1 WUX-01 task search/filter refetch + URL query (`main.tsx` `useTasks`). Check: test.
+- [ ] 4.2 WUX-02 Add account (`accounts-view.ts`); WUX-03/04 row menus (`tasks-view.ts`, `providers-view.ts`, `approvals-view.ts`). Check: tests.
+- [ ] 4.3 WUX-06/07 overview scope labels and `status-meta.ts`. Check: tests.
+- [ ] 4.4 WUX-13…36 per the review (opaque menus, single error, tables, phone rows, dialog, empty states, keys locked, activity, setup route + first-run, learn sections, companions to Settings › Integrations). Check: render tests + screenshots.
+
+## 5. Verification
+
+- [ ] 5.1 Playwright sweep of every route at 1440×900 and 390×844, dark and light, into `docs/research/evidence/critical-review-2026-12-23/web-after/`.
+- [x] 5.2 `npm test -w packages/web`, `npm run typecheck -w packages/web`, `npm run build -w packages/web`.
+- [x] 5.3 `openspec validate web-premium-shell --strict`.
+- [ ] 5.4 PROJECT-STATUS.md and SESSION-HANDOVER.md are updated by the lead architect at integration (workers do not edit them).

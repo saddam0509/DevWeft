@@ -815,6 +815,7 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'sessions', ':id', 'revive'], scope: 'local', kind: 'session-revive' },
   { method: 'POST', segments: ['v1', 'sessions', ':id', 'merge'], scope: 'local', kind: 'session-merge' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'merge-integration'], scope: 'approve', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-reject'], scope: 'approve', kind: 'command' },
   // Provider accounts (ADR-021; M2-03): reads are read-scope and served
   // from the store like task reads; writes delegate to the handler, which

@@ -59,3 +59,7 @@ Milestone contents and thresholds can be re-cut per release; the ruleset can be 
 ## Amendment 2026-12-10: licence expressions
 
 Owner decision: the licence check reads SPDX expressions as SPDX defines them. An `OR` expression passes when at least one option is on the allowlist (the dependency is used under that licence); an `AND` expression passes only when every part is allowed; brackets group. Unknown ids, `WITH` clauses and malformed expressions fail as undetectable, and expressions with no allowed option still need an owner exception. Notices keep the full expression. OpenSpec change `licence-or-expressions`; prompted by `type-fest@5.10.0` `(MIT OR CC0-1.0)` (M5-03, #65).
+
+## Amendment 2026-12-23: one-click merge of ai/integration (owner decision)
+
+The owner asked for a one-click "Merge into main" button in the web app (2026-12-23: "add the one-click merge into main button"). For a **user's own project**, a local human may now ask DevWeft to merge `ai/integration` into the project's target branch (`POST /v1/projects/:id/merge-integration`, local human principal only, `approve` scope; remote and agent principals are refused). Safeguards: conflicts are detected before anything is written; a checked-out target with uncommitted tracked changes is refused; a failed merge is aborted so the target is unchanged; every merge is recorded as an `integration-merged` event. Agents still never merge on their own, and DevWeft's own repository policy (rulesets, `main` by pull request only) is unchanged.

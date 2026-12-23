@@ -5,6 +5,7 @@
 // execution ports. Writes `<data>/livedata.json` for client discovery and
 // `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
+import { MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from '../checkout/merge-integration.ts';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -5040,12 +5041,53 @@ export class ServeHandler implements TaskCommandHandler {
         }
       }
 
+      const mergeMatch = /^\/v1\/projects\/([^/]+)\/merge-integration$/.exec(request.path);
+      if (mergeMatch) {
+        // one-click-merge (ADR-028 amendment 2026-12-23): a local human asks
+        // DevWeft to merge ai/integration into the target branch, then the
+        // integrated tasks whose merge is now in it are approved.
+        const projectId = decodeURIComponent(mergeMatch[1] as string);
+        try {
+          requireHumanPrincipal(request.principal);
+        } catch (err) {
+          return envelope(403, 'human-approval-required', err instanceof Error ? err.message : String(err));
+        }
+        const project = this.store.getProject(projectId);
+        if (!project) return envelope(404, 'not-found', `unknown project: ${projectId}`);
+        let merged: MergeIntegrationResult;
+        try {
+          merged = mergeIntegrationIntoTarget(project.repositoryPath, project.targetBranch);
+        } catch (err) {
+          if (err instanceof MergeIntegrationError) {
+            const status = err.code === 'bad-request' ? 400 : err.code === 'git-failed' ? 500 : 409;
+            const paths = err.paths.length > 0 ? ` (${err.paths.slice(0, 5).join(', ')})` : '';
+            return envelope(status, err.code, `${err.message}${paths}`);
+          }
+          throw err;
+        }
+        this.store.appendEvent({ projectId, kind: 'integration-merged', actor: this.actor, payload: { ...merged } });
+        const approved: string[] = [];
+        for (const task of this.store.listTasks(projectId)) {
+          if (task.status !== 'integrated') continue;
+          let sha: string | null = null;
+          for (const e of this.store.listEvents({ projectId, taskId: task.id })) {
+            const p = (e.payload ?? {}) as { mergeSha?: unknown };
+            if (e.kind === 'integration-recorded' && typeof p.mergeSha === 'string') sha = p.mergeSha;
+          }
+          if (sha !== null && commitIsInBranch(project.repositoryPath, sha, project.targetBranch)) {
+            this.controller.approveMerge(task.id, this.actor, true);
+            approved.push(task.id);
+          }
+        }
+        return { status: 200, body: { ...merged, approved } };
+      }
+
       const approveMatch = /^\/v1\/tasks\/([^/]+)\/approve-merge$/.exec(request.path);
       if (approveMatch) {
         const taskId = decodeURIComponent(approveMatch[1] as string);
         const task = this.controller.getTask(taskId);
         if (!task) return envelope(404, 'not-found', `task ${taskId} not found`);
-        // ORC-16 (ADR-028 kept): DevWeft never writes the protected target
+        // ORC-16 (ADR-028; amended 2026-12-23 for one-click merge, see merge-integration route): approve-merge never writes the target
         // branch. The owner merges ai/integration with git; approve-merge then
         // records the approval only when a local human asks AND the task's
         // integration merge commit is already in the target branch. Every

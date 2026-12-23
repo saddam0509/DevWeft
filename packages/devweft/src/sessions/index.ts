@@ -47,6 +47,8 @@ export interface SessionServiceOptions {
   resolveArgv?: (agentId: string, o: ArgvOptions) => string[] | null;
   /** Poll interval for screen streams (ms). */
   streamPollMs?: number;
+  /** Poll interval for the background watcher (ms). */
+  watcherInterval?: number;
   randomId?: () => string;
   env?: Readonly<Record<string, string | undefined>>;
 }
@@ -111,11 +113,16 @@ export interface SessionService {
   /** Screen frames on change; polling stops when the last subscriber leaves. */
   subscribe(id: string, onFrame: (frame: ScreenFrame) => void): () => void;
   attachArgv(id: string): string[];
+  /** Run one watcher tick now (for tests). */
+  tick(): Promise<void>;
+  /** Stop the background watcher. Idempotent; safe to call more than once. */
+  close(): void;
 }
 
 export function createSessionService(options: SessionServiceOptions): SessionService {
   const { store, host } = options;
   const pollMs = options.streamPollMs ?? 250;
+  const watcherInterval = options.watcherInterval ?? 0; // 0 = no timer (tests drive tick())
   const newId = options.randomId ?? ((): string => `dw-${randomBytes(5).toString('hex')}`);
   const env = options.env ?? process.env;
 
@@ -177,6 +184,23 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     });
   }
 
+  /** Watcher: every ~2s, for sessions whose status is running|waiting, capture screen. */
+  let watching = false;
+  async function watcher(): Promise<void> {
+    if (watching) return; // a slow tick must not overlap the next
+    watching = true;
+    try {
+    const rows = store.listAgentSessions();
+    const runningWaiting = rows.filter((r) => r.status === 'running' || r.status === 'waiting');
+    if (runningWaiting.length === 0) return;
+    for (const row of runningWaiting) {
+      try {
+        await screen(row.id, false);
+      } catch { /* one broken pane must not stop the others */ }
+    }
+    } finally { watching = false; }
+  }
+
   async function screen(id: string, ansi = true): Promise<{ session: AgentSessionRow; screen: string }> {
     const row = (await refresh([requireRow(id)]))[0] as AgentSessionRow;
     if (row.status === 'killed') return { session: row, screen: '' };
@@ -201,9 +225,27 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   }
 
   const streams = new Map<string, { listeners: Set<(f: ScreenFrame) => void>; timer: NodeJS.Timeout; last: ScreenFrame | null }>();
+  let watcherTimer: NodeJS.Timeout | null = null;
+
+  // Start the background watcher that updates session status between running/waiting/exited
+  // every ~2s based on screen content, even when no viewer is actively calling screen().
+  if (watcherInterval > 0) {
+    watcherTimer = setInterval(() => { void watcher(); }, watcherInterval);
+    watcherTimer.unref?.();
+  }
+
+  // Expose a close method to stop the watcher (called from serve.ts on shutdown)
+  const close = (): void => {
+    if (watcherTimer !== null) {
+      clearInterval(watcherTimer);
+      watcherTimer = null;
+    }
+  };
 
   return {
     unavailableReason: () => host.unavailableReason(),
+    close,
+    tick: async () => { await watcher(); },
 
     async create(input) {
       await ensureAvailable();
@@ -375,12 +417,15 @@ export function createSessionsSeam(options: {
   tasksRoot: string;
   projectRoot(projectId: string): string | undefined;
   host?: SessionHost;
+  /** Poll interval for the background watcher (ms). */
+  watcherInterval?: number;
 }): { service: SessionService; listClis: () => Promise<unknown>; transcript: (taskId: string, o: { attempt?: number | undefined; maxBytes?: number | undefined }) => unknown } {
   const service = createSessionService({
     store: options.store,
     host: options.host ?? createTmuxSessionHost({ home: options.home }),
     projectRoot: options.projectRoot,
     resolveCommand: whichCommand,
+    watcherInterval: options.watcherInterval ?? 2000,
   });
   return {
     service,

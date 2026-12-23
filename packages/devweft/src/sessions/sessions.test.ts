@@ -327,3 +327,32 @@ test('waiting status: subscribe emits status change frames', async () => {
     off();
   } finally { f.cleanup(); }
 });
+
+test('watcher: background updates status without screen() calls (tick)', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    const s = f.host.sessions.get(row.id);
+    if (s) s.screen = 'Allow the agent to edit files? [Y/n]';
+    // Manually trigger the watcher tick
+    await svc.tick();
+    const rowUpdated = await svc.get(row.id);
+    assert.equal(rowUpdated.status, 'waiting');
+    const waitingEv = f.store.listEvents({}).filter((e) => e.kind === 'session-waiting');
+    assert.equal(waitingEv.length, 1);
+  } finally { f.cleanup(); }
+});
+
+test('watcher: dead pane becomes exited', async () => {
+  const f = fixture();
+  try {
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    const s = f.host.sessions.get(row.id);
+    if (s) { s.dead = true; s.exitCode = 0; }
+    await svc.tick();
+    const rowUpdated = await svc.get(row.id);
+    assert.equal(rowUpdated.status, 'exited');
+  } finally { f.cleanup(); }
+});

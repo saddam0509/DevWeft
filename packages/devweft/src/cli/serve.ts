@@ -6285,6 +6285,14 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     activeHandler.tick();
   }
 
+  // Live agent sessions (ADR-044): one seam, so shutdown can stop its status watcher.
+  const sessionsSeam = createSessionsSeam({
+    store,
+    home: roots.data,
+    tasksRoot: join(roots.logs, 'tasks'),
+    projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? undefined,
+    watcherInterval: 2000,
+  });
   let server: ApiServer;
   try {
     // --- M5-01 UI serving block (ADR-019) + sea-embed-web-ui-assets
@@ -6464,12 +6472,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
       }),
       // Live agent sessions on a private tmux server (ADR-044, live-agent-sessions).
-      sessions: createSessionsSeam({
-        store,
-        home: roots.data,
-        tasksRoot: join(roots.logs, 'tasks'),
-        projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? undefined,
-      }),
+      sessions: sessionsSeam,
       // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).
       readiness: {
         get: (projectId: string) => {
@@ -6768,6 +6771,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   activeHandler.closeKnowledgeIndex();
   gateway?.close();
   await server.close();
+  sessionsSeam.service.close();
   // Remove this instance's discovery files, so a client starting after the
   // shutdown reports "controller unreachable" instead of dialling a dead
   // port until a restarted instance overwrites them. Ownership is checked

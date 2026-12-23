@@ -15,12 +15,12 @@ import {
 import type { HostCreateInput, HostSessionState, SessionHost } from './index.ts';
 
 class FakeHost implements SessionHost {
-  sessions = new Map<string, { input: HostCreateInput; dead: boolean; exitCode: number | null; screen: string; sent: string[]; size: [number, number] }>();
+  sessions = new Map<string, { input: HostCreateInput; dead: boolean; exitCode: number | null; screen: string; sent: string[]; size: [number, number]; command?: string }>();
   reason: string | null = null;
   captures = 0;
   async unavailableReason() { return this.reason; }
   async create(input: HostCreateInput) { this.sessions.set(input.name, { input, dead: false, exitCode: null, screen: `$ ${input.argv.join(' ')}`, sent: [], size: [input.cols, input.rows] }); }
-  async list(): Promise<HostSessionState[]> { return [...this.sessions.entries()].map(([name, s]) => ({ name, dead: s.dead, exitCode: s.exitCode })); }
+  async list(): Promise<HostSessionState[]> { return [...this.sessions.entries()].map(([name, s]) => ({ name, dead: s.dead, exitCode: s.exitCode, ...(s.command ? { command: s.command } : {}) })); }
   async capture(name: string) { this.captures++; const s = this.sessions.get(name); if (!s) throw new Error('gone'); return s.screen; }
   async sendText(name: string, text: string) { this.sessions.get(name)?.sent.push(`text:${text}`); }
   async sendKeys(name: string, keys: readonly string[]) { this.sessions.get(name)?.sent.push(`keys:${keys.join(',')}`); }
@@ -354,5 +354,49 @@ test('watcher: dead pane becomes exited', async () => {
     await svc.tick();
     const rowUpdated = await svc.get(row.id);
     assert.equal(rowUpdated.status, 'exited');
+  } finally { f.cleanup(); }
+});
+
+test('idle shell: a shell at its prompt with no output, input or viewer is stopped after the idle time; busy shells and agents are not', async () => {
+  const f = fixture();
+  try {
+    let clock = 1_000;
+    const svc = service(f, { idleShellMs: 60_000, now: () => clock, resolveArgv: (id) => (id === 'shell' ? ['/bin/bash'] : null) });
+    const idle = await svc.create({ projectId: 'p', agentId: 'shell' });
+    const busy = await svc.create({ projectId: 'p', agentId: 'shell' });
+    const agent = await svc.create({ projectId: 'p', agentId: 'claude-code' });
+    f.host.sessions.get(idle.id)!.command = 'bash';
+    f.host.sessions.get(busy.id)!.command = 'npm';
+    f.host.sessions.get(agent.id)!.command = 'claude';
+    await svc.tick(); // first sight starts the clock
+    clock += 30_000;
+    await svc.send(idle.id, { text: 'ls' }); // input resets the clock
+    clock += 59_000;
+    await svc.tick();
+    assert.equal((await svc.get(idle.id)).status, 'running', 'input 59s ago keeps it');
+    clock += 2_000;
+    await svc.tick();
+    assert.equal((await svc.get(idle.id)).status, 'killed');
+    assert.equal((await svc.get(busy.id)).status, 'running', 'a command is running in it');
+    assert.equal((await svc.get(agent.id)).status, 'running', 'agent CLIs are never stopped');
+    const ev = f.store.listEvents({}).filter((e) => e.kind === 'session-idle-stopped');
+    assert.equal(ev.length, 1);
+  } finally { f.cleanup(); }
+});
+
+test('idle shell: a shell someone is watching is kept', async () => {
+  const f = fixture();
+  try {
+    let clock = 1_000;
+    const svc = service(f, { idleShellMs: 60_000, now: () => clock, resolveArgv: (id) => (id === 'shell' ? ['/bin/bash'] : null) });
+    const row = await svc.create({ projectId: 'p', agentId: 'shell' });
+    f.host.sessions.get(row.id)!.command = 'bash';
+    const stop = svc.subscribe(row.id, () => undefined);
+    await svc.tick();
+    clock += 120_000;
+    await svc.tick();
+    assert.equal((await svc.get(row.id)).status, 'running');
+    stop();
+    svc.close();
   } finally { f.cleanup(); }
 });

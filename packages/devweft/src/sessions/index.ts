@@ -49,6 +49,10 @@ export interface SessionServiceOptions {
   streamPollMs?: number;
   /** Poll interval for the background watcher (ms). */
   watcherInterval?: number;
+  /** Stop a plain shell left at its prompt with no output, input or viewer for this long (ms); 0 = never. Default 60 min. */
+  idleShellMs?: number;
+  /** Clock seam for tests. */
+  now?: () => number;
   randomId?: () => string;
   env?: Readonly<Record<string, string | undefined>>;
 }
@@ -125,6 +129,12 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   const watcherInterval = options.watcherInterval ?? 0; // 0 = no timer (tests drive tick())
   const newId = options.randomId ?? ((): string => `dw-${randomBytes(5).toString('hex')}`);
   const env = options.env ?? process.env;
+  const idleShellMs = options.idleShellMs ?? 60 * 60_000;
+  const now = options.now ?? Date.now;
+  // Last screen text and last activity (output change, input, create) per session; memory only.
+  const lastScreen = new Map<string, string>();
+  const lastActive = new Map<string, number>();
+  const SHELL_COMMANDS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish', 'ksh']);
 
   const requireRow = (id: string): AgentSessionRow => {
     if (!SESSION_ID_RE.test(id)) throw new SessionError(404, 'not-found', `session ${id} not found`);
@@ -195,10 +205,35 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     if (runningWaiting.length === 0) return;
     for (const row of runningWaiting) {
       try {
-        await screen(row.id, false);
+        const { screen: text } = await screen(row.id, false);
+        if (lastScreen.get(row.id) !== text) { lastScreen.set(row.id, text); lastActive.set(row.id, now()); }
       } catch { /* one broken pane must not stop the others */ }
     }
+    if (idleShellMs > 0) await stopIdleShells(runningWaiting);
     } finally { watching = false; }
+  }
+
+  /**
+   * A plain shell sitting at its own prompt (nothing running in it), with no
+   * output change, no input and no one streaming it for idleShellMs, is
+   * stopped so forgotten terminals do not pile up. Agent CLIs are never touched.
+   */
+  async function stopIdleShells(rows: AgentSessionRow[]): Promise<void> {
+    const shells = rows.filter((r) => r.agentId === 'shell' && !streams.has(r.id));
+    if (shells.length === 0) return;
+    let states: Awaited<ReturnType<SessionHost['list']>>;
+    try { states = await host.list(); } catch { return; }
+    const byName = new Map(states.map((s) => [s.name, s]));
+    for (const row of shells) {
+      if (!lastActive.has(row.id)) lastActive.set(row.id, now()); // first sight after a restart starts the clock
+      const since = lastActive.get(row.id) as number;
+      const command = byName.get(row.id)?.command;
+      if (command === undefined || !SHELL_COMMANDS.has(command) || now() - since < idleShellMs) continue;
+      try { await host.kill(row.id); } catch (err) { if (!(err instanceof SessionHostError && err.code === 'not-found')) continue; }
+      const updated = store.updateAgentSession(row.id, { status: 'killed' });
+      lastActive.delete(row.id); lastScreen.delete(row.id);
+      event('session-idle-stopped', updated, { idleMinutes: Math.round(idleShellMs / 60_000) });
+    }
   }
 
   async function screen(id: string, ansi = true): Promise<{ session: AgentSessionRow; screen: string }> {
@@ -307,6 +342,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       }
       if (text === '' && keys.length === 0) throw new SessionError(400, 'bad-request', 'text or keys is required');
       if (text.length > MAX_INPUT) throw new SessionError(400, 'bad-request', 'text is too long');
+      lastActive.set(id, now());
       if (text !== '') await hostCall(() => host.sendText(id, text));
       if (keys.length > 0) await hostCall(() => host.sendKeys(id, keys as string[]));
     },

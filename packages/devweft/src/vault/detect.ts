@@ -57,6 +57,6 @@ export function detectVaultBackend(options: DetectVaultOptions = {}): SecretStor
     return createEncryptedFileStore(dataDir, passphrase);
   }
   return createUnavailableStore(
-    'no OS keychain tool is available and no vault passphrase is set (set DEVWEFT_VAULT_PASSPHRASE to use the encrypted-file fallback); refusing to store secrets',
+    'no OS keychain tool is available and the vault is locked: no vault passphrase is set (unlock the encrypted-file fallback with a passphrase: POST /v1/vault/unlock, or set DEVWEFT_VAULT_PASSPHRASE where serve runs); refusing to store secrets',
   );
 }

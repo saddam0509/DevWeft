@@ -8,7 +8,7 @@
 // add it prints the onboarding choices and runs none of them (DW-015) —
 // recording a choice stays with `devweft onboard`.
 import { parseArgs } from 'node:util';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
@@ -35,7 +35,7 @@ export interface ProjectCommandOptions {
 
 const PROJECT_USAGE =
   'Usage: devweft project add|list|remove … [options]\n' +
-  '  add                        <id> <repository-path> [--target-branch <branch>] [--create]\n' +
+  '  add                        [<id>] <repository-path> [--target-branch <branch>] [--create]  (id defaults to the folder name)\n' +
   '                             --create makes the folder and a first commit when the path is new or not yet a repository\n' +
   '  list                       [--limit <1-100>] [--offset <n>]\n' +
   '  remove                     <id>\n';
@@ -93,8 +93,17 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
     return EXIT_USAGE;
   }
 
+  // ORC-22: `project add <path>` derives the id from the folder name.
+  if (sub === 'add' && positionals.length === 1) {
+    const derived = basename(resolve(positionals[0] as string)).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+    if (derived === '') {
+      io.stderr(`devweft project add: cannot derive an id from that path; pass <id> <repository-path>\n\n${PROJECT_USAGE}`);
+      return EXIT_USAGE;
+    }
+    positionals = [derived, positionals[0] as string];
+  }
   if (sub === 'add' && positionals.length !== 2) {
-    io.stderr(`devweft project add: exactly <id> <repository-path> arguments are required\n\n${PROJECT_USAGE}`);
+    io.stderr(`devweft project add: exactly [<id>] <repository-path> arguments are required\n\n${PROJECT_USAGE}`);
     return EXIT_USAGE;
   }
   if (sub === 'list' && positionals.length !== 0) {

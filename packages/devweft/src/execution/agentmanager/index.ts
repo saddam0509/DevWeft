@@ -7,7 +7,7 @@
 // pane); that is recorded in the handle detail and the log. Node built-ins
 // only; the only process spawns are this CLI's own calls, argument arrays, no
 // shell. Only this module may call the CLI (living worker-execution spec).
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { eligible } from '../../models/index.ts';
@@ -128,36 +128,51 @@ function parseSessions(stdout: string): AmSessionRow[] {
 }
 
 /**
- * Write the per-checkout `opencode.json` MCP registration — the same file the
- * `process` adapter writes (task id, owner, fencing token, checkout path;
- * never the socket/capability, never a database path, never global config).
- * Shared shape, duplicated here so the process adapter stays untouched.
+ * Write the per-checkout `opencode.json` MCP registration — the same shape
+ * the `process` adapter passes in OPENCODE_CONFIG_CONTENT (task id, owner,
+ * fencing token, checkout path; never the socket/capability, never a
+ * database path, never global config).
  */
 function writeCheckoutMcpConfig(input: StartInput): void {
   if (!input.mcpServerPath) return;
-  const cfg = {
-    mcp: {
-      devweft: {
-        type: 'local',
-        // Launch argv (execPath first) — see mcpLaunchCommand.
-        command: [...input.mcpServerPath],
-        enabled: true,
-        environment: {
-          DEVWEFT_TASK_ID: input.taskId,
-          DEVWEFT_OWNER: input.lease.owner,
-          DEVWEFT_FENCING_TOKEN: String(input.lease.token),
-          DEVWEFT_CHECKOUT_PATH: input.checkout.path,
-        },
-      },
+  const devweft = {
+    type: 'local',
+    // Launch argv (execPath first) — see mcpLaunchCommand.
+    command: [...input.mcpServerPath],
+    enabled: true,
+    environment: {
+      DEVWEFT_TASK_ID: input.taskId,
+      DEVWEFT_OWNER: input.lease.owner,
+      DEVWEFT_FENCING_TOKEN: String(input.lease.token),
+      DEVWEFT_CHECKOUT_PATH: input.checkout.path,
     },
   };
-  writeFileSync(join(input.checkout.path, 'opencode.json'), JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-  const exclude = join(input.checkout.path, '.git', 'info', 'exclude');
-  if (existsSync(join(input.checkout.path, '.git'))) {
-    mkdirSync(dirname(exclude), { recursive: true });
-    const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
-    if (!current.split('\n').includes('/opencode.json')) appendFileSync(exclude, '/opencode.json\n');
+  // ORC-14: Agent Manager starts OpenCode in its own session, so no env var
+  // reaches it and the registration must be a file. A project's own
+  // opencode.json is kept (merged, not replaced), and when it is tracked
+  // git is told to ignore the local change (skip-worktree), so the worker's
+  // `git add -A` can never commit local paths or the fencing token.
+  const file = join(input.checkout.path, 'opencode.json');
+  let cfg: Record<string, unknown> = {};
+  if (existsSync(file)) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) cfg = parsed as Record<string, unknown>;
+    } catch { /* unparsable project file: replaced locally, still never committed */ }
   }
+  const mcp = cfg.mcp !== null && typeof cfg.mcp === 'object' && !Array.isArray(cfg.mcp) ? cfg.mcp as Record<string, unknown> : {};
+  cfg = { ...cfg, mcp: { ...mcp, devweft } };
+  writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
+  if (!existsSync(join(input.checkout.path, '.git'))) return;
+  const tracked = spawnSync('git', ['-C', input.checkout.path, 'ls-files', '--error-unmatch', 'opencode.json'], { stdio: 'ignore' }).status === 0;
+  if (tracked) {
+    spawnSync('git', ['-C', input.checkout.path, 'update-index', '--skip-worktree', 'opencode.json'], { stdio: 'ignore' });
+    return;
+  }
+  const exclude = join(input.checkout.path, '.git', 'info', 'exclude');
+  mkdirSync(dirname(exclude), { recursive: true });
+  const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+  if (!current.split('\n').includes('/opencode.json')) appendFileSync(exclude, '/opencode.json\n');
 }
 
 interface LiveAm {

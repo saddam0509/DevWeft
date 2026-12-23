@@ -286,7 +286,7 @@ function LogsView({ onSummary, projectId, onOpenTask }: { onSummary: (text: stri
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    const source = new EventSource('/v1/events');
+    const source = new EventSource('/v1/events?tail=1000');
     let batch: StoredEventView[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
     let lastAnnounce = 0;
@@ -2507,7 +2507,7 @@ function useLiveConnection(onTaskEvent: () => void): { state: ConnectionState; r
       }
     };
     void probe();
-    const source = new EventSource('/v1/events');
+    const source = new EventSource('/v1/events?tail=0');
     source.onopen = () => {
       if (timer) { clearTimeout(timer); timer = null; }
       dispatch({ type: 'open' });

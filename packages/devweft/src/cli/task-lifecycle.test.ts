@@ -411,3 +411,21 @@ test('task cancel: unreachable controller exits 4', async () => {
   assert.equal(code, 4);
   assert.match(cap.err.join(''), /controller unreachable/);
 });
+
+// --- ORC-16: diff + integrate ---
+
+test('ORC-16: task diff prints the branch diff; task integrate prints the merge sha', async () => {
+  const roots = await setupRoots();
+  const client = makeFakeClient({
+    'GET /v1/tasks/t1/diff': { ok: true, value: { taskId: 't1', diff: 'diff --git a/x b/x\n+hi\n', source: 'git' } },
+    'POST /v1/tasks/t1/commands': { ok: true, value: { task: { ...baseTask, status: 'integrated' }, mergeSha: 'abc1234' } },
+  });
+  const d = captureIo(roots.config);
+  assert.equal(await runTaskCommand({ roots, args: ['diff', 't1'], json: false, client }, d.io), 0);
+  assert.equal(d.out.join(''), 'diff --git a/x b/x\n+hi\n');
+  const i = captureIo(roots.config);
+  assert.equal(await runTaskCommand({ roots, args: ['integrate', 't1'], json: false, client }, i.io), 0);
+  assert.match(i.out.join(''), /integrated/);
+  assert.match(i.out.join(''), /merged into ai\/integration at abc1234/);
+  assert.ok(client.calls.some((c) => c.includes('"command":"integrate"')));
+});

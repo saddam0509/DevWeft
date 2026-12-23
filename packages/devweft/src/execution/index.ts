@@ -1526,23 +1526,18 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
         : undefined,
     });
 
-    // (5) Per-checkout opencode.json (never the global config). The
-    // capability and socket path ride in the worker (MCP child) process
-    // environment only — never in this file, Git or logs (M1-12 design);
-    // this file carries no database path or general credential either.
+    // (5) MCP registration. The capability and socket path ride in the MCP
+    // child environment only (M1-12 design), never in a file, Git or logs.
     const mcpEnvironment: Record<string, string> = {
       DEVWEFT_TASK_ID: input.taskId,
       DEVWEFT_OWNER: input.lease.owner,
       DEVWEFT_FENCING_TOKEN: String(input.lease.token),
       DEVWEFT_CHECKOUT_PATH: input.checkout.path,
     };
+    // OpenCode (ORC-14): OPENCODE_CONFIG_CONTENT merges over the project's own
+    // opencode.json, so the work tree is never written and a tracked
+    // opencode.json is never overwritten. Never the global config.
     if (input.mcpServerPath && def.mcpArgs === undefined) {
-      const environment: Record<string, string> = {
-        DEVWEFT_TASK_ID: input.taskId,
-        DEVWEFT_OWNER: input.lease.owner,
-        DEVWEFT_FENCING_TOKEN: String(input.lease.token),
-        DEVWEFT_CHECKOUT_PATH: input.checkout.path,
-      };
       const cfg = {
         mcp: {
           devweft: {
@@ -1551,18 +1546,11 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
             // command[0] with the rest as arguments, no shell.
             command: [...input.mcpServerPath],
             enabled: true,
-            environment,
+            environment: mcpEnvironment,
           },
         },
       };
-      writeFileSync(join(input.checkout.path, 'opencode.json'), JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-      // Keep it out of the worker's commits: it holds local paths and the fencing token.
-      const exclude = join(input.checkout.path, '.git', 'info', 'exclude');
-      if (existsSync(join(input.checkout.path, '.git'))) {
-        mkdirSync(dirname(exclude), { recursive: true });
-        const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
-        if (!current.split('\n').includes('/opencode.json')) appendFileSync(exclude, '/opencode.json\n');
-      }
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify(cfg);
     }
 
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;

@@ -65,6 +65,16 @@ const STOP_RULES: readonly StopRule[] = [
   // Gemini CLI and a generic rate limit.
   { family: 'gemini', pattern: /quota exceeded/i, kind: 'quota-limit' },
   { family: 'gemini', pattern: /rate limit exceeded/i, kind: 'rate-limit' },
+  // ORC-05: OpenAI-compatible free gateways (OmniRoute, DSH) through OpenCode.
+  // The live line: `provider.rate-limit … [429]: You exceeded your current
+  // quota`. Structured patterns need real JSON keys (an escaped `\"type\"`
+  // inside a tool result never matches), so code that merely mentions rate
+  // limits does not pause anything.
+  { family: 'opencode', pattern: /you exceeded your current quota/i, kind: 'quota-limit' },
+  { family: 'opencode', pattern: /"type"\s*:\s*"provider\.rate-limit"/, kind: 'rate-limit' },
+  { family: 'opencode', pattern: /"(?:type|code)"\s*:\s*"rate_limit_exceeded"/, kind: 'rate-limit' },
+  { family: 'opencode', pattern: /"(?:status|statusCode)"\s*:\s*429\b/, kind: 'rate-limit' },
+  { family: 'opencode', pattern: /\bprovider\.rate-limit\b.*\[429\]/, kind: 'rate-limit' },
 ];
 
 /** A limit line that offers a purchase or upgrade is a disguised prompt. */
@@ -156,6 +166,9 @@ export function parseResetTime(text: string, now: number): number | null {
     const minutes = words[2] === undefined ? 0 : Number(words[2]);
     return now + (hours * 60 + minutes) * 60_000;
   }
+  // ORC-05: gateway 429 bodies say "(reset after 26s)".
+  const seconds = /(?:after|in)\s+(\d+)\s*(?:s|secs?|seconds?)\b/i.exec(text);
+  if (seconds) return now + Number(seconds[1]) * 1000;
   const days = /(?:resets? in\s+)?(\d+)\s+days?/i.exec(text);
   if (days) return now + Number(days[1]) * 24 * 60 * 60 * 1000;
   const clock = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(text);
@@ -193,6 +206,26 @@ function bounded(text: string): string {
   return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
 }
 
+/**
+ * True for a structured agent event that is not a provider error envelope
+ * (`retry`/`error`/`turn.failed`): assistant text and tool results may quote
+ * any limit message, and must never pause a candidate. The leading-`type`
+ * fallback covers a truncated event line.
+ */
+function isAgentContent(line: string): boolean {
+  if (!line.trimStart().startsWith('{')) return false;
+  let type: unknown;
+  let isError = false;
+  try {
+    const event = JSON.parse(line) as { type?: unknown; is_error?: unknown };
+    type = event.type;
+    isError = event.is_error === true;
+  } catch {
+    type = /^\s*\{\s*"type"\s*:\s*"([^"]+)"/.exec(line)?.[1];
+  }
+  return typeof type === 'string' && !isError && !['retry', 'error', 'turn.failed'].includes(type);
+}
+
 export interface DetectOptions {
   /** Epoch-ms clock used to resolve a reset time. Default `Date.now`. */
   now?: number;
@@ -212,6 +245,7 @@ export function detectStopSignal(lines: string | readonly string[], options: Det
   if (text.trim() === '') return null;
   const now = options.now ?? Date.now();
   for (const line of text.split('\n')) {
+    if (isAgentContent(line)) continue;
     for (const rule of STOP_RULES) {
       if (!rule.pattern.test(line)) continue;
       if (options.provider != null && options.provider !== rule.family) continue;

@@ -95,8 +95,8 @@ export function runArchitectCommand(options: ArchitectCliOptions, io: CliIo): nu
 
   // Defect 5: warn the owner when any architect ladder model key is not in
   // `allowedRunners` — after recipe apply, `allowedRunners` carries the
-  // overlay keys (e.g. `omniroute/coding-free-fallback`), but the default
-  // ladder names `opencode/coding-free-fallback`, which never matches.
+  // overlay keys (e.g. `omniroute/coding-free-fallback`, the default free
+  // ladder key since ORC-08); an edited ladder may still name unlisted keys.
   const ladderModels = new Set<string>();
   for (const tier of loaded.config.tiers) {
     for (const step of ['light', 'standard', 'deep'] as const) {

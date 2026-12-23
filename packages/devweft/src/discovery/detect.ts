@@ -11,6 +11,7 @@
 
 import { execFile } from 'node:child_process';
 import { get as httpGet } from 'node:http';
+import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   CommandRunner,
@@ -235,6 +236,13 @@ interface AgentSpec {
   xdgArtifacts?: Array<{ base: 'config' | 'data'; rel: string }>;
   /** Local model list command (argv), if documented. */
   modelsArgs?: readonly string[];
+  /**
+   * ORC-09: identify by what the binary IS, not its name. A binary whose
+   * real path or version output matches this is another vendor's tool
+   * behind a borrowed name (e.g. `cursor-agent` symlinked to Grok's
+   * `agent-host`) and is reported as not installed.
+   */
+  impostor?: RegExp;
 }
 
 const AGENTS: readonly AgentSpec[] = [
@@ -278,6 +286,14 @@ const AGENTS: readonly AgentSpec[] = [
     name: 'Cursor Agent',
     binary: 'cursor-agent',
     authArtifacts: ['.muse/agent/auth.json'],
+    impostor: /grok|agent-host/i,
+  },
+  {
+    // ORC-09: Google Antigravity's CLI.
+    id: 'antigravity',
+    name: 'Antigravity',
+    binary: 'agy',
+    authArtifacts: [],
   },
 ];
 
@@ -701,8 +717,13 @@ export function createDiscoveryService(options: DiscoveryOptions): DiscoveryServ
     if (path === null) {
       return { id: spec.id, name: spec.name, installed: false, path: null, version: null, signedIn: null, models: [] };
     }
-    const [version, signedIn, models, plugins] = await Promise.all([
-      probeVersion(spec.binary),
+    let real = path;
+    try { real = realpathSync(path); } catch { /* injected/fake path: keep the PATH entry */ }
+    const version = await probeVersion(spec.binary);
+    if (spec.impostor !== undefined && (spec.impostor.test(real) || (version !== null && spec.impostor.test(version)))) {
+      return { id: spec.id, name: spec.name, installed: false, path: null, version: null, signedIn: null, models: [] };
+    }
+    const [signedIn, models, plugins] = await Promise.all([
       Promise.resolve(signedInFor(spec)),
       probeModels(spec),
       probePlugins(spec),

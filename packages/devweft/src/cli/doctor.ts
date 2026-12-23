@@ -322,6 +322,26 @@ function repositoryPath(cwd: string): string | undefined {
   return existsSync(join(cwd, '.git')) ? cwd : undefined;
 }
 
+/** ORC-11: the one fix for a fresh install with no runner. */
+export const RUNNER_FIX = 'devweft recipe apply omniroute-gateway --confirm-overlay';
+
+/**
+ * ORC-11: does any runner exist for the scheduler? A fresh install has an
+ * empty `allowedRunners`, so every task waits silently; doctor says so and
+ * names the fix. Never changes doctor's exit code (it is a warning).
+ */
+export function runnerDoctorInfo(configRoot: string): { status: 'ok' | 'warn'; detail: string; allowedRunners: string[] } {
+  let allowed: string[] = [];
+  try {
+    const value = loadConfig({ userFile: join(configRoot, 'config.json') }).get('allowedRunners');
+    if (Array.isArray(value)) allowed = value.filter((v): v is string => typeof v === 'string');
+  } catch { /* unreadable config is reported elsewhere */ }
+  if (allowed.length === 0) {
+    return { status: 'warn', detail: `no runner configured: tasks will wait at ready and nothing runs. Fix: ${RUNNER_FIX}`, allowedRunners: [] };
+  }
+  return { status: 'ok', detail: `${allowed.length} runner(s) allowed: ${allowed.join(', ')}`, allowedRunners: allowed };
+}
+
 export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<number> {
   const extraPaths = repositoryPath(options.cwd) ? [options.cwd] : [];
   registerSessionsDoctorCheck((check) => Platform.registerDoctorCheck(check));
@@ -347,6 +367,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
   const remoteAccess = await remoteDoctorInfo(options.roots, options.remoteHosts ?? []);
   const profileInfo = await profileDoctorInfo(options.roots);
   const recoveryInfo = recoveryDoctorInfo(options.roots);
+  const runners = runnerDoctorInfo(options.roots.config);
   const hasFail =
     report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail' || recoveryInfo.status === 'fail';
   if (hasFail) exitCode = EXIT_FAILURE;
@@ -384,6 +405,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       },
       installProfile: profileInfo,
       recovery: recoveryInfo,
+      runners,
     }) + '\n');
   } else {
     io.stdout('devweft doctor\n');
@@ -401,6 +423,8 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     for (const check of report.checks) {
       io.stdout(`  ${check.id}: ${check.status} — ${sanitize(check.detail)}\n`);
     }
+    io.stdout('\nRunners:\n');
+    io.stdout(`  runners: ${runners.status} — ${sanitize(runners.detail)}\n`);
     io.stdout('\nRecovery:\n');
     io.stdout(`  store: ${recoveryInfo.status} — ${sanitize(recoveryInfo.detail)}\n`);
     if (recoveryInfo.newestVerified !== null) io.stdout(`  newest verified snapshot: ${sanitize(recoveryInfo.newestVerified)}\n`);

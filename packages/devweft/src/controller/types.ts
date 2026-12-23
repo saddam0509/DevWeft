@@ -116,6 +116,16 @@ export interface ControllerOptions {
   /** Lease TTL applied on acquire. Default 60000 ms. */
   leaseTtlMs?: number | undefined;
   /**
+   * ORC-03: base backoff before a failed task falls back to the same
+   * candidate when no different-provider candidate exists. Doubles per
+   * attempt, capped at `recoveryBackoffCapMs`. Default 60000 ms.
+   */
+  recoveryBackoffMs?: number | undefined;
+  /** ORC-03: cap for the same-candidate recovery backoff. Default 15 min. */
+  recoveryBackoffCapMs?: number | undefined;
+  /** ORC-06: pause applied when a stop line names no reset time. Default 15 min, doubling per repeat, capped at 4 h. */
+  defaultStopPauseMs?: number | undefined;
+  /**
    * Live device capacity (M6-01, ADR-023; design decision 3): recomputed
    * on every tick; the tick leases only while live attempts are below
    * `workers`. Shrinking never stops a running worker. Serve passes a
@@ -207,6 +217,12 @@ export interface AttemptExitInput {
   token: number;
   /** The worker exit reason from the execution backend. */
   reason: 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
+  /**
+   * ORC-15: the attempt left commits ahead of the task base. A clean exit
+   * without `task_complete` that did commit goes to review (through the same
+   * leak-guarded completion) instead of re-running from scratch.
+   */
+  commitsAhead?: boolean;
   /** Present when reason is `killed`: the reason passed to stop(handle, reason). */
   stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | 'owner-pause' | undefined;
   /**
@@ -431,6 +447,15 @@ export interface Controller {
    */
   applySpecSync(result: import('../specsync/index.ts').SyncResult, projectId: string, actor: string): void;
   tick(): TickResult;
+  /**
+   * ORC-03/04/06: pause the candidate that actually ran (provider/model key,
+   * account suffix ignored) until `pausedUntil`, or for the default stop
+   * pause with exponential backoff when the stop named no reset. Returns the
+   * applied epoch-ms expiry. Durable via a `candidate-paused` event.
+   */
+  pauseCandidate(input: { owner: string; pausedUntil?: number | null; reason: string; taskId?: string; projectId?: string }): number;
+  /** Active candidate pauses (expired ones omitted). */
+  candidatePauses(): Array<{ key: string; pausedUntil: number; reason: string }>;
   getTask(taskId: string): TaskRow | null;
   listTasks(projectId: string): TaskRow[];
 }

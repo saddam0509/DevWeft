@@ -460,6 +460,8 @@ export interface VaultSeam {
   removeKey(id: string): boolean;
   exportBundle(passphrase: string): string;
   importBundle(file: string, passphrase: string): { imported: number; skipped: number };
+  /** WFN-10: unlock the encrypted-file fallback (optional on fakes). */
+  unlock?(passphrase: string): VaultStatus;
 }
 
 /**
@@ -1011,6 +1013,7 @@ const ROUTES: readonly Route[] = [
   { method: 'DELETE', segments: ['v1', 'vault', 'keys', ':id'], scope: 'local', kind: 'vault-command' },
   { method: 'POST', segments: ['v1', 'vault', 'export'], scope: 'local', kind: 'vault-command' },
   { method: 'POST', segments: ['v1', 'vault', 'import'], scope: 'local', kind: 'vault-command' },
+  { method: 'POST', segments: ['v1', 'vault', 'unlock'], scope: 'local', kind: 'vault-command' },
   // --- M9-04 roles designer backend (ADR-041 decision 6; DW-011) ---
   // Literal `preview` segment is declared before any `:param` would be;
   // reads are read-scope and served from the injected roles seam; the
@@ -1020,6 +1023,9 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'roles'], scope: 'read', kind: 'roles-get' },
   { method: 'GET', segments: ['v1', 'roles', 'preview'], scope: 'read', kind: 'roles-preview' },
   { method: 'PUT', segments: ['v1', 'roles'], scope: 'local', kind: 'command' },
+  // WFN-01/ORC-12: write one validated user config key; the handler gates
+  // to a local human and reloads the running controller.
+  { method: 'PUT', segments: ['v1', 'config', ':key'], scope: 'local', kind: 'command' },
   // --- M9-05 starter recipes + confirmed overlay writes (ADR-041
   // decisions 3–4; DW-005) ---
   // The literal `import` segment is declared before `:id` so it cannot
@@ -1582,6 +1588,10 @@ async function readOptionalJsonObject(
   }
 }
 
+/** ORC-17: events replayed to a fresh SSE connection with no resume id. */
+export const SSE_DEFAULT_TAIL = 200;
+const SSE_MAX_TAIL = 10_000;
+
 function parseLastEventId(header: string | string[] | undefined): number {
   if (header === undefined) return 0;
   const raw = Array.isArray(header) ? header[0] : header;
@@ -2054,6 +2064,15 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         writeJson(res, 200, { file }, redactor);
         return;
       }
+      if (path === '/v1/vault/unlock') {
+        // WFN-10: unlock the encrypted-file fallback from the UI (ADR-041 decision 2).
+        if (typeof vault.unlock !== 'function') {
+          writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+          return;
+        }
+        writeJson(res, 200, { status: vault.unlock(typeof body.passphrase === 'string' ? body.passphrase : '') }, redactor);
+        return;
+      }
       if (path === '/v1/vault/import') {
         const file = typeof body.file === 'string' ? body.file : '';
         const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
@@ -2213,10 +2232,26 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
 
   function handleEvents(req: http.IncomingMessage, res: http.ServerResponse, principal?: Principal): void {
     let afterId: number;
+    // ORC-17: a resume (Last-Event-ID header, or `?since=<id>`) replays from
+    // that id; a fresh connection replays only the newest `?tail=<n>` events
+    // (default SSE_DEFAULT_TAIL) instead of the whole history every time.
+    let tail: number | null = null;
     try {
-      afterId = parseLastEventId(req.headers['last-event-id']);
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const since = url.searchParams.get('since');
+      const tailParam = url.searchParams.get('tail');
+      if (req.headers['last-event-id'] !== undefined) {
+        afterId = parseLastEventId(req.headers['last-event-id']);
+      } else if (since !== null) {
+        afterId = parseLastEventId(since);
+      } else {
+        afterId = 0;
+        const n = tailParam === null ? SSE_DEFAULT_TAIL : Number(tailParam);
+        if (!Number.isInteger(n) || n < 0) throw new ApiError('invalid tail', 'bad-request', 400);
+        tail = Math.min(n, SSE_MAX_TAIL);
+      }
     } catch {
-      writeEnvelope(res, 400, 'bad-request', 'invalid Last-Event-ID', redactor);
+      writeEnvelope(res, 400, 'bad-request', 'invalid Last-Event-ID, since or tail', redactor);
       return;
     }
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
@@ -2227,7 +2262,16 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     // Replay and subscribe in one synchronous step, so no event falls
     // between them (gate pattern); the poll below also closes any gap.
     let lastSent = afterId;
-    const replay = internals.store.listEvents({ afterId });
+    let replay: StoredEvent[];
+    if (tail === null) {
+      replay = internals.store.listEvents({ afterId });
+    } else {
+      const newest = internals.store.listEvents({ newestFirst: true, limit: Math.max(tail, 1) });
+      // The resume point is the newest id even when tail=0 (live only).
+      lastSent = newest[0]?.id ?? 0;
+      replay = tail === 0 ? [] : newest.reverse();
+      if (replay.length > 0) lastSent = (replay[0]?.id ?? 1) - 1;
+    }
     for (const event of replay) {
       res.write(sseFrame(event, redactor));
       lastSent = event.id;

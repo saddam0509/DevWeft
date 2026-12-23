@@ -17,7 +17,7 @@ const skip = process.platform !== 'linux' || spawnSync('git', ['--version']).err
 
 const PRIMARY = 'anthropic/claude-sonnet-4-5';
 const BACKUP = 'openai/gpt-5.5';
-const FREE = 'opencode/coding-free-fallback';
+const FREE = 'omniroute/coding-free-fallback';
 const PAID = 'paid/model';
 
 const standIn = (models: string[]): string => `#!/bin/sh
@@ -122,7 +122,7 @@ async function setup(t: TestContext, runners: string[], accounts: Record<string,
 const launches = (events: Ev[]): Ev[] => events.filter((e) => e.kind === 'attempt-launched');
 
 test('F04: every architect candidate limit-paused, ready tasks still finish and queue for review', { skip, timeout: 240000 }, async (t) => {
-  const h = await setup(t, [PRIMARY, BACKUP, FREE], { 'arch-1': 'anthropic', 'arch-2': 'openai', 'worker-1': 'opencode' });
+  const h = await setup(t, [PRIMARY, BACKUP, FREE], { 'arch-1': 'anthropic', 'arch-2': 'openai', 'worker-1': 'omniroute' });
   h.pause('arch-1', 600000);
   h.pause('arch-2', 600000);
   h.plan('t1');
@@ -144,7 +144,7 @@ test('F04: every architect candidate limit-paused, ready tasks still finish and 
 });
 
 test('F09: free route limit-paused, ready task waits and the paid route is never used', { skip, timeout: 240000 }, async (t) => {
-  const h = await setup(t, [FREE, PAID], { 'free-1': 'opencode', 'paid-1': 'paid' });
+  const h = await setup(t, [FREE, PAID], { 'free-1': 'omniroute', 'paid-1': 'paid' });
   h.pause('free-1', 600000);
   h.plan('t1');
   // The first tick that sees the ready task either leases it or records why not.

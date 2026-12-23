@@ -20,6 +20,8 @@ const OWNER_ACTIONS: Record<string, string> = {
   'skill-refused': 'Approve the selected skill (or remove it) so the task can be unblocked',
   'egm-review-blockers': 'Resolve the review blockers recorded for this task',
   'unmet-decision': 'Record the outstanding human decision',
+  // ORC-11: a fresh install has no runner; the one fix is the free gateway recipe.
+  'no-runner-configured': 'Configure a runner: devweft recipe apply omniroute-gateway --confirm-overlay',
 };
 
 /** Human action needed for an owner-only blocked reason (D4 wording). */
@@ -37,7 +39,7 @@ export function ownerActionFor(reason: string | undefined): string {
  */
 export function isQuotaReasons(reasons: string[] | undefined): boolean {
   if (!reasons || reasons.length === 0) return false;
-  return reasons.some((r) => r === 'limit-paused' || r === 'signed-out' || r === 'denied' || r.startsWith('same-provider'));
+  return reasons.some((r) => r === 'limit-paused' || r === 'signed-out' || r === 'denied' || r.startsWith('same-provider') || r.startsWith('candidate-paused'));
 }
 
 /** Fields missing from a task row's decomposition (objective/acceptance criteria). */

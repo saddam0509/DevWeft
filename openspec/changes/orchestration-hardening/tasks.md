@@ -1,0 +1,16 @@
+# Tasks
+
+- [x] Lease-owner pauses, default pause, re-admission (`controller/controller.ts`; `scheduler.test.ts`)
+- [x] Stop detection limited to provider envelopes (`architect/profiles.ts`; `architect.test.ts`)
+- [x] Stop after report, per-attempt commits-ahead (`cli/serve.ts`; `serve-attempt-exit.test.ts`)
+- [x] Checkout pruning with saved diff and event-timed retention (`checkout/prune.ts`, `checkout/diff.ts`; `prune.test.ts`)
+- [x] Empty-diff refusal and approve-merge (`cli/serve.ts`; `serve-approve-merge.test.ts`)
+- [x] Config PUT allowlist and reload rejection (`cli/serve.ts`; `serve-config-reload.test.ts`)
+- [x] SSE bounded tail (`api/api.ts`; `api.test.ts`)
+- [x] Vault unlock API (`api/api.ts`, `vault/service.ts`; `service.test.ts`)
+- [x] Upgrade command (`cli/upgrade.ts`; `upgrade.test.ts`)
+- [x] Setup accounts reports sign-in failure (`cli/setup.ts`; `setup.test.ts`)
+- [x] Demo seed branches and checkouts (`scripts/demo/seed.ts`; `seed.test.ts`)
+- [ ] Follow-up: web caller for `PUT /v1/config/:key` (`packages/web`)
+- [ ] Follow-up: web caller for `POST /v1/vault/unlock` (`packages/web`)
+- [ ] `openspec validate --all --strict`, then PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect)

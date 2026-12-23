@@ -140,11 +140,65 @@ export function createController(store: Store, options: ControllerOptions = {}):
   const blockedSignatures = new Map<string, string>();
   const seededSignatures = new Set<string>();
 
+  // ORC-03/04/06: pauses keyed by the lease owner (`provider/model[/account]`),
+  // so an accountless route (the default free gateway) can be paused and,
+  // crucially, re-admitted when the pause expires. Seeded once from the
+  // durable `candidate-paused` events so a restart keeps them.
+  const recoveryBackoffMs = options.recoveryBackoffMs ?? 60_000;
+  const recoveryBackoffCapMs = options.recoveryBackoffCapMs ?? 15 * 60_000;
+  const defaultStopPauseMs = options.defaultStopPauseMs ?? 15 * 60_000;
+  const STOP_PAUSE_CAP_MS = 4 * 60 * 60_000;
+  const candidatePauseMap = new Map<string, { pausedUntil: number; reason: string; streak: number }>();
+  for (const e of store.listEvents({ newestFirst: true, limit: 2000 })) {
+    if (e.kind !== 'candidate-paused') continue;
+    const p = (e.payload ?? {}) as { key?: unknown; pausedUntil?: unknown; reason?: unknown; streak?: unknown };
+    if (typeof p.key !== 'string' || typeof p.pausedUntil !== 'number' || candidatePauseMap.has(p.key)) continue;
+    candidatePauseMap.set(p.key, {
+      pausedUntil: p.pausedUntil,
+      reason: typeof p.reason === 'string' ? p.reason : 'stop',
+      streak: typeof p.streak === 'number' ? p.streak : 1,
+    });
+  }
+
+  function candidatePausedUntil(c: Candidate): number | null {
+    const p = candidatePauseMap.get(ownerFor(c));
+    return p !== undefined && p.pausedUntil > now() ? p.pausedUntil : null;
+  }
+
+  function pauseCandidate(input: { owner: string; pausedUntil?: number | null; reason: string; taskId?: string; projectId?: string }): number {
+    const key = input.owner;
+    const ts = now();
+    const prev = candidatePauseMap.get(key);
+    // A repeat within 6 h of an expired pause doubles the default pause; a hit
+    // while still paused is the same stop and never shortens the pause.
+    const active = prev !== undefined && prev.pausedUntil > ts;
+    const streak = prev === undefined ? 1 : active ? prev.streak : ts - prev.pausedUntil < 6 * 60 * 60_000 ? prev.streak + 1 : 1;
+    const named = typeof input.pausedUntil === 'number' && input.pausedUntil > ts ? input.pausedUntil : null;
+    const next = named ?? ts + Math.min(defaultStopPauseMs * 2 ** (streak - 1), STOP_PAUSE_CAP_MS);
+    const pausedUntil = active ? Math.max(prev.pausedUntil, next) : next;
+    candidatePauseMap.set(key, { pausedUntil, reason: input.reason, streak });
+    store.appendEvent({
+      projectId: input.projectId ?? null,
+      taskId: input.taskId ?? null,
+      kind: 'candidate-paused',
+      actor: 'scheduler',
+      payload: { key, pausedUntil, reason: input.reason, streak, defaulted: named === null },
+    });
+    return pausedUntil;
+  }
+
+  function candidatePauses(): Array<{ key: string; pausedUntil: number; reason: string }> {
+    const ts = now();
+    return [...candidatePauseMap.entries()]
+      .filter(([, v]) => v.pausedUntil > ts)
+      .map(([key, v]) => ({ key, pausedUntil: v.pausedUntil, reason: v.reason }));
+  }
+
   /** Latest stored `no-eligible-candidate` payload signature for a task (D3 re-derivation). */
   function storedBlockedSignature(taskId: string, projectId: string): string | undefined {
     let latest: { payload?: unknown } | undefined;
-    for (const e of store.listEvents({ projectId })) {
-      if (e.kind === 'no-eligible-candidate' && e.taskId === taskId) latest = e;
+    for (const e of store.listEvents({ projectId, taskId })) {
+      if (e.kind === 'no-eligible-candidate') latest = e;
     }
     if (!latest) return undefined;
     const p = (latest.payload ?? {}) as { reasons?: unknown; candidateCount?: unknown; recoveryProvider?: unknown };
@@ -800,6 +854,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     reason: 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
     stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | 'owner-pause' | undefined;
     reported?: boolean;
+    commitsAhead?: boolean;
   }): TaskRow {
     const row = store.getTask(input.taskId);
     if (!row) throw new ValidationError(`task ${input.taskId} not found`);
@@ -833,6 +888,23 @@ export function createController(store: Store, options: ControllerOptions = {}):
       // The MCP path applies the transition at call time; if the task is
       // still `running` here, no report was ever applied for this token —
       // clean exit without completion is worker loss, not completion.
+      // ORC-15: unless the attempt committed work — then keep it and send it
+      // to review (leak guard still applies) rather than re-run from scratch.
+      if (input.reported !== true && input.commitsAhead === true) {
+        try {
+          const done = completeTask(input.taskId, input.owner, input.token);
+          store.releaseLease(input.taskId, input.owner, input.token);
+          store.appendEvent({
+            projectId: row.projectId,
+            taskId: input.taskId,
+            kind: 'completed-without-report',
+            actor: 'scheduler',
+            payload: { owner: input.owner, token: input.token, note: 'worker exited cleanly with commits but no task_complete; review the diff' },
+          });
+          return done;
+        } catch { /* leak guard refused or fence moved: worker loss below */ }
+        if (store.getTask(input.taskId)?.status !== 'running') return store.getTask(input.taskId) ?? row;
+      }
       store.releaseLease(input.taskId, input.owner, input.token);
       exitHold.add(input.taskId);
       return transition(input.taskId, 'retryable', { actor: 'scheduler', reason: 'exited-without-report' });
@@ -1563,18 +1635,19 @@ export function createController(store: Store, options: ControllerOptions = {}):
    * attempt-exit evidence) or checkpointed resume, where the full
    * eligible pass applies unchanged.
    */
-  function failedOwnerFor(row: TaskRow): string | null {
+  function failedOwnerFor(row: TaskRow): { owner: string; exitAt: number } | null {
     if ((row.attempt ?? 0) <= 0) return null;
-    const events = store.listEvents({ projectId: row.projectId });
+    // ORC-18: read this task's events only, not the whole project history.
+    const events = store.listEvents({ projectId: row.projectId, taskId: row.id });
 
     // 1 + 2: track the latest exit evidence and the latest lease grant.
     let lastExitOwner: string | null = null;
     let lastLeaseOwner: string | null = null;
     let lastExitAt = -1;
     let lastLeaseAt = -1;
+    let lastExitTime = 0;
     const FAILED_TO = new Set(['retryable', 'ready', 'failed', 'blocked']);
     for (const e of events) {
-      if (e.taskId !== row.id) continue;
       const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown; owner?: unknown };
       if (e.kind === 'transition' && p.to === 'leased' && typeof p.reason === 'string' && p.reason.startsWith('eligible:')) {
         lastLeaseOwner = p.reason.slice('eligible:'.length);
@@ -1590,6 +1663,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
         (p.reason === 'worker-loss' || p.reason === 'limit-pause' || p.reason === 'sandbox-unavailable')) {
         lastExitOwner = lastLeaseOwner;
         lastExitAt = e.id;
+        lastExitTime = e.createdAt;
       } else if (e.kind === 'attempt-exited') {
         // Dispatcher-recorded exits: only crash/limit/sandbox outcomes
         // engage different-provider recovery. A clean exit
@@ -1600,15 +1674,16 @@ export function createController(store: Store, options: ControllerOptions = {}):
           (exitReason === 'crashed' || exitReason === 'limit' || exitReason === 'sandbox-unavailable' || exitReason === 'worker-loss')) {
           lastExitOwner = p.owner;
           lastExitAt = e.id;
+          lastExitTime = e.createdAt;
         }
       }
     }
-    if (lastExitOwner !== null && lastExitAt > 0) return lastExitOwner;
+    if (lastExitOwner !== null && lastExitAt > 0) return { owner: lastExitOwner, exitAt: lastExitTime };
     // Fallback: the latest lease grant counts only when an exit transition
     // follows it without a newer lease — i.e. the last attempt's provider.
     // A bare lease grant with no exit evidence (first attempt, expiry
     // sweep, checkpoint resume) keeps today's full eligible pass (D5).
-    if (lastLeaseOwner && lastExitAt > lastLeaseAt) return lastLeaseOwner;
+    if (lastLeaseOwner && lastExitAt > lastLeaseAt) return { owner: lastLeaseOwner, exitAt: lastExitTime };
     return null;
   }
 
@@ -1690,16 +1765,32 @@ export function createController(store: Store, options: ControllerOptions = {}):
     // different-provider candidates apply (ADR-021). First attempts and
     // checkpointed resumes keep today's full eligible pass.
     const candidates = currentCandidates();
-    const failedOwner = failedOwnerFor(row);
+    // ORC-03: a candidate paused by a stop it hit is skipped until expiry.
+    const pausedReasons: string[] = [];
+    const available = candidates.filter((c) => {
+      const until = candidatePausedUntil(c);
+      if (until === null) return true;
+      pausedReasons.push(`candidate-paused:${ownerFor(c)}`);
+      return false;
+    });
+    const failed = failedOwnerFor(row);
+    const failedOwner = failed?.owner ?? null;
     const failedProvider = failedOwner === null ? null : (failedOwner.split('/')[0] ?? null);
     let pool: readonly Candidate[] = failedProvider
-      ? recoveryCandidates({ provider: failedProvider }, candidates, ctx)
-      : candidates;
-    // Pause expiry resumes leasing (controller-recovery): with no
-    // different-provider candidate, the failed account itself is eligible
-    // again once its recorded pause has passed — never another account.
-    if (failedProvider && pool.length === 0) {
-      pool = candidates.filter((c) => ownerFor(c) === failedOwner && c.account?.pausedUntil !== undefined);
+      ? recoveryCandidates({ provider: failedProvider }, available, ctx)
+      : available;
+    // Same-candidate recovery (controller-recovery, ORC-03): with no
+    // different-provider candidate, the failed candidate itself — never
+    // another account — is eligible again once its account pause or
+    // candidate pause has expired AND a bounded backoff has passed since the
+    // exit. Never a permanent block, even for an accountless route.
+    if (failedProvider && pool.length === 0 && failed !== null) {
+      const backoff = Math.min(recoveryBackoffMs * 2 ** Math.max(0, (row.attempt ?? 1) - 1), recoveryBackoffCapMs);
+      const ts = now();
+      // A future exit stamp (clock skew) counts as "just now", never as a skipped backoff.
+      if (ts - Math.min(failed.exitAt, ts) >= backoff) {
+        pool = available.filter((c) => ownerFor(c) === failedOwner);
+      }
     }
     let firstReasons: string[] = [];
     let chosen: Candidate | null = null;
@@ -1714,6 +1805,10 @@ export function createController(store: Store, options: ControllerOptions = {}):
     if (failedProvider && pool.length === 0) {
       firstReasons = [`same-provider-recovery-only:${failedProvider}`];
     }
+    if (!chosen && pausedReasons.length > 0) firstReasons = [...firstReasons, ...pausedReasons];
+    // ORC-11: name the first-run dead end instead of an empty reason list
+    // (which classified as "awaiting the next tick").
+    if (!chosen && candidates.length === 0) firstReasons = ['no-runner-configured'];
     if (!chosen) {
       // M8-05 (#79): emit on blocked-state start or reason change only —
       // never once per tick with an identical payload. The signature is
@@ -2205,6 +2300,8 @@ export function createController(store: Store, options: ControllerOptions = {}):
   }
 
   return {
+    pauseCandidate,
+    candidatePauses,
     createTask,
     transition,
     markRunning,

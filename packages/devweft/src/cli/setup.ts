@@ -80,7 +80,7 @@ export interface SetupCommandOptions {
 }
 
 export const SETUP_USAGE =
-  'Usage: devweft setup detect [--refresh] [--json] | plugins [--json] | plugins install <id> --agent <agent> [--yes]\n' +
+  'Usage: devweft setup detect [--refresh] [--json] | accounts [--yes] | plugins [--json] | plugins install <id> --agent <agent> [--yes]\n' +
   '  Show locally discovered agents, loopback gateways/local servers, environment key names and the device summary;\n' +
   '  list agent plugins (TokenEconomizer, EGM) with per-agent install state, or install one after confirmation.\n';
 
@@ -187,6 +187,53 @@ function printReport(io: CliIo, report: DiscoveryReportBody, json: boolean): voi
   io.stdout(`  cpuCores: ${report.device.cpuCores}  memoryGb: ${report.device.memoryGb}  gpu: ${report.device.gpu === null ? 'unknown' : sanitize(report.device.gpu)}  recommendedWorkers: ${report.device.recommendedWorkers}\n`);
 }
 
+/** ORC-10: detected agent id -> account provider name (matches the stop-signal families). */
+const ACCOUNT_PROVIDER: Readonly<Record<string, string>> = {
+  'claude-code': 'claude', codex: 'codex', 'gemini-cli': 'gemini', grok: 'grok', 'cursor-agent': 'cursor', antigravity: 'antigravity',
+};
+
+/**
+ * ORC-10: signed-in agent CLIs become accounts (so pauses, quota and
+ * failover can key off them), once, after the owner confirms. Existing
+ * account ids are never touched; nothing is created without confirmation.
+ */
+async function setupAccounts(client: SetupApiClient, io: CliIo, yes: boolean): Promise<number> {
+  const report = await client.request<DiscoveryReportBody>('GET', '/v1/setup/discovery');
+  if (!report.ok) {
+    io.stderr(`devweft setup accounts: ${sanitize(report.message)}\n`);
+    return report.exitCode;
+  }
+  const existing = await client.request<{ rows?: Array<{ id: string }> }>('GET', '/v1/accounts?limit=100');
+  const have = new Set((existing.ok ? existing.value.rows ?? [] : []).map((r) => r.id));
+  const todo = report.value.agents.filter((a) => a.installed && a.signedIn === true && ACCOUNT_PROVIDER[a.id] !== undefined && !have.has(a.id));
+  if (todo.length === 0) {
+    io.stdout('devweft setup accounts: no new signed-in agent CLIs to add\n');
+    return EXIT_OK;
+  }
+  io.stdout(`Signed-in agent CLIs without an account: ${todo.map((a) => sanitize(a.id)).join(', ')}\n`);
+  if (!yes) {
+    const answer = await io.prompt('Create an account for each (used for limit pauses and failover)? (y/N) ');
+    if (!/^y/i.test(answer.trim())) {
+      io.stderr('devweft setup accounts: refused — confirmation not given; nothing was created\n');
+      return EXIT_USAGE;
+    }
+  }
+  for (const agent of todo) {
+    const add = await client.request('POST', '/v1/accounts', { id: agent.id, provider: ACCOUNT_PROVIDER[agent.id] });
+    if (!add.ok) {
+      io.stderr(`devweft setup accounts: ${sanitize(agent.id)}: ${sanitize(add.message)}\n`);
+      return add.exitCode;
+    }
+    const signIn = await client.request('POST', `/v1/accounts/${encodeURIComponent(agent.id)}/commands`, { command: 'sign-in' });
+    if (!signIn.ok) {
+      io.stderr(`devweft setup accounts: ${sanitize(agent.id)} added, but sign-in failed: ${sanitize(signIn.message)}\n`);
+      return signIn.exitCode;
+    }
+    io.stdout(`account ${sanitize(agent.id)} (${ACCOUNT_PROVIDER[agent.id]}) added, signed in\n`);
+  }
+  return EXIT_OK;
+}
+
 export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): Promise<number> {
   let parsed: ReturnType<typeof parseArgs>;
   try {
@@ -210,8 +257,9 @@ export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): 
   const isDetect = positionals.length === 1 && positionals[0] === 'detect';
   const isList = positionals.length === 1 && positionals[0] === 'plugins';
   const isInstall = positionals.length === 3 && positionals[0] === 'plugins' && positionals[1] === 'install';
-  if (!isDetect && !isList && !isInstall) {
-    io.stderr(`${SETUP_USAGE}devweft setup: expected "detect", "plugins", or "plugins install <id> --agent <agent>"\n`);
+  const isAccounts = positionals.length === 1 && positionals[0] === 'accounts';
+  if (!isDetect && !isList && !isInstall && !isAccounts) {
+    io.stderr(`${SETUP_USAGE}devweft setup: expected "detect", "accounts", "plugins", or "plugins install <id> --agent <agent>"\n`);
     return EXIT_USAGE;
   }
   if (isInstall) {
@@ -243,6 +291,8 @@ export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): 
     }
     client = connected.value;
   }
+
+  if (isAccounts) return setupAccounts(client, io, parsed.values.yes === true);
 
   if (isDetect) {
     const res = refresh

@@ -184,9 +184,9 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
     assert.match(status, /ready/, 'task promotes to ready under config-only candidates');
     assert.doesNotMatch(status, /leased/, 'unknown runner is never leased (ADR-021)');
 
-    // Protected-merge approval is unavailable in M1 (ADR-028): any body —
-    // including {"human":true} — gets 501, the task is unchanged, and a
-    // `transition-refused` event records the refusal.
+    // ORC-16 (ADR-028): approve-merge only records an owner git merge of an
+    // integrated task; a task that is not integrated is refused (409), the
+    // task is unchanged, and a `transition-refused` event records it.
     const token = readFileSync(join(roots.config, 'api-token'), 'utf8').trim();
     for (const body of [{}, { human: true }, { human: false }]) {
       const res = await fetch(`http://127.0.0.1:${port}/v1/tasks/t1/approve-merge`, {
@@ -194,10 +194,10 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', host: `127.0.0.1:${port}` },
         body: JSON.stringify(body),
       });
-      assert.equal(res.status, 501, `body ${JSON.stringify(body)}`);
+      assert.equal(res.status, 409, `body ${JSON.stringify(body)}`);
       const envelope = await res.json() as { error?: { code?: string; message?: string } };
-      assert.equal(envelope.error?.code, 'protected-approval-unavailable');
-      assert.match(envelope.error?.message ?? '', /Protected-branch merges are approved and performed by the owner with git \(ADR-028\)/);
+      assert.equal(envelope.error?.code, 'not-integrated');
+      assert.match(envelope.error?.message ?? '', /integrate it into ai\/integration first/);
     }
 
     const afterApprove = spawn(process.execPath, [MAIN, 'task', 'status', 't1'], {
@@ -223,14 +223,14 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
     assert.ok(reader, 'events stream has a reader');
     let eventsText = '';
     const readDeadline = Date.now() + 10000;
-    while (Date.now() < readDeadline && !/protected-approval-unavailable/.test(eventsText)) {
+    while (Date.now() < readDeadline && !/not-integrated/.test(eventsText)) {
       const { done, value } = await reader.read();
       if (done) break;
       eventsText += new TextDecoder().decode(value);
     }
     controller.abort();
     assert.match(eventsText, /transition-refused/, 'refusal recorded as an event');
-    assert.match(eventsText, /protected-approval-unavailable/);
+    assert.match(eventsText, /not-integrated/);
     // R-B07: the refusal event carries the attempted transition's from/to
     // (current status → approved-merge) like every controller refusal, so
     // renderers never have to fabricate `? → ?`.

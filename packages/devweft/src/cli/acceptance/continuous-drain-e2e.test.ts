@@ -23,7 +23,9 @@ if [ "$1" = "models" ]; then echo "local/opencode"; exit 0; fi
 # G02 keeps its two slot-filler tasks busy long enough to hold a-held while it is ready.
 ${slowFillers ? 'case "$(basename "$PWD")" in d-free|e-free) sleep 25;; esac' : ''}
 sleep ${seconds}
-git -c user.email=t@example.invalid -c user.name=t commit --allow-empty -qm "stand-in done"
+# A pass needs a real diff (WFN-14 refuses empty ones), so the stand-in changes a file.
+echo "done $(basename "$PWD")" > stand-in.txt && git add stand-in.txt
+git -c user.email=t@example.invalid -c user.name=t commit -qm "stand-in done"
 (echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_complete","arguments":{}}}'; sleep 2) | $DEVWEFT_MCP_SERVER
 exit 0
 `;

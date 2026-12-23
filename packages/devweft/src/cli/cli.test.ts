@@ -546,14 +546,14 @@ test('protected merge approval is unavailable in M1: CLI shows the item, exits 3
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);
 
-    // Architect decision 2026-12-09 (ADR-028): protected-merge approval is
-    // disabled in M1 — no trustworthy human authentication exists. Both CLI
-    // paths show the item, print the envelope message to stderr and exit 3,
-    // with or without --yes, and the task is unchanged.
+    // ORC-16 (ADR-028): approve-merge records only an owner git merge of an
+    // integrated task. Both CLI paths show the item, print the envelope
+    // message to stderr and exit 3, with or without --yes, and the task is
+    // unchanged.
     for (const argv of [['approve', 't1'], ['approve', 't1', '--yes'], ['task', 'approve-merge', 't1'], ['task', 'approve-merge', 't1', '--yes']]) {
       const res = await runCli(argv, { env });
       assert.equal(res.code, 3, `${argv.join(' ')}: ${res.stdout} ${res.stderr}`);
-      assert.match(res.stderr, /Protected-branch merges are approved and performed by the owner with git \(ADR-028\)/);
+      assert.match(res.stderr, /integrate it into ai\/integration first/);
       const after = await runCli(['task', 'status', 't1'], { env });
       // The --yes/default candidate set is empty, so the tick promotes the
       // complete task draft -> ready but never leases it; the refusal itself
@@ -1337,6 +1337,36 @@ test('task egm-review with no controller exits 4 and opens no store (scenario: E
     assert.match(res.stderr, /controller unreachable/);
     // No store was opened by the CLI: no data/db artifacts beyond config.
     assert.ok(!existsSync(join(home, 'data', 'devweft.db')), 'CLI must never open the store');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('ORC-11: status names the no-runner blocker and its one fix (stub server)', async () => {
+  const home = tempHome();
+  try {
+    const stub = http.createServer((req, res) => {
+      res.writeHead(req.url === '/v1/version' || req.url?.startsWith('/v1/model-verdicts') ? 200 : 404, { 'content-type': 'application/json' });
+      if (req.url === '/v1/version') res.end(JSON.stringify({ api: '1.0.0', devweft: '0.1.0' }));
+      else if (req.url?.startsWith('/v1/model-verdicts')) res.end(JSON.stringify({ rows: [], total: 0 }));
+      else res.end(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }));
+    });
+    await new Promise<void>((r) => stub.listen(0, '127.0.0.1', () => r()));
+    const addr = stub.address();
+    assert.ok(addr && typeof addr === 'object');
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config', 'api-token'), 'stub-token\n');
+    mkdirSync(join(home, 'data'), { recursive: true });
+    writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port: addr.port, pid: 0 }));
+    try {
+      const human = await runCli(['status'], { env: envFor(home) });
+      assert.equal(human.code, 0, human.stderr);
+      assert.match(human.stdout, /blocker: no runner configured .*devweft recipe apply omniroute-gateway --confirm-overlay/);
+      const j = JSON.parse((await runCli(['status', '--json'], { env: envFor(home) })).stdout.trim()) as { runnerBlocker?: string };
+      assert.match(j.runnerBlocker ?? '', /no runner configured/);
+    } finally {
+      await new Promise<void>((r) => stub.close(() => r()));
+    }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

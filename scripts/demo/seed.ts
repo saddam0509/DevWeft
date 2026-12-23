@@ -88,7 +88,15 @@ interface TaskSpec {
   title: string;
   target: Target;
   deps?: string[];
-  branchSlug: string;
+  branchSlug?: string;
+}
+
+/**
+ * WFN seed fix: the one branch name the controller records, the demo repo
+ * holds and the diff view reads (`task/<id>-<slug>`).
+ */
+function branchOf(spec: TaskSpec): string {
+  return `task/${spec.id}-${spec.branchSlug ?? spec.id.toLowerCase()}`;
 }
 
 const TASKS: TaskSpec[] = [
@@ -207,11 +215,12 @@ function createDemoRepos(home: string, env: Record<string, string>): Map<string,
 
 /** Real branch + commit + merge into ai/integration; returns the merge SHA. */
 function mergeTaskBranch(repo: string, env: Record<string, string>, spec: TaskSpec): string {
-  const branch = `task/${spec.id}-${spec.branchSlug}`;
+  const branch = branchOf(spec);
+  const file = spec.branchSlug ?? spec.id;
   git(repo, env, 'checkout', '-b', branch, 'main');
   writeFileSync(
-    join(repo, 'src', `${spec.branchSlug}.ts`),
-    `// ${spec.projectId}/${spec.branchSlug}: ${spec.title}\nexport const change = '${spec.branchSlug}';\n`,
+    join(repo, 'src', `${file}.ts`),
+    `// ${spec.projectId}/${file}: ${spec.title}\nexport const change = '${file}';\n`,
   );
   git(repo, env, 'add', '-A');
   git(repo, env, 'commit', '-m', `${spec.id}: ${spec.title}`);
@@ -236,6 +245,7 @@ class Seeder {
   private readonly rand: () => number;
   private readonly advance: (ms: number) => void;
   private readonly leases = new Map<string, LeaseInfo>();
+  private readonly dataRoot: string | undefined;
   constructor(args: {
     store: Store;
     evidence: EvidenceStore;
@@ -244,7 +254,10 @@ class Seeder {
     seed: number;
     now: () => number;
     advance: (ms: number) => void;
+    /** Data root: completed tasks get a real worker-style checkout under <data>/checkouts. */
+    dataRoot?: string;
   }) {
+    this.dataRoot = args.dataRoot;
     this.store = args.store;
     this.evidence = args.evidence;
     this.repos = args.repos;
@@ -309,6 +322,7 @@ class Seeder {
       objective: complete ? `Objective for ${spec.id}: ${spec.title}` : undefined,
       acceptanceCriteria: complete ? `Acceptance for ${spec.id}: tests pass` : undefined,
       dependencies: spec.deps,
+      branch: branchOf(spec),
     });
   }
 
@@ -341,7 +355,29 @@ class Seeder {
       'lint: clean',
     ]);
     this.step();
+    this.writeCheckout(spec);
     this.controller.completeTask(spec.id, lease.owner, lease.token);
+  }
+
+  /**
+   * The same layout the controller uses (<data>/checkouts/<project>/<task>,
+   * a shared clone on the task branch with one work commit), so the demo's
+   * diff, review and integrate views act on real work.
+   */
+  private writeCheckout(spec: TaskSpec): void {
+    const repo = this.repos.get(spec.projectId);
+    if (this.dataRoot === undefined || !repo) return;
+    const dir = join(this.dataRoot, 'checkouts', spec.projectId, spec.id);
+    if (existsSync(dir)) return;
+    mkdirSync(join(this.dataRoot, 'checkouts', spec.projectId), { recursive: true });
+    const res = spawnSync('git', ['clone', '--shared', '-q', repo, dir], { encoding: 'utf8', env: { ...process.env, ...this.gitEnv } });
+    if (res.status !== 0) throw new Error(`seed: clone failed for ${spec.id}: ${res.stderr ?? ''}`);
+    const file = spec.branchSlug ?? spec.id;
+    git(dir, this.gitEnv, 'checkout', '-q', '-b', branchOf(spec));
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src', `${file}.ts`), `// ${spec.projectId}/${file}: ${spec.title}\nexport const change = '${file}';\n`);
+    git(dir, this.gitEnv, 'add', '-A');
+    git(dir, this.gitEnv, 'commit', '-q', '-m', `${spec.id}: ${spec.title}`);
   }
 
   private integrateWithRealMerge(spec: TaskSpec): void {
@@ -358,7 +394,7 @@ class Seeder {
       payload: {
         mergeSha,
         targetBranch: 'ai/integration',
-        taskBranch: `task/${spec.id}-${spec.branchSlug}`,
+        taskBranch: branchOf(spec),
       },
     });
   }
@@ -585,7 +621,7 @@ export function seedDemoHome(options: SeedDemoHomeOptions): SeedSummary {
       store.addProject({ id: p.id, repositoryPath: repos.get(p.id) as string, targetBranch: 'main' });
     }
     const evidence = createEvidenceStore({ store, dataRoot: roots.data });
-    const seeder = new Seeder({ store, evidence, repos, gitEnv, seed, now, advance });
+    const seeder = new Seeder({ store, evidence, repos, gitEnv, seed, now, advance, dataRoot: roots.data });
     seeder.run();
 
     // Provider/agent accounts (fake identities, no keys — ADR-021).

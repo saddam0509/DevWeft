@@ -13,7 +13,7 @@ import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine, humanTaskStatus } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
-import { runDoctor } from './doctor.ts';
+import { RUNNER_FIX, runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
@@ -113,7 +113,7 @@ Commands:
   companions list|status|show <id>|import <file>|manual|launch <id>  design companion catalogue, probe status, owner-run install guidance, manual import, the manual-route offer and explicit-action launch (R-P01d, R-P01f, R-P01h)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
-  task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
+  task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
   project add|list|remove <args> register (--create starts a new repo), list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
@@ -127,7 +127,9 @@ Commands:
   pack list|storage|install --from <dir>|remove <id>|clean [--apply]|enable <id>|disable <id>  local pack lifecycle (R-Q02)
   profile list|show <id>|apply <id>|edit custom ...  install profiles: plan, apply and custom preview (R-Q05)
   learn paths                  list the five built-in learning paths with honest availability (read-only)
-  start [--tui] [--no-open] [--project <id>]
+  upgrade <new-binary>|--rollback [--prefix <dir>]
+                             install a newer local build into releases/ and relink, with rollback
+  start [--tui] [--no-open] [--project <id>] [--free-route]
                              one-command launch: reuse or start the controller, print a fresh Web UI URL
   tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
   doctor [--bundle]
@@ -181,7 +183,7 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `review` requires `--verdict pass|fail`, `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
+  task: 'Usage: devweft task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `review` requires `--verdict pass|fail`, `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
@@ -601,10 +603,20 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
         teRows = [];
         egmRows = [];
       }
+      // ORC-11: say why nothing runs. No eligible runner ⇒ name the one fix.
+      let runnerBlocker: string | null = null;
+      try {
+        const verdicts = await client.request<{ rows?: unknown[] }>('GET', '/v1/model-verdicts?limit=100');
+        if (verdicts.ok) {
+          const rows = verdicts.value.rows ?? [];
+          if (rows.length === 0) runnerBlocker = `no runner configured — nothing will run. Fix: ${RUNNER_FIX}`;
+        }
+      } catch { /* status stays exit 0 without the line */ }
       if (json) {
-        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}), ...(teRows.length > 0 ? { tokenEconomizer: teRows } : {}), ...(egmRows.length > 0 ? { egmReview: egmRows } : {}) })}\n`);
+        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(runnerBlocker !== null ? { runnerBlocker } : {}), ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}), ...(teRows.length > 0 ? { tokenEconomizer: teRows } : {}), ...(egmRows.length > 0 ? { egmReview: egmRows } : {}) })}\n`);
       } else {
         io.stdout(`controller: devweft ${client.devweftVersion} (api ${client.apiVersion})\n`);
+        if (runnerBlocker !== null) io.stdout(`blocker: ${runnerBlocker}\n`);
         if (project) {
           io.stdout(`project ${project}: ${total} task(s)\n`);
           for (const [status, n] of Object.entries(counts ?? {}).sort()) {
@@ -798,6 +810,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client of /v1/sessions; attach execs tmux on the private server (ADR-044).
       const code = await runSessionCommand({ roots, args, json, host, port }, io);
       return { code };
+    }
+    case 'upgrade': {
+      // ORC-21: install a newer local build side by side and relink, with rollback.
+      const { runUpgradeCommand } = await import('./upgrade.ts');
+      return { code: await runUpgradeCommand(args, io) };
     }
     case 'start': {
       // guided-onboarding-and-plain-ux: one-command launch.
@@ -1067,12 +1084,39 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
-    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. ` +
-      `Lifecycle commands post { command } to POST /v1/tasks/:id/commands: \`cancel\`|\`hold\` (--reason), \`release-hold\`, \`hold-draft\`, \`mark-ready\`, \`pause\`, \`retry\`, \`request-changes\` (--note required), \`edit\` (--title/--objective/--acceptance/--depends-on/--role), \`delete\`.\n\nExit codes:\n${EXIT_TABLE}\n`);
+    io.stdout(`Usage: devweft task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. ` +
+      `\`task diff <id>\` prints the task branch diff. Lifecycle commands post { command } to POST /v1/tasks/:id/commands: \`integrate\` (merge into ai/integration), \`cancel\`|\`hold\` (--reason), \`release-hold\`, \`hold-draft\`, \`mark-ready\`, \`pause\`, \`retry\`, \`request-changes\` (--note required), \`edit\` (--title/--objective/--acceptance/--depends-on/--role), \`delete\`.\n\nExit codes:\n${EXIT_TABLE}\n`);
     return sub === '' ? EXIT_USAGE : EXIT_OK;
   }
 
-  const LIFECYCLE_SUBCOMMANDS = new Set(['cancel', 'hold', 'release-hold', 'hold-draft', 'mark-ready', 'pause', 'retry', 'request-changes', 'edit', 'delete']);
+  // ORC-16: the review loop from the terminal — `task diff <id>` prints the
+  // task branch diff (the same API the Web UI reads).
+  if (sub === 'diff') {
+    const p = parseSub(rest, []);
+    if ('error' in p) return usageError(io, p.error);
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, 'task diff', '<id> [--json]');
+    let resolvedClient: { request: LoopbackClient['request'] };
+    if (client !== undefined) {
+      resolvedClient = client;
+    } else {
+      const connected = await connect(io, roots, host, port);
+      const realClient = asClient(connected);
+      if (!realClient) return connected as number;
+      resolvedClient = realClient;
+    }
+    const res = await resolvedClient.request<{ taskId?: string; diff?: string; source?: string }>('GET', `/v1/tasks/${encodeURIComponent(id)}/diff`);
+    if (!res.ok) {
+      io.stderr(`devweft task diff: ${res.message}\n`);
+      return res.exitCode;
+    }
+    if (json) io.stdout(`${jsonLine(res.value)}\n`);
+    else if ((res.value.diff ?? '') === '') io.stdout(`(no diff recorded for ${id})\n`);
+    else io.stdout(res.value.diff!.endsWith('\n') ? res.value.diff! : `${res.value.diff!}\n`);
+    return EXIT_OK;
+  }
+
+  const LIFECYCLE_SUBCOMMANDS = new Set(['cancel', 'hold', 'release-hold', 'hold-draft', 'mark-ready', 'pause', 'retry', 'request-changes', 'edit', 'delete', 'integrate']);
   if (LIFECYCLE_SUBCOMMANDS.has(sub)) {
     const stringFlags: string[] = [];
     if (sub === 'cancel' || sub === 'hold') stringFlags.push('reason');
@@ -1107,7 +1151,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
       if (p.values['depends-on'] !== undefined) body.dependsOn = (p.values['depends-on'] as string).split(',').map((s) => s.trim()).filter(Boolean);
       if (p.values.role) body.role = p.values.role;
     }
-    const cmd = await resolvedClient!.request<{ task?: TaskView; taskId?: string; deleted?: boolean; followUp?: TaskView; retryOf?: string }>(
+    const cmd = await resolvedClient!.request<{ task?: TaskView; taskId?: string; deleted?: boolean; followUp?: TaskView; retryOf?: string; mergeSha?: string }>(
       'POST',
       `/v1/tasks/${encodeURIComponent(id)}/commands`,
       body,
@@ -1125,6 +1169,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
         io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
         if (sub === 'retry' && value.retryOf) io.stdout(`  retry of ${value.retryOf}\n`);
         if (sub === 'request-changes' && value.followUp?.id) io.stdout(`  follow-up ${value.followUp.id}\n`);
+        if (sub === 'integrate' && value.mergeSha) io.stdout(`  merged into ai/integration at ${value.mergeSha}\n`);
       } else if (value.deleted) {
         io.stdout(`task ${value.taskId ?? id} deleted: true\n`);
       } else {
@@ -1309,8 +1354,8 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
       return existing.exitCode;
     }
     io.stdout(`Approve merge of ${existing.value.branch ?? id} (${id}, status ${existing.value.status}) into a protected branch?\n`);
-    // The server refuses every protected-merge approval in M1 (501) and the
-    // client maps it to exit 3 with no state change (ADR-028).
+    // The server records approval only after the owner merged with git
+    // (ADR-028, ORC-16); a refusal maps to exit 3 with no state change.
     const res = await client.request<{ task: TaskView }>('POST', `/v1/tasks/${encodeURIComponent(id)}/approve-merge`, {});
     if (!res.ok) {
       io.stderr(`devweft task approve-merge: ${res.message}\n`);

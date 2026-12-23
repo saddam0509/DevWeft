@@ -108,7 +108,7 @@ test('absent agents report not installed with null path and version', async () =
   const { runner } = scriptedRunner({});
   const svc = makeService({ runner });
   const report = await svc.scan(false);
-  assert.equal(report.agents.length, 6);
+  assert.equal(report.agents.length, 7);
   for (const agent of report.agents) {
     assert.equal(agent.installed, false, agent.id);
     assert.equal(agent.path, null, agent.id);
@@ -474,7 +474,7 @@ test('claude plugin probe failures degrade to null entries, scan intact', async 
     const claude = report.agents.find((a) => a.id === 'claude-code');
     assert.ok(claude);
     assert.equal(claude.installed, true, 'agent still installed');
-    assert.equal(report.agents.length, 6);
+    assert.equal(report.agents.length, 7);
     for (const p of claude.plugins ?? []) {
       assert.equal(p.installed, null, `${p.id} unknown, never guessed`);
       assert.equal(p.enabled, null);
@@ -654,4 +654,20 @@ test('403 marks reachable with authRequired; refused and slow endpoints remain u
     await forbidden.close();
     await slowOllama.close();
   }
+});
+
+test('ORC-09: agy is detected as Antigravity; a cursor-agent that is really Grok agent-host is not reported as Cursor', async () => {
+  const { runner } = scriptedRunner({
+    'which agy': ok('/home/u/.local/bin/agy\n'),
+    'agy --version': ok('agy 1.2.3\n'),
+    'which cursor-agent': ok('/home/u/.local/bin/cursor-agent\n'),
+    'cursor-agent --version': ok('grok agent-host 0.9.1\n'),
+  });
+  const report = await makeService({ runner }).scan(false);
+  const agy = report.agents.find((a) => a.id === 'antigravity');
+  assert.equal(agy?.installed, true);
+  assert.equal(agy?.version, 'agy 1.2.3');
+  const cursor = report.agents.find((a) => a.id === 'cursor-agent');
+  assert.equal(cursor?.installed, false, 'impostor binary is not Cursor');
+  assert.equal(cursor?.version, null);
 });

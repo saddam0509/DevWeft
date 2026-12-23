@@ -177,48 +177,20 @@ test('runbook owner path (config set JSON spelling + reviewed overlay, no snapsh
     const checkoutSha = git(['rev-parse', 'HEAD'], checkoutPath);
     assert.notEqual(checkoutSha, mainBefore, 'worker commit landed on the task branch');
 
-    // Correction 2 (#79): the silent-exit fake must NOT relaunch in a loop.
-    // Poll the event stream for a fixed window after the first commit and
-    // count `attempt-launched` events: exactly one per attempt (retry
-    // budget 3), attempts strictly increasing, then the task fails
-    // terminally — never 34 launches a minute under one lease token.
-    const launchedAttempts: number[] = [];
-    const pollDeadline = Date.now() + 20000;
-    let terminal = false;
-    while (Date.now() < pollDeadline) {
+    // Correction 2 (#79) + ORC-15: the silent-exit fake committed work, so its
+    // one attempt goes to review and is never relaunched.
+    type Ev = { kind?: string; payload?: { attempt?: unknown; to?: unknown } };
+    const readEvents = (): Ev[] => {
       const log = run(['logs', '--events', '--json'], REPO_ROOT, env);
-      if (log.status === 0) {
-        for (const line of log.out.trim().split('\n')) {
-          if (!line.trim()) continue;
-          try {
-            const ev = JSON.parse(line) as { kind?: string; payload?: { attempt?: unknown } };
-            if (ev.kind === 'attempt-launched' && typeof ev.payload?.attempt === 'number') {
-              const attempt = ev.payload.attempt;
-              if (!launchedAttempts.includes(attempt)) launchedAttempts.push(attempt);
-            }
-          } catch { /* non-event line: skip */ }
-        }
-        terminal = launchedAttempts.length >= 3;
-      }
-      if (terminal) break;
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    assert.deepEqual(launchedAttempts, [1, 2, 3], `one launch per attempt within the retry budget, got ${JSON.stringify(launchedAttempts)}`);
-    await new Promise((r) => setTimeout(r, 2000));
+      return log.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l) as Ev);
+    };
+    await waitFor(() => readEvents().some((e) => e.kind === 'completed-without-report'), 30000, 'unreported commits queued for review');
+    await new Promise((r) => setTimeout(r, 3000));
     const settle = run(['logs', '--events', '--json'], REPO_ROOT, env);
     assert.equal(settle.status, 0, `logs after the window failed: ${settle.out}`);
-    const settledAttempts = new Set<number>();
-    let sawFailed = false;
-    for (const line of settle.out.trim().split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        const ev = JSON.parse(line) as { kind?: string; payload?: { attempt?: unknown; to?: unknown } };
-        if (ev.kind === 'attempt-launched' && typeof ev.payload?.attempt === 'number') settledAttempts.add(ev.payload.attempt);
-        if (ev.kind === 'transition' && ev.payload?.to === 'failed') sawFailed = true;
-      } catch { /* skip */ }
-    }
-    assert.deepEqual([...settledAttempts].sort((a, b) => a - b), [1, 2, 3], 'launch count stays bounded (no relaunch loop)');
-    assert.ok(sawFailed, 'the exhausted task reaches the terminal failed state within the window');
+    const settled = readEvents();
+    assert.deepEqual(settled.filter((e) => e.kind === 'attempt-launched').map((e) => e.payload?.attempt), [1], 'launched once (no relaunch loop)');
+    assert.ok(settled.some((e) => e.kind === 'transition' && e.payload?.to === 'awaiting-review'), 'queued for review');
 
     // M9-07 (#89): under the pinned sustained high load the worker still
     // launched (above) and the event stream shows no 0↔cap flap — at most

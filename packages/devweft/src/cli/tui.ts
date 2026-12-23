@@ -75,6 +75,7 @@ export interface TuiApiClient {
     signal: AbortSignal;
     retryWindowMs?: number;
     roots?: DataRoots;
+    tail?: number | undefined;
   }): Promise<{ lastId: number; interrupted: boolean; message?: string }>;
   /**
    * Bounded one-shot replay (the `status --project` shape): stored events
@@ -1217,6 +1218,8 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           handlers.onStatus('connecting');
           void client.followEvents({
             lastId: 0,
+            // ORC-17: start from the recent window, not the whole history.
+            tail: 200,
             signal,
             roots: options.roots,
             retryWindowMs: 15_000,

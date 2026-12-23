@@ -197,12 +197,14 @@ export function defaultArchitecture(): ArchitectureConfig {
       },
       {
         id: 'opencode-free',
-        provider: 'opencode',
+        // ORC-08: the real free route id is OmniRoute's, as `recipe apply
+        // omniroute-gateway` writes it into allowedRunners.
+        provider: 'omniroute',
         label: 'OpenCode (free route)',
         ladder: {
-          light: 'opencode/coding-free-fallback',
-          standard: 'opencode/coding-free-fallback',
-          deep: 'opencode/coding-free-fallback',
+          light: 'omniroute/coding-free-fallback',
+          standard: 'omniroute/coding-free-fallback',
+          deep: 'omniroute/coding-free-fallback',
         },
       },
     ],

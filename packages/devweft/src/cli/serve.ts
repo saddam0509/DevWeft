@@ -25,7 +25,7 @@ import { acquireControllerLock, checkStore, openStoreWithRecovery } from '../sto
 import type { ControllerLock, Store, StoredEvent } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
-import { loadConfig, setConfigValue, KEY_SPECS } from '../config/index.ts';
+import { loadConfig, setConfigValue, unsetConfigValue, KEY_SPECS } from '../config/index.ts';
 import { appendOverlayEntry, checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
 import type { ReviewedOverlayEntry } from '../models/index.ts';
 import type { Config } from '../config/index.ts';
@@ -37,7 +37,7 @@ import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
-import { createCheckoutProvider, integrateTaskBranch } from '../checkout/index.ts';
+import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, pruneCheckouts } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject } from '../execution/index.ts';
@@ -109,7 +109,7 @@ import {
 import type { RolesConfig, RolesPreview } from '../roles/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
-import { createVaultService, detectVaultBackend, scanBranchDiff } from '../vault/index.ts';
+import { createEncryptedFileStore, createVaultService, detectVaultBackend, scanBranchDiff } from '../vault/index.ts';
 import type { VaultService } from '../vault/index.ts';
 import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } from '../browser/index.ts';
 import type { BrowserManager } from '../browser/index.ts';
@@ -506,6 +506,10 @@ interface LiveAttempt {
    * `applyAttemptExit` because the command owns the transition (exactly one).
    */
   ownerStopped?: boolean;
+  /** ORC-20: stopped by DevWeft after a successful task_complete (a normal end). */
+  stoppedAfterReport?: boolean;
+  /** Settles once the exit evidence and lifecycle transition are recorded. */
+  exitHandled?: Promise<void>;
   /**
    * architect-tiers: the first provider plan-limit line seen in this
    * attempt's output. Recorded once, so a repeating prompt cannot flood the
@@ -536,6 +540,42 @@ function slugFor(taskId: string, branch: string | null | undefined): string {
  * failure returns nulls, which reconciliation later treats as ambiguous —
  * never as gone.
  */
+/** ORC-16: is `sha` reachable from `refs/heads/<branch>` in the repository? False when unknown. */
+export function commitIsInBranch(repositoryPath: string, sha: string, branch: string): boolean {
+  if (!/^[0-9a-f]{7,64}$/i.test(sha) || branch.startsWith('-')) return false;
+  try {
+    execFileSync('git', hardenedGitArgs(['-C', repositoryPath, 'merge-base', '--is-ancestor', sha, `refs/heads/${branch}`]), {
+      env: hardenedGitEnv(), stdio: ['ignore', 'ignore', 'ignore'],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** ORC-15: does the checkout HEAD carry commits beyond the task base? False when unknown. */
+export function commitsAheadOfBase(checkoutPath: string, base: string | null): boolean {
+  if (base === null || base === '') return false;
+  try {
+    const out = execFileSync('git', hardenedGitArgs(['-C', checkoutPath, 'rev-list', '--count', `${base}..HEAD`]), {
+      encoding: 'utf8', env: hardenedGitEnv(), stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return Number(out.trim()) > 0;
+  } catch {
+    return false;
+  }
+}
+
+function headOf(checkoutPath: string): string | null {
+  try {
+    return execFileSync('git', hardenedGitArgs(['-C', checkoutPath, 'rev-parse', 'HEAD']), {
+      encoding: 'utf8', env: hardenedGitEnv(), stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
 function readProcessIdentity(pid: number): { startTicks: bigint | null; bootId: string | null } {
   let bootId: string | null = null;
   try {
@@ -1129,6 +1169,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
             ?? backend.definitions()[0]?.id
             ?? 'opencode')
       : undefined;
+    // ORC-15: what THIS attempt commits is measured from here, not from the task base.
+    const startHead = headOf(checkout.path);
     let handle: ExecutionHandle;
     let launchedDefinitionId: string | undefined = launchDefinitionId;
     try {
@@ -1244,9 +1286,26 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         return;
       }
       rec.stopSignalRecorded = true;
-      const accounts = store.listAccounts().filter((account) =>
-        signal.provider !== null && providerMatchesFamily(account.provider, signal.provider));
-      const pausedUntil = signal.resetsAt !== null && signal.resetsAt > now() ? signal.resetsAt : null;
+      // ORC-04/06: the stop belongs to the candidate that actually ran (the
+      // lease owner), whatever family the line names; with no reset named it
+      // still pauses for the default backoff, so the exit counts as a limit
+      // and the pause expiry re-admits the task (ORC-03).
+      let pausedUntil: number | null = null;
+      try {
+        pausedUntil = controller.pauseCandidate({
+          owner: lease.owner,
+          pausedUntil: signal.resetsAt,
+          reason: `runner-output:${signal.kind}`,
+          taskId,
+          projectId: row.projectId,
+        });
+        rec.limitPaused = true;
+      } catch { /* store closing during shutdown */ }
+      // The leased account alone when the route has one; otherwise every account of the family the line names.
+      const leaseAccount = candidate.account?.id;
+      const accounts = store.listAccounts().filter((account) => leaseAccount
+        ? account.id === leaseAccount
+        : signal.provider !== null && providerMatchesFamily(account.provider, signal.provider));
       for (const account of accounts) {
         if (pausedUntil === null) continue;
         try {
@@ -1286,8 +1345,22 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         resetsAt: signal.resetsAt,
       });
     });
-    void handle.exit.then(async (exit) => {
+    // ORC-20: a worker that reported complete but keeps running is stopped
+    // after a short grace, so it never lingers and later exits "crashed".
+    void handle.taskComplete.then((done) => {
+      if (!done) return;
+      setTimeout(() => {
+        if (!live.has(liveKey) || rec.ownerStopped) return;
+        if (store.getTask(taskId)?.status !== 'awaiting-review') return;
+        rec.stoppedAfterReport = true;
+        void backend.stop(handle, 'operator-stop').catch(() => undefined);
+      }, 10_000).unref?.();
+    }).catch(() => undefined);
+    rec.exitHandled = handle.exit.then(async (exit) => {
       live.delete(liveKey);
+      // ORC-20: an exit after a successful report is a normal end, never a crash.
+      const reportedEarly = await handle.taskComplete.catch(() => false);
+      const afterReport = rec.stoppedAfterReport === true || (reportedEarly && store.getTask(taskId)?.status === 'awaiting-review');
       // M7-04 (DW-025): the attempt ended — deactivate its specialists
       // (tools removed, in-flight calls aborted, adapters stopped) as the
       // first step of lease-end teardown, before any later dispatch.
@@ -1307,7 +1380,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
             attempt: attemptNo,
             owner: lease.owner,
             code: exit.code,
-            reason: exit.reason,
+            reason: afterReport ? 'completed' : exit.reason,
+            ...(afterReport && exit.reason !== 'completed' ? { rawReason: exit.reason, afterReport: true } : {}),
           },
         });
       } catch { /* store closing during shutdown */ }
@@ -1334,6 +1408,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         const reason = rec.limitPaused === true && (exit.reason === 'completed' || exit.reason === 'crashed')
           ? 'limit'
           : exit.reason as ExecutionExitReason;
+        // ORC-15: a clean unreported exit that committed work goes to review.
+        const commitsAhead = reason === 'completed' && !reported && commitsAheadOfBase(checkout.path, startHead);
         controller.applyAttemptExit({
           taskId,
           owner: lease.owner,
@@ -1341,11 +1417,47 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           reason,
           ...(exit.stopReason !== undefined ? { stopReason: exit.stopReason as StopReason } : {}),
           reported,
+          ...(commitsAhead ? { commitsAhead } : {}),
         });
       } catch { /* task moved under us / store closing: its state stands */ }
     });
 
     return { taskId, token: lease.token, attempt: attemptNo, outcome: 'launched' };
+  }
+
+  // ORC-13: remove finished task clones (merged at once, abandoned after the
+  // retention window), at most once a minute.
+  let lastCheckoutSweep = 0;
+  function sweepCheckouts(): void {
+    if (now() - lastCheckoutSweep < 60_000) return;
+    lastCheckoutSweep = now();
+    try {
+      const liveTasks = new Set([...live.values()].map((r) => r.taskId));
+      const pruned = pruneCheckouts({
+        checkoutsRoot: options.checkoutsRoot,
+        statusOf: (projectId, taskId) => {
+          const row = store.getTask(taskId);
+          return row && row.projectId === projectId ? row.status : null;
+        },
+        abandonedAt: (_projectId, taskId) => {
+          let at: number | null = null;
+          for (const e of store.listEvents({ taskId })) {
+            const to = (e.payload as { to?: unknown } | null)?.to;
+            if (e.kind === 'transition' && (to === 'cancelled' || to === 'rejected')) at = e.createdAt;
+          }
+          return at;
+        },
+        targetBranchOf: (projectId) => store.getProject(projectId)?.targetBranch ?? null,
+        repositories: options.repositories,
+        live: liveTasks,
+        now: now(),
+      });
+      for (const p of pruned) {
+        store.appendEvent({ projectId: p.projectId, taskId: p.taskId, kind: 'checkout-pruned', actor: 'scheduler', payload: { reason: p.reason, branchDeleted: p.branchDeleted } });
+      }
+    } catch (err) {
+      logger.log('warn', 'serve', 'checkout sweep failed', { error: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   return {
@@ -1360,6 +1472,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     async supervise(): Promise<void> {
       await checkStalled();
       renewLiveLeases();
+      sweepCheckouts();
     },
 
     // --- M3-09 (design 1/4): activity snapshot + read-only supervision view ---
@@ -1453,7 +1566,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       dispatchChain = launchPhase.then(() => [], () => []);
       void launchPhase.catch(() => {});
       return launchPhase.then(async (results) => {
-        await Promise.allSettled(launched.map((rec) => rec.handle.exit));
+        await Promise.allSettled(launched.map((rec) => rec.exitHandled ?? rec.handle.exit));
         return results;
       });
     },
@@ -2070,6 +2183,9 @@ export function load1OverrideFromEnv(env: NodeJS.ProcessEnv = process.env): numb
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+/** Config keys `PUT /v1/config/:key` may write; everything else stays CLI-only. */
+const API_WRITABLE_CONFIG_KEYS: ReadonlySet<string> = new Set(['allowedRunners']);
+
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
   /**
@@ -2280,6 +2396,9 @@ export class ServeHandler implements TaskCommandHandler {
     this.actor = actor;
     this.dataRootPath = dataRootPath;
     this.configRootPath = configRootPath;
+    try {
+      if (configRootPath !== undefined) this.configMtimeMs = statSync(join(configRootPath, 'config.json')).mtimeMs;
+    } catch { /* no user config yet: the first write is a change */ this.configMtimeMs = 0; }
     this.listing = options?.listing;
     this.gateway = options?.gateway;
     this.fetchSnapshot = options?.fetchSnapshot;
@@ -2311,6 +2430,8 @@ export class ServeHandler implements TaskCommandHandler {
     this.vaultService = options?.vaultService ?? createVaultService({
       store,
       secrets: detectVaultBackend({ dataDir: dataRootPath, env: process.env }),
+      // WFN-10: the owner may unlock the warned encrypted-file fallback from the UI.
+      unlock: (passphrase) => createEncryptedFileStore(dataRootPath, passphrase),
       // `key verify` runs the real M9-03 connection test with only this key's secret.
       testConnection: (provider, secret) => this.connectionTesterWith(() => secret).test({ providerId: provider, keyId: 'vault' }),
     });
@@ -2460,7 +2581,7 @@ export class ServeHandler implements TaskCommandHandler {
       // ai/integration refuses from the plumbing itself. The task tip
       // comes from the per-task checkout (R-N15 B1) — the source repo's
       // own task ref is stale by design.
-      integration: ({ projectId, branch, checkoutPath }) => {
+      integration: ({ taskId, projectId, branch, checkoutPath }) => {
         if (branch === null) {
           return { status: 'unavailable' as const, message: `task has no branch recorded` };
         }
@@ -2473,6 +2594,11 @@ export class ServeHandler implements TaskCommandHandler {
             status: 'unavailable' as const,
             message: `no repository registered for project ${projectId}`,
           };
+        }
+        // WFN-14: say precisely why there is nothing to merge.
+        const baseRef = this.store.getTask(taskId)?.baseRef ?? null;
+        if (baseRef !== null && existsSync(join(checkoutPath, '.git')) && /^[0-9a-f]{7,64}$/i.test(baseRef) && !commitsAheadOfBase(checkoutPath, baseRef)) {
+          return { status: 'unavailable' as const, message: `nothing to integrate: ${branch} has no commits beyond its base ${baseRef.slice(0, 7)}` };
         }
         const r = integrateTaskBranch({
           repositoryPath: project.repositoryPath,
@@ -3069,11 +3195,93 @@ export class ServeHandler implements TaskCommandHandler {
     this.controller = this.buildController();
   }
 
-  private reloadConfig(): void {
-    if (this.configRootPath === undefined) return;
+  /**
+   * WFN-01/WFN-12 + ORC-12: `PUT /v1/config/:key` — the web's write path for
+   * the same user config `devweft config set` writes (allowedRunners
+   * included). Local human principals only; only the keys in
+   * `API_WRITABLE_CONFIG_KEYS` (spend, sandbox and egress stay CLI-only), and the value is validated by the
+   * config schema before the atomic write. `{ "unset": true }` removes it.
+   * The running controller reloads config and candidates at once.
+   */
+  private async handleConfigPut(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
+    }
+    if (this.configRootPath === undefined) return envelope(501, 'not-implemented', 'config writes are not wired on this controller');
+    const key = decodeURIComponent(request.path.slice('/v1/config/'.length));
+    const spec = KEY_SPECS.find((k) => k.key === key);
+    if (spec === undefined) return envelope(400, 'bad-request', `"${key}" is not a config key`);
+    if (!API_WRITABLE_CONFIG_KEYS.has(spec.key)) {
+      return envelope(403, 'insufficient-scope', `"${key}" cannot be changed over the API; use \`devweft config set ${key}\` on the controller host`);
+    }
+    const file = join(this.configRootPath, 'config.json');
+    try {
+      if (body.unset === true) unsetConfigValue(file, spec.key);
+      else if (!('value' in body)) return envelope(400, 'bad-request', 'body needs "value" (or "unset": true)');
+      else setConfigValue(file, spec.key, body.value as never);
+    } catch (err) {
+      return envelope(400, 'invalid-value', err instanceof Error ? err.message : String(err));
+    }
+    this.reloadConfig();
+    await this.rebuildCandidates();
+    this.controller = this.buildController();
+    this.store.appendEvent({ kind: 'config-reloaded', actor: this.actor, payload: { source: 'api', key: spec.key } });
+    return { status: 200, body: { key: spec.key, value: this.config.get(spec.key) } };
+  }
+
+  /** WFN-14: does the task have a recorded checkpoint diff or a git diff against its target? */
+  private async taskHasDiff(task: { id: string; projectId: string }): Promise<boolean> {
+    const state = (this.store.latestCheckpoint(task.id)?.state ?? null) as { diff?: unknown; patch?: unknown } | null;
+    if ((typeof state?.diff === 'string' && state.diff !== '') || (typeof state?.patch === 'string' && state.patch !== '')) return true;
+    const project = this.store.getProject(task.projectId);
+    if (!project) return false;
+    const diff = await taskBranchDiff({ checkoutsRoot: join(this.dataRootPath, 'checkouts'), projectId: task.projectId, taskId: task.id, targetBranch: project.targetBranch }).catch(() => '');
+    return diff.trim() !== '';
+  }
+
+  private configMtimeMs: number | undefined;
+
+  /**
+   * ORC-12: `devweft config set` writes config.json directly, so the running
+   * controller polls its mtime once per tick and reloads config plus
+   * candidates when it changes (Linux, macOS and Windows alike: a stat, no
+   * platform file watcher). Returns true when a reload happened.
+   */
+  async reloadConfigIfChanged(): Promise<boolean> {
+    if (this.configRootPath === undefined) return false;
+    let mtime: number;
+    try {
+      mtime = statSync(join(this.configRootPath, 'config.json')).mtimeMs;
+    } catch {
+      return false;
+    }
+    if (mtime === this.configMtimeMs) return false;
+    this.configMtimeMs = mtime;
+    const rejected = this.reloadConfig();
+    if (rejected !== null) {
+      this.store.appendEvent({ kind: 'config-rejected', actor: 'serve', payload: { source: 'config.json', error: rejected.slice(0, 300) } });
+      return false;
+    }
+    await this.rebuildCandidates();
+    this.controller = this.buildController();
+    this.store.appendEvent({ kind: 'config-reloaded', actor: 'serve', payload: { source: 'config.json' } });
+    return true;
+  }
+
+  /** Returns the refusal message when the file is invalid (the old view stays), else null. */
+  private reloadConfig(): string | null {
+    if (this.configRootPath === undefined) return null;
+    try {
+      this.configMtimeMs = statSync(join(this.configRootPath, 'config.json')).mtimeMs;
+    } catch { /* absent file: keep the previous stamp */ }
     try {
       this.config = loadConfig({ userFile: join(this.configRootPath, 'config.json') });
-    } catch { /* validated writes just landed; keep serving the old view */ }
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+    return null;
   }
 
   /**
@@ -4494,6 +4702,9 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'PUT' && request.path === '/v1/roles') {
       return this.handleRolesPut(request, body);
     }
+    if (request.method === 'PUT' && /^\/v1\/config\/[^/]+$/.test(request.path)) {
+      return this.handleConfigPut(request, body);
+    }
     if (request.method === 'POST' && request.path === '/v1/overlay/entries') {
       return this.handleOverlayAdd(request, body);
     }
@@ -4624,6 +4835,11 @@ export class ServeHandler implements TaskCommandHandler {
         switch (command) {
           case 'review': {
             const verdict = body.verdict === 'fail' ? 'fail' : 'pass';
+            // WFN-14: a pass needs something to pass — refuse an empty diff.
+            if (verdict === 'pass' && task.status === 'awaiting-review' && !(await this.taskHasDiff(task))) {
+              this.store.appendEvent({ projectId: task.projectId, taskId, kind: 'transition-refused', actor: this.actor, payload: { from: task.status, to: 'reviewed', reason: 'empty-diff' } });
+              return envelope(409, 'empty-diff', `task ${taskId} has no changes on its branch; nothing to pass (request changes or fail the review instead)`);
+            }
             const reviewer = typeof body.reviewer === 'string' ? body.reviewer : this.actor;
             const notes = typeof body.notes === 'string' ? body.notes : undefined;
             const moved = this.controller.recordReview(taskId, verdict, reviewer, notes);
@@ -4812,25 +5028,42 @@ export class ServeHandler implements TaskCommandHandler {
         const taskId = decodeURIComponent(approveMatch[1] as string);
         const task = this.controller.getTask(taskId);
         if (!task) return envelope(404, 'not-found', `task ${taskId} not found`);
-        // Protected-branch merge approval is DISABLED in M1 (architect
-        // decision 2026-12-09): every local client shares the bearer token,
-        // so no trustworthy human authentication exists; ADR-028 already
-        // makes protected-branch merges the owner's job with git. The body
-        // is never read as proof of a human — with `{human:true}` or
-        // without, the request is refused (501), no task write happens, and
-        // a `transition-refused` event records the refusal.
-        this.store.appendEvent({
-          projectId: task.projectId,
-          taskId: task.id,
-          kind: 'transition-refused',
-          actor: this.actor,
-          payload: { from: task.status, to: 'approved-merge', reason: 'protected-approval-unavailable' },
-        });
-        return envelope(
-          501,
-          'protected-approval-unavailable',
-          'Protected-branch merges are approved and performed by the owner with git (ADR-028); human-bound approval is not available yet.',
-        );
+        // ORC-16 (ADR-028 kept): DevWeft never writes the protected target
+        // branch. The owner merges ai/integration with git; approve-merge then
+        // records the approval only when a local human asks AND the task's
+        // integration merge commit is already in the target branch. Every
+        // refusal leaves the task unchanged and records `transition-refused`.
+        const refuse = (status: number, code: string, message: string): TaskCommandResult => {
+          this.store.appendEvent({
+            projectId: task.projectId,
+            taskId: task.id,
+            kind: 'transition-refused',
+            actor: this.actor,
+            payload: { from: task.status, to: 'approved-merge', reason: code },
+          });
+          return envelope(status, code, message);
+        };
+        try {
+          requireHumanPrincipal(request.principal);
+        } catch (err) {
+          return refuse(403, 'human-approval-required', err instanceof Error ? err.message : String(err));
+        }
+        if (task.status !== 'integrated') {
+          return refuse(409, 'not-integrated', `task ${taskId} is ${task.status}; integrate it into ai/integration first (devweft task integrate ${taskId})`);
+        }
+        const project = this.store.getProject(task.projectId);
+        let mergeSha: string | null = null;
+        for (const e of this.store.listEvents({ projectId: task.projectId, taskId: task.id })) {
+          const p = (e.payload ?? {}) as { mergeSha?: unknown };
+          if (e.kind === 'integration-recorded' && typeof p.mergeSha === 'string') mergeSha = p.mergeSha;
+        }
+        const target = project?.targetBranch ?? 'main';
+        if (!project || mergeSha === null || !commitIsInBranch(project.repositoryPath, mergeSha, target)) {
+          return refuse(409, 'merge-not-in-target',
+            `Merge ai/integration into ${target} with git first (ADR-028: DevWeft never writes ${target}), e.g. git checkout ${target} && git merge --ff-only ai/integration; then approve again.`);
+        }
+        const moved = this.controller.approveMerge(taskId, this.actor, true);
+        return { status: 200, body: { task: serializeTask(moved, this.store) } };
       }
 
       return envelope(404, 'not-found', 'unknown command path');
@@ -6745,6 +6978,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       try {
         // R-C01: live attempts renew their leases (and stalls are stopped) before the expiry sweep.
         if (dispatcher) await dispatcher.supervise();
+        await activeHandler.reloadConfigIfChanged();
         activeHandler.tick();
         if (dispatcher) await dispatcher.dispatchLeased();
       } catch (err) {

@@ -51,6 +51,13 @@ async function bootCliServe(home: string): Promise<BootedCli> {
   assert.ok(port > 0, `CLI serve did not publish livedata.json: ${text}`);
   const token = readFileSync(join(roots.config, 'api-token'), 'utf8').trim();
   assert.ok(token.length > 0, 'serve wrote its api-token');
+  // livedata.json can land before the listener accepts connections under load: wait until it answers.
+  for (;;) {
+    try { await fetch(`http://127.0.0.1:${port}/v1/version`, { headers: { authorization: `Bearer ${token}` } }); break; } catch {
+      if (Date.now() > deadline) throw new Error(`CLI serve never answered on ${port}: ${text}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
   return {
     home,
     port,

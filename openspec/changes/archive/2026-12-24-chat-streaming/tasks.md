@@ -8,3 +8,6 @@
 - [x] 2.1 `streamIdeationMessage` client (fetch body reader, JSON and 404/501 fallback)
 - [x] 2.2 Growing Markdown bubble, Stop button, near-bottom auto-scroll, Retry/Dismiss on errors
 - [x] 2.3 Web tests for the SSE reader, client fallbacks and the panel wiring
+
+## Verification
+- [x] Lead architect, Chrome 2026-12-24, local Ollama (qwen3:4b): reply grows live, Stop shows "Reply stopped." and stores no assistant row; full reply stored once.

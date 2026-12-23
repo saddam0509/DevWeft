@@ -22,7 +22,8 @@
     "release:check": "node scripts/release.ts check",
     "sea": "node scripts/sea.ts",
     "backup:drill": "node scripts/backup-restore-drill.ts",
-    "perf:gate": "node scripts/perf-gate.ts"
+    "perf:gate": "node scripts/perf-gate.ts",
+    "test:e2e": "node --test --test-concurrency=1 \"packages/devweft/test/e2e/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "24.19.4",

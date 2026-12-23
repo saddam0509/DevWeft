@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -100,7 +100,7 @@ function stubCtx(): CheckRunContext {
   };
 }
 
-async function setup(opts: { remote?: boolean } = {}): Promise<Fixture> {
+async function setup(opts: { remote?: boolean; content?: Partial<Parameters<typeof createMissionProgressSeam>[0]> } = {}): Promise<Fixture> {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-mission-api-'));
   const store = openStore(join(dir, 'devweft.db'));
   const tokenFile = join(dir, 'api-token');
@@ -113,6 +113,7 @@ async function setup(opts: { remote?: boolean } = {}): Promise<Fixture> {
     missions: new Map([[MISSION.id, MISSION]]),
     checkContext: () => stubCtx(),
     projectExists: (projectId) => store.getProject(projectId) !== null,
+    ...opts.content,
   });
   const server = createApiServer({
     store,
@@ -333,5 +334,60 @@ test('unwired mission-progress seam answers 501; verify without confirm params f
     assert.equal(results[0]?.passed, false);
   } finally {
     await close(f);
+  }
+});
+
+test('learn-chapter-content: lesson content is path-confined; notes persist; chats are seeded server-side', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-mission-pack-'));
+  const pack = join(root, 'pack');
+  mkdirSync(join(pack, 'chapters'), { recursive: true });
+  mkdirSync(join(pack, 'briefs'));
+  writeFileSync(join(root, 'secret.md'), 'TOP SECRET');
+  writeFileSync(join(pack, 'chapters', 'discovery.md'), '# Discovery lesson');
+  symlinkSync(join(root, 'secret.md'), join(pack, 'chapters', 'specification.md'));
+  symlinkSync(join(root, 'secret.md'), join(pack, 'glossary.md'));
+  writeFileSync(join(pack, 'briefs', 'resident.md'), '# Resident\nI live here.');
+  writeFileSync(join(pack, 'briefs', 'huge.md'), 'x'.repeat(70 * 1024));
+  const seeded: Array<{ body: Record<string, unknown>; seed: string }> = [];
+  let latest: Record<string, unknown> | null = null;
+  const mission = { ...MISSION, chapters: [...MISSION.chapters, { ...MISSION.chapters[0]!, id: 'escape', content: '../secret.md' }] };
+  const f = await setup({
+    content: {
+      missions: new Map([[mission.id, mission]]),
+      packDir: () => pack,
+      notesDir: join(root, 'notes'),
+      chat: {
+        latestRoute: () => latest,
+        createSession: (body, seed) => { seeded.push({ body, seed }); return { status: 201, body: { session: { id: 'ide_1' } } }; },
+      },
+    },
+  });
+  const base = '/v1/learning/projects/proj-1/missions/test-mission-001';
+  try {
+    const content = await request(f.port, 'GET', `${base}/content`, { token: f.token });
+    assert.equal(content.status, 200, JSON.stringify(content.json));
+    assert.deepEqual((content.json.chapters as Array<{ id: string }>).map((c) => c.id), ['discovery']);
+    assert.deepEqual((content.json.briefs as Array<{ id: string; title: string }>).map((b) => [b.id, b.title]), [['resident', 'Resident']]);
+    assert.equal(content.json.glossary, null);
+    assert.doesNotMatch(JSON.stringify(content.json), /TOP SECRET/);
+
+    assert.equal((await request(f.port, 'POST', `${base}/notes`, { token: f.token, body: { text: '  ' } })).status, 400);
+    assert.equal((await request(f.port, 'POST', `${base}/notes`, { token: f.token, body: { text: 'found it' } })).status, 200);
+    const notes = await request(f.port, 'GET', `${base}/notes`, { token: f.token });
+    assert.deepEqual((notes.json.notes as Array<{ text: string }>).map((n) => n.text), ['found it']);
+
+    assert.equal((await request(f.port, 'POST', `${base}/chat`, { token: f.token, body: { kind: 'interview', id: 'resident' } })).status, 409);
+    assert.equal((await request(f.port, 'POST', `${base}/chat`, { token: f.token, body: { kind: 'interview', id: '../secret' } })).status, 400);
+    latest = { adapter: 'native-cli', model: 'm' };
+    const chat = await request(f.port, 'POST', `${base}/chat`, { token: f.token, body: { kind: 'interview', id: 'resident', route: { model: 'other' } } });
+    assert.equal(chat.status, 201);
+    assert.equal(seeded[0]!.body.model, 'm');
+    assert.equal(seeded[0]!.body.projectId, 'proj-1');
+    assert.match(seeded[0]!.seed, /stay in character[^]*I live here/);
+    await request(f.port, 'POST', `${base}/chat`, { token: f.token, body: { kind: 'mentor', id: 'discovery' } });
+    assert.match(seeded[1]!.seed, /never full answers[^]*Discovery lesson/);
+  } finally {
+    await close(f);
+    rmSync(root, { recursive: true, force: true });
   }
 });

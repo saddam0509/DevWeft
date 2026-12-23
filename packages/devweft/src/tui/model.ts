@@ -975,11 +975,12 @@ export function tuiActionForKey(input: string, key: {
   // closes Help (and detail) instead of exiting; inside the palette
   // it stays ordinary query text (handled by the branch below).
   if (mc?.learnMissionOpen) {
+    if (input === 'r') return { type: 'learn-mission-choose' };
     if (key.tab === true) return { type: 'learn-mission-focus' };
     if (key.upArrow === true) return { type: 'learn-mission-move', delta: -1 };
     if (key.downArrow === true) return { type: 'learn-mission-move', delta: 1 };
     if (key.return === true) return { type: 'learn-mission-choose' };
-    if (input === 'b' || input === 'c' || input === 'o') return { type: 'learn-mission-verb', key: input };
+    if (input === 's' || input === 'v' || input === 'b' || input === 'c' || input === 'o') return { type: 'learn-mission-verb', key: input };
     return { type: 'none' };
   }
   if (mc?.companionsOpen) {
@@ -1688,6 +1689,9 @@ export interface TuiModelState {
    * overlay says so honestly and never fabricates progress. */
   learnMissionOpen: boolean;
   learnMissionIndex: number;
+  /** Installed lesson/brief/glossary text (null until loaded). */
+  learnContent: TuiLearnContent | null;
+  learnReader: TuiLearnReader | null;
   learnMissionReading: TuiLearnMissionReading | null;
   /** learning-paths task 5.2: latest verify render + refused verb,
    * verbatim under the highlighted chapter (the web precedent). */
@@ -1863,6 +1867,8 @@ export function createTuiModel(): TuiModelState {
     companionsIndex: 0,
     learnMissionOpen: false,
     learnMissionIndex: 0,
+    learnContent: null,
+    learnReader: null,
     learnMissionReading: null,
     learnMissionVerify: null,
     learnMissionFailure: null,
@@ -2730,8 +2736,8 @@ export function chapterActionsFor(state: string): TuiLearnChapterAction[] {
   return [...(LEARN_CHAPTER_ACTIONS[state] ?? [])];
 }
 
-/** Letter keys for the non-Enter chapter verbs (learn-verify-inputs). */
-const LEARN_VERB_KEYS: Partial<Record<TuiLearnChapterAction, string>> = { block: 'b', complete: 'c', reopen: 'o' };
+/** Letter keys of the chapter verbs; Enter/r read the lesson (learn-chapter-content). */
+const LEARN_VERB_KEYS: Partial<Record<TuiLearnChapterAction, string>> = { start: 's', verify: 'v', block: 'b', complete: 'c', reopen: 'o' };
 
 /** The verb a letter key sends for the highlighted chapter, only when that state offers it. */
 export function learnMissionVerbForKey(state: TuiModelState, input: string): TuiLearnChapterAction | null {
@@ -2740,11 +2746,116 @@ export function learnMissionVerbForKey(state: TuiModelState, input: string): Tui
   return chapterActionsFor(chapter.state).find((v) => LEARN_VERB_KEYS[v] === input) ?? null;
 }
 
-/** "Enter verify · b block" — Enter sends the first verb; the rest name their letter key. */
+/** "Enter read · v verify · b block" — every verb names its letter key. */
 export function learnChapterKeyHint(verbs: readonly TuiLearnChapterAction[]): string {
-  if (verbs.length === 0) return '';
-  const rest = verbs.slice(1).filter((v) => LEARN_VERB_KEYS[v] !== undefined).map((v) => `${LEARN_VERB_KEYS[v]} ${v}`);
-  return [`Enter ${verbs[0]}`, ...rest].join(' · ');
+  return ['Enter read', ...verbs.filter((v) => LEARN_VERB_KEYS[v] !== undefined).map((v) => `${LEARN_VERB_KEYS[v]} ${v}`)].join(' · ');
+}
+
+/** Lesson, brief and glossary text of the installed pack (`GET .../content`). */
+export interface TuiLearnContent {
+  chapters: Array<{ id: string; title: string; markdown: string; evidence: string[] }>;
+  briefs: Array<{ id: string; title: string; markdown: string }>;
+  glossary: string | null;
+}
+
+export type TuiLearnReaderTab = 'lesson' | 'briefs' | 'glossary';
+const READER_TABS: readonly TuiLearnReaderTab[] = ['lesson', 'briefs', 'glossary'];
+
+/** The open lesson reader: which tab, which brief, how far scrolled. */
+export interface TuiLearnReader {
+  tab: TuiLearnReaderTab;
+  brief: number;
+  scroll: number;
+}
+
+export function openLearnReader(state: TuiModelState, tab: TuiLearnReaderTab = 'lesson'): TuiModelState {
+  if (learnMissionChapterSelection(state) === null) return state;
+  return { ...state, learnReader: { tab, brief: 0, scroll: 0 }, learnMissionFailure: null };
+}
+
+export function closeLearnReader(state: TuiModelState): TuiModelState {
+  return state.learnReader === null ? state : { ...state, learnReader: null };
+}
+
+export function cycleLearnReaderTab(state: TuiModelState): TuiModelState {
+  const r = state.learnReader;
+  if (r === null) return state;
+  return { ...state, learnReader: { ...r, tab: READER_TABS[(READER_TABS.indexOf(r.tab) + 1) % READER_TABS.length]!, scroll: 0 } };
+}
+
+export function moveLearnReaderBrief(state: TuiModelState, delta: number): TuiModelState {
+  const r = state.learnReader;
+  const count = state.learnContent?.briefs.length ?? 0;
+  if (r === null || r.tab !== 'briefs' || count === 0) return state;
+  return { ...state, learnReader: { ...r, brief: (r.brief + delta + count) % count, scroll: 0 } };
+}
+
+/** Scroll the reader, clamped to the wrapped text for this width and page height. */
+export function scrollLearnReader(state: TuiModelState, delta: number, width: number, page: number): TuiModelState {
+  const r = state.learnReader;
+  if (r === null) return state;
+  const max = Math.max(0, learnReaderRows(state, width).length - Math.max(1, page));
+  const scroll = Math.min(max, Math.max(0, r.scroll + delta));
+  return scroll === r.scroll ? state : { ...state, learnReader: { ...r, scroll } };
+}
+
+function wrapWords(text: string, width: number): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line === '' ? word : `${line} ${word}`;
+    if (displayWidth(next) <= width) {
+      line = next;
+      continue;
+    }
+    if (line !== '') out.push(line);
+    line = word;
+    while (displayWidth(line) > width) {
+      let head = '';
+      for (const ch of line) {
+        if (displayWidth(head + ch) > width) break;
+        head += ch;
+      }
+      if (head === '') break;
+      out.push(head);
+      line = line.slice(head.length);
+    }
+  }
+  out.push(line);
+  return out;
+}
+
+/** The open reader tab as wrapped plain-text rows; markdown headings are marked. */
+export function learnReaderRows(state: TuiModelState, width: number): Array<{ text: string; heading: boolean }> {
+  const r = state.learnReader;
+  if (r === null) return [];
+  const content = state.learnContent;
+  let markdown: string;
+  if (content === null) markdown = 'Loading lesson text… (needs a running devweft serve with the mission installed)';
+  else if (r.tab === 'lesson') {
+    const chapter = content.chapters.find((c) => c.id === learnMissionChapterSelection(state)?.chapterId);
+    markdown = chapter === undefined
+      ? 'No lesson text installed for this chapter.'
+      : `${chapter.markdown}${chapter.evidence.length > 0 ? `\n\nEvidence to produce: ${chapter.evidence.join(', ')}` : ''}`;
+  } else if (r.tab === 'briefs') {
+    const brief = content.briefs[r.brief];
+    markdown = brief === undefined
+      ? 'No stakeholder briefs installed.'
+      : `Synthetic stakeholder ${r.brief + 1}/${content.briefs.length} (←→ switch, i interview)\n\n${brief.markdown}`;
+  } else {
+    markdown = content.glossary ?? 'No glossary installed.';
+  }
+  const rows: Array<{ text: string; heading: boolean }> = [];
+  for (const line of markdown.split(/\r?\n/)) {
+    const head = /^#{1,6}\s+(.*)$/.exec(line);
+    for (const text of wrapWords(sanitize(head ? head[1]! : line), Math.max(8, width))) rows.push({ text, heading: head !== null });
+  }
+  return rows;
+}
+
+/** The reader's title line: the three tabs with the open one bracketed. */
+function learnReaderTabs(tab: TuiLearnReaderTab): string {
+  return READER_TABS.map((t) => (t === tab ? `[${t}]` : t)).join(' · ');
 }
 
 /** What the verify route needs from the learner for one registered check (missions-api.ts checkParams). */
@@ -3247,7 +3358,7 @@ export function learnMissionChapterSelection(state: TuiModelState): TuiLearnChap
 
 /** Cancel the Learn mission overlay (task 5.2): nothing is sent. */
 export function cancelLearnMission(state: TuiModelState): TuiModelState {
-  return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters', learnMissionInput: null } : state;
+  return state.learnMissionOpen ? { ...state, learnMissionOpen: false, learnMissionFocus: 'chapters', learnMissionInput: null, learnReader: null } : state;
 }
 
 /** Record the latest verify render (task 5.2), sanitised + bounded. */
@@ -3338,9 +3449,7 @@ export function learnMissionPlainLines(
     if (nextTitle !== null) out.push(`next: ${sanitize(nextTitle)}`);
     else if (summary.nextChapterId !== null) out.push(`next: ${sanitize(summary.nextChapterId)}`);
   }
-  for (const note of LEARN_UNWIRED_NOTES) {
-    out.push(`${note.label}: not connected yet — ${note.note}`);
-  }
+  out.push('lessons, stakeholder interviews and mentor hints: open Learn in the TUI or the web mission view');
   if (paths !== null) {
     if (paths.catalogue === null) {
       out.push('learning paths:', `learning paths unavailable — ${paths.message ?? 'no catalogue loaded'}`);
@@ -3351,15 +3460,6 @@ export function learnMissionPlainLines(
   }
   return out.map((line) => sanitize(line).slice(0, 400));
 }
-
-/** Unwired-seam notes the Web view names (task 5.1) — no route exists
- * for interviews/mentor/imports yet, so the TUI names them honestly
- * instead of offering a button that pretends to work. */
-const LEARN_UNWIRED_NOTES: readonly { label: string; note: string }[] = [
-  { label: 'Stakeholder interviews', note: 'no interview route is wired, so nothing is sent to a model from here.' },
-  { label: 'Mentor hints', note: 'hints stay in the terminal surface for now.' },
-  { label: 'Research imports', note: 'imported notes stay local and untrusted, and are never sent to a model from here.' },
-];
 
 function learnMissionTitle(chapterId: string): string {
   for (const entry of TUI_MISSION_CATALOGUE) {
@@ -7253,7 +7353,15 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
   // Wide shows title + state + checks and evidence; narrower stacks the
   // meta onto its own rows (see learnMissionDetailRows).
   const learnFrom = overlay.length;
-  if (state.learnMissionOpen) {
+  if (state.learnMissionOpen && state.learnReader !== null) {
+    if (!state.learnOnly) {
+      overlay.push(`lesson reader: ${learnReaderTabs(state.learnReader.tab)}`);
+      if (state.learnMissionFailure !== null) overlay.push(state.learnMissionFailure);
+      const page = Math.max(3, height - 14);
+      for (const row of learnReaderRows(state, width - 2).slice(state.learnReader.scroll, state.learnReader.scroll + page)) overlay.push(`  ${row.text}`);
+      overlay.push('↑↓ scroll · Tab lesson/briefs/glossary · i interview · m mentor · Esc back');
+    }
+  } else if (state.learnMissionOpen) {
     overlay.push('learn missions:');
     for (const entry of TUI_MISSION_CATALOGUE) {
       overlay.push(`▸ ${sanitize(entry.title)} (${sanitize(entry.id)}) — ${sanitize(entry.costLine)}`);
@@ -7307,12 +7415,9 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       }
       if (state.learnPathsFailure !== null) overlay.push(state.learnPathsFailure);
     }
-    for (const note of LEARN_UNWIRED_NOTES) {
-      overlay.push(`${note.label}: not connected yet — ${note.note}`);
-    }
     overlay.push(state.learnMissionFocus === 'paths'
       ? 'learning-path focus · ↑↓ move · Enter sets the goal · Tab returns to chapters · Esc back'
-      : 'Tab switches to learning paths · ↑↓ move · Enter acts on the highlighted chapter · b/c/o block/complete/reopen when offered · Esc back');
+      : 'Enter/r read · s/v/b/c/o chapter verbs · i interview · m mentor · Tab paths · Esc back');
   }
   const learnTo = overlay.length;
   // design-companions task 4.2 (R-P01k): palette companions picker —
@@ -7417,7 +7522,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       const recent = state.ideaMessages.slice(-10);
       if (recent.length === 0) overlay.push('(no messages yet — type below and press Enter)');
       for (const m of recent) {
-        overlay.push(`${m.role === 'user' ? 'You' : 'AI'}: ${sanitize(m.content).replace(/\s+/g, ' ').slice(0, 200)}`);
+        overlay.push(`${m.role === 'user' ? 'You' : m.role === 'system' ? 'Context' : 'AI'}: ${sanitize(m.content).replace(/\s+/g, ' ').slice(0, 200)}`);
       }
       overlay.push(`› ${state.ideaInput}`);
     }
@@ -7571,8 +7676,13 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
   const out: TuiRow[] = [{ segs: truncateSegs([...left, { text: ' '.repeat(gap), tone: 'plain' }, ...right], width) }];
   const inner = Math.max(1, width - 4);
   const body: Array<{ text: string; style: Pick<TuiSeg, 'tone' | 'bold' | 'bg'> }> = [];
-  // Section headings read as titles with a blank line above; the three "not wired" notes form their own section.
-  let notes = false;
+  const reader = state.learnReader;
+  if (reader !== null) {
+    if (state.learnMissionFailure !== null) for (const text of wrapWords(state.learnMissionFailure, inner)) body.push({ text, style: { tone: 'review' } });
+    for (const row of learnReaderRows(state, inner)) body.push({ text: row.text, style: row.heading ? { tone: 'accent', bold: true } : { tone: 'plain' } });
+    lines = [];
+  }
+  // Section headings read as titles with a blank line above.
   for (const raw of lines) {
     let l = raw;
     // The catalogue entry is a title, not a cursor row: mark it ◆ so only the real cursor is highlighted.
@@ -7581,14 +7691,13 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
     // The enrolment line becomes the Chapters heading: "Chapters · 0/10 verified/completed · path local".
     else if (/^mission \S+ v\S+ · /.test(l)) { body.push({ text: '', style: { tone: 'plain' } }); l = `Chapters · ${l.split(' · ').slice(1).join(' · ')}`; }
     else if (l.startsWith('learning paths')) l = `Learning paths${l.includes('(') ? ` · ${l.slice(l.indexOf('(') + 1, l.lastIndexOf(')'))}` : ''}`;
-    else if (!notes && /: not connected yet — /.test(l)) { notes = true; body.push({ text: '', style: { tone: 'plain' } }, { text: 'Not wired yet', style: { tone: 'accent', bold: true } }); }
     if ((l === 'Missions' || l.startsWith('Learning paths')) && body.length > 0) body.push({ text: '', style: { tone: 'plain' } });
     for (const piece of eachLine(l, inner)) body.push({ text: piece, style: l === 'Missions' || l.startsWith('Learning paths') || l.startsWith('Chapters · ') ? { tone: 'accent', bold: true } : learnLineTone(piece) });
   }
   const bodyH = Math.max(1, height - 4);
   const cursor = body.reduce((at, r, i) => (r.text.startsWith('▸') ? i : at), 0);
-  const top = body.length <= bodyH ? 0 : Math.max(0, Math.min(body.length - bodyH, cursor - Math.floor(bodyH / 2)));
-  const title = ` Learn${body.length > bodyH ? ` ${top + 1}-${Math.min(body.length, top + bodyH)}/${body.length}` : ''} `;
+  const top = body.length <= bodyH ? 0 : Math.max(0, Math.min(body.length - bodyH, reader !== null ? reader.scroll : cursor - Math.floor(bodyH / 2)));
+  const title = ` Learn${reader !== null ? ` · ${learnReaderTabs(reader.tab)}` : ''}${body.length > bodyH ? ` ${top + 1}-${Math.min(body.length, top + bodyH)}/${body.length}` : ''} `;
   out.push({ segs: truncateSegs([{ text: b.tl, tone: 'border' }, { text: title, tone: 'accent', bold: true }, { text: b.h.repeat(Math.max(0, width - 2 - title.length)) + b.tr, tone: 'border' }], width) });
   for (let i = 0; i < bodyH; i += 1) {
     const r = body[top + i];
@@ -7597,22 +7706,24 @@ export function learnFrameRows(state: TuiModelState, lines: readonly string[], w
     out.push({ segs: truncateSegs([{ text: `${b.v} `, tone: 'border' }, { text: `${text}${pad}`, ...(r ? r.style : { tone: 'plain' as const }) }, { text: ` ${b.v}`, tone: 'border' }], width) });
   }
   out.push({ segs: truncateSegs([{ text: b.bl + b.h.repeat(Math.max(0, width - 2)) + b.br, tone: 'border' }], width) });
-  const keys: Array<[string, string]> = state.learnMissionFocus === 'paths'
+  const keys: Array<[string, string]> = reader !== null
+    ? [['Tab', 'lesson/briefs/glossary'], ['↑↓', 'scroll'], ...(reader.tab === 'briefs' ? [['←→', 'brief'] as [string, string]] : []), ['i', 'interview'], ['m', 'mentor'], ['Esc', 'back']]
+    : state.learnMissionFocus === 'paths'
     ? [['Tab', 'chapters'], ['↑↓', 'move'], ['⏎', 'set goal'], ['Esc', 'back to workspace']]
     : state.learnMissionInput !== null
       ? (state.learnMissionInput.kind === 'confirm' ? [['y', 'confirm'], ['Esc', 'cancel']] : [['⏎', 'verify'], ['Esc', 'cancel']])
-      : [['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'act on chapter'], ...learnFrameVerbKeys(state), ['Esc', 'back to workspace']];
+      : [['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'read'], ...learnFrameVerbKeys(state), ['i', 'interview'], ['m', 'mentor'], ['Esc', 'back to workspace']];
   const foot: TuiSeg[] = [];
   for (const [k, label] of keys) foot.push({ text: ` ${k}`, tone: 'accent', bold: true }, { text: ` ${label} `, tone: 'dim' });
   out.push({ segs: truncateSegs(foot, width) });
   return out.slice(0, height);
 }
 
-/** Footer keys for the highlighted chapter's non-Enter verbs (b block, c complete, o reopen). */
+/** Footer keys for the highlighted chapter's verbs (s start, v verify, b block, c complete, o reopen). */
 function learnFrameVerbKeys(state: TuiModelState): Array<[string, string]> {
   const chapter = learnMissionChapterSelection(state);
   if (chapter === null) return [];
-  return chapterActionsFor(chapter.state).slice(1).flatMap((v): Array<[string, string]> => (LEARN_VERB_KEYS[v] !== undefined ? [[LEARN_VERB_KEYS[v]!, v]] : []));
+  return chapterActionsFor(chapter.state).flatMap((v): Array<[string, string]> => (LEARN_VERB_KEYS[v] !== undefined ? [[LEARN_VERB_KEYS[v]!, v]] : []));
 }
 
 /** Split a (possibly multi-line) overlay fragment into single-row pieces. */

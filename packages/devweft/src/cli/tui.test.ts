@@ -594,7 +594,7 @@ test('learning-paths 5.2: --mission one-shot prints plain lines (non-TTY) and ex
     assert.match(text, /A Better Place to Live/);
     assert.match(text, /Problem discovery — Completed/);
     assert.match(text, /Product planning — In progress/);
-    assert.match(text, /Stakeholder interviews: not connected yet/);
+    assert.match(text, /stakeholder interviews and mentor hints: open Learn/);
     assert.match(text, /Learning paths \(goal only; progress is never changed\):/);
     assert.match(text, /\* data-and-sql — Data and SQL \[missing locally\]/);
     assert.match(text, /No pack is downloaded/);

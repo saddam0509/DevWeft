@@ -52,7 +52,7 @@ function firstRunSteps(): PtyStep[] {
       name: 'open-learn',
       send: '\r',
       wait_for: 'learning paths (goal only',
-      expect_contains: ['learn missions:', 'Web application foundations [missing locally]', 'Tab switches to learning paths'],
+      expect_contains: ['learn missions:', 'Web application foundations [missing locally]', 'Tab paths'],
     },
     {
       name: 'tab-to-paths',
@@ -73,7 +73,7 @@ function firstRunSteps(): PtyStep[] {
       name: 'tab-back-chapters',
       send: '\t',
       wait_for: `* data-and-sql ${DASH} Data and SQL [missing locally]`,
-      expect_contains: [`* data-and-sql ${DASH} Data and SQL [missing locally]`, 'Tab switches to learning paths'],
+      expect_contains: [`* data-and-sql ${DASH} Data and SQL [missing locally]`, 'Tab paths'],
     },
     { name: 'escape-close', send: '\u001b', wait_for: 'Enter a command, or focus a session' },
     { name: 'quit', send: 'q' },

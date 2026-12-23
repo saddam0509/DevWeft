@@ -152,9 +152,10 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
         <>
           <div className="pk-stats" role="list" aria-label="Pack storage totals">
             <div className="pk-stat" role="listitem"><span className="pk-stat-label">Packs</span><span className="pk-stat-value">{totals?.packs ?? 0}</span></div>
-            <div className="pk-stat" role="listitem"><span className="pk-stat-label">Installed</span><span className="pk-stat-value">{formatBytes(totals?.installedBytes ?? null)}</span></div>
-            <div className="pk-stat" role="listitem"><span className="pk-stat-label">Staging</span><span className="pk-stat-value">{formatBytes(totals?.stagingBytes ?? null)}</span></div>
-            <div className="pk-stat" role="listitem"><span className="pk-stat-label">User data</span><span className="pk-stat-value">{formatBytes(totals?.userOwnedBytes ?? null)}</span></div>
+            {([['Installed', totals?.installedBytes], ['Staging', totals?.stagingBytes], ['User data', totals?.userOwnedBytes]] as const)
+              // Unmeasured sizes are hidden rather than shown as "unknown".
+              .filter(([, bytes]) => typeof bytes === 'number')
+              .map(([label, bytes]) => <div className="pk-stat" role="listitem" key={label}><span className="pk-stat-label">{label}</span><span className="pk-stat-value">{formatBytes(bytes ?? null)}</span></div>)}
           </div>
 
           {view.empty ? (

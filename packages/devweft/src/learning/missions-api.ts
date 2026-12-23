@@ -22,6 +22,7 @@
 // body (params are validated data; see checks.ts). No new dependency.
 import type { Mission, MissionProgress, ProgressOutcome, ProgressRefusalReason } from './index.ts';
 import type { CheckRunContext, RegisteredCheckParams } from './index.ts';
+import { addMissionNote, listMissionNotes, missionChatSeed, readMissionContent, MAX_NOTE_CHARS } from './mission-content.ts';
 
 /** Dependencies of the mission-progress seam (serve binds these). */
 export interface MissionProgressSeamDeps {
@@ -36,6 +37,16 @@ export interface MissionProgressSeamDeps {
    * Serve binds `store.getProject(id) !== null`; absent => fail closed.
    */
   projectExists?(projectId: string): boolean;
+  /** Installed pack folder of a loaded mission (lesson/brief/glossary text). */
+  packDir?(missionId: string): string | undefined;
+  /** Folder for the learner's local research notes. */
+  notesDir?: string | undefined;
+  /** Seeded interview/mentor chats over the ideation sessions. */
+  chat?: {
+    /** Route of the person's latest chat, or null when they have none. */
+    latestRoute(): Record<string, unknown> | null;
+    createSession(body: Record<string, unknown>, seed: string): MissionProgressResult;
+  } | undefined;
 }
 
 /**
@@ -57,7 +68,7 @@ export function createMissionProgressSeam(deps: MissionProgressSeamDeps): Missio
 /** One routed mission-progress request (already admitted by `admit()`). */
 export interface MissionProgressRequest {
   /** Route action: read | enrol | start | verify | complete (+block/reopen/reset). */
-  action: 'read' | 'enrol' | 'start' | 'block' | 'verify' | 'complete' | 'reopen' | 'reset';
+  action: 'read' | 'enrol' | 'start' | 'block' | 'verify' | 'complete' | 'reopen' | 'reset' | 'content' | 'notes' | 'add-note' | 'chat';
   projectId: string;
   missionId: string;
   chapterId?: string | undefined;
@@ -218,6 +229,28 @@ export async function handleMissionProgressRoute(
         if (refusal !== null) return refusal;
         if (outcome.status !== 'ok') return badRequest('reset failed');
         return { status: 200, body: { reset: outcome.value } };
+      }
+      case 'content':
+      case 'chat': {
+        const packDir = seam.packDir?.(missionId);
+        if (packDir === undefined) return notFound(`no installed content for mission "${missionId}"`);
+        const content = readMissionContent(packDir, mission);
+        if (action === 'content') return { status: 200, body: content };
+        const chat = seam.chat;
+        if (chat === undefined) return { status: 501, body: envelope('not-implemented', 'chat is not available') };
+        const seeded = missionChatSeed(content, String(body.kind ?? ''), String(body.id ?? ''));
+        if (seeded === null) return badRequest('kind must be interview (with a brief id) or mentor (with a chapter id)');
+        const route = chat.latestRoute() ?? (Object.keys(bodyRecord(body.route)).length > 0 ? bodyRecord(body.route) : null);
+        if (route === null) return { status: 409, body: envelope('no-chat-route', 'no chat route yet: start one chat in Chat & spec, or connect a free provider, then try again') };
+        return chat.createSession({ ...route, projectId, title: seeded.title }, seeded.seed);
+      }
+      case 'notes':
+      case 'add-note': {
+        if (seam.notesDir === undefined) return { status: 501, body: envelope('not-implemented', 'research notes are not available') };
+        if (action === 'notes') return { status: 200, body: { notes: listMissionNotes(seam.notesDir, projectId, missionId) } };
+        const notes = addMissionNote(seam.notesDir, projectId, missionId, typeof body.text === 'string' ? body.text : '');
+        if (notes === null) return badRequest(`a note needs 1-${MAX_NOTE_CHARS} characters (100 notes at most)`);
+        return { status: 200, body: { notes } };
       }
       default:
         return badRequest(`unknown mission-progress action "${String(action)}"`);

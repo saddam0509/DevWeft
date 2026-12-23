@@ -10,6 +10,7 @@ export interface SessionRow {
   name?: string | null;
   status: string;
   exitCode?: number | null;
+  cwd?: string | null;
   createdAt: number;
 }
 

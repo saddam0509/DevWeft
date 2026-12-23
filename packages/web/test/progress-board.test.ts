@@ -9,7 +9,7 @@ import type { TaskSummary } from '../src/api.ts';
 const task = (id: string, status: string, extra: Partial<TaskSummary> = {}): TaskSummary => ({ id, projectId: 'notes', status, title: `T ${id}`, ...extra });
 const tasks = [task('a', 'running'), task('b', 'awaiting-review'), task('c', 'blocked'), task('d', 'integrated'), task('e', 'leased', { owner: 'codex/gpt-5/w1' })];
 
-test('cards: dashboard workers in the project, leased tasks without a launch, live sessions; others dropped', () => {
+test('cards: dashboard workers in the project, leased tasks without a launch, live agent sessions; plain shells and others dropped', () => {
   const cards = boardCards({
     projectId: 'notes', tasks,
     agents: [
@@ -20,6 +20,7 @@ test('cards: dashboard workers in the project, leased tasks without a launch, li
       { id: 's1', projectId: 'notes', taskId: null, agentId: 'claude-code', model: 'haiku', status: 'waiting', createdAt: 1, updatedAt: 2 },
       { id: 's2', projectId: 'notes', taskId: null, agentId: 'agy', model: null, status: 'killed', createdAt: 1, updatedAt: 2 },
       { id: 's3', projectId: 'other', taskId: null, agentId: 'grok', model: null, status: 'running', createdAt: 1, updatedAt: 2 },
+      { id: 's4', projectId: 'notes', taskId: null, agentId: 'shell', model: null, status: 'running', createdAt: 1, updatedAt: 2 },
     ],
     activity: new Map([['a', 'Edited index.html']]),
   });

@@ -253,6 +253,11 @@ function SessionPane({ sessionId, onBack }: { sessionId: string; onBack: () => v
         {status ? <span role="status"><StatusBadge state={status} /></span> : null}
         {status !== null && !ended ? <button type="button" className={btnClass('secondary', 'btn-danger-text')} onClick={() => setConfirming(true)}>Kill</button> : null}
       </header>
+      <p className="page-lede st-purpose">
+        {row?.agentId === 'shell'
+          ? `A terminal in ${row.cwd || 'the project folder'}, running on this machine. Use it for git commands or to answer an agent CLI's one-time prompts; Kill it when you are done.`
+          : 'A live agent CLI running on this machine. Watch its work here, or type to steer it; Kill ends the agent.'}
+      </p>
       {error ? <p role="alert" className="review-refusal">{error}</p> : null}
       {streamNote ? <p role="status" className="gp-muted">{streamNote}</p> : null}
       {ended ? (

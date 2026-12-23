@@ -229,7 +229,8 @@ export function progressRows(s: WsState): ProgressRow[] {
   }));
   const shown = new Set(rows.map((r) => r.taskId));
   for (const x of scopedSessions(s)) {
-    if (!isLiveSession(x.status) || (x.taskId !== null && shown.has(x.taskId))) continue;
+    // A plain shell is a terminal, not agent work: it stays in Sessions, not the progress board.
+    if (!isLiveSession(x.status) || x.agentId === 'shell' || (x.taskId !== null && shown.has(x.taskId))) continue;
     rows.push({
       key: `session:${x.id}`, status: x.status, agent: `${x.agentId}${x.model ? ` · ${x.model}` : ''}`, taskId: x.taskId,
       title: (x.taskId === null ? undefined : tasks.get(x.taskId)?.title) ?? x.name, startedAt: x.createdAt || null,

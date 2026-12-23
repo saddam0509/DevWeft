@@ -2239,6 +2239,8 @@ export interface Store {
   createIdeationSession(input: CreateIdeationSessionInput): IdeationSessionRow;
   getIdeationSession(id: string): IdeationSessionRow | null;
   listIdeationSessions(): IdeationSessionRow[];
+  /** Switch a session's chat route (web-chat-workspace); the caller policy-gates first. */
+  updateIdeationSessionRoute(id: string, route: Pick<CreateIdeationSessionInput, 'adapter' | 'model' | 'baseUrl' | 'command' | 'costClass' | 'policy'>): IdeationSessionRow;
   addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
   listIdeationMessages(sessionId: string): IdeationMessageRow[];
   // --- Live agent sessions (live-agent-sessions, migration 31) ---
@@ -5987,6 +5989,16 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         createdAt: Number(row.created_at),
         updatedAt: Number(row.updated_at),
       }));
+    },
+
+    updateIdeationSessionRoute(id: string, route: Pick<CreateIdeationSessionInput, 'adapter' | 'model' | 'baseUrl' | 'command' | 'costClass' | 'policy'>): IdeationSessionRow {
+      assertOpen();
+      if (!route.adapter || !route.model) throw new StoreError('updateIdeationSessionRoute: adapter and model are required');
+      const info = db.prepare(
+        'UPDATE ideation_sessions SET adapter = ?, model = ?, base_url = ?, command = ?, cost_class = ?, policy = ?, updated_at = ? WHERE id = ?',
+      ).run(route.adapter, route.model, route.baseUrl ?? null, route.command ?? null, route.costClass, route.policy, now(), id);
+      if (Number(info.changes) === 0) throw new StoreError(`unknown ideation session: ${id}`);
+      return this.getIdeationSession(id) as IdeationSessionRow;
     },
 
     addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow {

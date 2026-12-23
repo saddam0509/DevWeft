@@ -89,6 +89,7 @@ test('ideation routes pass through status/body and validate message content', as
     sendMessage: async (id, content) => { sent = { id, content }; return { status: 200, body: { session: { id }, messages: [{ role: 'user', content }] } }; },
     exportBrs: (_id, slug) => ({ status: 200, body: { path: `docs/requirements/${slug}.md` } }),
     draftOpenSpec: async (_id, slug, sync) => ({ status: 200, body: { change: `openspec/changes/${slug}`, synced: sync } }),
+    updateRoute: (id, body) => ({ status: 200, body: { session: { id, model: body.model }, messages: [] } }),
   };
   const f = await setup({ ideation });
   try {
@@ -113,6 +114,10 @@ test('ideation routes pass through status/body and validate message content', as
     const draft = await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/draft-openspec', f.token, { slug: 'idea', sync: false });
     assert.equal(draft.status, 200);
     assert.equal(draft.json.synced, false);
+
+    const routed = await request(f.port, 'POST', '/v1/ideation/sessions/ide_1/route', f.token, { adapter: 'http-openai', model: 'm2' });
+    assert.equal(routed.status, 200);
+    assert.equal((routed.json.session as { model: string }).model, 'm2');
   } finally {
     await f.cleanup();
   }

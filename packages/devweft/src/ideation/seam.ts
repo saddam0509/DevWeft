@@ -41,6 +41,7 @@ export interface IdeationStorePort {
   listIdeationSessions(): IdeationSessionRow[];
   createIdeationSession(input: CreateIdeationSessionInput): IdeationSessionRow;
   getIdeationSession(id: string): IdeationSessionRow | null;
+  updateIdeationSessionRoute(id: string, route: Pick<CreateIdeationSessionInput, 'adapter' | 'model' | 'baseUrl' | 'command' | 'costClass' | 'policy'>): IdeationSessionRow;
   addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
   listIdeationMessages(sessionId: string): IdeationMessageRow[];
   listTasks(projectId: string): Array<{ id: string; title?: string | null; changeName?: string | null; specItemId?: string | null; status: string }>;
@@ -139,6 +140,28 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
       try {
         const session = requireSession(id);
         return { status: 200, body: { session, messages: deps.store.listIdeationMessages(id) } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+
+    // web-chat-workspace: switch the model/route mid-chat. Same parse and
+    // free-only gate as createSession; title and project stay fixed.
+    updateRoute(id, body): SeamOutcome {
+      try {
+        const session = requireSession(id);
+        const config = parseIdeationConfig({ ...body, title: session.title, projectId: session.projectId });
+        const refusal = policyRefusal(config);
+        if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
+        const next = deps.store.updateIdeationSessionRoute(id, {
+          adapter: config.adapter,
+          model: config.model,
+          baseUrl: config.baseUrl,
+          command: config.command,
+          costClass: config.costClass,
+          policy: config.policy,
+        });
+        return { status: 200, body: { session: next, messages: deps.store.listIdeationMessages(id) } };
       } catch (err) {
         return errorOutcome(err);
       }

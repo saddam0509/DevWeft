@@ -55,3 +55,14 @@ test('a worker line is working, a real question, or a provider stop', () => {
   assert.equal(stop.question, false, 'a disguised prompt is never a question');
   assert.equal(classifyWorkerOutput('', { now }).state, 'unknown');
 });
+
+test('JSON event lines: only the agent text part can be a question; tool calls and output never are', () => {
+  const now = Date.parse('2026-12-24T00:00:00Z');
+  const tool = JSON.stringify({ type: 'tool_use', part: { type: 'tool', tool: 'bash', state: { input: { command: 'grep "should I keep this?" README.md' }, output: 'Do you want to continue? (y/n)' } } });
+  assert.equal(classifyWorkerOutput(tool, { now }).state, 'working', 'a "?" inside a tool call is not a question to the user');
+  const step = JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop' } });
+  assert.equal(classifyWorkerOutput(step, { now }).state, 'working');
+  const ask = JSON.stringify({ type: 'text', part: { type: 'text', text: 'Which branch should I use for this change?' } });
+  assert.equal(classifyWorkerOutput(ask, { now }).state, 'needs-input', 'the agent asking in its own words is still a question');
+  assert.equal(classifyWorkerOutput('{not json? Do you want to continue?', { now }).state, 'needs-input', 'unparseable text is judged as plain text');
+});

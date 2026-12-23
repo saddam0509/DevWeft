@@ -30,6 +30,22 @@ const INPUT_PATTERNS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
   { pattern: /\benter to (?:confirm|select)\b|↑\/↓[^\n]*\benter\b/i, reason: 'menu awaiting a choice' },
 ];
 
+/**
+ * The words the agent says to the person. A JSON event line (`opencode run --format json`)
+ * counts only when it is a text part; tool calls, tool output and step events are null,
+ * because a "?" inside a file or command is not a question to the user.
+ */
+function agentText(line: string): string | null {
+  if (!line.startsWith('{')) return line;
+  let event: unknown;
+  try { event = JSON.parse(line); } catch { return line; }
+  if (event === null || typeof event !== 'object') return line;
+  const part = (event as { part?: { type?: unknown; text?: unknown } }).part;
+  if (part && typeof part === 'object') return part.type === 'text' && typeof part.text === 'string' ? part.text : null;
+  const type = (event as { type?: unknown }).type;
+  return type === 'text' && typeof (event as { text?: unknown }).text === 'string' ? (event as { text: string }).text : null;
+}
+
 function bounded(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
@@ -55,8 +71,10 @@ export function classifyWorkerOutput(line: string, options: { now?: number } = {
       question: false,
     };
   }
+  const spoken = agentText(text);
+  if (spoken === null) return { state: 'working', reason: 'tool or step event', evidence: bounded(text), resetsAt: null, question: false };
   for (const rule of INPUT_PATTERNS) {
-    if (rule.pattern.test(text)) {
+    if (rule.pattern.test(spoken)) {
       return {
         state: 'needs-input',
         reason: rule.reason,

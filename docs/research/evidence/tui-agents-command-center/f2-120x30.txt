@@ -1,0 +1,30 @@
+ D E V W E F T   ›  demo  ›  Command Center                               ● live  free-only · Ollama + OmniRoute  05:00
+╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮
+│ RUNNING      │ │ IN REVIEW    │ │ READY        │ │ NEEDS INPUT  │ │ DONE TODAY   │ │ FIRST-PASS   │ │ FREE QUOTA   │
+│ 0            │ │ 0            │ │ 1            │ │ 1            │ │ 0            │ │ —            │ │ —            │
+│ of 2 worker… │ │ waiting on … │ │ queued next  │ │ drafts miss… │ │ same as yes… │ │ no reviews … │ │ quota not r… │
+╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯
+╭─ Tasks 2 ────────────────────────────────────────────────────────╮ ╭─ Needs you 1 ───────────────────────────────────╮
+│   title                                 status     agent   age   │ │ ! 1 draft needs an objective          ⏎ fill in │
+│ ○ Draft idea                            ready      auto    1h    │ ╰─────────────────────────────────────────────────╯
+│ ! Add hello file                        draft      —       1h    │ ╭─ Activity ──────────────────────────────────────╮
+│                                                                  │ │ 04:55 ◆ provider-created                        │
+│                                                                  │ │ 04:53 ◆ project-registered                      │
+│                                                                  │ │ 04:51 ◆ knowledge.synced                        │
+│                                                                  │ │ 03:31 ◆ provider-enabled                        │
+│                                                                  │ │ 03:31 ◆ provider-disabled                       │
+│                                                                  │ │ 03:30 ◆ provider-created                        │
+│                                                                  │ │ 03:30 ◆ queue-reconciled                        │
+│                                                                  │ │ 03:30 ! draft-1 no-eligible-candidate           │
+│                                                                  │ │ 03:30 ! draft-1 draft → ready (scheduler) · dr… │
+│                                                                  │ │ 03:30 ! draft-1 task-command                    │
+│                                                                  │ │ 03:29 ◆ queue-reconciled                        │
+│                                                                  │ │ 03:29 ! hello-1 not scheduled · needs acceptan… │
+│                                                                  │ │ 03:29 ! draft-1 not scheduled · needs objectiv… │
+╰──────────────────────────────────────────────────────────────────╯ │ 03:29 ! draft-1 linked to spec hello · M2       │
+╭─ Providers ───────────────────╮ ╭─ Specs ────────────────────────╮ ╰─────────────────────────────────────────────────╯
+│ ● Ollama · local              │ │ no open OpenSpec change        │ ╭─ Quality stack ─────────────────────────────────╮
+│ ● OmniRoute · custom          │ │                                │ │ ✓ OpenSpec 0 change(s)   ✖ Graphify no graph    │
+│                               │ │                                │ │ ◆ Ponytail  ultra                               │
+╰───────────────────────────────╯ ╰────────────────────────────────╯ ╰─────────────────────────────────────────────────╯
+  Command Center   F1 agents   ⏎ open in Agents   n new task   F3 chat & spec   L learn   ? help

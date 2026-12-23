@@ -1,0 +1,30 @@
+ D E V W E F T   v0.1.0   demo @ main  1 agents  ◐ 0 working  ◆ 0 review  ● 0 done  free route  cpu 25%  ram 72%  05:01
+┏━ demo ━━━━━━━━━━━━━━━━━━━━━━━━━┓ +- claude-code   claude-code  ------------------------------------------------------+
+┃| o claude-code  FOCUS  idle · …┃ | dir .                                                                 o idle · 1m |
+┃| - no output yet               ┃ | Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review |
+┃                                ┃ |-----------------------------------------------------------------------------------|
+┃--------------------------------┃ | Type a message below; the agent answers in its terminal (ctrl+t).                 |
+┃ > zeta no agents               ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |                                                                                   |
+┃                                ┃ |-----------------------------------------------------------------------------------|
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ | * Ponytail   off  lite  full  [ ultra ]   ultra — stri… |  review   audit   debt  |
++- computer ---------------------+ |-----------------------------------------------------------------------------------|
+| cpu  ###....... 25%            | | task            tokens          agent time      tests           cost              |
+| mem  #######... 72% 22/31G     | | —               —               1m              —               free              |
+| disk #########. 86% 40G free   | |-----------------------------------------------------------------------------------|
+| net  v 37.5KB/s  ^ 27.9KB/s    | | > Message claude-code…  (Enter send · Shift+Enter new …  /brs /spec /tasks /model |
++--------------------------------+ +-----------------------------------------------------------------------------------+
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

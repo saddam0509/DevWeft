@@ -16,8 +16,8 @@ test('new-task body omits branch so the controller derives a valid one', () => {
 
 test('a waiting session (CLI asking for approval) can still be attached, answered and killed', () => {
   const session: WsSession = { id: 's1', projectId: 'demo', taskId: 't1', agentId: 'opencode', model: null, name: 'opencode', cwd: '/d', branch: null, worktree: null, status: 'waiting', exitCode: null, createdAt: 1 };
-  const s = createWsState({ sessions: [{ ...session, id: 's0', status: 'killed' }, session], focus: 'sessions', lastList: 'sessions' });
-  for (const id of ['session.attach', 'session.send', 'session.kill']) assert.equal(canRun(s, bindingById(id)), null, id);
+  const s = createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], tasks: [], sessions: [{ ...session, id: 's0', status: 'killed' }, session], paneKey: 'session:s1', agentFocus: 'pane' });
+  for (const id of ['agents.attach', 'agents.send', 'agents.kill']) assert.equal(canRun(s, bindingById(id)), null, id);
   assert.equal(sessionForTask(s, 't1')?.id, 's1');
 });
 
@@ -26,7 +26,7 @@ test('an incomplete draft is never reported as started (the scheduler would not 
   const titled = { ...form, fields: form.fields.map((f) => (f.key === 'title' ? { ...f, value: 'X' } : f)) };
   assert.match(validate(titled) ?? '', /Objective and Acceptance/);
   const draft = { id: 't1', projectId: 'demo', status: 'draft', attempt: 0, objective: 'o' };
-  const s = createWsState({ tasks: [draft], focus: 'tasks', lastList: 'tasks' });
-  assert.match(canRun(s, bindingById('task.start')) ?? '', /acceptance criteria/);
-  assert.equal(canRun({ ...s, tasks: [{ ...draft, acceptance: 'a' }] }, bindingById('task.start')), null);
+  const s = createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], tasks: [draft], screen: 'center' });
+  assert.match(canRun(s, bindingById('center.start')) ?? '', /acceptance/);
+  assert.equal(canRun({ ...s, tasks: [{ ...draft, acceptance: 'a' }] }, bindingById('center.start')), null);
 });

@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Settings                                                                                                                     ● live  free-only · Ollama + OmniRoute  04:59
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Settings 9 ─────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ setting                                   value                                                                  │ │ key                 allowedRunners                                              │
+│ allowedRunners                            —                                                                      │ │ value               —                                                           │
+│ testCommand                               —                                                                      │ │ edit                e changes it (PUT /v1/config/<key>)                         │
+│ stallMinutes                              15                                                                     │ │                                                                                 │
+│ maxWorkers                                2                                                                      │ │ actions                                                                         │
+│ check · execution-version                 ok                                                                     │ │ e      Change the setting (PUT /v1/config/<key>)                                │
+│ path · config                             /tmp/tmp.seCRXExy26/config                                             │ │                                                                                 │
+│ path · data                               /tmp/tmp.seCRXExy26/data                                               │ │                                                                                 │
+│ path · logs                               /tmp/tmp.seCRXExy26/logs                                               │ │                                                                                 │
+│ path · cache                              /tmp/tmp.seCRXExy26/cache                                              │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   e edit   r reload   / filter   ? help

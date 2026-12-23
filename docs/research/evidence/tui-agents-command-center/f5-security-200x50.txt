@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Settings                                                                                                                     ● live  free-only · Ollama + OmniRoute  04:59
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Security 1 ─────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ item                                      value                                                                  │ │ enabled             no                                                          │
+│ enabled                                   no                                                                     │ │                                                                                 │
+│                                                                                                                  │ │ actions                                                                         │
+│                                                                                                                  │ │ p      Issue a one-time pairing code for a remote device                        │
+│                                                                                                                  │ │ x      Revoke the selected paired device (confirm)                              │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   p pair device   r reload   / filter   ? help

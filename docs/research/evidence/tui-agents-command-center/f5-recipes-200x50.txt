@@ -1,0 +1,50 @@
+ D E V W E F T   ›  demo  ›  Settings                                                                                                                     ● live  free-only · Ollama + OmniRoute  04:59
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Recipes 5 ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Details ───────────────────────────────────────────────────────────────────────╮
+│ recipe                              summary                                                                      │ │ id                  free-student                                                │
+│ Free student                        —                                                                            │ │ name                Free student                                                │
+│ Offline & private                   —                                                                            │ │ tagline             Free models first, on a student machine                     │
+│ OmniRoute gateway                   —                                                                            │ │ audience            student                                                     │
+│ Magpie gateway                      —                                                                            │ │ costClass           free                                                        │
+│ Subscription power user             —                                                                            │ │ evidenceDate        2026-12-11                                                  │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │ actions                                                                         │
+│                                                                                                                  │ │ p      Dry-run the recipe on this machine (writes nothing)                      │
+│                                                                                                                  │ │ a      Plan, then apply the recipe (confirm)                                    │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+│                                                                                                                  │ │                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   p plan   a apply   r reload   / filter   ? help

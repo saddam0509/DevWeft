@@ -1,0 +1,24 @@
+ D E V W E F T   ›  demo  ›  Settings                             ● live  05:00
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes
+╭─ Settings 9 ─────────────────────────────────────────────────────────────────╮
+│ setting                     value                                            │
+│ allowedRunners              —                                                │
+│ testCommand                 —                                                │
+│ stallMinutes                15                                               │
+│ maxWorkers                  2                                                │
+│ check · execution-version   ok                                               │
+│ path · config               /tmp/tmp.seCRXExy26/config                       │
+│ path · data                 /tmp/tmp.seCRXExy26/data                         │
+│ path · logs                 /tmp/tmp.seCRXExy26/logs                         │
+│ path · cache                /tmp/tmp.seCRXExy26/cache                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   e edit   r reload   / filter   ? help

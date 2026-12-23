@@ -1,6 +1,7 @@
 // Workspace forms (TUI-14): every field visible, Tab/Shift-Tab between
 // fields and buttons, a focus ring, no hidden capital-letter sub-modes.
-import type { Field, FormId, FormState, WsCli, WsState } from './store.ts';
+import type { ChatRoute, Field, FormId, FormState, WsCli, WsState, WsTask } from './store.ts';
+import { currentProject } from './store.ts';
 
 export const AUTO_AGENT = 'auto (free route)';
 export const DEFAULT_MODEL = 'default';
@@ -23,7 +24,7 @@ export function newTaskForm(s: WsState): FormState {
     { key: 'objective', label: 'Objective', kind: 'text', value: '', hint: 'what done looks like' },
     { key: 'acceptance', label: 'Acceptance', kind: 'text', value: '', hint: 'how to check it' },
     { key: 'change', label: 'Spec change', kind: 'text', value: '', hint: 'OpenSpec change name; blank = from the title' },
-    { key: 'project', label: 'Project', kind: 'select', value: s.scope ?? projects[0] ?? '', options: projects },
+    { key: 'project', label: 'Project', kind: 'select', value: currentProject(s) ?? '', options: projects },
     { key: 'agent', label: 'Agent CLI', kind: 'select', value: AUTO_AGENT, options: [AUTO_AGENT, ...clis.map((c) => c.id)] },
     { key: 'model', label: 'Model', kind: 'select', value: DEFAULT_MODEL, options: [DEFAULT_MODEL] },
     { key: 'start', label: 'Start now (mark ready after creating)', kind: 'check', value: 'true' },
@@ -35,7 +36,7 @@ export function newSessionForm(s: WsState): FormState {
   const clis = s.clis ?? [];
   const first = clis[0]?.id ?? '';
   return makeForm('new-session', 'New agent session', [
-    { key: 'project', label: 'Project', kind: 'select', value: s.scope ?? projects[0] ?? '', options: projects },
+    { key: 'project', label: 'Project', kind: 'select', value: currentProject(s) ?? '', options: projects },
     { key: 'agent', label: 'Agent CLI', kind: 'select', value: first, options: clis.map((c) => c.id), placeholder: 'no CLI detected' },
     { key: 'model', label: 'Model', kind: 'select', value: DEFAULT_MODEL, options: modelOptions(clis, first) },
     { key: 'prompt', label: 'Prompt', kind: 'text', value: '', hint: 'optional first message' },
@@ -60,6 +61,56 @@ export const confirmRepoForm = (path: string, id: string, branch: string): FormS
 
 export const textForm = (id: FormId, title: string, label: string, submit: string, context: Record<string, string>, hint?: string): FormState =>
   makeForm(id, title, [{ key: 'text', label, kind: 'text', value: '', ...(hint ? { hint } : {}) }], submit, context);
+
+export const editTaskForm = (t: WsTask): FormState => makeForm('edit-task', `Fill in — ${t.id}`, [
+  { key: 'title', label: 'Title', kind: 'text', value: t.title ?? '' },
+  { key: 'objective', label: 'Objective', kind: 'text', value: t.objective ?? '', hint: 'what done looks like' },
+  { key: 'acceptance', label: 'Acceptance', kind: 'text', value: t.acceptance ?? '', hint: 'how to check it' },
+], 'Save', { taskId: t.id });
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+export const providerForm = (raw: Record<string, unknown> | null): FormState => makeForm(raw ? 'provider-edit' : 'provider-add', raw ? `Edit provider — ${str(raw.id)}` : 'Add provider', [
+  ...(raw ? [] : [
+    { key: 'id', label: 'Id', kind: 'text' as const, value: '', placeholder: 'omniroute', hint: 'letters, digits, . _ -' },
+    { key: 'kind', label: 'Kind', kind: 'select' as const, value: 'custom', options: ['custom', 'local', 'known'] },
+  ]),
+  { key: 'displayName', label: 'Name', kind: 'text', value: str(raw?.displayName) },
+  { key: 'baseUrl', label: 'Base URL', kind: 'text', value: str(raw?.baseUrl), placeholder: 'http://127.0.0.1:20128/v1' },
+  { key: 'keyId', label: 'Vault key id', kind: 'text', value: str(raw?.keyId), hint: 'from Vault (a key); blank = none' },
+  { key: 'models', label: 'Models', kind: 'text', value: Array.isArray(raw?.models) ? (raw.models as unknown[]).join(', ') : '', hint: 'comma separated' },
+], raw ? 'Save' : 'Add', raw ? { id: str(raw.id) } : {});
+
+export const agentRegForm = (raw: Record<string, unknown> | null): FormState => makeForm(raw ? 'agent-edit' : 'agent-add', raw ? `Edit agent CLI — ${str(raw.id)}` : 'Add agent CLI', [
+  ...(raw ? [] : [{ key: 'id', label: 'Id', kind: 'text' as const, value: '', placeholder: 'my-cli' }]),
+  { key: 'displayName', label: 'Name', kind: 'text', value: str(raw?.displayName) },
+  { key: 'command', label: 'Command', kind: 'text', value: Array.isArray(raw?.command) ? (raw.command as unknown[]).join(' ') : '', hint: 'argv, space separated' },
+], raw ? 'Save' : 'Add', raw ? { id: str(raw.id) } : {});
+
+export const accountForm = (): FormState => makeForm('account-add', 'Add account', [
+  { key: 'id', label: 'Account id', kind: 'text', value: '', placeholder: 'work-claude' },
+  { key: 'provider', label: 'Provider', kind: 'text', value: '', placeholder: 'anthropic' },
+], 'Add');
+
+export const vaultForm = (): FormState => makeForm('vault-add', 'Add provider key', [
+  { key: 'provider', label: 'Provider', kind: 'text', value: '', placeholder: 'openai' },
+  { key: 'label', label: 'Label', kind: 'text', value: '', placeholder: 'personal' },
+  { key: 'secret', label: 'Secret', kind: 'secret', value: '', hint: 'sent once, never shown again' },
+  { key: 'account', label: 'Account', kind: 'text', value: '', hint: 'optional' },
+], 'Save key');
+
+export const configForm = (key: string, current: unknown): FormState => makeForm('config-edit', `Setting — ${key}`, [
+  { key: 'value', label: 'Value', kind: 'text', value: Array.isArray(current) ? current.join(', ') : current === undefined || current === null ? '' : String(current), hint: Array.isArray(current) ? 'comma separated' : typeof current === 'boolean' ? 'true or false' : '' },
+], 'Save', { key, type: Array.isArray(current) ? 'array' : typeof current });
+
+export const chatModelForm = (routes: readonly ChatRoute[], cur: ChatRoute | null): FormState => {
+  const labels = routes.map((r) => r.label);
+  const route = cur && labels.includes(cur.label) ? cur.label : labels[0] ?? '';
+  return makeForm('chat-model', 'Chat model', [
+    { key: 'route', label: 'Route', kind: 'select', value: route, options: labels, placeholder: 'no provider or agent CLI registered' },
+    { key: 'model', label: 'Model', kind: 'text', value: cur?.model ?? routes[0]?.model ?? '', hint: 'blank = the route default' },
+  ], 'Use');
+};
+export const knowledgeForm = (q: string): FormState => makeForm('knowledge', 'Search knowledge', [{ key: 'text', label: 'Query', kind: 'text', value: q }], 'Search');
 
 export const value = (f: FormState, key: string): string => (f.fields.find((x) => x.key === key)?.value ?? '').trim();
 
@@ -171,6 +222,17 @@ export function validate(f: FormState): string | null {
       if (value(f, 'project') === '') return 'Add a project first';
       if (value(f, 'agent') === '') return 'No agent CLI detected on this machine';
       return null;
+    case 'edit-task': return value(f, 'title') === '' ? 'Title is required' : null;
+    case 'provider-add': case 'agent-add': case 'account-add':
+      if (!/^[a-z0-9][a-z0-9._-]*$/i.test(value(f, 'id'))) return 'Id: letters, digits, . _ - (start with a letter or digit)';
+      if (f.id === 'agent-add' && value(f, 'command') === '') return 'Command is required';
+      if (f.id === 'account-add' && value(f, 'provider') === '') return 'Provider is required';
+      return null;
+    case 'agent-edit': return value(f, 'command') === '' ? 'Command is required' : null;
+    case 'provider-edit': case 'config-edit': return null;
+    case 'vault-add': return value(f, 'provider') === '' || value(f, 'label') === '' || (f.fields.find((x) => x.key === 'secret')?.value ?? '') === '' ? 'Provider, label and secret are required' : null;
+    case 'chat-model': return value(f, 'route') === '' ? 'Register a provider or agent CLI first (F4)' : null;
+    case 'knowledge': return null;
     default: return value(f, 'text') === '' ? 'Type something first' : null;
   }
 }

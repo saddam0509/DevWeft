@@ -1,0 +1,126 @@
+// tui-agents-command-center: keymap reachability, F-keys, store selectors, client additions, parsers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BINDINGS, keyToken, paletteCommands, resolveKey, splitFnKeys, textMode } from './keymap.ts';
+import type { Scope } from './keymap.ts';
+import { CONN_TABS, SET_TABS, agentItems, agentRows, counts, levelFor, needsYou, reduce } from './store.ts';
+import type { WsState } from './store.ts';
+import { busyState } from './fixture.test-helper.ts';
+import { createWorkspaceClient } from './client.ts';
+import { flatten, vaultRows } from './tables.ts';
+import { parseCpu, parseMem, parseNet } from './sysinfo.ts';
+import { PONYTAIL_PROMPTS, chatRoutes } from './app.ts';
+import { installFnKeyFilter, streamChatFor } from '../../cli/tui-workspace.ts';
+import { EventEmitter } from 'node:events';
+
+const allStates = (): WsState[] => [
+  busyState({}), busyState({ agentFocus: 'pane' }), busyState({ screen: 'center' }), busyState({ screen: 'chat' }), busyState({ screen: 'chat', chatFocus: 'input' }),
+  ...CONN_TABS.map((t) => busyState({ screen: 'conn', connTab: t })), ...SET_TABS.map((t) => busyState({ screen: 'settings', setTab: t })),
+];
+
+test('no key is bound twice in one scope', () => {
+  const seen = new Map<string, string>();
+  for (const b of BINDINGS) for (const k of b.keys) {
+    const at = `${b.scope}|${k}`;
+    assert.ok(!seen.has(at), `${at}: ${seen.get(at)} and ${b.id}`);
+    seen.set(at, b.id);
+  }
+});
+
+test('every binding is reachable: by its key on some screen, or from the palette', () => {
+  const reached = new Set<string>();
+  for (const s of allStates()) {
+    for (const b of BINDINGS) for (const k of b.keys) if (resolveKey(s, k)?.id === b.id) reached.add(b.id);
+    for (const b of paletteCommands(s, '')) reached.add(b.id);
+  }
+  // movement in a text field is the arrow keys; check a list state for them
+  for (const b of BINDINGS) assert.ok(reached.has(b.id), b.id);
+});
+
+test('F1–F5 and digits switch screens; digits type when an input is focused', () => {
+  const s = busyState({});
+  for (const [k, id] of [['f1', 'agents'], ['f2', 'center'], ['f3', 'chat'], ['f4', 'conn'], ['f5', 'settings'], ['1', 'agents'], ['5', 'settings']]) assert.equal(resolveKey(s, k!)?.id, `screen.${id}`, k);
+  const pane = busyState({ agentFocus: 'pane' });
+  assert.ok(textMode(pane));
+  assert.equal(resolveKey(pane, '2'), null);
+  assert.equal(resolveKey(pane, 'f2')?.id, 'screen.center');
+  assert.equal(resolveKey(pane, 'ctrl-p')?.id, 'agents.ponytail');
+  assert.equal(resolveKey(pane, 'ctrl-q')?.id, 'back');
+});
+
+test('splitFnKeys takes xterm and linux-console F1–F5 out of a chunk', () => {
+  assert.deepEqual(splitFnKeys('\x1bOP'), { keys: ['f1'], rest: '' });
+  assert.deepEqual(splitFnKeys('a\x1b[15~b\x1bOS'), { keys: ['f5', 'f4'], rest: 'ab' });
+  assert.deepEqual(splitFnKeys('\x1b[A'), { keys: [], rest: '\x1b[A' });
+  assert.equal(keyToken('\r', { return: true, shift: true }), 'shift-enter');
+});
+
+test('installFnKeyFilter reports F-keys and passes other data on', () => {
+  const em = new EventEmitter() as unknown as NodeJS.ReadStream;
+  const data: string[] = [];
+  em.on('data', (d: Buffer | string) => data.push(String(d)));
+  const keys: string[] = [];
+  const off = installFnKeyFilter(em, (k) => keys.push(k));
+  em.emit('data', Buffer.from('\x1bOQ'));
+  em.emit('data', Buffer.from('jk'));
+  off();
+  assert.deepEqual(keys, ['f2']);
+  assert.deepEqual(data, ['jk']);
+  assert.equal(streamChatFor({ request: () => null }), undefined);
+});
+
+test('agent rows: one per session or active task; other projects collapse; Ponytail defaults to full (local)', () => {
+  const s = busyState({});
+  const rows = agentRows(s);
+  assert.deepEqual(rows.filter((r) => r.projectId === 'devweft').map((r) => r.name).sort(), ['T-2', 'login', 'scratch']);
+  const items = agentItems(s);
+  assert.deepEqual(items.filter((i) => i.kind === 'project').map((i) => (i as { projectId: string }).projectId), ['todo-app', 'empty']);
+  assert.deepEqual(levelFor(s, 'devweft'), { level: 'full', local: true });
+  const opened = reduce(s, { type: 'patch', patch: { expanded: ['todo-app'], tasks: [...s.tasks!, { id: 'T-6', projectId: 'todo-app', status: 'running', attempt: 1 }] } });
+  assert.ok(agentItems(opened).some((i) => i.kind === 'agent' && i.row.projectId === 'todo-app'));
+  assert.equal(counts(s).review, 1);
+  assert.deepEqual(needsYou(s).map((n) => n.id), ['review', 'fill', 'merge']);
+});
+
+test('client: quality 404 ⇒ unavailable; PUT sends { ponytail }; vault rows never carry a secret', async () => {
+  const calls: Array<[string, string, unknown]> = [];
+  const client = createWorkspaceClient(async (m, p, b) => {
+    calls.push([m, p, b]);
+    if (p.endsWith('/quality') && m === 'GET') return { ok: false, message: 'not found' };
+    if (p.startsWith('/v1/vault/status')) return { ok: true, value: { unlocked: true } };
+    if (p.startsWith('/v1/vault/keys')) return { ok: true, value: { rows: [{ id: 'k1', provider: 'openai', label: 'me', fingerprint: 'ab12', secret: 'sk-XYZ' }], total: 1 } };
+    return { ok: true, value: {} };
+  });
+  const q = await client.quality('p1');
+  assert.ok(!q.ok && q.unavailable);
+  await client.setQuality('p1', 'ultra');
+  assert.deepEqual(calls.at(-1), ['PUT', '/v1/projects/p1/quality', { ponytail: 'ultra' }]);
+  const v = await client.table('vault', { projectId: null, query: '' });
+  assert.ok(v.ok);
+  assert.ok(!JSON.stringify(v.value.map((r) => [r.cells, r.detail])).includes('sk-XYZ'));
+  assert.deepEqual(flatten({ apiKey: 'sk-1', a: { token: 't' }, n: 1 }), [['apiKey', '•••• (hidden)'], ['a.token', '•••• (hidden)'], ['n', '1']]);
+  assert.equal(vaultRows({ rows: [] }).length, 0);
+});
+
+test('chat routes follow the web: enabled providers with a base URL, agent CLIs with their prompt flag', () => {
+  const r = chatRoutes([{ id: 'omni', kind: 'custom', baseUrl: 'http://x/v1', models: ['m1'] }, { id: 'off', baseUrl: 'http://y', enabled: false }, { id: 'ollama', kind: 'local', baseUrl: 'http://z' }],
+    [{ id: 'opencode', command: ['opencode'] }, { id: 'claude-code', command: ['claude'] }]);
+  assert.deepEqual(r.map((x) => [x.adapter, x.model, x.costClass, x.command ?? '']), [
+    ['http-openai', 'm1', 'unknown', ''], ['http-openai', '', 'free', ''], ['native-cli', 'opencode', 'free', 'opencode run'], ['native-cli', 'claude-code', 'unknown', 'claude -p'],
+  ]);
+});
+
+test('Ponytail review/audit/debt send the agreed lines', () => {
+  assert.equal(PONYTAIL_PROMPTS['pt.review'], 'Ponytail review: review your current diff for over-engineering and unneeded code; reply with findings only.');
+  assert.match(PONYTAIL_PROMPTS['pt.audit'], /whole repository/);
+  assert.match(PONYTAIL_PROMPTS['pt.debt'], /TODOs/);
+});
+
+test('sysinfo parsers read /proc text', () => {
+  assert.deepEqual(parseCpu('cpu  10 0 10 80 0 0 0 0\ncpu0 1 1 1 1'), { busy: 20, idle: 80 });
+  assert.deepEqual(parseNet('h1\nh2\n  lo: 5 0 0 0 0 0 0 0 5\n eth0: 100 0 0 0 0 0 0 0 40 0'), { rx: 100, tx: 40 });
+  assert.deepEqual(parseMem('MemTotal: 1000 kB\nMemAvailable: 250 kB'), { used: 750 * 1024, total: 1000 * 1024 });
+});
+
+const _scopes: Scope[] = ['global'];
+void _scopes;

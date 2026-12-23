@@ -1,0 +1,24 @@
+ D E V W E F T   ›  demo  ›  Chat & spec                          ● live  05:00
+╭─ Chats 1 ────────────────────────────────────────────────────────────────────╮
+│ I want a tiny CLI that prints hello. Ask me one question.                 2m │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Chat & spec   F1 agents   F2 command center   n new chat   ⏎ open   b BRS

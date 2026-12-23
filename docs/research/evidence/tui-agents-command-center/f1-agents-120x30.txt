@@ -1,0 +1,30 @@
+ D E V W E F T   v0.1.0   demo ⎇ main  0 agents  ◐ 0 working  ◆ 0 review  ● 0 done  free route  cpu 24%  ram 72%  05:00
+╭─ demo ─────────────────────────╮ ╭─ no agent ────────────────────────────────────────────────────────────────────────╮
+│ No agents in this project — n  │ │                                                                                   │
+│ new task, N new agent          │ │  No agent is working in this project.                                             │
+│────────────────────────────────│ │                                                                                   │
+│ › zeta no agents               │ │  n new task — an agent picks it up on the free route.                             │
+│                                │ │  N new agent — an interactive CLI session (claude, codex, opencode, …).           │
+│                                │ │  F2 Command Center · F3 Chat & spec (BRS → OpenSpec → tasks) · ? help             │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+╰────────────────────────────────╯ │ ◆ Ponytail   off  lite  full  [ ultra ]   ultra — stri… │  review   audit   debt  │
+╭─ computer ─────────────────────╮ │                                                                                   │
+│ cpu  ━━━━━━━━━━ 24%            │ │                                                                                   │
+│ mem  ━━━━━━━━━━ 72% 22/31G     │ │                                                                                   │
+│ disk ━━━━━━━━━━ 86% 40G free   │ │                                                                                   │
+│ net  ↓ 2.4KB/s  ↑ 8.3KB/s      │ │                                                                                   │
+╰────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

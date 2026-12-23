@@ -1,0 +1,50 @@
+ D E V W E F T   v0.1.0   demo ⎇ main                                                                      1 agents  ◐ 0 working  ◆ 0 review  ● 0 done  ○ 1 idle  ·  free route  cpu 8%  ram 71%  05:01
+╭─ demo ────────────────────────────────────────────╭─ Help — Agents ─────────────────────────────────────────────────────────────────────────── × ╮───────────────────────────────────────────────────╮
+│▎ ○ claude-code  FOCUS  idle · claude-code · 37s   │ Agents list                                                                                  │                                      ○ idle · 37s │
+│▎ ↳ enter to confirm · esc to cancel               │  ⏎                  Focus the agent (type to it); on a project: expand or collapse           │                           ⏎ focus · ctrl+r review │
+│                                                   │  n                  Create a task (title, objective, agent, model)                           │───────────────────────────────────────────────────│
+│───────────────────────────────────────────────────│  N                  Start an interactive agent session (CLI, model, prompt, worktree)        │                                                   │
+│ › zeta no agents                                  │  A                  Take over the agent terminal (detach: Ctrl-b d)                          │                                                   │
+│                                                   │  x                  Stop the agent session (confirm)                                         │                                                   │
+│                                                   │  v                  Continue a stopped session                                               │                                                   │
+│                                                   │  p                  Make the selected (or next) project current                              │                                                   │
+│                                                   │  P                  Create a folder with a git repo and register it                          │                                                   │
+│                                                   │  o                  Register an existing repository                                          │                                                   │
+│                                                   │ Agent pane (typing goes to the message)                                                      │                                                   │
+│                                                   │  ⏎                  Send the message (/brs /spec /tasks /model run commands)                 │                                                   │
+│                                                   │ Agents (list or pane)                                                                        │                                                   │
+│                                                   │  ctrl+t             Raw CLI: the live terminal screen (again: back to Chat)                  │                                                   │
+│                                                   │  ctrl+d             Diff: what the agent changed (again: back to Chat)                       │                                                   │
+│                                                   │  ctrl+p             Ponytail level: off → lite → full → ultra (stored for the project)       │                                                   │
+│                                                   │  ctrl+r             Review: approve a task waiting for review, else ask the agent for a Pon… │                                                   │
+│                                                   │  : or click         Ask the agent to review its diff for over-engineering                    │                                                   │
+│                                                   │  : or click         Ask the agent for a whole-repo bloat audit                               │                                                   │
+│                                                   │  : or click         Ask the agent to list shortcut and TODO debt                             │                                                   │
+│                                                   │  ctrl+o             Info: task and session details                                           │                                                   │
+│                                                   │ Everywhere                                                                                   │                                                   │
+│                                                   │  F1 1               Agents: every agent, its chat and terminal                               │                                                   │
+│                                                   │  F2 2               Command Center: KPIs, tasks, needs you, activity                         │                                                   │
+│                                                   │  F3 3               Chat & spec: requirements chats → BRS → OpenSpec → tasks                 │                                                   │
+│                                                   │  F4 4               Connections: providers, accounts, agents, models, vault                  │                                                   │
+│                                                   │  F5 5               Settings, security, device, local models, plugins, knowledge, recipes, … │                                                   │
+│                                                   │  L                  Open Learn missions                                                      │                                                   │
+│                                                   │  Tab ]              Next tab (also Chat / Raw CLI / Diff / Info in Agents)                   │                                                   │
+│                                                   │  S-Tab [            Previous tab                                                             │                                                   │
+│                                                   │  ↓ j                Move down / scroll                                                       │                                                   │
+│                                                   │  ↑ k                Move up / scroll                                                         │                                                   │
+│                                                   │  Home g             First row                                                                │                                                   │
+│                                                   │  End G              Last row                                                                 │                                                   │
+│                                                   │  PgDn               Page down                                                                │                                                   │
+│                                                   │  PgUp               Page up                                                                  │                                                   │
+│                                                   │  ctrl+q Esc         Back: leave the input / pane, clear the filter                           │                                                   │
+│                                                   │  /                  Filter the list                                                          │                                                   │
+│                                                   │  : ctrl+k           Command palette                                                          │                                                   │
+│                                                   │  ?                  This help                                                                │───────────────────────────────────────────────────│
+╰───────────────────────────────────────────────────│  T                  Cycle dark / light / high-contrast                                       │n first     ctrl+p cycle │  review   audit   debt  │
+╭─ computer ────────────────────────────────────────│  ctrl+l             Reload everything                                                        │───────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 8%          │  q ctrl+c           Quit                                                                     │                   cost                            │
+│ mem  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 71% 22/31G  │ Mouse                                                                                        │                   free                            │
+│ disk ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 86% 40G free│  click              Select a row, tab, level or button; click a footer key to run it         │───────────────────────────────────────────────────│
+│ net  ↓ 5.2KB/s  ↑ 2.6KB/s                         │ j/k scroll · Esc close   1-45/47                                                             │                          /brs /spec /tasks /model │
+╰───────────────────────────────────────────────────╰──────────────────────────────────────────────────────────────────────────────────────────────╯───────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec   / filter   : commands   ? help

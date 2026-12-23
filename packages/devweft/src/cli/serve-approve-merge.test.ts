@@ -76,3 +76,38 @@ test('WFN-14: pass-review refuses a task with no diff; a fail verdict still reco
     store.close();
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('one-click-merge: a local human merges ai/integration into main and integrated tasks are approved; remote is refused', { skip: gitMissing }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-oneclick-'));
+  try {
+    const repo = join(root, 'repo');
+    mkdirSync(repo);
+    const g = (...a: string[]) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    g('commit', '-q', '--allow-empty', '-m', 'a');
+    g('checkout', '-q', '-b', 'ai/integration');
+    writeFileSync(join(repo, 'f.txt'), 'x\n');
+    g('add', '.');
+    g('commit', '-q', '-m', 'task work');
+    const sha = g('rev-parse', 'HEAD').stdout.trim();
+    g('checkout', '-q', 'main');
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1' }));
+    const store = openStore(join(root, 'devweft.db'));
+    store.addProject({ id: 'p1', repositoryPath: repo, targetBranch: 'main' });
+    const handler = new ServeHandler(store, loadConfig({ userFile: join(root, 'config.json') }), 'cli', root, root);
+    handler.controllerForDispatch().createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    store.updateTaskStatus('t1', 'integrated');
+    store.appendEvent({ projectId: 'p1', taskId: 't1', kind: 'integration-recorded', actor: 'cli', payload: { mergeSha: sha } });
+    const post = (principal: { kind: string; id: string; scopes: string[] }) => handler.handleCommand({
+      method: 'POST', path: '/v1/projects/p1/merge-integration', principal, scopes: principal.scopes, body: {},
+    } as never);
+    assert.equal((await post({ kind: 'remote', id: 'phone', scopes: ['read', 'approve'] })).status, 403);
+    assert.equal(g('rev-parse', 'main').stdout.trim() === sha, false, 'remote changed nothing');
+    const res = await post({ kind: 'cli', id: 'cli', scopes: ['local', 'approve'] });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual((res.body as { approved: string[] }).approved, ['t1']);
+    assert.equal(store.getTask('t1')?.status, 'approved-merge');
+    assert.equal(g('rev-parse', 'main').stdout.trim(), sha);
+    store.close();
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

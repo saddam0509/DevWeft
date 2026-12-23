@@ -41,6 +41,11 @@ function body(p: WsPalette, text: string, w: number, base: Style): Run[][] {
 
 const RESULT_DIFF_MAX = 20;
 
+/** Task checkout paths (`…/checkouts/<project>/<task>/x`) read as `./x`; the root alone as `.`. */
+export function shortPaths(text: string): string {
+  return text.replace(/\S*\/checkouts\/[^/\s]+\/[^/\s]+(\/|(?=[\s,:;)]|$))/g, (_m, slash: string) => (slash === '/' ? './' : '.'));
+}
+
 export function chatLines(p: WsPalette, lines: readonly ChatLine[], width: number, ascii = false): Run[][] {
   const w = Math.max(10, width - 2);
   const out: Run[][] = [];
@@ -65,14 +70,14 @@ export function chatLines(p: WsPalette, lines: readonly ChatLine[], width: numbe
       // A bare `result` turn belongs to the call above it.
       if (name !== 'result') {
         const head: Run[] = [{ text: name, fg: p.waiting, bold: true }, { text: ' ' }];
-        const arg = (l.arg ?? (l.tool ? '' : l.text)).replace(/\s+/g, ' ');
+        const arg = shortPaths(l.arg ?? (l.tool ? '' : l.text)).replace(/\s+/g, ' ');
         const room = Math.max(10, w - displayWidth(name) - 1);
         const rows = wrap(arg, room).slice(0, 3).map((t) => rich(p, t, { fg: p.muted }));
         const size: Run[] = l.added === undefined ? [] : [{ text: ` +${l.added}`, fg: p.diffAdd }, { text: ` −${l.removed ?? 0}`, fg: p.diffDel }];
         block({ text: ascii ? 'o ' : '● ', fg: p.waiting }, ' '.repeat(displayWidth(name) + 3), (rows.length ? rows : [[]]).map((row, i, all) => [...(i === 0 ? head : []), ...row, ...(i === all.length - 1 ? size : [])]));
       }
       if (l.result !== undefined || l.failed) {
-        const result = l.result ?? '';
+        const result = shortPaths(l.result ?? '');
         const isDiff = /^@@ /m.test(result);
         const shown = isDiff ? result.split('\n').slice(0, RESULT_DIFF_MAX).join('\n') : (result.split('\n')[0] ?? '').slice(0, 200);
         const mark: Run = l.failed ? { text: `  ${ascii ? 'x' : '✗'} `, fg: p.failed, bold: true } : { text: `  ${ascii ? 'v' : '✓'} `, fg: p.done, bold: true };

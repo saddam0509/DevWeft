@@ -6,7 +6,7 @@
 // controller has the route — the agent transcript. All task and patch
 // text renders as React text nodes (inert by construction).
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, FileCode2, FileMinus2, FilePlus2, FileSymlink, GitCompare } from 'lucide-react';
+import { Activity as ActivityIcon, AlertTriangle, ArrowLeft, LayoutList, ShieldCheck, CheckCircle2, CircleDashed, Clock, Eye, FileCode2, FileMinus2, FilePlus2, FileSymlink, GitCompare, Info, Loader2, type LucideIcon } from 'lucide-react';
 import {
   getConversation, getLearningAids, getLearningExplanations, getTask, getTaskDiffWithSource, getTaskTranscript, postTaskNote,
   type ConversationEntry, type DiffSource, type LearningAidsView, type LearningExplanationView, type StoredEventView, type TaskDetail,
@@ -24,15 +24,22 @@ import { diffSourceLabel, taskChangeLabel, taskModel, taskRole, taskTitle } from
 import { agentHue } from './progress-board.ts';
 import { EmptyStateView } from './primitives-view.ts';
 import { TASK_TABS, type TaskTab } from './router.ts';
+import { nextTabIndex } from './nav.ts';
 import { SkeletonRows } from './shell.tsx';
 import { relativeTime } from './time.ts';
-import { changesTaskDetail, isEmptyDiff, TASK_STAGES, taskStage, transcriptStatus } from './task-page-model.ts';
+import { changesTaskDetail, isEmptyDiff, statusBanner, TASK_STAGES, taskStage, transcriptStatus, type BannerTone } from './task-page-model.ts';
 
 const TAB_LABELS: Record<TaskTab, string> = {
   overview: 'Overview',
   changes: 'Changes',
   activity: 'Activity',
   evidence: 'Evidence',
+};
+
+const TAB_ICONS: Record<TaskTab, LucideIcon> = { overview: LayoutList, changes: GitCompare, activity: ActivityIcon, evidence: ShieldCheck };
+
+const BANNER_ICONS: Record<BannerTone, LucideIcon> = {
+  info: Info, running: Loader2, waiting: Clock, review: Eye, failed: AlertTriangle, done: CheckCircle2, neutral: CircleDashed,
 };
 
 const FILE_ICONS = { added: FilePlus2, deleted: FileMinus2, renamed: FileSymlink, modified: FileCode2 } as const;
@@ -262,6 +269,8 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
   const model = taskModel(shown, events);
   const change = taskChangeLabel(shown);
   const stage = taskStage(shown.status);
+  const banner = statusBanner(shown.status, shown.blockedReason ?? null);
+  const BannerIcon = BANNER_ICONS[banner.tone];
   const facts: Array<[string, string]> = [
     ['ID', shown.id],
     ['Agent / model', model ?? 'Not assigned yet'],
@@ -311,11 +320,12 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
             tabIndex={t === tab ? 0 : -1}
             onClick={() => onTabChange(t)}
             onKeyDown={(e) => {
-              const i = TASK_TABS.indexOf(tab);
-              const next = e.key === 'ArrowRight' ? TASK_TABS[(i + 1) % TASK_TABS.length] : e.key === 'ArrowLeft' ? TASK_TABS[(i + TASK_TABS.length - 1) % TASK_TABS.length] : null;
+              if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+              const next = TASK_TABS[nextTabIndex(e.key, TASK_TABS.indexOf(tab), TASK_TABS.length)];
               if (next) { e.preventDefault(); onTabChange(next); document.getElementById(`task-tab-${next}`)?.focus(); }
             }}
           >
+            {(() => { const TabIcon = TAB_ICONS[t]; return <TabIcon size={14} aria-hidden="true" className="tab-icon" />; })()}
             {TAB_LABELS[t]}
             {t === 'changes' && files.length > 0 ? <span className="tab-count">{files.length}</span> : null}
             {t === 'activity' && conversation.length + events.length > 0 ? <span className="tab-count">{conversation.length + events.length}</span> : null}
@@ -326,7 +336,18 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
       <div id="task-tabpanel" role="tabpanel" aria-labelledby={`task-tab-${tab}`} className="task-tabpanel">
         {failure ? <p className="inline-alert" role="status">{classifyFailure({ kind: 'network' }).message}</p> : null}
         {tab === 'changes' ? <ChangesView diff={diff} taskId={shown.id} sourceLabel={sourceLabel} /> : null}
-        {tab === 'overview' ? TaskSheet({ ...sheetProps, tab: 'overview' }) : null}
+        {tab === 'overview' ? (
+          <>
+            <div className={`tp-banner tp-banner-${banner.tone}`} role="status">
+              <BannerIcon size={18} aria-hidden="true" className="tp-banner-icon" />
+              <div>
+                <p className="tp-banner-title">{banner.title}</p>
+                {banner.body ? <p className="tp-banner-body">{banner.body}</p> : null}
+              </div>
+            </div>
+            {TaskSheet({ ...sheetProps, tab: 'overview' })}
+          </>
+        ) : null}
         {tab === 'activity' ? (
           <div className="activity-grid">
             {TaskSheet({
@@ -343,6 +364,7 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
         {tab === 'evidence' ? TaskSheet({ ...sheetProps, tab: 'evidence' }) : null}
       </div>
       <aside className="task-page-side" aria-label="Task details and actions">
+        <h2 className="tp-side-title">Details</h2>
         <dl className="tp-facts">
           {facts.map(([k, v]) => (
             <div key={k} className="tp-fact"><dt>{k}</dt><dd className={k === 'Branch' || k === 'ID' ? 'mono' : undefined}>{v}</dd></div>

@@ -278,6 +278,27 @@ export function CodeHint({ text }: { text: string }): ReactElement {
     }, h(Copy as never, { size: 14, 'aria-hidden': 'true' })));
 }
 
+/**
+ * Shared code block (web-visual-polish): dark mono panel with a
+ * language label, a Copy button and its own horizontal scroll, so long
+ * lines never widen the page. Text renders as a React text node (inert).
+ */
+export function CodeBlock({ code, language, label }: { code: string; language?: string | undefined; label?: string | undefined }): ReactElement {
+  const [copied, setCopied] = useState(false);
+  return h('figure', { className: 'code-block', 'aria-label': label ?? (language ? `${language} code` : 'Code') },
+    h('figcaption', { className: 'code-block-head' },
+      h('span', { className: 'code-block-lang' }, language ?? 'text'),
+      h('button', {
+        type: 'button',
+        className: btnClass('ghost', 'btn-sm code-block-copy'),
+        'aria-label': copied ? 'Copied' : 'Copy code',
+        onClick: () => {
+          void navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {});
+        },
+      }, h(Copy as never, { size: 12, 'aria-hidden': 'true' }), copied ? 'Copied' : 'Copy')),
+    h('pre', { className: 'code-block-body', tabIndex: 0 }, h('code', null, code)));
+}
+
 /** Segmented control (review §2): time ranges and small filters. */
 export function SegmentedControl<T extends string>({ label, value, options, onChange }: {
   label: string;

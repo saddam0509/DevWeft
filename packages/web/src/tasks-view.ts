@@ -12,7 +12,9 @@
 // "No boxes inside boxes": ids and titles are plain text links; chips
 // exist only for state, model and role.
 import { createElement, type ReactElement, type ReactNode } from 'react';
-import { Search, X } from 'lucide-react';
+import { Ban, CheckSquare, FlaskConical, Search, Target, Waypoints, X, type LucideIcon } from 'lucide-react';
+
+const CONTRACT_ICONS: Record<string, LucideIcon> = { objective: Target, acceptance: CheckSquare, scopeIn: Waypoints, scopeOut: Ban, tests: FlaskConical };
 import type { DiffSource, TaskDetail, TaskSummary, StoredEventView } from './api.ts';
 import { TONE_ICONS } from './state-chip.ts';
 import {
@@ -39,7 +41,7 @@ import { statusToneOf } from './status-tone.ts';
 import { relativeTime, absoluteTime } from './time.ts';
 import { LearningPanel } from './learning-view.ts';
 import { failedCheckIdFromEvents, type LearningAidsView, type LearningExplanationView } from './learning.ts';
-import { activityTextFor } from './project-detail-model.ts';
+import { ActivityTimeline } from './activity-timeline.ts';
 import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
@@ -330,13 +332,6 @@ export function TasksView({
   return h('section', { className: 'panel tasks-panel', 'aria-labelledby': 'tasks-heading' }, children);
 }
 
-/** R-N20 (R-K21 F3): full merge SHA string from an event payload, or null. */
-function eventMergeSha(event: StoredEventView): string | null {
-  if (typeof event.payload !== 'object' || event.payload === null) return null;
-  const sha = (event.payload as Record<string, unknown>).mergeSha;
-  return typeof sha === 'string' && sha !== '' ? sha : null;
-}
-
 export interface TaskSheetProps {
   task: TaskDetail;
   /** Recorded diff text ('' or null while loading/unknown). */
@@ -392,8 +387,9 @@ export function TaskSheet({ task, diff, diffContent, events, now, children, lear
     // Controller verified states (reviewed/integrated/approved-merge)
     // carry the same sheet copy as the done/completed display aliases.
     : (task.status === 'done' || task.status === 'completed' || task.status === 'reviewed' || task.status === 'integrated' || task.status === 'approved-merge')
-      ? 'Verified locally. Merging to a protected branch is yours to do in Git — DevWeft never merges it for you.'
+      ? 'Verified locally. Nothing reaches your main branch until you press Merge into main (or merge with git yourself).'
       : null;
+  const verified = ['done', 'completed', 'reviewed', 'integrated', 'approved-merge'].includes(task.status);
   const factFor = (label: string, value: string | null, chipClass: string): ReactNode => (
     value !== null
       ? h('span', { className: chipClass }, value)
@@ -465,10 +461,10 @@ export function TaskSheet({ task, diff, diffContent, events, now, children, lear
             { className: 'sheet-section contract', 'aria-labelledby': 'task-sheet-contract' },
             h('h3', { id: 'task-sheet-contract' }, 'Task contract'),
             contract.map((c) =>
-              h('div', { key: c.key, className: 'contract-field' },
-                h('h4', null, c.label),
+              h('div', { key: c.key, className: `contract-field contract-${c.key}` },
+                h('h4', null, h(CONTRACT_ICONS[c.key] as never, { size: 14, 'aria-hidden': 'true', className: 'contract-icon' }), c.label),
                 c.key === 'acceptance'
-                  ? h('ul', { className: 'contract-checklist' }, c.lines.map((l, i) => h('li', { key: i }, l)))
+                  ? h('ul', { className: verified ? 'contract-checklist is-met' : 'contract-checklist', 'aria-label': verified ? 'Acceptance criteria (verified)' : 'Acceptance criteria (not yet verified)' }, c.lines.map((l, i) => h('li', { key: i }, l)))
                   : c.lines.length === 1
                     ? h('p', null, c.lines[0])
                     : h('ul', null, c.lines.map((l, i) => h('li', { key: i }, l))))),
@@ -493,56 +489,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, children, lear
             ? h('p', null, 'No changes on the task branch yet.')
             : h('div', { className: 'diff-viewer', role: 'group', 'aria-label': `Diff for ${task.id}` }, diff)),
       ),
-      !show('activity') ? null : h(
-        'section',
-        { className: 'sheet-section', 'aria-labelledby': 'task-sheet-evidence' },
-        h('h3', { id: 'task-sheet-evidence' }, 'Events'),
-        events.length === 0
-          ? h('p', null, 'No events yet for this task.')
-          : h(
-              'ul',
-              { className: 'events' },
-              events.map((e) => {
-                // R-N20 (R-K21 F3): surface the human label/detail for known
-                // kinds (the integration-recorded detail names the short
-                // merge SHA); unknown kinds keep the raw-kind fallback.
-                const human = activityTextFor(e);
-                const label = human.mono ? `${e.kind} — ${e.actor}` : `${human.label} — ${e.actor}`;
-                const sha = eventMergeSha(e);
-                return h(
-                  'li',
-                  {
-                    key: e.id,
-                    ...(sha !== null || human.detail !== ''
-                      ? { 'aria-label': [label, human.detail, sha ?? ''].filter((s) => s !== '').join(' ') }
-                      : {}),
-                  },
-                  h('span', null, label),
-                  human.detail !== ''
-                    ? h(
-                        'span',
-                        sha !== null && human.detail.split(' ').some((tok) => sha.startsWith(tok) && tok === sha.slice(0, 7))
-                          ? { className: 'event-sha', title: sha, 'aria-label': `Merge SHA ${sha}` }
-                          : { className: 'event-detail' },
-                        ` · ${human.detail}`,
-                      )
-                    : sha !== null
-                      ? h('span', { className: 'event-sha', title: sha, 'aria-label': `Merge SHA ${sha}` }, ` · ${sha.slice(0, 7)}`)
-                      : null,
-                  h('span', { className: 'event-sep', 'aria-hidden': 'true' }, ' · '),
-                  h(
-                    'time',
-                    {
-                      dateTime: absoluteTime(e.createdAt) === '' ? undefined : new Date(e.createdAt).toISOString(),
-                      title: absoluteTime(e.createdAt) || undefined,
-                      className: 'event-time',
-                    },
-                    relativeTime(e.createdAt, stamp),
-                  ),
-                );
-              }),
-            ),
-      ),
+      !show('activity') ? null : h(ActivityTimeline, { events, now: stamp }),
       !show('evidence') ? null : h(LearningPanel, {
         aids: learningAids ?? null,
         explanations: learningExplanations ?? [],

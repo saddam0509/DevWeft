@@ -5,7 +5,7 @@
 import { createElement, type ReactElement } from 'react';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { AREAS, AREA_GROUP_LABELS, areaOf, type AreaGroup, type AreaId, type SectionId } from './sections.ts';
-import { AREA_ICONS } from './section-icons.ts';
+import { AREA_ICONS, SECTION_ICONS } from './section-icons.ts';
 import { tabLabel } from './palette.ts';
 
 const h = createElement;
@@ -148,6 +148,7 @@ export function AreaTabs({
           onClick: () => onSelect(id),
           onKeyDown,
         },
+        SECTION_ICONS[id] ? h(SECTION_ICONS[id] as never, { size: 14, 'aria-hidden': 'true', className: 'tab-icon' }) : null,
         tabLabel(id),
       ),
     ),

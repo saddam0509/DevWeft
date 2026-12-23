@@ -89,3 +89,11 @@ test('focusing sessions shows the terminal; back to tasks shows the chat; blocke
   const t = (id: string, status: string) => ({ id, projectId: 'p', status, title: id }) as never;
   assert.equal(counts(createWsState({ tasks: [t('a', 'blocked'), t('b', 'running')] })).blocked, 1);
 });
+
+test('chat shows task checkout paths relative to the checkout', async () => {
+  const { shortPaths } = await import('./chat.ts');
+  const root = '/tmp/x/e2e-home-1/data/checkouts/habit-tracker/add-readme';
+  assert.equal(shortPaths(`${root}/HABITS.md`), './HABITS.md');
+  assert.equal(shortPaths(`cd ${root} && ls`), 'cd . && ls');
+  assert.equal(shortPaths('/home/u/other/file.ts'), '/home/u/other/file.ts');
+});

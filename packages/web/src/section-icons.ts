@@ -14,9 +14,10 @@ import {
   PlugZap,
   Rocket,
   Settings,
+  Blocks, Boxes, ChefHat, Cpu, HardDrive, Info, KeyRound, Lock, Puzzle, Shield, SlidersHorizontal, Sparkles, SquareTerminal, UserCog,
   type LucideIcon,
 } from 'lucide-react';
-import type { AreaId } from './sections.ts';
+import type { AreaId, SectionId } from './sections.ts';
 
 export const AREA_ICONS: Record<AreaId, LucideIcon> = {
   overview: LayoutDashboard,
@@ -31,4 +32,12 @@ export const AREA_ICONS: Record<AreaId, LucideIcon> = {
   projects: FolderGit2,
   settings: Settings,
   setup: Rocket,
+};
+
+/** Per-section icons for the area tab strips (web-visual-polish). */
+export const SECTION_ICONS: Partial<Record<SectionId, LucideIcon>> = {
+  agents: Bot, roles: UserCog, sessions: SquareTerminal,
+  providers: PlugZap, accounts: KeyRound, models: Boxes, vault: Lock,
+  knowledge: BookOpen, skills: Sparkles, plugins: Puzzle, recipes: ChefHat,
+  settings: SlidersHorizontal, security: Shield, device: Cpu, local: HardDrive, integrations: Blocks, about: Info,
 };

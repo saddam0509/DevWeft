@@ -163,7 +163,7 @@ test('done sheet names the protected-branch merge as the human\'s in Git (scenar
   const done = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
     task: tasks[2], diff: '', events: [], now: NOW, onClose: () => undefined,
   }));
-  assert.match(done, /Merging to a protected branch is yours to do in Git/);
+  assert.match(done, /Nothing reaches your main branch until you press Merge into main/);
 });
 
 // R-H01 correction round: the controller's real verified states
@@ -177,7 +177,7 @@ test('reviewed sheet carries the verified note and a done chip (scenario: Awaiti
     task: { id: 't-4', projectId: 'alpha', status: 'reviewed', title: 'Reviewed widget', attempt: 1 },
     diff: '', events: [], now: NOW, onClose: () => undefined,
   }));
-  assert.match(reviewed, /Merging to a protected branch is yours to do in Git/);
+  assert.match(reviewed, /Nothing reaches your main branch until you press Merge into main/);
   const chipMod = await import('../src/state-chip.ts');
   const chip = renderToStaticMarkup(React.createElement(chipMod.StateChip, { state: 'reviewed' }));
   assert.match(chip, /br-state-verified/);

@@ -68,6 +68,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'task.approve', keys: ['a'], label: 'approve', help: 'Approve the review (confirm)', scope: 'tasks', check: taskIn('approve', ['awaiting-review']) },
   { id: 'task.changes', keys: ['x'], label: 'request changes', help: 'Send the task back with a comment', scope: 'tasks', check: taskIn('request changes on', ['awaiting-review', 'reviewed']) },
   { id: 'task.integrate', keys: ['i'], label: 'integrate', help: 'Merge a reviewed task into ai/integration (confirm)', scope: 'tasks', check: taskIn('integrate', ['reviewed']) },
+  { id: 'task.merge', keys: ['M'], label: 'merge into main', help: 'Merge ai/integration into the target branch and approve merged tasks (confirm)', scope: 'tasks', check: taskIn('merge', ['integrated']) },
   { id: 'task.diff', keys: ['d'], label: 'diff', help: 'Show the changes the agent made', scope: 'tasks', check: (s) => (taskOf(s) === null ? 'no task selected' : null) },
   { id: 'task.steer', keys: ['m'], label: 'message', help: 'Leave a note the agent reads on its next call', scope: 'tasks', check: (s) => {
     const t = taskOf(s);

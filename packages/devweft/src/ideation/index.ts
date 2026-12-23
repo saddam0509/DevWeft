@@ -100,18 +100,24 @@ export function policyRefusal(config: IdeationConfig): string | null {
 
 export interface IdeationDeps {
   fetchImpl?: typeof fetch;
-  runCli?: (argv: string[], prompt: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string }>;
+  runCli?: (argv: string[], prompt: string, signal?: AbortSignal) => Promise<{ ok: true; stdout: string } | { ok: false; message: string }>;
   /** Key bound to the registered provider whose base URL this is (vault, by reference); null when none. */
   resolveApiKey?: (baseUrl: string) => string | null;
 }
 
-function runCliDefault(argv: string[], prompt: string): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
+/** Streaming hooks (chat-streaming): deltas in arrival order; aborting stops the provider call. */
+export interface IdeationStream {
+  onDelta(text: string): void;
+  signal?: AbortSignal | undefined;
+}
+
+function runCliDefault(argv: string[], prompt: string, signal?: AbortSignal): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
   return new Promise((resolvePromise) => {
     if (argv.length === 0) {
       resolvePromise({ ok: false, message: 'empty native CLI command' });
       return;
     }
-    execFile(argv[0] as string, [...argv.slice(1), prompt], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
+    execFile(argv[0] as string, [...argv.slice(1), prompt], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8', ...(signal ? { signal } : {}) }, (err, stdout, stderr) => {
       if (err) {
         resolvePromise({ ok: false, message: `${argv[0]}: ${String(stderr || err.message).trim().slice(0, 400)}` });
         return;
@@ -130,11 +136,17 @@ const SYSTEM_PROMPT =
   'Ask clarifying questions when needed. Keep answers concise, structured and honest about assumptions. ' +
   'When the user is ready, summarise: problem, users, goals, scope in/out, requirements and acceptance criteria.';
 
-/** One provider-neutral completion call through the configured adapter. */
+/**
+ * One provider-neutral completion call through the configured adapter. With
+ * `stream`, http-openai asks for SSE and forwards each content delta; other
+ * adapters (and a provider that answers plain JSON) deliver the whole reply
+ * as one delta. The returned content is always the full reply.
+ */
 export async function requestIdeationReply(
   config: IdeationConfig,
   messages: readonly IdeationTurn[],
   deps: IdeationDeps = {},
+  stream?: IdeationStream,
 ): Promise<IdeationReply | IdeationFailure> {
   const refusal = policyRefusal(config);
   if (refusal !== null) return { ok: false, code: 'policy-refused', status: 403, message: refusal };
@@ -143,10 +155,12 @@ export async function requestIdeationReply(
     const runCli = deps.runCli ?? runCliDefault;
     const argv = (config.command ?? '').split(/\s+/).filter((s) => s !== '');
     const prompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${buildTranscript(messages)}\n\nRespond as the requirements analyst to the last USER message.`;
-    const res = await runCli(argv, prompt);
+    // shortcut: CLI stdout arrives as one delta at the end; stream chunks if a runner exposes them.
+    const res = await runCli(argv, prompt, stream?.signal);
     if (!res.ok) return { ok: false, code: 'upstream-error', status: 502, message: res.message };
     const content = res.stdout.trim();
     if (content === '') return { ok: false, code: 'upstream-error', status: 502, message: 'native CLI returned an empty reply' };
+    stream?.onDelta(content);
     return { ok: true, content };
   }
 
@@ -159,7 +173,7 @@ export async function requestIdeationReply(
   if (config.adapter === 'http-openai') {
     url = `${config.baseUrl}/chat/completions`;
     if (apiKey !== '') headers.authorization = `Bearer ${apiKey}`;
-    body = JSON.stringify({ model: config.model, messages: turns, stream: false });
+    body = JSON.stringify({ model: config.model, messages: turns, stream: stream !== undefined });
   } else {
     url = `${config.baseUrl}/messages`;
     if (apiKey !== '') headers['x-api-key'] = apiKey;
@@ -172,7 +186,14 @@ export async function requestIdeationReply(
     });
   }
   try {
-    const res = await fetchImpl(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(120_000) });
+    const timeout = AbortSignal.timeout(120_000);
+    const signal = stream?.signal ? AbortSignal.any([timeout, stream.signal]) : timeout;
+    const res = await fetchImpl(url, { method: 'POST', headers, body, signal });
+    if (res.ok && stream && res.body && (res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      const content = await readOpenAiSse(res.body, stream.onDelta);
+      if (content.trim() === '') return { ok: false, code: 'upstream-error', status: 502, message: 'upstream response carried no assistant text' };
+      return { ok: true, content };
+    }
     const text = await res.text();
     if (!res.ok) return { ok: false, code: 'upstream-error', status: 502, message: `upstream ${res.status}: ${text.slice(0, 300)}` };
     let parsed: unknown;
@@ -183,10 +204,44 @@ export async function requestIdeationReply(
     }
     const content = extractAssistantText(parsed, config.adapter);
     if (content === null) return { ok: false, code: 'upstream-error', status: 502, message: 'upstream response carried no assistant text' };
+    stream?.onDelta(content);
     return { ok: true, content };
   } catch (err) {
     return { ok: false, code: 'upstream-error', status: 502, message: `upstream request failed: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+/** Read an OpenAI chat-completions SSE body (`data: {choices:[{delta:{content}}]}` … `data: [DONE]`); returns the concatenation. */
+async function readOpenAiSse(body: ReadableStream<Uint8Array>, onDelta: (text: string) => void): Promise<string> {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  const handle = (line: string): boolean => {
+    if (!line.startsWith('data:')) return false;
+    const payload = line.slice(5).trim();
+    if (payload === '[DONE]') return true;
+    let chunk: unknown;
+    try {
+      chunk = JSON.parse(payload);
+    } catch {
+      return false;
+    }
+    const choices = (chunk as { choices?: Array<{ delta?: { content?: unknown } }> } | null)?.choices;
+    const piece = Array.isArray(choices) ? choices[0]?.delta?.content : undefined;
+    if (typeof piece === 'string' && piece !== '') {
+      content += piece;
+      onDelta(piece);
+    }
+    return false;
+  };
+  for await (const bytes of body) {
+    buffer += decoder.decode(bytes, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? '';
+    for (const line of lines) if (handle(line)) return content;
+  }
+  handle(buffer + decoder.decode());
+  return content;
 }
 
 function extractAssistantText(parsed: unknown, adapter: 'http-openai' | 'http-anthropic'): string | null {

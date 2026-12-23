@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowUp, Check, ChevronDown, Circle, CircleCheck, CircleX, Copy, FileText, GitBranch, ListChecks,
-  LoaderCircle, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, RotateCcw, Search, Trash2, X,
+  LoaderCircle, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, RotateCcw, Search, Square, Trash2, X,
 } from 'lucide-react';
 import { BrandIcon } from './brand.ts';
 import {
@@ -18,7 +18,7 @@ import {
   getIdeationSession,
   listIdeationSessions,
   renameIdeationSession,
-  sendIdeationMessage,
+  streamIdeationMessage,
   updateIdeationRoute,
   type IdeationDetailView,
   type IdeationRouteInput,
@@ -92,6 +92,10 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
   const [failedText, setFailedText] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // chat-streaming: reply text so far (null until the first delta) and the Stop handle.
+  const [streamText, setStreamText] = useState<string | null>(null);
+  const [stopper, setStopper] = useState<AbortController | null>(null);
+  const nearBottomRef = useRef(true);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [railOpen, setRailOpen] = useState(() => wide(900));
@@ -252,6 +256,12 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
     if (el) el.scrollTop = el.scrollHeight;
   }, [active?.messages.length, pending, error]);
 
+  // While a reply streams in, follow it only if the reader has not scrolled up.
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [streamText]);
+
   // Autosize the composer up to its CSS max-height.
   useEffect(() => {
     const el = inputRef.current;
@@ -299,13 +309,16 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
       current = switched.value;
       setActive(current);
     }
-    const res = await sendIdeationMessage(current.session.id, text);
-    setBusy(false); setPending(null);
+    const ctrl = new AbortController();
+    nearBottomRef.current = true;
+    setStreamText(null); setStopper(ctrl);
+    const res = await streamIdeationMessage(current.session.id, text, (t) => setStreamText((prev) => (prev ?? '') + t), ctrl.signal);
+    setBusy(false); setPending(null); setStreamText(null); setStopper(null);
     if (!res.ok) {
       // The controller may have kept the user turn; show what it stored.
       const again = await getIdeationSession(current.session.id);
       if (again.ok) setActive(again.value);
-      setError(res.message); setFailedText(text);
+      setError('aborted' in res ? 'Reply stopped.' : res.message); setFailedText(text);
       return;
     }
     setActive(res.value);
@@ -468,7 +481,9 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
           </button>
         </header>
 
-        <div className="chat-thread chat-scroll" ref={threadRef} role="log" aria-label="Conversation" aria-busy={busy}>
+        <div className="chat-thread chat-scroll" ref={threadRef} role="log" aria-label="Conversation" aria-busy={busy}
+          onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
+        >
           <div className="chat-thread-inner">
             {active === null && pending === null ? (
               <div className="chat-empty">
@@ -516,7 +531,15 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
                 <div className="chat-bubble chat-bubble-user">{pending}</div>
               </div>
             ) : null}
-            {busy && pending !== null ? (
+            {busy && pending !== null && streamText !== null ? (
+              <div className="chat-msg chat-msg-ai">
+                <span className="chat-avatar" aria-hidden="true"><BrandIcon size={22} /></span>
+                <div className="chat-msg-col">
+                  <div className="chat-msg-label"><span className="chat-msg-model">{session?.model ?? model}</span></div>
+                  <div className="chat-bubble chat-bubble-ai chat-bubble-streaming"><ChatMarkdown source={streamText} /></div>
+                </div>
+              </div>
+            ) : busy && pending !== null ? (
               <div className="chat-msg chat-msg-ai">
                 <span className="chat-avatar" aria-hidden="true"><BrandIcon size={22} /></span>
                 <div className="chat-typing" role="status">
@@ -637,9 +660,15 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
               ) : null}
             </div>
             <span className="chat-hint" aria-hidden="true">Enter to send · Shift+Enter for a new line</span>
-            <button type="submit" className="btn btn-primary btn-icon chat-send" disabled={busy || draft.trim() === ''} aria-label={busy ? 'Waiting for reply' : 'Send message'}>
-              {busy ? <LoaderCircle size={16} className="chat-spin" aria-hidden="true" /> : <ArrowUp size={16} aria-hidden="true" />}
-            </button>
+            {stopper !== null ? (
+              <button type="button" className="btn btn-secondary btn-icon chat-send chat-stop" aria-label="Stop reply" onClick={() => stopper.abort()}>
+                <Square size={14} aria-hidden="true" fill="currentColor" />
+              </button>
+            ) : (
+              <button type="submit" className="btn btn-primary btn-icon chat-send" disabled={busy || draft.trim() === ''} aria-label={busy ? 'Waiting for reply' : 'Send message'}>
+                {busy ? <LoaderCircle size={16} className="chat-spin" aria-hidden="true" /> : <ArrowUp size={16} aria-hidden="true" />}
+              </button>
+            )}
           </div>
         </form>
       </div>

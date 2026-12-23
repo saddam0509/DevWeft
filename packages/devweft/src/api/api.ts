@@ -279,6 +279,8 @@ export interface IdeationSeam {
   /** Delete a session and its messages, never project files (web-chat-manage); absent ⇒ 501. */
   deleteSession?(id: string): SeamOutcome;
   sendMessage(id: string, content: string): Promise<SeamOutcome>;
+  /** chat-streaming: same as sendMessage, reporting reply deltas as they arrive; absent ⇒ `?stream=1` answers JSON. */
+  sendMessageStream?(id: string, content: string, stream: { onDelta(text: string): void; signal?: AbortSignal | undefined }): Promise<SeamOutcome>;
   exportBrs(id: string, slug: string, overwrite: boolean): SeamOutcome;
   draftOpenSpec(id: string, slug: string, sync: boolean): Promise<SeamOutcome>;
 }
@@ -2238,6 +2240,47 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         return;
       }
       throw err;
+    }
+  }
+
+  // chat-streaming: `POST …/messages?stream=1`. The SSE response opens at the
+  // first delta, so failures before any text (unknown chat, policy refusal,
+  // provider error) keep their plain JSON status; later failures are an
+  // `error` event. A client that goes away aborts the provider call.
+  async function streamIdeationMessage(seam: IdeationSeam, id: string, content: string, res: http.ServerResponse): Promise<void> {
+    const abort = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+    let keepAlive: ReturnType<typeof setInterval> | null = null;
+    const event = (name: string, value: unknown): void => { res.write(`event: ${name}\ndata: ${redactor.redact(JSON.stringify(value))}\n\n`); };
+    const open = (): void => {
+      if (res.headersSent) return;
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+      res.flushHeaders();
+      keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15000);
+      keepAlive.unref?.();
+    };
+    try {
+      const out = await seam.sendMessageStream!(id, content, {
+        signal: abort.signal,
+        onDelta: (text) => { if (abort.signal.aborted) return; open(); event('delta', { text }); },
+      });
+      if (abort.signal.aborted) { res.end(); return; }
+      const body = (out.body ?? {}) as { error?: { code?: string; message?: string }; messages?: Array<{ role?: string }> };
+      if (out.status === 200) {
+        open();
+        event('done', { message: body.messages?.at(-1) ?? null, ...body });
+        res.end();
+      } else if (res.headersSent) {
+        event('error', { code: body.error?.code ?? 'upstream-error', message: body.error?.message ?? 'reply failed' });
+        res.end();
+      } else {
+        writeJson(res, out.status, out.body, redactor);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'ideation unavailable';
+      if (res.headersSent) { event('error', { code: 'ideation-unavailable', message }); res.end(); } else writeEnvelope(res, 503, 'ideation-unavailable', message, redactor);
+    } finally {
+      if (keepAlive !== null) clearInterval(keepAlive);
     }
   }
 
@@ -4997,8 +5040,13 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 400, 'bad-request', 'content is required', redactor);
               return;
             }
+            const sessionId = decodeURIComponent(params.id as string);
+            if (url.searchParams.get('stream') === '1' && internals.ideation.sendMessageStream) {
+              await streamIdeationMessage(internals.ideation, sessionId, content, res);
+              return;
+            }
             try {
-              const out = await internals.ideation.sendMessage(decodeURIComponent(params.id as string), content);
+              const out = await internals.ideation.sendMessage(sessionId, content);
               writeJson(res, out.status, out.body, redactor);
             } catch (err) {
               writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);

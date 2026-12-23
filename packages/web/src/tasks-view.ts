@@ -386,7 +386,9 @@ export function TaskSheet({ task, diff, diffContent, events, now, children, lear
     ? 'Implemented — a review pass is needed before this counts as verified.'
     // Controller verified states (reviewed/integrated/approved-merge)
     // carry the same sheet copy as the done/completed display aliases.
-    : (task.status === 'done' || task.status === 'completed' || task.status === 'reviewed' || task.status === 'integrated' || task.status === 'approved-merge')
+    : task.status === 'approved-merge'
+      ? 'Verified and merged into your target branch.'
+    : (task.status === 'done' || task.status === 'completed' || task.status === 'reviewed' || task.status === 'integrated')
       ? 'Verified locally. Nothing reaches your main branch until you press Merge into main (or merge with git yourself).'
       : null;
   const verified = ['done', 'completed', 'reviewed', 'integrated', 'approved-merge'].includes(task.status);

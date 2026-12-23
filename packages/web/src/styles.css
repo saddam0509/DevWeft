@@ -3468,7 +3468,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus, main[
 }
 /* Chat management (web-chat-manage): hover actions, inline rename, inline delete confirm. */
 .chat-li { position: relative; }
-.chat-li > .chat-item { padding-right: 64px; }
+.chat-li > .chat-item .chat-item-title { padding-right: 56px; } /* room for the hover actions on the title row only */
+.chat-item-body { flex: 1; }
+.chat-item-meta > span:last-child { white-space: nowrap; flex-shrink: 0; }
+.chat-item-meta .chat-model-chip { min-width: 0; flex-shrink: 1; }
 .chat-item-actions {
   position: absolute; top: var(--space-1); right: var(--space-1); display: flex; gap: var(--space-0_5);
   opacity: 0; transition: opacity var(--dur-fast) var(--ease-out);

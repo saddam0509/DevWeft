@@ -17,6 +17,9 @@ import {
   IdeationError,
   exportBrsToProject,
   parseIdeationConfig,
+  draftPromptTurns,
+  parseConversationDraft,
+  plainDraftText,
   policyRefusal,
   readOpenSpecTaskItems,
   renderBrsMarkdown,
@@ -24,6 +27,8 @@ import {
   scaffoldOpenSpecChange,
   validateOpenSpecDefault,
   validateSlug,
+  type ConversationDraft,
+  type DraftTask,
   type IdeationConfig,
   type IdeationDeps,
   type IdeationStream,
@@ -134,6 +139,20 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
     } catch (err) {
       return errorOutcome(err);
     }
+  };
+
+  // draft-from-conversation: ask the chat's own route for a structured draft.
+  // Any failure returns the reason; the caller then drafts the template.
+  const askDraft = async (session: IdeationSessionRow, messages: IdeationMessageRow[]): Promise<{ draft: ConversationDraft } | { reason: string }> => {
+    const turns = turnsFrom(messages).filter((t) => t.role !== 'system');
+    if (!turns.some((t) => t.role === 'user')) return { reason: 'the conversation is empty' };
+    const config = configFromRow(session);
+    const refusal = policyRefusal(config);
+    if (refusal !== null) return { reason: `policy: ${refusal}` };
+    const res = await reply(config, draftPromptTurns(session.title, turns), deps.ideationDeps);
+    if (!res.ok) return { reason: `${res.code === 'policy-refused' ? 'policy' : 'model call failed'}: ${res.message.slice(0, 300)}` };
+    const parsed = parseConversationDraft(res.content);
+    return parsed.ok ? { draft: parsed.draft } : { reason: `parse: ${parsed.reason}` };
   };
 
   return {
@@ -265,12 +284,24 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         if (existing && !syncRequested) {
           return { status: 409, body: { error: { code: 'conflict', message: `OpenSpec change already exists: openspec/changes/${slug}` } } };
         }
-        const scaffold = existing
+        // A new change is drafted from the conversation, or the template with the reason.
+        const asked = existing ? null : await askDraft(session, messages);
+        let draft = asked !== null && 'draft' in asked ? asked.draft : undefined;
+        let info: { drafted?: 'model' | 'template'; draftReason?: string } = asked === null ? {} : draft ? { drafted: 'model' } : { drafted: 'template', draftReason: (asked as { reason: string }).reason };
+        let scaffold = existing
           ? { dir: join(root, 'openspec', 'changes', slug), relativePath: `openspec/changes/${slug}`, files: [] as string[] }
-          : scaffoldOpenSpecChange({ projectRoot: root, slug, title: session.title, summary });
-        const validation = committedTasks !== null
+          : scaffoldOpenSpecChange({ projectRoot: root, slug, title: session.title, summary, ...(draft ? { draft } : {}) });
+        let validation = committedTasks !== null
           ? { ok: true, output: 'validated when drafted (committed on ai/integration)' } as OpenSpecValidationResult
           : await validate(root, slug);
+        if (!validation.ok && draft) {
+          // A model draft that fails strict validation falls back to the template.
+          rmSync(scaffold.dir, { recursive: true, force: true });
+          draft = undefined;
+          info = { drafted: 'template', draftReason: `validation: ${validation.output.slice(0, 300)}` };
+          scaffold = scaffoldOpenSpecChange({ projectRoot: root, slug, title: session.title, summary });
+          validation = await validate(root, slug);
+        }
         if (!validation.ok) {
           return {
             status: 422,
@@ -278,9 +309,12 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
               error: { code: 'validation-failed', message: 'openspec strict validation failed', issues: validation.output },
               change: scaffold.relativePath,
               validation,
+              ...info,
             },
           };
         }
+        // Drafted objective/acceptance by tasks.md item id (renderDraftFiles numbers them 1.1, 1.2, …).
+        const draftTasks = new Map<string, DraftTask>((draft?.tasks ?? []).map((t, i) => [`1.${i + 1}`, t]));
         // Taken before publishing removes the working-tree copy.
         const taskItems = committedTasks !== null ? taskItemsFromText(committedTasks) : readOpenSpecTaskItems(root, slug);
         if (scaffold.files.length > 0) {
@@ -292,11 +326,11 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           // a refused publish removes the draft too (the chat can redraft it).
           if (published.status !== 'refused' || isGit) rmSync(scaffold.dir, { recursive: true, force: true });
           if (published.status === 'refused' && isGit) {
-            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the drafted change' }, change: scaffold.relativePath, validation } };
+            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the drafted change' }, change: scaffold.relativePath, validation, ...info } };
           }
         }
         if (!syncRequested) {
-          return { status: 200, body: { change: scaffold.relativePath, validation, synced: false } };
+          return { status: 200, body: { change: scaffold.relativePath, validation, synced: false, ...info } };
         }
         const projectId = session.projectId as string;
         // Link controller tasks to the change's dotted-decimal tasks.md items
@@ -329,11 +363,12 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           while (tasks.some((t) => t.id === taskId)) taskId = `${baseId}-${suffix++}`;
           if (!deps.createTask) continue;
           // A draft needs an objective and acceptance criteria before the
-          // scheduler will run it, so derive both from the spec item.
+          // scheduler will run it: the drafted ones, else derived from the spec item.
+          const drafted = draftTasks.get(item.id);
           deps.createTask({
             id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id,
-            objective: `${item.title} (OpenSpec change ${slug}, tasks.md item ${item.id}; read openspec/changes/${slug}/ first).`,
-            acceptanceCriteria: `Item ${item.id} is done as the specs in openspec/changes/${slug}/ describe, and its tasks.md checkbox is ticked.`,
+            objective: drafted ? `${plainDraftText(drafted.objective)} (OpenSpec change ${slug}, tasks.md item ${item.id}.)` : `${item.title} (OpenSpec change ${slug}, tasks.md item ${item.id}; read openspec/changes/${slug}/ first).`,
+            acceptanceCriteria: drafted ? plainDraftText(drafted.acceptance) : `Item ${item.id} is done as the specs in openspec/changes/${slug}/ describe, and its tasks.md checkbox is ticked.`,
           });
           tasks.push({ id: taskId, title: item.title, changeName: slug, specItemId: item.id, status: 'draft' });
           createdTasks.push({ id: taskId, specItemId: item.id, title: item.title });
@@ -349,6 +384,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
               validation,
               sync,
               tasks: taskSync,
+              ...info,
             },
           };
         }
@@ -357,7 +393,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         const reportedSync = sync.status === 'noop' && createdTasks.length + updatedTasks.length > 0
           ? { ...sync, status: 'linked', message: `linked ${createdTasks.length} created and ${updatedTasks.length} updated task(s); checkbox state already matched` }
           : sync;
-        return { status: 200, body: { change: scaffold.relativePath, validation, sync: reportedSync, tasks: taskSync } };
+        return { status: 200, body: { change: scaffold.relativePath, validation, sync: reportedSync, tasks: taskSync, ...info } };
       } catch (err) {
         return errorOutcome(err);
       }

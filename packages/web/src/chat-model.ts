@@ -49,6 +49,15 @@ export interface DraftResultView {
   change: string;
   sync?: unknown;
   tasks?: { created: Array<{ id: string; title: string }>; updated: Array<{ id: string; title: string }> };
+  drafted?: 'model' | 'template';
+  draftReason?: string;
+}
+
+/** Which draft a new change used (draft-from-conversation); '' for an existing change. */
+export function draftSourceLabel(value: { drafted?: string; draftReason?: string }): string {
+  if (value.drafted === 'model') return 'Drafted from the conversation.';
+  if (value.drafted === 'template') return `Template draft — ${value.draftReason ?? 'no reason given'}.`;
+  return '';
 }
 
 /** Status line after Draft OpenSpec / Validate & Sync Tasks (wording kept from the Idea & Spec panel). */
@@ -61,7 +70,9 @@ export function draftStatusMessage(value: DraftResultView, sync: boolean): strin
   const updatedNote = updated > 0 ? `${created > 0 ? ' and updated' : 'Updated'} ${updated} linked controller task${updated === 1 ? '' : 's'}` : '';
   const taskNote = createdNote !== '' || updatedNote !== '' ? ` ${createdNote}${updatedNote}.` : '';
   const syncLabel = syncStatus === '' ? 'done' : syncStatus === 'linked' ? 'linked (checkboxes already matched)' : syncStatus;
+  const source = draftSourceLabel(value);
+  const sourceNote = source === '' ? '' : ` ${source}`;
   return sync
-    ? `Validated ${value.change}.${taskNote} Task sync: ${syncLabel}.${syncStatus === 'committed' ? ' Checkboxes now match task status.' : ''}`
-    : `Drafted and validated ${value.change}. Use "Validate & Sync Tasks" to create linked tasks and sync their checkboxes.`;
+    ? `Validated ${value.change}.${sourceNote}${taskNote} Task sync: ${syncLabel}.${syncStatus === 'committed' ? ' Checkboxes now match task status.' : ''}`
+    : `Drafted and validated ${value.change}.${sourceNote} Use "Validate & Sync Tasks" to create linked tasks and sync their checkboxes.`;
 }

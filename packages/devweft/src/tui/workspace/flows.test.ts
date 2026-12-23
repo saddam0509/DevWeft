@@ -6,6 +6,7 @@ import { createWsState, sessionForTask } from './store.ts';
 import type { WsSession } from './store.ts';
 import { bindingById, canRun } from './keymap.ts';
 import { newTaskForm, providerForm, taskBody, validate } from './forms.ts';
+import { draftSourceText } from './client.ts';
 
 test('new-task body omits branch so the controller derives a valid one', () => {
   const form = newTaskForm(createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], clis: [] }));
@@ -45,4 +46,10 @@ test('recipe plan lines name the runner with its source, and anything still miss
     changes: ['config preset', 'Runner: opencode/x (free — https://opencode.ai/docs/zen/)'], count: 2,
   });
   assert.deepEqual(recipePlanLines({ changes: [], missing: [{ kind: 'runner', fix: 'add one' }] }), { changes: ['missing runner: add one'], count: 0 });
+});
+
+test('the chat draft result says whether the change was drafted from the conversation or the template (draft-from-conversation)', () => {
+  assert.equal(draftSourceText({ drafted: 'model' }), 'drafted from the conversation');
+  assert.equal(draftSourceText({ drafted: 'template', draftReason: 'policy: refused' }), 'template draft — policy: refused');
+  assert.equal(draftSourceText({ change: 'x' }), '');
 });

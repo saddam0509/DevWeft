@@ -428,7 +428,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     step(cur.id, which, 'running', sync ? 'validating and creating tasks…' : 'drafting and validating…');
     const r = await client.draftSpec(cur.id, slugName, sync);
     if (!r.ok) { step(cur.id, which, 'error', r.message); toast(r.message, 'err'); return; }
-    const text = sync ? `${r.value.created} task(s) created, ${r.value.updated} updated` : `change ${r.value.change}${r.value.valid === false ? ' (validation failed)' : ' drafted'}`;
+    const source = r.value.source === '' ? '' : ` · ${r.value.source}`;
+    const text = `${sync ? `${r.value.created} task(s) created, ${r.value.updated} updated` : `change ${r.value.change}${r.value.valid === false ? ' (validation failed)' : ' drafted'}`}${source}`;
     step(cur.id, which, r.value.valid === false ? 'error' : 'done', text);
     if (sync) { step(cur.id, 'chat.spec', 'done', `change ${r.value.change}`); void loadProjectsAndTasks(); }
     toast(text, r.value.valid === false ? 'err' : 'ok');

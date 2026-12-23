@@ -174,7 +174,7 @@ export function draftIdeationOpenSpec(
   id: string,
   slug: string,
   sync: boolean,
-): Promise<IdeationResult<{ change: string; validation?: { ok: boolean; output?: string }; sync?: unknown; synced?: boolean; tasks?: { created: Array<{ id: string; specItemId: string; title: string }>; updated: Array<{ id: string; specItemId: string; title: string }> } }>> {
+): Promise<IdeationResult<{ change: string; validation?: { ok: boolean; output?: string }; sync?: unknown; synced?: boolean; tasks?: { created: Array<{ id: string; specItemId: string; title: string }>; updated: Array<{ id: string; specItemId: string; title: string }> }; drafted?: 'model' | 'template'; draftReason?: string }>> {
   return postIdeation(`/v1/ideation/sessions/${encodeURIComponent(id)}/draft-openspec`, { slug, sync });
 }
 

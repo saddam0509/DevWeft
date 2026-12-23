@@ -99,6 +99,14 @@ export function toChatSession(v: unknown): ChatSession | null {
     costClass: str(o.costClass) ?? 'unknown', policy: str(o.policy) ?? '', updatedAt: num(o.updatedAt) ?? num(o.createdAt) ?? 0,
   };
 }
+/** Which draft a new change used (draft-from-conversation); '' for an existing change. */
+export function draftSourceText(v: unknown): string {
+  const o = (v !== null && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  if (o.drafted === 'model') return 'drafted from the conversation';
+  if (o.drafted === 'template') return `template draft — ${typeof o.draftReason === 'string' ? o.draftReason : 'no reason given'}`;
+  return '';
+}
+
 export function toChatDetail(v: unknown): { session: ChatSession | null; messages: ChatMsg[] } {
   const o = obj(v);
   const msgs = Array.isArray(o.messages) ? o.messages as unknown[] : [];
@@ -202,7 +210,7 @@ export function createWorkspaceClient(req: Req) {
     exportBrs(id: string, slug: string): Promise<Result<string>> {
       return call(req, 'POST', `/v1/ideation/sessions/${enc(id)}/export`, { slug, overwrite: true }, (v) => str(obj(v).path) ?? '');
     },
-    draftSpec(id: string, slug: string, sync: boolean): Promise<Result<{ change: string; created: number; updated: number; valid: boolean | null }>> {
+    draftSpec(id: string, slug: string, sync: boolean): Promise<Result<{ change: string; created: number; updated: number; valid: boolean | null; source: string }>> {
       return call(req, 'POST', `/v1/ideation/sessions/${enc(id)}/draft-openspec`, { slug, sync }, (v) => {
         const o = obj(v);
         const t = obj(o.tasks);
@@ -210,6 +218,7 @@ export function createWorkspaceClient(req: Req) {
           change: str(o.change) ?? slug,
           created: Array.isArray(t.created) ? t.created.length : 0, updated: Array.isArray(t.updated) ? t.updated.length : 0,
           valid: typeof obj(o.validation).ok === 'boolean' ? obj(o.validation).ok as boolean : null,
+          source: draftSourceText(o),
         };
       });
     },

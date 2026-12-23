@@ -1694,6 +1694,8 @@ export interface TuiModelState {
   /** learning-path-catalogue: Learn overlay focus, catalogue and the
    *  goal-only selection read from GET /v1/learning/paths + goal. */
   learnMissionFocus: 'chapters' | 'paths';
+  /** Opened straight into Learn from the workspace (`tui --classic --learn`): workspace-style frame; Esc returns. */
+  learnOnly: boolean;
   learnPaths: LearningPathCatalogue | null;
   learnPathsGoal: string | null;
   learnPathsIndex: number;
@@ -1861,6 +1863,7 @@ export function createTuiModel(): TuiModelState {
     learnMissionVerify: null,
     learnMissionFailure: null,
     learnMissionFocus: 'chapters',
+    learnOnly: false,
     learnPaths: null,
     learnPathsGoal: null,
     learnPathsIndex: 0,
@@ -3256,8 +3259,8 @@ export function learnMissionPlainLines(
  * instead of offering a button that pretends to work. */
 const LEARN_UNWIRED_NOTES: readonly { label: string; note: string }[] = [
   { label: 'Stakeholder interviews', note: 'no interview route is wired, so nothing is sent to a model from here.' },
-  { label: 'Mentor hints', note: 'Mentor hints are not connected to the TUI yet — hints stay in the terminal surface for now.' },
-  { label: 'Research imports', note: 'Research imports are not connected to the TUI yet — imported notes stay local and untrusted, and are never sent to a model from here.' },
+  { label: 'Mentor hints', note: 'hints stay in the terminal surface for now.' },
+  { label: 'Research imports', note: 'imported notes stay local and untrusted, and are never sent to a model from here.' },
 ];
 
 function learnMissionTitle(chapterId: string): string {
@@ -7149,6 +7152,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
   // offers enrol; enrolled walks chapters with the next one highlighted.
   // Wide shows title + state + checks and evidence; narrower stacks the
   // meta onto its own rows (see learnMissionDetailRows).
+  const learnFrom = overlay.length;
   if (state.learnMissionOpen) {
     overlay.push('learn missions:');
     for (const entry of TUI_MISSION_CATALOGUE) {
@@ -7209,6 +7213,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       ? 'learning-path focus · ↑↓ move · Enter sets the goal · Tab returns to chapters · Esc back'
       : 'Tab switches to learning paths · ↑↓ move · Enter acts on the highlighted chapter · Esc back');
   }
+  const learnTo = overlay.length;
   // design-companions task 4.2 (R-P01k): palette companions picker —
   // catalogue licence + probe status per companion, PTY-safe plain text
   // (the renderer adds colour only). Built-in companions read `built-in`
@@ -7317,6 +7322,9 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     }
     overlay.push('type message · Enter send · Tab next chat · n new chat · [Esc] close');
   }
+
+  // Opened from the workspace's L key: draw Learn in the workspace's own frame (header, one rounded panel, key footer).
+  if (state.learnOnly && state.learnMissionOpen) return learnFrameRows(state, overlay.slice(learnFrom, learnTo - 1), width, height, nowMs);
 
   // Fixed frame chrome (tui-mission-control-v2 D1/D2): header, view tabs
   // 1–7 with counts + search, KPI strip (3 rows ≥120, 1 row narrower),
@@ -7430,6 +7438,69 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
   out.push(...footer);
   // Guarantee: never taller than the terminal, never wider than cols.
   return out.slice(0, height).map((r) => ({ segs: truncateSegs(r.segs, width) }));
+}
+
+/** Tone for one Learn line: headings, the cursor row, sub-points and honest "not wired" notes read differently. */
+function learnLineTone(line: string): Pick<TuiSeg, 'tone' | 'bold' | 'bg'> {
+  if (/^(learn missions|learning paths)\b.*:$/.test(line) || /^learning paths \(/.test(line)) return { tone: 'accent', bold: true };
+  if (line.startsWith('▸')) return { tone: 'name', bold: true, bg: 'raised' };
+  if (line.startsWith('*')) return { tone: 'done' };
+  if (line.startsWith('◆ ')) return { tone: 'name', bold: true };
+  if (/not connected yet|unavailable/.test(line)) return { tone: 'dim' };
+  if (line.startsWith('not enrolled')) return { tone: 'review' };
+  if (line.startsWith('mission ')) return { tone: 'done', bold: true };
+  if (/^\s+(·|detail:|evidence:|packs:|Enter )/.test(line) || /^\s{3,}/.test(line)) return { tone: 'secondary' };
+  if (/^\s*paths: /.test(line)) return { tone: 'dim' };
+  return { tone: 'plain' };
+}
+
+/**
+ * Learn in the workspace frame (TUI polish 2026-12-24): the header the
+ * workspace shows, one rounded "Learn" panel with the mission and path
+ * lines, and a key footer. Long content scrolls to keep the cursor row in view.
+ */
+export function learnFrameRows(state: TuiModelState, lines: readonly string[], width: number, height: number, nowMs: number): TuiRow[] {
+  const ascii = TUI_ASCII;
+  const b = ascii ? { tl: '+', tr: '+', bl: '+', br: '+', h: '-', v: '|' } : { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│' };
+  const time = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const project = sanitize(state.projectName ?? state.projectId ?? 'all projects');
+  const left: TuiSeg[] = [{ text: ' ◆ ', tone: 'accent', bold: true }, { text: 'DevWeft', tone: 'wordmark', bold: true }, { text: ' › ', tone: 'dim' }, { text: project, tone: 'name', bold: true }, { text: ' › ', tone: 'dim' }, { text: 'Learn', tone: 'accent', bold: true }];
+  const right: TuiSeg[] = [...connectionPillSegs(state), { text: `  ${time} `, tone: 'dim' }];
+  const gap = Math.max(1, width - rowText({ segs: left }).length - rowText({ segs: right }).length);
+  const out: TuiRow[] = [{ segs: truncateSegs([...left, { text: ' '.repeat(gap), tone: 'plain' }, ...right], width) }];
+  const inner = Math.max(1, width - 4);
+  const body: Array<{ text: string; style: Pick<TuiSeg, 'tone' | 'bold' | 'bg'> }> = [];
+  // Section headings read as titles with a blank line above; the three "not wired" notes form their own section.
+  let notes = false;
+  for (const raw of lines) {
+    let l = raw;
+    // The catalogue entry is a title, not a cursor row: mark it ◆ so only the real cursor is highlighted.
+    if (l.startsWith('▸ ') && TUI_MISSION_CATALOGUE.some((e) => l.startsWith(`▸ ${sanitize(e.title)} (`))) l = `◆ ${l.slice(2)}`;
+    if (l === 'learn missions:') l = 'Missions';
+    else if (l.startsWith('learning paths')) l = `Learning paths${l.includes('(') ? ` · ${l.slice(l.indexOf('(') + 1, l.lastIndexOf(')'))}` : ''}`;
+    else if (!notes && /: not connected yet — /.test(l)) { notes = true; body.push({ text: '', style: { tone: 'plain' } }, { text: 'Not wired yet', style: { tone: 'accent', bold: true } }); }
+    if ((l === 'Missions' || l.startsWith('Learning paths')) && body.length > 0) body.push({ text: '', style: { tone: 'plain' } });
+    for (const piece of eachLine(l, inner)) body.push({ text: piece, style: l === 'Missions' || l.startsWith('Learning paths') ? { tone: 'accent', bold: true } : learnLineTone(piece) });
+  }
+  const bodyH = Math.max(1, height - 4);
+  const cursor = body.reduce((at, r, i) => (r.text.startsWith('▸') ? i : at), 0);
+  const top = body.length <= bodyH ? 0 : Math.max(0, Math.min(body.length - bodyH, cursor - Math.floor(bodyH / 2)));
+  const title = ` Learn${body.length > bodyH ? ` ${top + 1}-${Math.min(body.length, top + bodyH)}/${body.length}` : ''} `;
+  out.push({ segs: truncateSegs([{ text: b.tl, tone: 'border' }, { text: title, tone: 'accent', bold: true }, { text: b.h.repeat(Math.max(0, width - 2 - title.length)) + b.tr, tone: 'border' }], width) });
+  for (let i = 0; i < bodyH; i += 1) {
+    const r = body[top + i];
+    const text = r ? r.text : '';
+    const pad = ' '.repeat(Math.max(0, inner - displayWidth(text)));
+    out.push({ segs: truncateSegs([{ text: `${b.v} `, tone: 'border' }, { text: `${text}${pad}`, ...(r ? r.style : { tone: 'plain' as const }) }, { text: ` ${b.v}`, tone: 'border' }], width) });
+  }
+  out.push({ segs: truncateSegs([{ text: b.bl + b.h.repeat(Math.max(0, width - 2)) + b.br, tone: 'border' }], width) });
+  const keys: Array<[string, string]> = state.learnMissionFocus === 'paths'
+    ? [['Tab', 'chapters'], ['↑↓', 'move'], ['⏎', 'set goal'], ['Esc', 'back to workspace']]
+    : [['Tab', 'learning paths'], ['↑↓', 'move'], ['⏎', 'act on chapter'], ['Esc', 'back to workspace']];
+  const foot: TuiSeg[] = [];
+  for (const [k, label] of keys) foot.push({ text: ` ${k}`, tone: 'accent', bold: true }, { text: ` ${label} `, tone: 'dim' });
+  out.push({ segs: truncateSegs(foot, width) });
+  return out.slice(0, height);
 }
 
 /** Split a (possibly multi-line) overlay fragment into single-row pieces. */

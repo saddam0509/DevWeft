@@ -609,6 +609,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       ...(props.reducedMotion === true ? { reducedMotion: true } : {}),
       ...(props.project ? { projectId: props.project, projectName: props.projectName ?? props.project } : {}),
       ...(props.version !== undefined ? { version: props.version } : {}),
+      ...(props.startLearn === true ? { learnOnly: true } : {}),
     };
   });
   const [now, setNow] = useState<number>(() => (props.now ? props.now() : Date.now()));
@@ -1026,6 +1027,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   };
   // tui-lazygit-redesign: the workspace's L key relaunches the classic view straight into Learn.
   useEffect(() => { if (props.startLearn === true) openLearn(stateRef.current); }, []);
+  // Opened from the workspace: however Learn closes (Esc, palette, mouse), go back there, not to the classic dashboard.
+  const learnWasOpen = useRef(false);
+  useEffect(() => {
+    if (!state.learnOnly) return;
+    if (state.learnMissionOpen) learnWasOpen.current = true;
+    else if (learnWasOpen.current) quit();
+  }, [state.learnOnly, state.learnMissionOpen]);
   const loadLearnPaths = (): void => {
     const learn = props.learn;
     if (!learn || !learn.getPaths) return;

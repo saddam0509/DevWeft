@@ -1821,3 +1821,18 @@ test('humanEventText words queue-blocker and spec-linked events (TUI polish 2026
   assert.equal(humanEventText({ kind: 'queue-blocker', taskId: 't1', payload: { classification: 'unresolved-dependencies', dependencies: [{ id: 't0', status: 'running' }] } }), '! t1 not scheduled · waits for t0 (running)');
   assert.equal(humanEventText({ kind: 'spec-linked', taskId: 't1', payload: { changeName: 'habit-streaks', specItemId: '1.3' } }), '◆ t1 linked to spec habit-streaks · 1.3');
 });
+
+test('Learn opened from the workspace draws the workspace frame (TUI polish 2026-12-24)', () => {
+  const base = { ...createTuiModel(), projectId: 'habit-tracker', projectName: 'habit-tracker', learnMissionOpen: true };
+  const learnOnly = frameRows({ ...base, learnOnly: true }, 120, 30, 0).map((r) => r.segs.map((s) => s.text).join(''));
+  assert.match(learnOnly[0] ?? '', /◆ DevWeft › habit-tracker › Learn/);
+  assert.match(learnOnly[1] ?? '', /^╭ Learn ─/);
+  assert.ok(learnOnly.some((l) => /│ Missions/.test(l)));
+  assert.ok(learnOnly.some((l) => /│ ◆ A Better Place to Live/.test(l)), 'catalogue entry is a title, not a cursor row');
+  assert.match(learnOnly.at(-1) ?? '', /Tab learning paths .*Esc back to workspace/);
+  assert.equal(learnOnly.length, 30);
+  assert.ok(learnOnly.every((l) => !/Mission Control/.test(l)));
+  // The classic dashboard keeps its own frame for Learn.
+  const classic = frameRows(base, 120, 30, 0).map((r) => r.segs.map((s) => s.text).join(''));
+  assert.ok(classic.some((l) => l.startsWith('learn missions:')));
+});

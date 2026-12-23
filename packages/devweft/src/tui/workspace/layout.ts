@@ -136,7 +136,7 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
     return geo;
   }
   if (o.kind === 'confirm') {
-    geo.rect = center(Math.max(44, Math.min(80, Math.max(o.title.length, ...o.lines.map((l) => l.length)) + 6)), o.lines.length + 6);
+    geo.rect = center(Math.max(44, Math.min(80, Math.max(o.title.length, ...o.lines.map((l) => l.length)) + 6)), o.lines.length + 5);
     const by = geo.rect.y + geo.rect.h - 2;
     const yes = o.danger ? '[ y  Yes, do it ]' : '[ y  Confirm ]';
     const no = '[ n  Cancel ]';

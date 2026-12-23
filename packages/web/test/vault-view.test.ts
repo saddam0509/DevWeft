@@ -45,7 +45,8 @@ test('failure shows the server message with retry (scenario: Vault failure shows
 test('empty vault is contextual with the CLI hint (scenario: Empty vault is contextual with a CLI hint)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderView({ status: STATUS, keys: [], failure: null, scopes: ['local'] });
   assert.match(html, /No keys in the vault yet/);
-  assert.match(html, /devweft key add/);
+  assert.match(html, /Use Add a key/);
+  assert.doesNotMatch(html, /devweft key add/);
 });
 
 test('status and keys render as metadata only — provider, label, last-4, added (scenario: Status and keys render from the routes)', { skip: available ? false : SKIP_MSG }, async () => {

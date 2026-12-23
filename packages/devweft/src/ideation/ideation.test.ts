@@ -238,3 +238,49 @@ test('task sync links created tasks to tasks.md and updates both sides instead o
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a registered provider key for the session base URL is sent by reference', async () => {
+  const seen: Array<string | null> = [];
+  const fakeFetch = (async (_url: string, init: RequestInit) => {
+    seen.push((init.headers as Record<string, string>).authorization ?? null);
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const asked: string[] = [];
+  const resolveApiKey = (baseUrl: string) => { asked.push(baseUrl); return baseUrl === 'http://127.0.0.1:9999/v1' ? 'test-key-1' : null; };
+  await requestIdeationReply(cfg(), [{ role: 'user', content: 'hi' }], { fetchImpl: fakeFetch, resolveApiKey });
+  assert.deepEqual(asked, ['http://127.0.0.1:9999/v1']);
+  assert.equal(seen[0], 'Bearer test-key-1');
+});
+
+test('web-only-journey: a drafted change is committed to ai/integration and leaves the tree clean', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-publish-'));
+  const root = join(dir, 'repo');
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    mkdirSync(root, { recursive: true });
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(root, 'README.md'), 'hi\n');
+    git('add', '.');
+    git('-c', 'user.name=T', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'init');
+    store.addProject({ id: 'p1', repositoryPath: root, targetBranch: 'main' });
+    let syncs = 0;
+    const seam = createIdeationSeam({
+      store,
+      projectRoot: (id) => (id === 'p1' ? root : null),
+      syncSpecs: () => { syncs += 1; return { status: 'noop', changes: [], conflicts: [], orphaned: [] }; },
+      validateOpenSpec: async () => ({ ok: true, output: 'valid' }),
+    });
+    const made = seam.createSession({ adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'p1' });
+    const id = (made.body as { session: { id: string } }).session.id;
+    assert.equal((await seam.draftOpenSpec(id, 'streaks', false)).status, 200);
+    assert.equal(git('status', '--porcelain'), '', 'nothing left untracked to block the later merge');
+    assert.match(git('ls-tree', '-r', '--name-only', 'ai/integration'), /openspec\/changes\/streaks\/tasks\.md/);
+    // Sync after a draft-only call reads the committed change.
+    assert.equal((await seam.draftOpenSpec(id, 'streaks', true)).status, 200);
+    assert.equal(syncs, 1);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

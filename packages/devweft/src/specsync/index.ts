@@ -971,7 +971,8 @@ export function commitSpecFiles(
       return !ourFiles.has(path) && !isOwn(path);
     });
     if (unrelated.length > 0) {
-      return { status: 'refused', message: `working tree is dirty (${unrelated.length} unrelated entr${unrelated.length === 1 ? 'y' : 'ies'}); refusing to commit spec changes` };
+      const named = unrelated.slice(0, 3).map((l) => l.slice(3).trim()).join(', ') + (unrelated.length > 3 ? ', …' : '');
+      return { status: 'refused', message: `working tree is dirty (${unrelated.length} unrelated entr${unrelated.length === 1 ? 'y' : 'ies'}: ${named}); refusing to commit spec changes — commit or remove them first` };
     }
     // Merge-conflict refusal: unmerged paths refuse the whole write.
     const unmerged = git(['ls-files', '--unmerged']);

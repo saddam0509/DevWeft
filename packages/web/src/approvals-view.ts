@@ -24,6 +24,8 @@ export type ReviewConfirmation =
 export interface ApprovalsTableProps {
   pending: readonly TaskSummary[];
   reviewed: readonly TaskSummary[];
+  /** web-only-journey: integrated tasks waiting for the person's merge into the target branch. */
+  integrated?: readonly TaskSummary[];
   canReviewLocally: boolean;
   confirming: ReviewConfirmation | null;
   inFlight: boolean;
@@ -80,6 +82,7 @@ function head(): ReactElement {
 
 export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   const { pending, reviewed, canReviewLocally, confirming, inFlight, summaries } = props;
+  const integrated = props.integrated ?? [];
   const openId = props.openMenuId ?? null;
   const setOpenId = (id: string | null): void => {
     props.onToggleMenu?.(id);
@@ -196,7 +199,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     h('div', { className: 'page-header' },
       h('div', { className: 'page-header-title' },
         h('h1', { id: 'approvals-heading', className: 'page-title' }, 'Reviews'),
-        h('p', { className: 'page-lede' }, 'Pass or fail finished work, then integrate it into ai/integration. Protected-branch merge is not available here: the owner with git merges protected branches (ADR-028).'))),
+        h('p', { className: 'page-lede' }, 'Pass or fail finished work and integrate it into ai/integration. DevWeft never merges your main branch: you merge it with git (the task page types the command for you), then approve (ADR-028).'))),
     props.notice ? h('p', { role: 'status' }, props.notice) : null,
     props.refusal ? h('p', { role: 'alert', className: 'review-refusal' }, props.refusal) : null,
     canReviewLocally ? null : h('p', { className: 'gp-sub' }, 'Your session cannot review or integrate into ai/integration (needs local scope). Items are shown for review only.'),
@@ -204,6 +207,10 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     pending.length === 0 ? h(EmptyStateView, { icon: CheckCheck, message: 'Nothing awaiting review', body: 'Tasks that finish implementation appear here for a verdict.' }) : table('pending', pendingRows),
     reviewed.length > 0 ? h('h2', { className: 'section-title' }, 'Ready to integrate', h('span', { className: 'count-badge' }, String(reviewed.length))) : null,
     reviewed.length > 0 ? table('reviewed', reviewedRows) : null,
+    integrated.length > 0 ? h('h2', { className: 'section-title' }, 'Waiting for your merge', h('span', { className: 'count-badge' }, String(integrated.length))) : null,
+    integrated.length > 0 ? table('integrated', integrated.map((t) => row(t, props.onOpenTask
+      ? h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), 'aria-label': `Merge and approve ${t.id}`, onClick: () => props.onOpenTask?.(t.id) }, 'Merge and approve')
+      : null))) : null,
     props.diff ?? null,
   );
 }

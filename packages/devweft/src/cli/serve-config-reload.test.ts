@@ -49,6 +49,15 @@ test('WFN-01: PUT /v1/config/allowedRunners validates, writes and reloads; remot
     assert.equal((await put('allowedRunners', { value: [] }, { kind: 'remote', id: 'r', scopes: ['read'] })).status, 403);
     assert.equal((await put('allowedRunners', { unset: true })).status, 200);
     assert.equal(handler.currentCandidates().length, 0);
+    // web-only-journey: run settings are writable; a schema refusal is a 400.
+    const workers = await put('maxWorkers', { value: 3 });
+    assert.equal(workers.status, 200, JSON.stringify(workers.body));
+    assert.equal((workers.body as { value: unknown }).value, 3);
+    assert.equal((await put('stallMinutes', { value: 0 })).status, 400);
+    assert.equal((await put('testCommand', { value: 'npm test' })).status, 200);
+    assert.equal((await put('egressAllowlist', { value: ['x'] })).status, 403);
+    const read = await handler.handleCommand({ method: 'GET', path: '/v1/config', principal: { kind: 'cli', id: 'cli', scopes: ['read'] }, scopes: ['read'], body: null } as never);
+    assert.deepEqual((read.body as { values: Record<string, unknown> }).values, { allowedRunners: [], testCommand: 'npm test', stallMinutes: 15, maxWorkers: 3 });
     store.close();
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

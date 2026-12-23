@@ -148,8 +148,8 @@ test('GET /v1/doctor network failure is the unreachable state', async () => {
 
 test('Settings is read-only: the note refuses repository settings changes', async () => {
   const mod = await import('../src/settings.ts');
-  assert.match(mod.SETTINGS_READONLY_NOTE, /read-only/);
-  assert.match(mod.SETTINGS_READONLY_NOTE, /ADR-028/);
+  // web-only-journey: run settings are editable; spend/sandbox/network stay CLI-only.
+  assert.match(mod.SETTINGS_READONLY_NOTE, /Spend, sandbox, network and gateway settings change only from the terminal/);
 });
 
 test('discovery device flows through getDiscovery into the summary line', async () => {

@@ -2184,7 +2184,8 @@ export function load1OverrideFromEnv(env: NodeJS.ProcessEnv = process.env): numb
 }
 
 /** Config keys `PUT /v1/config/:key` may write; everything else stays CLI-only. */
-const API_WRITABLE_CONFIG_KEYS: ReadonlySet<string> = new Set(['allowedRunners']);
+// web-only-journey: run settings too; spend, sandbox, egress, gateway and editor keys stay CLI-only.
+const API_WRITABLE_CONFIG_KEYS: ReadonlySet<string> = new Set(['allowedRunners', 'testCommand', 'maxWorkers', 'stallMinutes']);
 
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
@@ -4243,6 +4244,18 @@ export class ServeHandler implements TaskCommandHandler {
     return this.agentPluginsSvc;
   }
 
+  /** Vault key bound to the enabled registered provider at this base URL (ideation chat); never logged. */
+  providerKeyForBaseUrl(baseUrl: string): string | null {
+    const norm = (u: string) => u.trim().replace(/\/+$/, '');
+    const row = this.store.listProviders().find((p) => p.enabled && p.baseUrl !== null && p.keyId !== null && norm(p.baseUrl) === norm(baseUrl));
+    if (!row || row.keyId === null) return null;
+    try {
+      return this.vaultService.getSecret(row.keyId);
+    } catch {
+      return null;
+    }
+  }
+
   /** Controller-owned connection tester (ADR-041 decision 5). No vault yet (M9-01). */
   connectionTester(): ConnectionTester {
     this.connectionTesterInst ??= this.connectionTesterWith(undefined);
@@ -4701,6 +4714,10 @@ export class ServeHandler implements TaskCommandHandler {
     }
     if (request.method === 'PUT' && request.path === '/v1/roles') {
       return this.handleRolesPut(request, body);
+    }
+    if (request.method === 'GET' && request.path === '/v1/config') {
+      // web-only-journey: current values of the web-writable keys only.
+      return { status: 200, body: { values: Object.fromEntries(KEY_SPECS.filter((k) => API_WRITABLE_CONFIG_KEYS.has(k.key)).map((k) => [k.key, this.config.get(k.key)])) } };
     }
     if (request.method === 'PUT' && /^\/v1\/config\/[^/]+$/.test(request.path)) {
       return this.handleConfigPut(request, body);
@@ -6706,6 +6723,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? null,
         syncSpecs: (projectId, changeName, actor) => activeHandler.specSyncSeam().sync(projectId, changeName, actor),
         createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
+        ideationDeps: { resolveApiKey: (baseUrl) => activeHandler.providerKeyForBaseUrl(baseUrl) },
       }),
       // Live agent sessions on a private tmux server (ADR-044, live-agent-sessions).
       sessions: sessionsSeam,

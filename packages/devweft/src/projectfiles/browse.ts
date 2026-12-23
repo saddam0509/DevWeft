@@ -147,7 +147,7 @@ export function browseLocalDirectories(rawPath: string | null | undefined, optio
   let truncated = false;
 
   const sorted = dirents
-    .filter((d) => d.isDirectory() && !d.isSymbolicLink() && !SKIP_DIRS.has(d.name))
+    .filter((d) => d.isDirectory() && !d.isSymbolicLink() && !SKIP_DIRS.has(d.name) && !d.name.startsWith('.'))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   for (const d of sorted) {

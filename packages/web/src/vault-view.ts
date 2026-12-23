@@ -9,7 +9,7 @@
 import { createElement, useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import type { FailureState } from './failure.ts';
-import { sessionScopes, getVaultStatus, listVaultKeys, postVaultKey, postVaultKeyCommand, deleteVaultKey, postVaultExport, postVaultImport } from './api.ts';
+import { postJson, sessionScopes, getVaultStatus, listVaultKeys, postVaultKey, postVaultKeyCommand, deleteVaultKey, postVaultExport, postVaultImport } from './api.ts';
 import {
   addKeyBody, backendLabel, lockedCopy, parseConnectionTest,
   parseVaultKeys, parseVaultStatus, vaultEmptyCopy, verifyKeyBody,
@@ -51,6 +51,8 @@ export interface VaultViewProps {
     importPassphrase: string;
   };
   onRetry?: () => void;
+  /** web-only-journey: unlock the encrypted-file vault with a passphrase (never kept). */
+  onUnlock?: (passphrase: string) => void;
   onNotice?: (text: string) => void;
   onFormChange?: (field: string, value: string) => void;
   onAddKey?: () => void;
@@ -143,7 +145,21 @@ export function VaultView(props: VaultViewProps): ReactElement {
       h('p', { className: 'gp-label' }, 'Lock state'),
       status.locked
         ? [h('p', { key: 's', className: 'ov-tone-wait' }, h(Lock as never, { size: 13, 'aria-hidden': 'true' }), ' Locked'),
-          h('p', { key: 'c', className: 'gp-muted' }, lockedCopy())]
+          allowed && props.onUnlock
+            ? h('form', {
+                key: 'unlock', className: 'vault-unlock',
+                onSubmit: (e: FormEvent<HTMLFormElement>) => {
+                  e.preventDefault();
+                  const input = e.currentTarget.elements.namedItem('passphrase') as HTMLInputElement | null;
+                  const value = input?.value ?? '';
+                  if (input) input.value = '';
+                  if (value.trim() !== '') props.onUnlock?.(value);
+                },
+              },
+              h('p', { className: 'gp-muted' }, 'No OS keychain answered, so keys are kept in an encrypted file. Enter its passphrase to unlock (first time: choose one).'),
+              h('input', { name: 'passphrase', type: 'password', className: 'input', autoComplete: 'current-password', 'aria-label': 'Vault passphrase', disabled: sending }),
+              h('button', { type: 'submit', className: btnClass('primary', 'btn-sm'), disabled: sending }, sending ? 'Unlocking…' : 'Unlock'))
+            : h('p', { key: 'c', className: 'gp-muted' }, lockedCopy())]
         : h('p', { className: 'ov-tone-ok' }, 'Unlocked')),
   ));
 
@@ -151,7 +167,7 @@ export function VaultView(props: VaultViewProps): ReactElement {
   body.push(h('p', { key: 'keys-label', id: 'vault-keys-heading', className: 'gp-label' }, 'Stored keys'));
   if (keys.length === 0) {
     const copy = vaultEmptyCopy();
-    body.push(h(EmptyStateView, { key: 'empty', message: copy.message, hint: copy.hint }));
+    body.push(h(EmptyStateView, { key: 'empty', message: copy.message, body: copy.hint }));
   } else {
     const rows: ReactNode[] = [];
     for (const key of keys) {
@@ -431,6 +447,10 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
     status, keys, failure, scopes,
     notice, verifyingId, verifyResult, confirmingRemoveId, sending, exportBundle, form,
     dialog, openMenuId, onToggleMenu: setOpenMenuId,
+    onUnlock: (passphrase: string) => void runOnce(async () => {
+      const r = await postJson('/v1/vault/unlock', { passphrase });
+      if (r.ok) { setNotice('Vault unlocked.'); await reload(); } else setNotice(r.serverMessage ?? r.failure.message);
+    }),
     onOpenAddKey: () => setDialog('add'),
     onOpenTransfer: () => setDialog('transfer'),
     onCloseDialog: () => { setDialog(null); clearSecrets(); },

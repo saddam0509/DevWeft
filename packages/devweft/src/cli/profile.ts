@@ -147,7 +147,7 @@ export async function runProfileCommand(options: ProfileCliOptions, io: CliIo): 
     for (const p of res.value.profiles) {
       io.stdout(`${p.id === res.value.appliedProfileId ? '*' : ' '} ${sanitize(p.id)}  ${sanitize(p.name)}${p.edited ? ' (edited)' : ''}  packs: ${p.packIds.length === 0 ? 'none' : sanitize(p.packIds.join(', '))}${p.requiresLearningRuntime ? '  + learning runtime' : ''}\n`);
     }
-    io.stdout('* = applied profile. Profiles are not config presets; applying one sets no config key. No learning content is bundled by default.\n');
+    io.stdout('* = applied profile. Profiles are not config presets; applying one sets no config key. Profiles install no learning content.\n');
     return EXIT_OK;
   }
 

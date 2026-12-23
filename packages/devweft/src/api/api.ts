@@ -223,6 +223,10 @@ export interface LearningPathsSeam {
   setGoal?(input: { pathId: string }):
     | { ok: true; goal: { pathId: string } }
     | { ok: false; reason: string; detail: string };
+  /** Install the bundled pack(s) of one path or one pack (local copy only). */
+  install?(input: { pathId?: string; packId?: string }):
+    | { ok: true; installed: unknown[] }
+    | { ok: false; reason: string; detail: string };
 }
 
 export interface PacksSeam {
@@ -724,7 +728,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript';
 }
 
 const ROUTES: readonly Route[] = [
@@ -936,6 +940,8 @@ const ROUTES: readonly Route[] = [
   // local-scope and delegates to the handler, which gates it with the
   // privileged-principal check and stores the labelled record as an event.
   { method: 'GET', segments: ['v1', 'learning', 'paths'], scope: 'read', kind: 'learning-paths' },
+  // learning-path-packs: copy bundled packs into the data folder (local only).
+  { method: 'POST', segments: ['v1', 'learning', 'paths', 'install'], scope: 'local', kind: 'learning-install' },
   // Learner goal record (learning-path-catalogue): the goal-only career-paths
   // selection record. The read is read-scope; the write is local-scope and
   // changes nothing except that goal (never progress, evidence or packs).
@@ -3991,6 +3997,35 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, internals.learningPaths.list(), redactor);
             } catch {
               writeEnvelope(res, 503, 'learning-paths-unavailable', 'learning paths unavailable', redactor);
+            }
+            return;
+          }
+          case 'learning-install': {
+            if (internals.learningPaths?.install === undefined) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = await readJsonObjectBody(req);
+            if (!body.ok) {
+              writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+              return;
+            }
+            const pathId = typeof body.value.pathId === 'string' ? body.value.pathId : '';
+            const packId = typeof body.value.packId === 'string' ? body.value.packId : '';
+            if ((pathId === '') === (packId === '')) {
+              writeEnvelope(res, 400, 'bad-request', 'exactly one of pathId or packId is required', redactor);
+              return;
+            }
+            try {
+              const outcome = internals.learningPaths.install(pathId !== '' ? { pathId } : { packId });
+              if (!outcome.ok) {
+                const status = outcome.reason === 'no-path' || outcome.reason === 'no-pack' ? 404 : 409;
+                writeEnvelope(res, status, outcome.reason, outcome.detail, redactor);
+                return;
+              }
+              writeJson(res, 200, { installed: outcome.installed }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'learning-paths-unavailable', 'pack install failed', redactor);
             }
             return;
           }

@@ -57,8 +57,7 @@ test('devweft learn paths requests GET /v1/learning/paths and prints honest line
     assert.equal(err.length, 0);
     const text = out.join('');
     assert.ok(text.includes('web-foundations'));
-    assert.ok(text.includes('missing locally'));
-    assert.ok(text.includes('planned'));
+    assert.ok(text.includes('bundled, not installed'));
     assert.ok(text.includes('No pack is downloaded'));
   } finally {
     rmSync(home, { recursive: true, force: true });

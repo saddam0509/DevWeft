@@ -596,7 +596,7 @@ test('learning-paths 5.2: --mission one-shot prints plain lines (non-TTY) and ex
     assert.match(text, /Product planning — In progress/);
     assert.match(text, /Stakeholder interviews: not connected yet/);
     assert.match(text, /Learning paths \(goal only; progress is never changed\):/);
-    assert.match(text, /\* data-and-sql — Data and SQL \[missing locally\]/);
+    assert.match(text, /\* data-and-sql — Data and SQL \[bundled, not installed\]/);
     assert.match(text, /No pack is downloaded/);
     assert.doesNotMatch(text, /\x1b\[/, 'non-TTY output carries no ANSI');
   } finally {

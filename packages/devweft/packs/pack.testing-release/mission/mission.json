@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "testing-release-001",
+  "version": "1.0.0",
+  "title": "Bakery Release Day",
+  "level": "beginner",
+  "objectives": [
+    "Test, back up and release the price calculator of an invented bakery.",
+    "Back up, then prove you can restore",
+    "Release with a checklist and a way back",
+    "Rehearse a rollback"
+  ],
+  "completionPaths": [
+    "local"
+  ],
+  "constraints": {
+    "synthetic_data_default": true,
+    "incremental_budget": 0,
+    "external_actions_require_approval": true
+  },
+  "chapters": [
+    {
+      "id": "first-test",
+      "title": "Write your first automated test",
+      "content": "chapters/first-test.md",
+      "evidence": [
+        "test-report"
+      ],
+      "prerequisites": [],
+      "checks": [
+        "tests-pass"
+      ]
+    },
+    {
+      "id": "save-a-baseline",
+      "title": "Commit a known good state",
+      "content": "chapters/save-a-baseline.md",
+      "evidence": [
+        "git-history"
+      ],
+      "prerequisites": [
+        "first-test"
+      ],
+      "checks": [
+        "git-has-commit"
+      ]
+    },
+    {
+      "id": "backup-and-restore",
+      "title": "Back up, then prove you can restore",
+      "content": "chapters/backup-and-restore.md",
+      "evidence": [
+        "restore-evidence"
+      ],
+      "prerequisites": [
+        "save-a-baseline"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "release-checklist",
+      "title": "Release with a checklist and a way back",
+      "content": "chapters/release-checklist.md",
+      "evidence": [
+        "release-checklist"
+      ],
+      "prerequisites": [
+        "backup-and-restore"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "practise-rollback",
+      "title": "Rehearse a rollback",
+      "content": "chapters/practise-rollback.md",
+      "evidence": [
+        "rollback-notes"
+      ],
+      "prerequisites": [
+        "release-checklist"
+      ],
+      "checks": [
+        "learner-confirms"
+      ]
+    }
+  ]
+}

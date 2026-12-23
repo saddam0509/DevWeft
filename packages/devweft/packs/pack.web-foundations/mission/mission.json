@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "web-foundations-001",
+  "version": "1.0.0",
+  "title": "Library Book Requests",
+  "level": "beginner",
+  "objectives": [
+    "Build an accessible local web page for an invented school library.",
+    "Add behaviour with JavaScript",
+    "Test the rules",
+    "Check accessibility"
+  ],
+  "completionPaths": [
+    "local"
+  ],
+  "constraints": {
+    "synthetic_data_default": true,
+    "incremental_budget": 0,
+    "external_actions_require_approval": true
+  },
+  "chapters": [
+    {
+      "id": "semantic-page",
+      "title": "Build a page with meaningful HTML",
+      "content": "chapters/semantic-page.md",
+      "evidence": [
+        "page"
+      ],
+      "prerequisites": [],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "responsive-style",
+      "title": "Style it for any screen",
+      "content": "chapters/responsive-style.md",
+      "evidence": [
+        "stylesheet"
+      ],
+      "prerequisites": [
+        "semantic-page"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "javascript-logic",
+      "title": "Add behaviour with JavaScript",
+      "content": "chapters/javascript-logic.md",
+      "evidence": [
+        "logic"
+      ],
+      "prerequisites": [
+        "responsive-style"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "test-the-logic",
+      "title": "Test the rules",
+      "content": "chapters/test-the-logic.md",
+      "evidence": [
+        "test-report"
+      ],
+      "prerequisites": [
+        "javascript-logic"
+      ],
+      "checks": [
+        "tests-pass"
+      ]
+    },
+    {
+      "id": "accessibility-check",
+      "title": "Check accessibility",
+      "content": "chapters/accessibility-check.md",
+      "evidence": [
+        "accessibility-notes"
+      ],
+      "prerequisites": [
+        "test-the-logic"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    }
+  ]
+}

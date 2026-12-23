@@ -106,6 +106,7 @@ import { ArchitecturePanel } from './architecture-panel.tsx';
 import { LearningPathsPanel } from './learning-paths-panel.tsx';
 import {
   FLAGSHIP_MISSION,
+  type MissionCatalogueEntry,
   classifyMissionOutcome,
   verifyInputFields,
   type MissionChapterAction,
@@ -986,6 +987,8 @@ function LearnContainer({ projectId }: { projectId: string }) {
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  // learning-path-packs: the flagship, or a bundled pack mission picked in Learning paths.
+  const [mission, setMission] = useState<MissionCatalogueEntry>(FLAGSHIP_MISSION);
   const [verifyResult, setVerifyResult] = useState<MissionVerifyOutcomeView | null>(null);
   const [verifyDraft, setVerifyDraft] = useState<VerifyDraft | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
@@ -1001,37 +1004,37 @@ function LearnContainer({ projectId }: { projectId: string }) {
       return;
     }
     setLoading(true);
-    const result = await getMissionProgress(projectId, FLAGSHIP_MISSION.id);
+    const result = await getMissionProgress(projectId, mission.id);
     const next = classifyMissionOutcome(result, 'no enrolment');
     setOutcome(next);
     if (next.kind !== 'enrolled') setOpen(false);
     setLoading(false);
-  }, [projectId]);
+  }, [projectId, mission]);
 
   useEffect(() => { void reload(); }, [reload]);
 
   const enrol = useCallback(async (completionPath: string) => {
     setActionFailure(null);
-    const result = await enrolMission(projectId, FLAGSHIP_MISSION.id, completionPath);
+    const result = await enrolMission(projectId, mission.id, completionPath);
     if (!result.ok) {
       setActionFailure(result.serverMessage ?? result.failure.message);
       return;
     }
     setOutcome({ kind: 'enrolled', snapshot: result.value });
     setOpen(true);
-  }, [projectId]);
+  }, [projectId, mission]);
 
   const chapterAction = useCallback(async (chapterId: string, action: MissionChapterAction, body?: Record<string, unknown>) => {
     setActionFailure(null);
     setVerifyResult(null);
     // learn-verify-inputs: a verify whose checks need learner input opens the inline form first.
-    const checks = FLAGSHIP_MISSION.chapters.find((c) => c.id === chapterId)?.checks ?? [];
+    const checks = mission.chapters.find((c) => c.id === chapterId)?.checks ?? [];
     if (action === 'verify' && body === undefined && verifyInputFields(checks).length > 0) {
       setVerifyDraft({ chapterId, values: {} });
       return;
     }
     setVerifyDraft(null);
-    const result = await postMissionChapterAction(projectId, FLAGSHIP_MISSION.id, chapterId, action, body);
+    const result = await postMissionChapterAction(projectId, mission.id, chapterId, action, body);
     if (!result.ok) {
       setActionFailure(result.serverMessage ?? result.failure.message);
       return;
@@ -1040,24 +1043,24 @@ function LearnContainer({ projectId }: { projectId: string }) {
       setVerifyResult(missionVerifyOutcome(result.value, chapterId));
     }
     await reload();
-  }, [projectId, reload]);
+  }, [projectId, mission, reload]);
 
   const reset = useCallback(async () => {
     setActionFailure(null);
     setVerifyResult(null);
-    const result = await resetMission(projectId, FLAGSHIP_MISSION.id);
+    const result = await resetMission(projectId, mission.id);
     if (!result.ok) {
       setActionFailure(result.serverMessage ?? result.failure.message);
       return;
     }
     setOpen(false);
     await reload();
-  }, [projectId, reload]);
+  }, [projectId, mission, reload]);
 
   if (open && outcome?.kind === 'enrolled') {
     return (
       <MissionView
-        mission={FLAGSHIP_MISSION}
+        mission={mission}
         snapshot={outcome.snapshot}
         loading={loading}
         canWrite={canWrite}
@@ -1078,7 +1081,7 @@ function LearnContainer({ projectId }: { projectId: string }) {
   return (
     <>
       <LearnView
-        mission={FLAGSHIP_MISSION}
+        mission={mission}
         outcome={outcome}
         loading={loading}
         canWrite={canWrite}
@@ -1087,7 +1090,18 @@ function LearnContainer({ projectId }: { projectId: string }) {
         onOpenMission={() => setOpen(true)}
         onRetry={() => void reload()}
       />
-      <LearningPathsPanel />
+      {mission.id !== FLAGSHIP_MISSION.id && (
+        <button type="button" className="btn" onClick={() => setMission(FLAGSHIP_MISSION)}>Back to {FLAGSHIP_MISSION.title}</button>
+      )}
+      <LearningPathsPanel
+        onOpenMission={(next) => {
+          setVerifyResult(null);
+          setActionFailure(null);
+          setVerifyDraft(null);
+          setMission(next);
+          window.scrollTo({ top: 0 });
+        }}
+      />
       <PackStoragePanel />
     </>
   );

@@ -131,7 +131,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
         <div>
           <h2 id="packs-panel-title" className="pk-title">Packs &amp; install profiles</h2>
           <p className="ov-muted pk-sub">
-            Local-first packs stored in your data folder. Nothing is bundled or downloaded by default.
+            Local-first packs stored in your data folder. Nothing is installed by default; learning path packs ship with DevWeft (install them under Learn).
           </p>
         </div>
         <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>

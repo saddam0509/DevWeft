@@ -2302,10 +2302,10 @@
 .lp-shared { margin-top: var(--space-3); }
 .lp-badge { flex: none; font-size: var(--text-xs); font-weight: 500; padding: var(--space-0_5) var(--space-2); border-radius: var(--radius-full); border: 1px solid var(--border-hairline); }
 .lp-badge-installed { border-color: #0e7490; background: rgb(14 116 144 / 0.18); color: var(--accent-2); }
-.lp-badge-planned { border-color: #6d28d9; background: rgb(109 40 217 / 0.16); color: #c4b5fd; }
-.lp-badge-missing-local, .lp-badge-partial { background: rgb(180 83 9 / 0.16); color: #fcd34d; }
-[data-theme="light"] .lp-badge-missing-local, [data-theme="light"] .lp-badge-partial { color: #92400e; }
-[data-theme="light"] .lp-badge-planned { color: #5b21b6; }
+.lp-badge-bundled { border-color: #6d28d9; background: rgb(109 40 217 / 0.16); color: #c4b5fd; }
+.lp-badge-partial { background: rgb(180 83 9 / 0.16); color: #fcd34d; }
+[data-theme="light"] .lp-badge-partial { color: #92400e; }
+[data-theme="light"] .lp-badge-bundled { color: #5b21b6; }
 [data-theme="light"] .lp-badge-installed { color: #155e75; }
 .lp-card-actions { margin-top: auto; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .lp-goal-hint { font-size: var(--text-xs); color: var(--text-muted); }

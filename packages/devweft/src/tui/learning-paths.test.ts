@@ -25,8 +25,8 @@ test('TUI learning-path lines list all five paths with honest availability and s
     assert.ok(text.includes(id), `lists ${id}`);
   }
   assert.ok(text.includes('* data-and-sql'));
-  assert.ok(text.includes('pack.local-projects@1.0.0 — missing locally (shared with'));
-  assert.ok(text.includes('planned'));
+  assert.ok(text.includes('pack.local-projects@1.0.0 — bundled, not installed (shared with'));
+  assert.ok(text.includes('bundled 6'));
   assert.ok(text.includes('No pack is downloaded'));
   assert.ok(!text.includes('— installed'));
 });
@@ -46,11 +46,11 @@ test('TUI Learn overlay renders the learning-path catalogue and saved goal marke
   const cat = buildLearningPathCatalogue();
   const lines = learningPathOverlayLines(cat, { selectedPathId: 'data-and-sql', focused: false }).join('\n');
   assert.ok(lines.includes('* data-and-sql — Data and SQL'));
-  assert.ok(lines.includes('web-foundations — Web application foundations [missing locally]'));
+  assert.ok(lines.includes('web-foundations — Web application foundations [bundled, not installed]'));
   assert.ok(lines.includes('paths: 5  packs: 6'));
   const focused = learningPathOverlayLines(cat, { selectedPathId: 'data-and-sql', focused: true, cursorIndex: 1 }).join('\n');
   assert.ok(focused.includes('▸ data-and-sql — Data and SQL'));
-  assert.ok(focused.includes('packs: pack.data-sql@1.0.0 planned; pack.local-projects@1.0.0 missing locally'));
+  assert.ok(focused.includes('packs: pack.data-sql@1.0.0 bundled, not installed; pack.local-projects@1.0.0 bundled, not installed'));
 });
 
 test('TUI Learn model: paths seed, Tab focus, clamped movement and goal-only update', () => {
@@ -92,11 +92,11 @@ test('TUI Learn overlay frame shows the paths section and non-TTY lines include 
   state = toggleLearnMissionFocus(state);
   const text = frameRows(state, 160, 70, 0).map(rowText).join('\n');
   assert.match(text, /learning paths \(goal only; progress and evidence stay unchanged\):/);
-  assert.match(text, /▸ data-and-sql — Data and SQL \[missing locally\]/);
+  assert.match(text, /▸ data-and-sql — Data and SQL \[bundled, not installed\]/);
   assert.match(text, /Enter sets the goal/);
   const plain = learnMissionPlainLines(null, null, { catalogue: cat, goal: 'data-and-sql' }).join('\n');
   assert.match(plain, /Learning paths \(goal only; progress is never changed\):/);
-  assert.match(plain, /\* data-and-sql — Data and SQL \[missing locally\]/);
+  assert.match(plain, /\* data-and-sql — Data and SQL \[bundled, not installed\]/);
   const missing = learnMissionPlainLines(null, null, { catalogue: null, goal: null, message: 'learning paths unavailable (501)' }).join('\n');
   assert.match(missing, /learning paths unavailable — learning paths unavailable \(501\)/);
 });

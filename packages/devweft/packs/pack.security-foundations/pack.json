@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "pack.security-foundations",
+  "version": "1.0.0",
+  "name": "Security foundations",
+  "type": "course",
+  "publisher": "devweft",
+  "license": "Apache-2.0",
+  "compatibility": {
+    "core": ">=0.1.0 <1.0.0"
+  },
+  "locales": [
+    "en"
+  ],
+  "level": "beginner",
+  "estimatedMinutes": 360,
+  "entrypoint": "README.md",
+  "dependencies": [],
+  "conflicts": [],
+  "requiresCapabilities": [],
+  "permissionsRequested": {
+    "network": false,
+    "shell": false,
+    "externalWrite": false,
+    "modelUse": "none"
+  },
+  "resources": [
+    {
+      "id": "mission",
+      "path": "mission/mission.json"
+    }
+  ],
+  "offline": {
+    "reading": true,
+    "deterministicExercises": true,
+    "remoteAI": false
+  }
+}

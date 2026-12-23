@@ -13,13 +13,13 @@ const payload = {
       installedCount: 1,
       totalPacks: 2,
       packs: [
-        { packId: 'pack.web-foundations', version: '1.0.0', title: 'Web', skills: ['html-css'], availability: 'planned', note: 'planned content pack', sharedWith: [] },
+        { packId: 'pack.web-foundations', version: '1.0.0', title: 'Web', skills: ['html-css'], availability: 'bundled', note: 'ships with DevWeft', sharedWith: [] },
         { packId: 'pack.local-projects', version: '1.0.0', title: 'Local project starter', skills: ['git-basics'], skillId: 'project-setup', availability: 'installed', note: 'installed locally', sharedWith: ['data-and-sql'] },
       ],
     },
   ],
   sharedPacks: [{ packId: 'pack.local-projects', version: '1.0.0', title: 'Local project starter', paths: ['web-foundations', 'data-and-sql'] }],
-  totals: { paths: 1, packs: 2, sharedPacks: 1, installedPacks: 1, plannedPacks: 1, missingPacks: 0 },
+  totals: { paths: 1, packs: 2, sharedPacks: 1, installedPacks: 1, bundledPacks: 1 },
   note: 'Selecting a path sets a goal only.',
 };
 
@@ -31,8 +31,7 @@ test('buildLearningPathsView projects paths, packs, shared packs and labels', ()
   assert.deepEqual(view.paths[0]?.packs[1]?.sharedWith, ['data-and-sql']);
   assert.equal(view.totals.installedPacks, 1);
   assert.equal(view.sharedPacks[0]?.paths.length, 2);
-  assert.equal(packAvailabilityLabel('missing-local'), 'Missing locally');
-  assert.equal(packAvailabilityLabel('planned'), 'Planned');
+  assert.equal(packAvailabilityLabel('bundled'), 'Not installed');
   assert.equal(pathAvailabilityLabel('partial'), 'Partly installed');
   assert.equal(pathAvailabilityLabel('installed'), 'Installed');
 });
@@ -50,9 +49,18 @@ test('buildLearningPathsView tolerates missing fields and keeps unknowns honest'
   const view = buildLearningPathsView({});
   assert.deepEqual(view.paths, []);
   assert.equal(view.totals.packs, 0);
-  assert.match(view.note, /No pack is downloaded/);
+  assert.match(view.note, /nothing is downloaded/);
   const odd = buildLearningPathsView({ paths: [{ pathId: 'x', packs: [{ packId: 'p', availability: 'weird' }] }], totals: { paths: 'bad' } });
-  assert.equal(odd.paths[0]?.availability, 'missing-local');
-  assert.equal(odd.paths[0]?.packs[0]?.availability, 'missing-local');
+  assert.equal(odd.paths[0]?.availability, 'bundled');
+  assert.equal(odd.paths[0]?.packs[0]?.availability, 'bundled');
   assert.equal(odd.totals.paths, 1);
+});
+
+test('an installed pack carries its mission outline; a malformed one is dropped', () => {
+  const view = buildLearningPathsView({ paths: [{ pathId: 'x', packs: [
+    { packId: 'a', availability: 'installed', mission: { id: 'a-001', title: 'A', objectives: ['o'], chapters: [{ id: 'c', title: 'C', checks: ['file-exists'] }] } },
+    { packId: 'b', availability: 'installed', mission: { id: 1 } },
+  ] }] });
+  assert.deepEqual(view.paths[0]?.packs[0]?.mission?.chapters, [{ id: 'c', title: 'C', checks: ['file-exists'] }]);
+  assert.equal(view.paths[0]?.packs[1]?.mission, undefined);
 });

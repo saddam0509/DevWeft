@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "local-projects-001",
+  "version": "1.0.0",
+  "title": "Seed Swap Starter",
+  "level": "beginner",
+  "objectives": [
+    "Set up a small project for an invented garden club and keep it in Git.",
+    "Work on a branch",
+    "Make the project repeatable",
+    "Hand the project over"
+  ],
+  "completionPaths": [
+    "local"
+  ],
+  "constraints": {
+    "synthetic_data_default": true,
+    "incremental_budget": 0,
+    "external_actions_require_approval": true
+  },
+  "chapters": [
+    {
+      "id": "set-up-project",
+      "title": "Set up a project folder",
+      "content": "chapters/set-up-project.md",
+      "evidence": [
+        "readme"
+      ],
+      "prerequisites": [],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "first-commit",
+      "title": "Your first commit",
+      "content": "chapters/first-commit.md",
+      "evidence": [
+        "git-history"
+      ],
+      "prerequisites": [
+        "set-up-project"
+      ],
+      "checks": [
+        "git-has-commit"
+      ]
+    },
+    {
+      "id": "branch-and-merge",
+      "title": "Work on a branch",
+      "content": "chapters/branch-and-merge.md",
+      "evidence": [
+        "branch-notes"
+      ],
+      "prerequisites": [
+        "first-commit"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "project-setup-script",
+      "title": "Make the project repeatable",
+      "content": "chapters/project-setup-script.md",
+      "evidence": [
+        "run-script"
+      ],
+      "prerequisites": [
+        "branch-and-merge"
+      ],
+      "checks": [
+        "file-exists"
+      ]
+    },
+    {
+      "id": "hand-over",
+      "title": "Hand the project over",
+      "content": "chapters/hand-over.md",
+      "evidence": [
+        "clone-check"
+      ],
+      "prerequisites": [
+        "project-setup-script"
+      ],
+      "checks": [
+        "learner-confirms"
+      ]
+    }
+  ]
+}

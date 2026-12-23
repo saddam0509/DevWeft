@@ -2241,6 +2241,10 @@ export interface Store {
   listIdeationSessions(): IdeationSessionRow[];
   /** Switch a session's chat route (web-chat-workspace); the caller policy-gates first. */
   updateIdeationSessionRoute(id: string, route: Pick<CreateIdeationSessionInput, 'adapter' | 'model' | 'baseUrl' | 'command' | 'costClass' | 'policy'>): IdeationSessionRow;
+  /** Rename a session (web-chat-manage); the caller validates the title. */
+  renameIdeationSession(id: string, title: string): IdeationSessionRow;
+  /** Delete a session and its messages in one transaction; false when unknown (web-chat-manage). */
+  deleteIdeationSession(id: string): boolean;
   addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
   listIdeationMessages(sessionId: string): IdeationMessageRow[];
   // --- Live agent sessions (live-agent-sessions, migration 31) ---
@@ -5999,6 +6003,20 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       ).run(route.adapter, route.model, route.baseUrl ?? null, route.command ?? null, route.costClass, route.policy, now(), id);
       if (Number(info.changes) === 0) throw new StoreError(`unknown ideation session: ${id}`);
       return this.getIdeationSession(id) as IdeationSessionRow;
+    },
+
+    renameIdeationSession(id: string, title: string): IdeationSessionRow {
+      assertOpen();
+      const info = db.prepare('UPDATE ideation_sessions SET title = ? WHERE id = ?').run(title, id);
+      if (Number(info.changes) === 0) throw new StoreError(`unknown ideation session: ${id}`);
+      return this.getIdeationSession(id) as IdeationSessionRow;
+    },
+
+    deleteIdeationSession(id: string): boolean {
+      return withTransaction(() => {
+        db.prepare('DELETE FROM ideation_messages WHERE session_id = ?').run(id);
+        return Number(db.prepare('DELETE FROM ideation_sessions WHERE id = ?').run(id).changes) > 0;
+      });
     },
 
     addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow {

@@ -121,7 +121,7 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
   const geo: OverlayGeometry = { rect: { x: 0, y: 0, w: 0, h: 0 }, items: [], fields: [], buttons: [], bodyY: 0, bodyH: 0 };
   if (o.kind === 'help') {
     const lines = helpLines().length;
-    geo.rect = center(76, lines + 4);
+    geo.rect = center(92, lines + 4);
     geo.bodyY = geo.rect.y + 1;
     geo.bodyH = geo.rect.h - 3;
     return geo;

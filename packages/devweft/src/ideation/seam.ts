@@ -42,6 +42,8 @@ export interface IdeationStorePort {
   createIdeationSession(input: CreateIdeationSessionInput): IdeationSessionRow;
   getIdeationSession(id: string): IdeationSessionRow | null;
   updateIdeationSessionRoute(id: string, route: Pick<CreateIdeationSessionInput, 'adapter' | 'model' | 'baseUrl' | 'command' | 'costClass' | 'policy'>): IdeationSessionRow;
+  renameIdeationSession(id: string, title: string): IdeationSessionRow;
+  deleteIdeationSession(id: string): boolean;
   addIdeationMessage(sessionId: string, role: string, content: string): IdeationMessageRow;
   listIdeationMessages(sessionId: string): IdeationMessageRow[];
   listTasks(projectId: string): Array<{ id: string; title?: string | null; changeName?: string | null; specItemId?: string | null; status: string }>;
@@ -55,7 +57,7 @@ export interface IdeationSeamDeps {
   /** Existing specSync contract (`controller.syncSpecs`). */
   syncSpecs(projectId: string, changeName: string, actor: string): SyncResult;
   /** Controller task create; absent in pure seam tests. */
-  createTask?: (input: IdeationTaskLink & { projectId: string }) => unknown;
+  createTask?: (input: IdeationTaskLink & { projectId: string; objective?: string; acceptanceCriteria?: string }) => unknown;
   requestReply?: typeof requestIdeationReply;
   validateOpenSpec?: (projectRoot: string, slug: string) => Promise<OpenSpecValidationResult>;
   ideationDeps?: IdeationDeps;
@@ -167,13 +169,37 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
       }
     },
 
+    // web-chat-manage: rename keeps route and transcript; title is 1–120 chars after trim.
+    renameSession(id, body): SeamOutcome {
+      try {
+        requireSession(id);
+        const title = typeof body.title === 'string' ? body.title.trim() : '';
+        if (title === '' || title.length > 120) {
+          return { status: 400, body: { error: { code: 'bad-request', message: 'title must be 1–120 characters' } } };
+        }
+        return { status: 200, body: { session: deps.store.renameIdeationSession(id, title) } };
+      } catch (err) {
+        return errorOutcome(err);
+      }
+    },
+
+    // web-chat-manage: removes only the chat; BRS/OpenSpec files already written stay.
+    deleteSession(id): SeamOutcome {
+      if (!deps.store.deleteIdeationSession(id)) {
+        return { status: 404, body: { error: { code: 'not-found', message: `unknown ideation session: ${id}` } } };
+      }
+      return { status: 200, body: { deleted: id } };
+    },
+
     async sendMessage(id, content): Promise<SeamOutcome> {
       try {
         const session = requireSession(id);
         const config = configFromRow(session);
         const refusal = policyRefusal(config);
         if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
-        deps.store.addIdeationMessage(id, 'user', content);
+        // A retry after a provider error re-sends the unanswered last user turn: do not store it twice.
+        const last = deps.store.listIdeationMessages(id).at(-1);
+        if (!(last?.role === 'user' && last.content === content)) deps.store.addIdeationMessage(id, 'user', content);
         const turns = turnsFrom(deps.store.listIdeationMessages(id));
         const result = await reply(config, turns, deps.ideationDeps);
         if (!result.ok) {
@@ -280,7 +306,13 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           let suffix = 2;
           while (tasks.some((t) => t.id === taskId)) taskId = `${baseId}-${suffix++}`;
           if (!deps.createTask) continue;
-          deps.createTask({ id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id });
+          // A draft needs an objective and acceptance criteria before the
+          // scheduler will run it, so derive both from the spec item.
+          deps.createTask({
+            id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id,
+            objective: `${item.title} (OpenSpec change ${slug}, tasks.md item ${item.id}; read openspec/changes/${slug}/ first).`,
+            acceptanceCriteria: `Item ${item.id} is done as the specs in openspec/changes/${slug}/ describe, and its tasks.md checkbox is ticked.`,
+          });
           tasks.push({ id: taskId, title: item.title, changeName: slug, specItemId: item.id, status: 'draft' });
           createdTasks.push({ id: taskId, specItemId: item.id, title: item.title });
         }

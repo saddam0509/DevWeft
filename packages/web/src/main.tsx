@@ -2842,9 +2842,16 @@ function App() {
       );
     }
     if (section === 'idea') {
-      return route.sessionId
+      // `chat/<ide_…>` is a requirements chat (web-chat-manage); other ids keep the older live-session deep link.
+      return route.sessionId && !route.sessionId.startsWith('ide_')
         ? <SessionTerminal sessionId={route.sessionId} projectId={projectId} onOpenSession={openSession} onBack={() => go({ section: 'sessions' })} />
-        : <IdeationPanel projectId={projectId} />;
+        : (
+          <IdeationPanel
+            projectId={projectId}
+            sessionId={route.sessionId}
+            onChatChange={(id, opts) => go({ section: 'idea', ...(id !== null ? { sessionId: id } : {}) }, opts)}
+          />
+        );
     }
     if (section === 'sessions') {
       return <SessionTerminal sessionId={route.sessionId} projectId={projectId} onOpenSession={openSession} onBack={() => go({ section: 'sessions' })} />;

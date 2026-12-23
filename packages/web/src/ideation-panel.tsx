@@ -96,6 +96,20 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
   const [query, setQuery] = useState('');
   const [railOpen, setRailOpen] = useState(() => wide(900));
   const [specOpen, setSpecOpen] = useState(() => wide(1280));
+  // Shrinking the window past a breakpoint closes the panel that would cover the thread there.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const pairs: Array<[MediaQueryList, (open: boolean) => void]> = [
+      [window.matchMedia('(min-width: 1280px)'), setSpecOpen],
+      [window.matchMedia('(min-width: 900px)'), setRailOpen],
+    ];
+    const offs = pairs.map(([mq, set]) => {
+      const on = (e: MediaQueryListEvent): void => { if (!e.matches) set(false); };
+      mq.addEventListener('change', on);
+      return () => mq.removeEventListener('change', on);
+    });
+    return () => offs.forEach((off) => off());
+  }, []);
   // Route picker: applies to the next new chat, or switches the open chat on send.
   const [routes, setRoutes] = useState<ChatRoute[] | null>(null);
   const [route, setRoute] = useState('custom');

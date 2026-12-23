@@ -52,5 +52,6 @@ export function chatRoutes(
       models: [a.id],
     });
   }
-  return routes;
+  // Free routes first: callers default to routes[0], and under free-only a paid/unknown default is refused.
+  return [...routes.filter((r) => r.costClass === 'free'), ...routes.filter((r) => r.costClass !== 'free')];
 }

@@ -89,7 +89,8 @@ export function chatRoutes(providers: Record<string, unknown>[], agents: Record<
     const arg = PROMPT_ARGS[s(a.id)];
     out.push({ label: `${s(a.displayName) || s(a.id)} · agent CLI`, adapter: 'native-cli', command: [...cmd, ...(arg ? [arg] : [])].join(' '), costClass: s(a.id) === 'opencode' ? 'free' : 'unknown', model: s(a.id), models: [s(a.id)] });
   }
-  return out;
+  // Free routes first, like the web picker: the default is routes[0] and free-only refuses the rest.
+  return [...out.filter((r) => r.costClass === 'free'), ...out.filter((r) => r.costClass !== 'free')];
 }
 
 export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {

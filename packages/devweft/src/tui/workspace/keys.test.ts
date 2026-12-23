@@ -106,7 +106,8 @@ test('chat routes follow the web: enabled providers with a base URL, agent CLIs 
   const r = chatRoutes([{ id: 'omni', kind: 'custom', baseUrl: 'http://x/v1', models: ['m1'] }, { id: 'off', baseUrl: 'http://y', enabled: false }, { id: 'ollama', kind: 'local', baseUrl: 'http://z' }],
     [{ id: 'opencode', command: ['opencode'] }, { id: 'claude-code', command: ['claude'] }]);
   assert.deepEqual(r.map((x) => [x.adapter, x.model, x.costClass, x.command ?? '']), [
-    ['http-openai', 'm1', 'unknown', ''], ['http-openai', '', 'free', ''], ['native-cli', 'opencode', 'free', 'opencode run'], ['native-cli', 'claude-code', 'unknown', 'claude -p'],
+    // Free routes first (the default is routes[0]); order within each group is kept.
+    ['http-openai', '', 'free', ''], ['native-cli', 'opencode', 'free', 'opencode run'], ['http-openai', 'm1', 'unknown', ''], ['native-cli', 'claude-code', 'unknown', 'claude -p'],
   ]);
 });
 

@@ -17,3 +17,9 @@ test('registered providers and agents become chat routes with models and prompt 
   assert.equal(routes[1]?.command, '/bin/claude -p');
   assert.equal(routes[1]?.adapter, 'native-cli');
 });
+
+test('free routes come first so the default chat route is never a paid or unknown-price one', () => {
+  const agent = (id: string) => ({ id, kind: 'discovered' as const, displayName: null, command: [`/bin/${id}`], enabled: true, createdAt: 0, updatedAt: 0 });
+  const routes = chatRoutes([], [agent('claude-code'), agent('codex'), agent('opencode')]);
+  assert.deepEqual(routes.map((r) => r.value), ['agent:opencode', 'agent:claude-code', 'agent:codex']);
+});

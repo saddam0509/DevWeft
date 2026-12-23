@@ -187,3 +187,10 @@ test('activityTextFor maps known kinds to human labels (R-N03 review)', () => {
   assert.deepEqual(activityTextFor(ev('transition', {})),
     { label: 'transition', detail: '', mono: true });
 });
+
+test('activityTextFor words queue-blocker and spec-linked (2026-12-24)', () => {
+  const ev = (kind: string, payload: unknown = {}): StoredEventLike => ({ id: 1, projectId: 'alpha', taskId: null, kind, actor: 'ui', payload, createdAt: 1 });
+  assert.deepEqual(activityTextFor(ev('queue-blocker', { classification: 'unresolved-dependencies', dependencies: [{ id: 't0', status: 'running' }] })), { label: 'Not scheduled', detail: 'Waits for t0 (running)', mono: false });
+  assert.deepEqual(activityTextFor(ev('queue-blocker', { classification: 'owner-only', action: 'Mark the draft ready' })), { label: 'Not scheduled', detail: 'Mark the draft ready', mono: false });
+  assert.deepEqual(activityTextFor(ev('spec-linked', { changeName: 'habit-streaks', specItemId: '1.3' })), { label: 'Linked to spec', detail: 'habit-streaks · 1.3', mono: false });
+});

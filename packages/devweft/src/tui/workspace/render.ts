@@ -8,7 +8,7 @@ import type { Borders, Run, Style } from './canvas.ts';
 import { ASCII, Canvas, HEAVY, ROUND } from './canvas.ts';
 import type { Rect } from './layout.ts';
 import { computeLayout, diffListTop, diffSplit, footerChips, overlayGeometry, PROGRESS_ROW_Y, progressTop, progressViewRows } from './layout.ts';
-import { helpLines, keyLabel, paletteCommands } from './keymap.ts';
+import { activeScopes, helpLines, keyLabel, paletteCommands } from './keymap.ts';
 import { parseAnsiLines } from './ansi.ts';
 import { chatLines } from './chat.ts';
 import { wrap } from './wrap.ts';
@@ -71,16 +71,21 @@ function rowCells(ctx: Ctx, row: PanelRow, w: number): Array<[string, Style]> {
   if (row.panel === 'sessions') {
     const x = row.session;
     const st = statusLabel(x.status);
-    const who = `${x.agentId}${x.model ? `·${x.model}` : ''}`;
+    // A name that only repeats the agent ("shell  shell") says nothing: show its task, model or age instead.
+    const who = x.name !== x.agentId
+      ? `${x.agentId}${x.model ? `·${x.model}` : ''}`
+      : [x.taskId, x.model].filter((v) => v).join('·') || (x.createdAt ? `${age(now, x.createdAt)} ago` : '');
+    const done = x.status !== 'running' && x.status !== 'waiting';
     const nameW = Math.max(6, Math.min(18, w - st.length - 6 - Math.min(14, who.length)));
-    return [[`${statusGlyph(x.status, s.ascii)} `, { fg: p[statusRole(x.status)] }], [pad(x.name, nameW), { fg: p.text }], [' ', {}], [pad(who, Math.max(0, w - nameW - st.length - 4)), { fg: p.muted }], [` ${st}`, { fg: p[statusRole(x.status)] }]];
+    return [[`${statusGlyph(x.status, s.ascii)} `, { fg: p[statusRole(x.status)] }], [pad(x.name, nameW), { fg: done ? p.muted : p.text }], [' ', {}], [pad(who, Math.max(0, w - nameW - st.length - 4)), { fg: p.muted }], [` ${st}`, { fg: p[statusRole(x.status)] }]];
   }
   const t = row.task;
   const st = statusLabel(t.status);
   const ago = age(now, t.updatedAt ?? t.createdAt);
   const rightW = 10 + (ago ? ago.length + 1 : 0);
   // The title is what people read; the long generated id stays in Info and the detail header.
-  const name = t.title && t.title.trim() !== '' ? t.title : t.id;
+  // Titles drafted from specs carry markdown code ticks; the list shows plain text.
+  const name = t.title && t.title.trim() !== '' ? t.title.replace(/`/g, '') : t.id;
   return [
     [`${statusGlyph(t.status, s.ascii)} `, { fg: p[statusRole(t.status)], bold: true }],
     [pad(name, Math.max(0, w - 2 - rightW)), { fg: p.text }],
@@ -442,7 +447,8 @@ function overlay(ctx: Ctx): void {
     if (cmds.length === 0) c.text(r.x + 2, geo.bodyY, 'no matching command', S({ fg: p.muted }), iw);
     for (const it of geo.items) {
       const b = cmds[it.index]!;
-      const k = b.keys.map(keyLabel)[0] ?? '';
+      // A key shows only where pressing it works; "anywhere" commands from another panel run from here without one.
+      const k = activeScopes(s).includes(b.scope) ? (b.keys.map(keyLabel)[0] ?? '') : '';
       c.text(r.x + 2, it.y, b.label, S({ fg: p.text, bold: true }), 22);
       c.text(r.x + 25, it.y, b.help, S({ fg: p.dim }), iw - 30);
       c.text(r.x + r.w - 2 - k.length, it.y, k, S({ fg: p.accent }));

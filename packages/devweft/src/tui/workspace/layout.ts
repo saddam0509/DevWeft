@@ -128,7 +128,7 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
   }
   if (o.kind === 'palette') {
     const cmds = paletteCommands(s, o.text);
-    geo.rect = center(64, Math.max(8, Math.min(cmds.length, 16) + 5));
+    geo.rect = center(84, Math.max(8, Math.min(cmds.length, 16) + 5));
     geo.bodyY = geo.rect.y + 3;
     geo.bodyH = geo.rect.h - 4;
     const top = Math.max(0, o.idx - geo.bodyH + 1);

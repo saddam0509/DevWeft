@@ -305,6 +305,18 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
       const choice = strField(p, 'choice');
       return { label: choice !== null ? `Onboarding: ${choice}` : 'Onboarding', detail: '', mono: false };
     }
+    case 'queue-blocker': {
+      const cls = strField(p, 'classification') ?? '';
+      const list = (key: string): string => (Array.isArray(p[key]) ? (p[key] as unknown[]) : [])
+        .map((d) => (typeof d === 'string' ? d : d !== null && typeof d === 'object' && typeof (d as { id?: unknown }).id === 'string' ? `${(d as { id: string }).id} (${String((d as { status?: unknown }).status ?? '?')})` : ''))
+        .filter((d) => d !== '').join(', ');
+      const detail = cls === 'missing-decomposition' ? `Needs ${list('missingFields').replace(/([A-Z])/g, ' $1').toLowerCase() || 'more detail'}`
+        : cls === 'unresolved-dependencies' ? `Waits for ${list('dependencies') || 'other tasks'}`
+        : strField(p, 'action') ?? strField(p, 'reason') ?? cls;
+      return { label: 'Not scheduled', detail, mono: false };
+    }
+    case 'spec-linked':
+      return { label: 'Linked to spec', detail: [strField(p, 'changeName') ?? '', strField(p, 'specItemId') ?? ''].filter((s) => s !== '').join(' · '), mono: false };
     case 'operator-note':
       return { label: 'Note added', detail: '', mono: false };
     case 'transition': {

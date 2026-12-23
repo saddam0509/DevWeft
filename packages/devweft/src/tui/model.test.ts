@@ -1814,3 +1814,10 @@ test('T11: header names a task branch only for a chosen task (tui-ux-pass-1)', (
   assert.doesNotMatch(rowText(headerRow(state, 120, NOW)), /task\/t1-t1/, 'default first row is not a selection');
   assert.match(rowText(headerRow(setActiveView(state, 'tasks'), 120, NOW)), /task\/t1-t1/, 'highlighted in the Tasks view');
 });
+
+test('humanEventText words queue-blocker and spec-linked events (TUI polish 2026-12-24)', () => {
+  assert.equal(humanEventText({ kind: 'queue-blocker', taskId: 't1', payload: { classification: 'owner-only', reason: 'draft-held', action: 'Mark the draft ready' } }), '! t1 not scheduled · Mark the draft ready');
+  assert.equal(humanEventText({ kind: 'queue-blocker', taskId: 't1', payload: { classification: 'missing-decomposition', missingFields: ['objective', 'acceptanceCriteria'] } }), '! t1 not scheduled · needs objective, acceptance criteria');
+  assert.equal(humanEventText({ kind: 'queue-blocker', taskId: 't1', payload: { classification: 'unresolved-dependencies', dependencies: [{ id: 't0', status: 'running' }] } }), '! t1 not scheduled · waits for t0 (running)');
+  assert.equal(humanEventText({ kind: 'spec-linked', taskId: 't1', payload: { changeName: 'habit-streaks', specItemId: '1.3' } }), '◆ t1 linked to spec habit-streaks · 1.3');
+});

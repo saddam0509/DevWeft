@@ -1299,6 +1299,19 @@ export function humanEventText(event: Record<string, unknown>): string {
     }
     case 'attempt-stalled':
       return `✖${who} attempt ${num('attempt') ?? 1} stalled`;
+    case 'queue-blocker': {
+      // Why the scheduler skipped the task, in words (draft held, missing fields, waiting on tasks).
+      const cls = str('classification');
+      const list = (key: string): string[] => (Array.isArray(payload[key]) ? (payload[key] as unknown[]) : [])
+        .map((d) => (typeof d === 'string' ? d : d !== null && typeof d === 'object' && typeof (d as { id?: unknown }).id === 'string' ? `${(d as { id: string }).id} (${String((d as { status?: unknown }).status ?? '?')})` : ''))
+        .filter((d) => d !== '').map(sanitize);
+      const why = cls === 'missing-decomposition' ? `needs ${list('missingFields').map((f) => f.replace(/([A-Z])/g, ' $1').toLowerCase()).join(', ') || 'more detail'}`
+        : cls === 'unresolved-dependencies' ? `waits for ${list('dependencies').join(', ') || 'other tasks'}`
+        : str('action') || str('reason') || cls || 'blocked';
+      return `!${who} not scheduled · ${why}`;
+    }
+    case 'spec-linked':
+      return `◆${who} linked to spec ${str('changeName') || '?'}${str('specItemId') ? ` · ${str('specItemId')}` : ''}`;
     case 'attempt-refused':
       return `✖${who} attempt refused${str('reason') ? ` · ${str('reason')}` : ''}`;
     case 'review-queue': {
@@ -3242,7 +3255,7 @@ export function learnMissionPlainLines(
  * for interviews/mentor/imports yet, so the TUI names them honestly
  * instead of offering a button that pretends to work. */
 const LEARN_UNWIRED_NOTES: readonly { label: string; note: string }[] = [
-  { label: 'Stakeholder interviews', note: 'Interviews are not connected to the TUI yet — no interview route is wired, so nothing is sent to a model from here.' },
+  { label: 'Stakeholder interviews', note: 'no interview route is wired, so nothing is sent to a model from here.' },
   { label: 'Mentor hints', note: 'Mentor hints are not connected to the TUI yet — hints stay in the terminal surface for now.' },
   { label: 'Research imports', note: 'Research imports are not connected to the TUI yet — imported notes stay local and untrusted, and are never sent to a model from here.' },
 ];
@@ -4225,11 +4238,11 @@ export function historyRows(state: TuiModelState, width: number, budget: number,
     const row = rows.find((r) => r.actor === focus.actor);
     const seg = row?.segments[focus.segmentIndex];
     if (row !== undefined && seg !== undefined) {
-      out.push({ segs: truncateSegs([{ text: `${seg.state} ${new Date(seg.startMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–${new Date(seg.endMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · source events`, tone: 'label', bold: true }], width) });
+      out.push({ segs: truncateSegs([{ text: `${seg.state} ${new Date(seg.startMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}–${new Date(seg.endMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} · source events`, tone: 'label', bold: true }], width) });
       const mine = state.lines.filter((l) => seg.eventIds.includes(l.id));
       if (mine.length === 0) out.push({ segs: [{ text: '(no source events in window)', tone: 'dim' }] });
       for (const l of mine.slice(0, Math.max(0, b - out.length))) {
-        const when = typeof l.at === 'number' ? new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+        const when = typeof l.at === 'number' ? new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '';
         out.push({ segs: truncateSegs([{ text: `#${l.id} ${when} ${l.text}`, tone: 'plain' }], width) });
       }
     }
@@ -4245,7 +4258,7 @@ export function historyTableRows(state: TuiModelState, width: number, budget: nu
   const events = historyEventsFromState(state);
   const holder = state.architects.find((a) => a.live)?.holder ?? null;
   const rows = historyRowsFromEvents(events, nowMs, undefined, holder ? { architectHolder: holder } : undefined);
-  const fmt = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const fmt = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   for (const r of rows) {
     for (const s of r.segments) {
       if (out.length >= b) break;
@@ -4313,7 +4326,7 @@ export function kpiTiles(state: TuiModelState): Array<{ label: string; value: st
     { label: 'In review', value: num(reviewN), sub: reviewN === null ? 'no data' : reviewN === 0 ? 'none waiting' : reviewQ !== null && reviewQ.oldestAgeMs !== null ? `oldest ${briefDurationLabel(reviewQ.oldestAgeMs)}` : `${reviewN} to review`, tone: 'review' },
     { label: 'Waiting', value: waitingN === null ? '—' : String(waitingN), sub: waitingN === null ? 'no data' : waitingN === 0 ? 'none waiting' : oldestWaiting !== null ? `oldest ${sanitize(oldestWaiting.id)}` : `${waitingN} waiting`, tone: 'warn' },
     { label: 'Failed', value: count('failed'), sub: retryQueued > 0 ? `${retryQueued} ${retryQueued === 1 ? 'retry' : 'retries'} queued` : failedN === null ? 'no data' : failedN === 0 ? 'no failures' : 'retries used up', tone: 'failed' },
-    { label: 'Integrated today', value: num(todayN), sub: todayN === null || yesterdayN === null ? 'no data' : `▲ ${todayN - yesterdayN} vs yesterday`, tone: 'done' },
+    { label: 'Integrated today', value: num(todayN), sub: todayN === null || yesterdayN === null ? 'no data' : `${todayN - yesterdayN > 0 ? '▲ +' : todayN - yesterdayN < 0 ? '▼ ' : '= '}${todayN - yesterdayN} vs yesterday`, tone: 'done' },
     { label: 'First-pass rate', value: firstPass === null ? '—' : `${firstPass.passed}/${firstPass.decided}`, sub: firstPass === null ? 'no data' : `last ${firstPass.decided} reviews`, tone: 'cyan' },
     { label: 'Free quota', value: firstRow === undefined || firstRow.remaining === null || firstRow.remaining === undefined ? '—' : `${firstRow.remaining}${firstRow.unit ? ` ${firstRow.unit}` : ''}`, sub: quotaReset !== null ? `resets ${quotaReset}` : quotaSub, tone: 'ready' },
   ];
@@ -5482,7 +5495,7 @@ export function timelineRowsFor(state: TuiModelState, taskId: string, limit: num
   const mine = state.lines.filter((l) => l.tone !== 'muted' && (l.text.includes(taskId) || l.rawJson.includes(taskId)));
   const out: TuiRow[] = [];
   for (const l of mine.slice(-Math.max(0, limit))) {
-    const when = typeof l.at === 'number' ? new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    const when = typeof l.at === 'number' ? new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     const tone: TuiSeg['tone'] = l.tone === 'warn' ? 'failed' : l.tone === 'ok' ? 'done' : 'dim';
     out.push({ segs: [{ text: '● ', tone, bold: true }, { text: l.text, tone: 'plain' }, ...(when !== '' ? [{ text: ` · ${when}`, tone: 'dim' as const }] : [])] });
   }
@@ -6244,7 +6257,7 @@ function plainRow(text: string, tone: TuiSeg['tone'] = 'plain'): TuiRow {
  */
 export function headerRow(state: TuiModelState, width: number, nowMs: number): TuiRow {
   // Minute clock (tui-idle-no-repaint): seconds would repaint every second.
-  const time = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   const project = sanitize(state.projectName ?? state.projectId ?? 'all projects');
   const pill = connectionPillSegs(state);
   // Review C: full wordmark `◆ DevWeft / Mission Control` at ≥140; below

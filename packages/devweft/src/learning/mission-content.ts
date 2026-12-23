@@ -113,7 +113,7 @@ export function missionChatSeed(content: MissionContent, kind: string, id: strin
     const brief = content.briefs.find((b) => b.id === id);
     if (!brief) return null;
     return {
-      title: `Interview: ${brief.title} (synthetic)`.slice(0, 120),
+      title: `Interview: ${brief.title.replace(/^Stakeholder brief\s*[—-]\s*/i, '')} (synthetic)`.slice(0, 120),
       seed: cap(`You are this synthetic stakeholder; stay in character; this is a learning simulation.\n\n${brief.markdown}`),
     };
   }

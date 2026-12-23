@@ -205,6 +205,10 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       const r = await client.command(a.args.taskId as string, body);
       toast(r.ok ? `${a.args.verb} ${a.args.taskId}` : `${a.args.taskId}: ${r.message}`, r.ok ? 'ok' : 'err');
       void loadProjectsAndTasks();
+    } else if (a.cmd === 'merge') {
+      const r = await client.mergeIntegration(a.args.projectId as string);
+      toast(r.ok ? (r.value.status === 'up-to-date' ? 'already merged' : `merged into ${a.args.target}; approved ${r.value.approved.length} task(s)`) : r.message, r.ok ? 'ok' : 'err');
+      void loadProjectsAndTasks();
     } else if (a.cmd === 'session-kill') {
       const r = await client.sessionVerb(a.args.id as string, 'kill');
       toast(r.ok ? `killed ${a.args.name}` : r.message, r.ok ? 'ok' : 'err');
@@ -291,6 +295,13 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'session.attach': { const x = sessSel(); if (x) attach(x); return; }
       case 'session.new': setForm(newSessionForm(s)); return;
       case 'session.send': { const x = sessSel(); if (x) setForm(textForm('send', `Send to ${x.name}`, 'Line', 'Send', { sessionId: x.id }, 'Enter is pressed after the text')); return; }
+      case 'task.merge': {
+        const t = taskSel();
+        if (!t) return;
+        const target = ref.current.projects?.find((p) => p.id === t.projectId)?.branch ?? 'main';
+        confirm(`Merge into ${target}?`, [`ai/integration → ${target} in project ${t.projectId}`, 'Uncommitted changes or conflicts stop it with nothing changed.'], { cmd: 'merge', args: { projectId: t.projectId, target } });
+        return;
+      }
       case 'session.kill': { const x = sessSel(); if (x) confirm('Kill session?', [`${x.name} (${x.id})`, `${x.agentId} in ${x.worktree ?? x.cwd}`], { cmd: 'session-kill', args: { id: x.id, name: x.name } }, true); return; }
       case 'session.revive': {
         const x = sessSel();

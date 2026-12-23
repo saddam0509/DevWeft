@@ -191,6 +191,12 @@ export function createWorkspaceClient(req: Req) {
     command(taskId: string, body: Record<string, unknown>): Promise<Result<unknown>> {
       return call(req, 'POST', `/v1/tasks/${enc(taskId)}/commands`, body, (v) => v);
     },
+    /** one-click-merge: ai/integration → the project's target branch (local human only). */
+    mergeIntegration(projectId: string): Promise<Result<{ status: string; approved: string[] }>> {
+      return call(req, 'POST', `/v1/projects/${enc(projectId)}/merge-integration`, {}, (v) => ({
+        status: str(obj(v).status) ?? '', approved: Array.isArray(obj(v).approved) ? (obj(v).approved as unknown[]).map(String) : [],
+      }));
+    },
     note(taskId: string, text: string): Promise<Result<unknown>> {
       return call(req, 'POST', `/v1/tasks/${enc(taskId)}/notes`, { text }, (v) => v);
     },

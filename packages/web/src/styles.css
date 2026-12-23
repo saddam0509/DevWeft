@@ -3611,3 +3611,4 @@ pre code, .diff-code code { color: inherit; background: none; }
 .setup-step-nav-item[aria-current="step"] .setup-step-state { color: var(--on-accent); }
 .setup-step-nav-done { border-color: color-mix(in srgb, var(--success) 45%, transparent); }
 .setup-step-nav-skipped { border-style: dashed; }
+.merge-step-confirm { display: grid; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--border-default); }

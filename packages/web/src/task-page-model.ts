@@ -59,8 +59,10 @@ export function statusBanner(status: string, blockedReason?: string | null): { t
       return { tone: 'failed', title: 'Changes requested', body: 'A reviewer asked for changes; the next attempt picks them up.' };
     case 'reviewed':
       return { tone: 'done', title: 'Reviewed', body: 'Verified locally — integrate it next.' };
-    case 'integrated': case 'approved-merge': case 'done': case 'completed':
-      return { tone: 'done', title: 'Integrated', body: 'The work is on the integration branch.' };
+    case 'integrated':
+      return { tone: 'done', title: 'Integrated', body: 'The work is on ai/integration. Merge into main from the panel on the right.' };
+    case 'approved-merge': case 'done': case 'completed':
+      return { tone: 'done', title: 'Merged', body: 'The work is in the target branch.' };
     case 'cancelled':
       return { tone: 'neutral', title: 'Cancelled', body: 'No further work will run on this task.' };
     default:

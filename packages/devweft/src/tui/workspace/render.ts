@@ -165,7 +165,7 @@ function infoLines(ctx: Ctx, w: number): Line[] {
     const t = sub.task;
     const sess = sessionForTask(s, t.id);
     return [
-      ...kv('task', t.id), ...kv('title', t.title), ...kv('status', `${statusGlyph(t.status, s.ascii)} ${statusLabel(t.status)} (${t.status})`, p[statusRole(t.status)]),
+      ...kv('task', t.id), ...kv('title', t.title), ...kv('status', `${statusGlyph(t.status, s.ascii)} ${statusLabel(t.status)}${statusLabel(t.status) === t.status ? '' : ` (${t.status})`}`, p[statusRole(t.status)]),
       ...kv('project', t.projectId), ...kv('branch', t.branch), ...kv('attempt', t.attempt),
       ...kv('updated', t.updatedAt ? `${age(ctx.now, t.updatedAt)} ago` : null), ...kv('session', sess ? `${sess.name} (${sess.status})` : null),
       L(''), ...kv('objective', t.objective),

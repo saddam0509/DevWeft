@@ -375,3 +375,9 @@ test('runner candidates are evidence-bound and schema-checked', () => {
   const disk = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'recipes', 'free-student.json'), 'utf8')) as Recipe;
   assert.deepEqual(disk.runnerCandidates, freeStudent.runnerCandidates, 'disk and embedded candidates match');
 });
+
+test('roles that differ only by a defaulted egmReview are not a plan change', () => {
+  const withDefaults = { ...freeStudent.roles, assignments: freeStudent.roles.assignments.map((a) => ({ ...a, rules: { ...a.rules, egmReview: 'off' as const } })) };
+  const plan = planRecipe(freeStudent, machine({ roles: withDefaults }), {});
+  assert.ok(!plan.changes.some((c) => c.kind === 'roles'), 'no spurious roles change');
+});

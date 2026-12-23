@@ -12,7 +12,7 @@ import { KEY_SPECS, validateConfigObject } from '../config/index.ts';
 import type { ReviewedOverlayEntry } from '../models/index.ts';
 import { validateOverlayEntry } from '../models/index.ts';
 import type { DiscoveryReport } from '../discovery/index.ts';
-import { validateRolesConfig } from '../roles/index.ts';
+import { assignmentFor, validateRolesConfig } from '../roles/index.ts';
 import type { RolesConfig } from '../roles/index.ts';
 import { BUNDLED_RECIPES } from './bundled.ts';
 
@@ -417,7 +417,9 @@ export function planRecipe(recipe: Recipe, machine: MachineState, options: PlanR
     const from = machine.config[key];
     if (!deepEqual(from, to)) changes.push({ kind: 'config', key, from: from ?? null, to });
   }
-  if (!deepEqual(machine.roles, recipe.roles)) {
+  // Compare with defaults filled: a stored egmReview 'off' equals an absent one.
+  const filled = (r: RolesConfig): RolesConfig => ({ ...r, assignments: r.assignments.map((a) => assignmentFor(r, a.role)) });
+  if (!deepEqual(filled(machine.roles), filled(recipe.roles))) {
     changes.push({ kind: 'roles', key: 'roles', from: machine.roles, to: recipe.roles });
   }
   const stored = new Set(machine.overlayKeys);

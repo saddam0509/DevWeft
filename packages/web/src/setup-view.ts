@@ -21,6 +21,7 @@ import {
   type AgentPluginOffer,
   type ConnectionTestResult,
   type DiscoveryReport,
+  type RecipePlanChange,
   type Recipe,
   type RecipePlan,
   type RecipeSummary,
@@ -394,12 +395,26 @@ export function rolesChangeText(from: unknown, to: unknown): string {
   return parts.length > 0 ? parts.join(' · ') : 'role rules updated';
 }
 
+/** "free — source" only when the planned entry carries zero cost. */
+function runnerCost(c: RecipePlanChange): string {
+  const cost = (c.to as { cost?: { input?: number; output?: number } } | null)?.cost;
+  const free = cost?.input === 0 && cost.output === 0;
+  return `${free ? 'free' : 'unknown cost'} — ${c.runner?.source ?? 'no public source'}`;
+}
+
 function planView(props: SetupWizardViewProps): ReactElement | null {
   const plan = props.plan;
   if (!plan) return null;
   const writesOverlay = planWritesOverlay(plan);
   const changeRows = plan.changes.map((c, i) =>
-    h(
+    c.runner ? h(
+      'li',
+      { key: `change-${i}`, className: 'setup-plan-change setup-plan-overlay' },
+      h('span', { className: 'setup-plan-kind' }, 'Runner'),
+      ': ',
+      h('code', null, c.key),
+      ` (${runnerCost(c)})`,
+    ) : h(
       'li',
       { key: `change-${i}`, className: `setup-plan-change setup-plan-${c.kind}` },
       h('span', { className: 'setup-plan-kind' }, c.kind === 'config' ? 'Config' : c.kind === 'roles' ? 'Roles' : 'Reviewed overlay'),

@@ -275,3 +275,18 @@ test('read-only session sees no write buttons (scenario: Unscoped plugin approva
   assert.doesNotMatch(html, /Rescan/);
   assert.doesNotMatch(html, /aria-label="Test OmniRoute"/);
 });
+
+test('recipe plan shows the chosen runner with its free source (free-recipe-runner)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderWizard({
+    step: 'recipe',
+    selectedRecipeId: 'free-student',
+    plan: {
+      planId: 'plan-1',
+      recipeId: 'free-student',
+      changes: [{ kind: 'overlay', key: 'opencode/hy4-flash-free', from: null, to: { cost: { input: 0, output: 0 } }, runner: { source: 'https://opencode.ai/docs/zen/' } }],
+      missing: [],
+      unverifiedFree: [],
+    },
+  });
+  assert.match(html, /Runner<\/span>: <code>opencode\/hy4-flash-free<\/code> \(free — https:\/\/opencode\.ai\/docs\/zen\/\)/);
+});

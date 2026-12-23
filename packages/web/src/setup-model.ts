@@ -92,6 +92,7 @@ export interface RecipePlanChange {
   key: string;
   from: unknown;
   to: unknown;
+  runner?: { source: string | null } | undefined;
 }
 
 export interface RecipePlanMissing {

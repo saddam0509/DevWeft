@@ -3502,6 +3502,9 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(400, 'bad-request', err instanceof Error ? err.message : String(err));
     }
     const confirmOverlay = body.confirmOverlay === true;
+    // Only the runner candidate the plan chose is written, beside the recipe's fixed entries.
+    const chosen = new Set(stored.plan.changes.filter((c) => c.runner).map((c) => c.key));
+    const entries = [...recipe.overlayEntries, ...(recipe.runnerCandidates ?? []).filter((e) => chosen.has(`${e.provider}/${e.model}`))];
     if (confirmOverlay) {
       // CORRECTION 1: truthful review stamp — reviewedBy is the
       // confirming (human-gated) principal, reviewedAt is the apply-time
@@ -3510,7 +3513,7 @@ export class ServeHandler implements TaskCommandHandler {
       // confirmOverlay === true (checked above).
       const nowIso = new Date(this.nowFn()).toISOString();
       const reviewer = request.principal.id && request.principal.id.trim() !== '' ? request.principal.id : 'owner';
-      for (const entry of recipe.overlayEntries) {
+      for (const entry of entries) {
         // Same attestation stamp as POST /v1/overlay/entries, or the candidates
         // join drops the entry as stale when the provider is registered.
         const built = this.stampAttestedOrigin(buildOverlayEntry(entry, { reviewedBy: reviewer, reviewedAt: nowIso, recipeId: recipe.id }));
@@ -3532,7 +3535,7 @@ export class ServeHandler implements TaskCommandHandler {
       // Read the file's value, not the in-memory copy: config.json may have been
       // edited (e.g. `config unset`) since this controller loaded it (live M01 rerun).
       this.reloadConfig();
-      const overlayKeys = recipe.overlayEntries.map((e) => `${e.provider}/${e.model}`);
+      const overlayKeys = entries.map((e) => `${e.provider}/${e.model}`);
       const currentRunners = Array.isArray(this.config.get('allowedRunners'))
         ? (this.config.get('allowedRunners') as string[]).slice()
         : [];
@@ -3550,7 +3553,7 @@ export class ServeHandler implements TaskCommandHandler {
     if (confirmOverlay) this.reloadOverlay();
     // Defect 2: log a visible line so the operator sees serve picked up
     // the new config/overlay without needing a restart.
-    this.logger.log('info', 'serve', 'config and overlay reloaded after recipe apply; new candidates available', { recipe: id, overlayKeys: confirmOverlay ? recipe.overlayEntries.map((e) => `${e.provider}/${e.model}`) : [] });
+    this.logger.log('info', 'serve', 'config and overlay reloaded after recipe apply; new candidates available', { recipe: id, overlayKeys: confirmOverlay ? entries.map((e) => `${e.provider}/${e.model}`) : [] });
     this.controller = this.buildController();
     return { status: 200, body: { applied: stored.plan } };
   }

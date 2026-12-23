@@ -1,6 +1,7 @@
 // Regressions found by driving the workspace in a real PTY (change task 4.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { recipePlanLines } from './tables.ts';
 import { createWsState, sessionForTask } from './store.ts';
 import type { WsSession } from './store.ts';
 import { bindingById, canRun } from './keymap.ts';
@@ -36,4 +37,12 @@ test('editing a non-custom provider offers no models field (the controller refus
   assert.ok(!keys('local').includes('models'));
   assert.ok(!keys('known').includes('models'));
   assert.ok(keys('custom').includes('models'));
+});
+
+test('recipe plan lines name the runner with its source, and anything still missing', () => {
+  const runner = { kind: 'overlay', key: 'opencode/x', to: { cost: { input: 0, output: 0 } }, runner: { source: 'https://opencode.ai/docs/zen/' } };
+  assert.deepEqual(recipePlanLines({ changes: [{ kind: 'config', key: 'preset' }, runner], missing: [] }), {
+    changes: ['config preset', 'Runner: opencode/x (free — https://opencode.ai/docs/zen/)'], count: 2,
+  });
+  assert.deepEqual(recipePlanLines({ changes: [], missing: [{ kind: 'runner', fix: 'add one' }] }), { changes: ['missing runner: add one'], count: 0 });
 });

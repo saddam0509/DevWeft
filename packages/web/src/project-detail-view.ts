@@ -162,7 +162,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
   const children: ReactNode[] = [];
   children.push(h('p', { key: 'back' },
     h('button', { type: 'button', className: 'prj-back', onClick: props.onBack, 'aria-label': 'Back to projects' }, '← Projects')));
-  children.push(h('h2', { key: 't', id: 'project-detail-heading', className: 'page-title' }, project.id));
+  children.push(h('h1', { key: 't', id: 'project-detail-heading', className: 'page-title' }, project.id));
   // Same underline tab strip as the app's area tabs (nav.ts AreaTabs:
   // `area-tabs`/`area-tab br-tab`), kept here as real tab semantics:
   // selection follows focus, arrow keys move between tabs.

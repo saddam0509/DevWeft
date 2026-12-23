@@ -27,6 +27,7 @@ function head(props: ProjectsViewProps): ReactNode[] {
     h(PageHeader, {
       key: 'header',
       id: 'projects-heading',
+      level: 1,
       title: 'Projects',
       primary: props.onRegisterProject
         ? {

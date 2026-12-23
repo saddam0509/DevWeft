@@ -1989,7 +1989,7 @@ function TasksView({
     return (
       <>
         <section className="panel" aria-labelledby="tasks-heading">
-          <h2 id="tasks-heading" className="page-title">Tasks</h2>
+          <h1 id="tasks-heading" className="page-title">Tasks</h1>
           {newTaskButton}
           <SkeletonRows label="Loading tasks…" />
         </section>
@@ -2009,7 +2009,7 @@ function TasksView({
     return (
       <>
         <section className="panel tasks-panel" aria-labelledby="tasks-heading">
-          <h2 id="tasks-heading" className="page-title">Tasks</h2>
+          <h1 id="tasks-heading" className="page-title">Tasks</h1>
           {newTaskButton}
           <EmptyStateView message={copy.message} body={copy.hint} />
         </section>

@@ -28,9 +28,9 @@ test('every page header uses the shared page-title class', () => {
   for (const [file, id] of PAGE_HEADINGS) {
     const text = src(file);
     if (file === 'projects-view.ts') {
-      // PageHeader renders the h2.page-title for the id it is given.
-      assert.match(text, /PageHeader, \{[^}]*id: 'projects-heading'/);
-      assert.match(src('primitives-view.ts'), /h\('h2', \{ key: 'title', id, className: 'page-title' \}/);
+      // PageHeader renders .page-title for the id it is given; Projects is a standalone page (h1).
+      assert.match(text, /PageHeader, \{[^}]*id: 'projects-heading',\s*level: 1/);
+      assert.match(src('primitives-view.ts'), /h\(level === 1 \? 'h1' : 'h2', \{ key: 'title', id, className: 'page-title' \}/);
       continue;
     }
     const tags = [...text.matchAll(new RegExp(`<h[12][^>]*id="${id}"[^>]*>|h\\('h[12]', \\{[^}]*id: '${id}'[^}]*\\}`, 'g'))];
@@ -73,4 +73,13 @@ test('setup primaries are real btn buttons; no stray unstyled action classes', (
 
 test('task conversation log gets a readable max-height', () => {
   assert.match(src('styles.css'), /\.conversation-log \{ max-height: min\(60vh, 560px\);/);
+});
+
+test('standalone pages title with h1; tab pages keep h2 under their area h1', () => {
+  for (const [file, id] of [['tasks-view.ts', 'tasks-heading'], ['learn-view.ts', 'learn-heading'], ['learn-view.ts', 'mission-heading'], ['project-detail-view.ts', 'project-detail-heading'], ['dashboard-view.tsx', 'dashboard-heading'], ['approvals-view.ts', 'approvals-heading']] as const) {
+    assert.match(src(file), new RegExp(`<h1[^>]*id="${id}"|h\\('h1', \\{[^}]*id: '${id}'`), `${file}: #${id} must be an h1`);
+  }
+  for (const [file, id] of [['settings-view.tsx', 'settings-heading'], ['agents-view.ts', 'agents-heading'], ['providers-view.ts', 'providers-heading']] as const) {
+    assert.match(src(file), new RegExp(`<h2[^>]*id="${id}"|h\\('h2', \\{[^}]*id: '${id}'`), `${file}: #${id} stays an h2 under the area title`);
+  }
 });

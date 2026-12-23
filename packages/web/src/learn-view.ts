@@ -348,7 +348,7 @@ export interface LearnViewProps {
 export function LearnView(props: LearnViewProps): ReactElement {
   const { mission, outcome, loading, canWrite, projectId, milestones, reducedMotion, onEnrol, onOpenMission, onRetry } = props;
   const children: ReactNode[] = [
-    h('h2', { key: 'h', id: 'learn-heading', className: 'page-title' }, 'Learn'),
+    h('h1', { key: 'h', id: 'learn-heading', className: 'page-title' }, 'Learn'),
     h('p', { key: 'lede', className: 'page-lede' },
       'Missions sequence real work into chapters and verify your own artefacts. Progress is stored locally and never sent as telemetry.'),
   ];
@@ -479,7 +479,7 @@ export function MissionView(props: MissionViewProps): ReactElement {
   const effectiveFrame: PlaygroundFrameViewModel | undefined = playgroundFrame
     ?? (availability?.kind === 'frame' ? availability : undefined);
   const children: ReactNode[] = [
-    h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
+    h('h1', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
     h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
   ];
 

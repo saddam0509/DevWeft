@@ -35,10 +35,12 @@ export interface PageHeaderProps {
   /** Optional quiet secondary beside the primary (e.g. Models Refresh). */
   secondary?: { label: string; onClick: () => void; disabled?: boolean | undefined } | null | undefined;
   children?: ReactNode;
+  /** 1 on a standalone page; 2 (default) for a tab page under its area's h1. */
+  level?: 1 | 2;
 }
 
 /** Eyebrow + title left, single primary action top-right (D2/2.2). */
-export function PageHeader({ id, title, eyebrow, primary = null, secondary = null, children }: PageHeaderProps): ReactElement {
+export function PageHeader({ id, title, eyebrow, primary = null, secondary = null, children, level = 2 }: PageHeaderProps): ReactElement {
   const right: ReactNode[] = [];
   if (secondary) {
     right.push(h('button', {
@@ -57,7 +59,7 @@ export function PageHeader({ id, title, eyebrow, primary = null, secondary = nul
   return h('div', { className: 'page-header' },
     h('div', { className: 'page-header-title' },
       eyebrow ? h('p', { key: 'eyebrow', className: 'page-header-eyebrow' }, eyebrow) : null,
-      h('h2', { key: 'title', id, className: 'page-title' }, title),
+      h(level === 1 ? 'h1' : 'h2', { key: 'title', id, className: 'page-title' }, title),
       children ?? null),
     right.length > 0 ? h('div', { key: 'actions', className: 'page-header-primary' }, right) : null);
 }

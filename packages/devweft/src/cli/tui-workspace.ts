@@ -81,9 +81,11 @@ export async function runWorkspace(opts: WorkspaceRunOptions): Promise<void> {
   process.once('exit', offOnExit);
   const depth = opts.noColor ? 'none' : colorDepthFromEnv(process.env);
   let state: import('../tui/index.ts').WsState | undefined;
+  let learn = false;
   try {
     for (;;) {
       let attach: import('../tui/index.ts').WsSession | null = null;
+      learn = false;
       mouseOn();
       const instance = ink.renderWorkspace({
         client: wsClient,
@@ -92,6 +94,7 @@ export async function runWorkspace(opts: WorkspaceRunOptions): Promise<void> {
         depth,
         ascii: process.env.DEVWEFT_ASCII === '1',
         initialState: state,
+        onLearn: (st) => { state = st; instance.unmount(); learn = true; },
         completePath: (p) => completeDirs(p),
         detectRepo,
         resolvePath: (p) => resolveUserPath(p),
@@ -112,6 +115,13 @@ export async function runWorkspace(opts: WorkspaceRunOptions): Promise<void> {
       });
       await instance.waitUntilExit();
       mouseOff();
+      if (learn) {
+        // Learn lives in the classic view: run it as a child on the same terminal; quitting it returns here.
+        const project = state?.scope ?? opts.project;
+        const argv = [...process.execArgv, process.argv[1] ?? '', 'tui', '--classic', '--learn', ...(project ? ['--project', project] : []), ...(opts.noColor ? ['--no-color'] : []), ...(opts.noMouse ? ['--no-mouse'] : [])];
+        spawnSync(process.execPath, argv, { stdio: 'inherit', env: process.env });
+        continue;
+      }
       if (attach === null) return;
       // Hand the terminal to tmux; detaching (Ctrl-b d) brings the workspace back.
       const argv = tmuxAttachArgv(opts.roots, (attach as { id: string }).id);

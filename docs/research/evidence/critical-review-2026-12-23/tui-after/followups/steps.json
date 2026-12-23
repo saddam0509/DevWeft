@@ -1,0 +1,7 @@
+[
+ {"name":"01-initial","wait_for":"Projects","send":""},
+ {"name":"02-batched-1j-enter","send":"1j\r","wait_for":"› demo"},
+ {"name":"03-L-learn","send":"L","wait_for":"learn missions"},
+ {"name":"05-quit-classic","send":"\u001bq","wait_for":"Projects"},
+ {"name":"06-quit","send":"q","wait_for":""}
+]

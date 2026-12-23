@@ -745,9 +745,10 @@ export interface TuiCommandOptions {
 }
 
 const TUI_USAGE =
-  'Usage: devweft tui [--project <id>] [--json] [--setup] [--mission] [--classic] [--no-mouse] [--no-color]\n' +
+  'Usage: devweft tui [--project <id>] [--json] [--setup] [--mission] [--classic [--learn]] [--no-mouse] [--no-color]\n' +
   '  tui   workspace: projects, sessions and tasks on the left; terminal, chat, diff, logs and info on the right (a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0)\n' +
   '        --classic  the previous mission-control dashboard (learn, packs, companions, files views)\n' +
+  '        --learn    with --classic: open on the Learn missions overlay\n' +
   '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n' +
   '        --mission  print the Learn mission progress and learning paths for --project as plain lines and exit (non-TTY one-shot)\n';
 
@@ -1094,6 +1095,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         setup: { type: 'boolean' },
         mission: { type: 'boolean' },
         classic: { type: 'boolean' },
+        learn: { type: 'boolean' },
         'no-color': { type: 'boolean' },
         'no-mouse': { type: 'boolean' },
         help: { type: 'boolean' },
@@ -1202,6 +1204,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
     const instance = ink.renderTui({
       ...(project ? { project } : {}),
       version: VERSION,
+      ...(values.learn === true ? { startLearn: true } : {}),
       // CORRECTION 1 + tui-mission-control-v2 (D3/D4): colour depth and
       // reduced motion from the environment (the model also consults the
       // config `tui.reducedMotion` flag via the doctor route — see the

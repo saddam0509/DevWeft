@@ -79,6 +79,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'task.hold', keys: ['H'], label: 'hold', help: 'Keep the task from being scheduled (confirm)', scope: 'tasks', check: taskIn('hold', ['draft', 'ready', 'blocked', 'retryable']) },
   { id: 'task.release', keys: ['U'], label: 'release hold', help: 'Let a held task be scheduled again', scope: 'tasks', check: taskIn('release the hold on', ['draft', 'ready', 'blocked', 'retryable']) },
   { id: 'task.delete', keys: ['D'], label: 'delete', help: 'Delete the task (confirm, cannot be undone)', scope: 'tasks', check: taskIn('delete', ['draft', 'ready', 'cancelled', 'failed', 'rejected']) },
+  { id: 'workspace.learn', keys: ['L'], label: 'learn', help: 'Open Learn missions', scope: 'global', anywhere: true },
   // diff tab (detail focused)
   { id: 'diff.nextFile', keys: ['J'], label: 'next file', help: 'Next changed file', scope: 'diff' },
   { id: 'diff.prevFile', keys: ['K'], label: 'prev file', help: 'Previous changed file', scope: 'diff' },
@@ -210,6 +211,19 @@ export function keyToken(input: string, key: { upArrow?: boolean; downArrow?: bo
   if (key.backspace || key.delete) return 'backspace';
   if (key.ctrl && input.length === 1) return `ctrl-${input.toLowerCase()}`;
   return input;
+}
+
+type KeyFlags = Parameters<typeof keyToken>[1];
+/**
+ * Split one stdin chunk into single keys. Ink 8 already splits escape sequences, Ctrl-C and
+ * backspace, but leaves plain runs ("jj", "\t\t", "a\r") whole. Text typed into a form stays
+ * whole unless it holds Tab or Enter, so a paste lands as one edit.
+ */
+export function splitKeys(input: string, key: KeyFlags, textMode: boolean): Array<[string, KeyFlags]> {
+  const special = key.ctrl === true || key.escape === true || key.upArrow === true || key.downArrow === true || key.leftArrow === true || key.rightArrow === true || key.pageUp === true || key.pageDown === true || key.home === true || key.end === true || key.backspace === true || key.delete === true;
+  const chars = [...input];
+  if (chars.length <= 1 || special || (textMode && !/[\t\r]/.test(input))) return [[input, key]];
+  return chars.map((ch): [string, KeyFlags] => [ch, ch === '\t' ? { tab: true } : ch === '\r' ? { return: true } : {}]);
 }
 
 /** The row the selection points at, for confirm prompts that name their target. */

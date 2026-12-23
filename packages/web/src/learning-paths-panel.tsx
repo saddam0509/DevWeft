@@ -54,12 +54,12 @@ function PackRow({ pack, usedBy, actions }: { pack: LearningPathPackView; usedBy
         </span>
         <span className={`lp-badge lp-badge-${pack.availability}`}>{packAvailabilityLabel(pack.availability)}</span>
         {pack.availability === 'bundled' && (
-          <button type="button" className="btn" disabled={actions.busy} aria-label={`Install ${pack.title}`} onClick={() => actions.onInstall({ packId: pack.packId })}>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={actions.busy} aria-label={`Install ${pack.title}`} onClick={() => actions.onInstall({ packId: pack.packId })}>
             Install
           </button>
         )}
         {pack.mission !== undefined && (
-          <button type="button" className="btn" aria-label={`Open mission ${pack.mission.title}`} onClick={() => actions.onOpenMission(pack.mission!)}>
+          <button type="button" className="btn btn-primary btn-sm" aria-label={`Open mission ${pack.mission.title}`} onClick={() => actions.onOpenMission(pack.mission!)}>
             Open mission
           </button>
         )}
@@ -114,7 +114,7 @@ function PathCard({
       </ul>
       <div className="lp-card-actions">
         {path.availability !== 'installed' && (
-          <button type="button" className="btn" disabled={actions.busy} aria-label={`Install ${path.title} path`} onClick={() => actions.onInstall({ pathId: path.pathId })}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={actions.busy} aria-label={`Install ${path.title} path`} onClick={() => actions.onInstall({ pathId: path.pathId })}>
             Install path
           </button>
         )}

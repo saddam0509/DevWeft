@@ -8,11 +8,11 @@ Token rule (owner, repeated): at most one Claude build subagent at a time. Every
 
 Reviews (committed): docs/research/evidence/critical-review-2026-12-23/{PARITY,ORCHESTRATION,TUI,WEB-UX,WEB-FUNCTIONAL}-REVIEW.md. ADR-044 (live tmux sessions, accepted).
 
-In flight (all uncommitted, in worktrees under ../DevWeft-worktrees/):
-- live-agent-sessions: one Claude build. Sessions core, real CLI adapters, transcript, `~` path fix. Review, then merge when it reports.
-- orchestration-hardening, web-premium-shell, tui-lazygit-redesign: Claude builds stopped part-way. Workers W-ORCH-1, W-WEB-1, W-TUI-1 stabilise the builds and write HANDOFF-STATUS.md. Split its remaining list into small worker tasks (dispatch add).
-- Workers: w-temp-leak (21579193), w-project-branch (12dece44, hand-launched, not on dispatch), w-website-cleanup (86f687a6: replace packages/website with site/ on docs/foundation).
-Next: review each finished branch (diff, tests, openspec validate), merge to docs/foundation, push; then the E2E run (Chrome via claude-in-chrome + TUI sync), with evidence in critical-review-2026-12-23/.
+Done and pushed (docs/foundation): live sessions + watcher (74abeb1a), TUI workspace (88d1993a) + follow-ups (2f7a63c9: L opens Learn, batched keys), web premium shell (d1a3c104) + polish/tests waves, brand fonts (OA-47 approved, 08373dee), orchestration hardening (87b02d3a; hostile review fixed before merge), web live sync (b534e5c7), attempt socket path + refused-start budget (59f6e289), trust prompts = waiting (a89e3896).
+Chrome + TUI E2E run: docs/research/evidence/critical-review-2026-12-23/e2e-chrome/README.md — full loop passed (web project/provider/task → free-route worker → review → integrate; TUI ↔ web sync both ways after fixes). GIF in the owner's Downloads.
+In flight: task/e2e-ui-fixes worktree (one Claude build): findings W1–W9, S1, T1 from that README. Review, merge, then re-check in Chrome.
+Paid-CLI smoke: Claude Code and Antigravity launch in sessions but stop at their folder-trust prompt (owner must trust the folder or attach and answer); Grok fails on the owner's ~/.grok/config.toml (duplicate key line 23); Codex has no credits; the Cursor agent CLI is not installed (`cursor-agent` is Grok's agent-host; `cursor` is the editor).
+Next: merge e2e-ui-fixes; web xterm terminal for sessions (SessionTerminal is a placeholder); config PUT / vault unlock web callers; MCP injection for non-OpenCode CLIs; notifications (PAR-14); archive finished OpenSpec changes.
 
 ## 2026-12-22 (night) — live M01 passes; R-V10/R-V11 integrated
 - **M01 passes live** on the installed build `1048684` (real OpenCode 2.6.6 via OmniRoute `coding-free-fallback`): project `m01` task `hello` ran, committed README.md in its checkout, reported `task_complete`, reviewed pass. Record: `docs/acceptance/RESULTS.md`.

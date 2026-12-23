@@ -1,5 +1,11 @@
 # DevWeft — project status
 
+**Latest (2026-12-23 afternoon — usability overhaul integrated; Chrome + TUI E2E):**
+- **Integrated:** TUI workspace and follow-ups, web premium shell, live sessions, orchestration hardening, web live sync, brand fonts (OA-47 approved by the owner).
+- **E2E (owner's Chrome + real PTY):** full loop passes: web registers project and provider, creates a task; a free-route worker implements it; review and integrate from the web; TUI and web stay in sync both ways. Found and fixed: web did not update live, worker socket path overflow with endless re-lease, trust prompts not shown as waiting. Evidence: `docs/research/evidence/critical-review-2026-12-23/e2e-chrome/`.
+- **Checks at 87b02d3a:** devweft 4087 pass / 0 fail / 27 skip; web 837/0; scripts 98/0; `openspec validate --all --strict` 75/75.
+- **Open:** UI findings W1–W9/S1 (in progress); paid-CLI smoke blocked by folder-trust prompts (owner), Grok config error (owner), no Codex credits, Cursor agent CLI not installed.
+
 **Latest (2026-12-22 afternoon — reviews and provider failover):**
 - **Integrated:** R-V02 TUI palette under real PTY (`0c83fe2`), R-V03 coverage map (`20fd7fa`: 27 covered / 20 partial / 13 none of 60 W scenarios).
 - **Workers:** R-V01, R-V04, R-V07 running; R-V05 and R-V06 back for corrections.

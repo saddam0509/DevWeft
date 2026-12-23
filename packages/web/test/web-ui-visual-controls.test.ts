@@ -476,7 +476,7 @@ test('task edit form lives in a modal dialog (3.1/D4)', () => {
 
 // ---------------------------------------------------------------- setup (3.11)
 
-test('setup: future step-nav buttons are disabled with a reason, never enabled no-ops (3.11)', SKIP, async () => {
+test('setup: every step-nav button is a working jump; only the current step is inert (3.11, web-visual-polish)', SKIP, async () => {
   const { defaultProgress } = await import('../src/setup-model.ts');
   const mod = (await import('../src/setup-view.ts')) as unknown as Record<string, never>;
   const React = (await import('react')).default;
@@ -500,9 +500,10 @@ test('setup: future step-nav buttons are disabled with a reason, never enabled n
     onOpenVault: () => undefined, onRetryRecipes: () => undefined, onRetryPlugins: () => undefined, onRetryPreview: () => undefined,
   };
   const html = renderToStaticMarkup(React.createElement(mod.SetupWizardView, props as never));
-  // 'Add a key (todo)' is the key step's label in SETUP_STEP_LABELS state text.
-  assert.doesNotMatch(html, /<button(?![^>]*disabled)[^>]*>(?:<span[^>]*>○<\/span>\s*)?Add a key/);
-  assert.match(html, /Add a key[^<]*\(todo\)[^<]*disabled|disabled[^>]*Add a key/);
+  // Future steps are enabled jumps (each step is optional); the current step stays disabled.
+  assert.match(html, /<button(?![^>]*disabled)[^>]*aria-label="Add a key \(todo\)"/);
+  assert.match(html, /<button[^>]*aria-current="step"[^>]*aria-label="Detect \(current\)"[^>]*disabled/);
+  assert.doesNotMatch(html, /unlock this step/);
 });
 
 test('setup: final Done step omits Skip/Continue (3.11)', SKIP, async () => {

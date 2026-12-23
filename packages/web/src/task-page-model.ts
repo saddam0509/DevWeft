@@ -37,3 +37,33 @@ export function taskStage(status: string): { index: number; tone: 'active' | 'wa
       : index === 4 ? 'done' : 'active';
   return { index, tone };
 }
+
+/** Status-aware banner for the task Overview (web-visual-polish): what is happening and what to do next. */
+export type BannerTone = 'info' | 'running' | 'waiting' | 'review' | 'failed' | 'done' | 'neutral';
+export function statusBanner(status: string, blockedReason?: string | null): { tone: BannerTone; title: string; body: string } {
+  switch (status) {
+    case 'draft': return { tone: 'neutral', title: 'Draft', body: 'Not queued yet. Mark it ready once the contract below is complete.' };
+    case 'ready': case 'queued': case 'pending':
+      return { tone: 'info', title: 'Queued', body: 'Waiting for a free agent to pick it up.' };
+    case 'leased': case 'running':
+      return { tone: 'running', title: 'An agent is working on this task', body: 'Follow live progress in the Activity tab.' };
+    case 'checkpointed': case 'retryable':
+      return { tone: 'waiting', title: 'Paused between attempts', body: 'The task will resume or retry; Activity shows the last attempt.' };
+    case 'blocked':
+      return { tone: 'waiting', title: 'Blocked', body: blockedReason && blockedReason !== '' ? blockedReason : 'Waiting on a dependency or an owner decision.' };
+    case 'awaiting-review': case 'review':
+      return { tone: 'review', title: 'Ready for review', body: 'Inspect the Changes tab, then approve or request changes.' };
+    case 'failed':
+      return { tone: 'failed', title: 'Attempt failed', body: 'See Activity for the reason, then retry when ready.' };
+    case 'rejected':
+      return { tone: 'failed', title: 'Changes requested', body: 'A reviewer asked for changes; the next attempt picks them up.' };
+    case 'reviewed':
+      return { tone: 'done', title: 'Reviewed', body: 'Verified locally — integrate it next.' };
+    case 'integrated': case 'approved-merge': case 'done': case 'completed':
+      return { tone: 'done', title: 'Integrated', body: 'The work is on the integration branch.' };
+    case 'cancelled':
+      return { tone: 'neutral', title: 'Cancelled', body: 'No further work will run on this task.' };
+    default:
+      return { tone: 'neutral', title: status, body: '' };
+  }
+}

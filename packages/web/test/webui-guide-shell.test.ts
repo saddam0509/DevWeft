@@ -99,12 +99,12 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   const tabs = (current: SectionId) => render(React.createElement(AreaTabs, { current, onSelect: () => undefined }));
   for (const single of ['dashboard', 'logs', 'tasks', 'projects'] as const) assert.equal(await tabs(single), '');
   const html = await tabs('vault');
-  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Providers', 'Accounts', 'Models', 'Keys']);
-  assert.match(html, /aria-current="page" tabindex="0">Keys</);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]), ['Providers', 'Accounts', 'Models', 'Keys']);
+  assert.match(html, /aria-current="page" tabindex="0">(?:<svg[\s\S]*?<\/svg>)?Keys</);
   const settings = await tabs('about');
-  assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['General', 'Security', 'Device', 'Local models', 'Integrations', 'About']);
+  assert.deepEqual([...settings.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]), ['General', 'Security', 'Device', 'Local models', 'Integrations', 'About']);
   const agents = await tabs('roles');
-  assert.deepEqual([...agents.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Workers', 'Roles', 'Sessions']);
+  assert.deepEqual([...agents.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]), ['Workers', 'Roles', 'Sessions']);
 });
 
 test('shell CSS: 48px top bar, 232px sidebar token, shrinkable main, opaque cards', () => {

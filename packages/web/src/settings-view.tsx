@@ -13,6 +13,7 @@
 // tab strip lives here. The Security section's pairing/revoke
 // mutations are local-scope server-side and the issued code is never
 // stored.
+import { Cpu, FolderGit2, FolderTree, Globe, Stethoscope } from 'lucide-react';
 import { RunSettings } from './run-settings.tsx';
 import { sessionScopes } from './api.ts';
 import { useEffect, useState } from 'react';
@@ -82,7 +83,7 @@ export function SettingsView({
       <h2 id="settings-heading" className="page-title">General</h2>
 
       <div className="ov-entry" role="region" aria-label="Device summary">
-        <h3 className="ov-label ov-caps">Device</h3>
+        <h3 className="ov-label ov-caps"><Cpu size={14} aria-hidden="true" /> Device</h3>
         {deviceLoaded ? (
           <p>{deviceSummaryLine(device)}</p>
         ) : (
@@ -91,13 +92,13 @@ export function SettingsView({
       </div>
 
       <div className="ov-entry" role="region" aria-label="Current project">
-        <h3 className="ov-label ov-caps">Project</h3>
-        <p className={projectId !== '' ? 'task-id' : 'ov-muted'}>{projectId !== '' ? projectId : 'No project selected.'}</p>
+        <h3 className="ov-label ov-caps"><FolderGit2 size={14} aria-hidden="true" /> Project</h3>
+        <p className={projectId !== '' ? '' : 'ov-muted'}>{projectId !== '' ? <code className="mono-chip">{projectId}</code> : 'No project selected.'}</p>
       </div>
 
       {doctor.kind !== 'ready' ? (
         <div className="ov-entry" role="region" aria-label="Doctor checks">
-          <h3 className="ov-label ov-caps">Doctor</h3>
+          <h3 className="ov-label ov-caps"><Stethoscope size={14} aria-hidden="true" /> Doctor</h3>
           {doctor.kind === 'loading' ? (
             <p role="status" className="ov-muted">Loading doctor report…</p>
           ) : doctor.kind === 'malformed' ? (
@@ -109,7 +110,7 @@ export function SettingsView({
       ) : (
         <>
           <div className="ov-entry" role="region" aria-label="Doctor checks">
-            <h3 className="ov-label ov-caps">Doctor</h3>
+            <h3 className="ov-label ov-caps"><Stethoscope size={14} aria-hidden="true" /> Doctor</h3>
             {doctor.report.supported === false ? (
               <p role="alert" className="fail">
                 Unsupported platform{doctor.report.refusal ? `: ${doctor.report.refusal}` : ''}.
@@ -133,7 +134,7 @@ export function SettingsView({
                       <td data-label="Check" className="task-id">{check.id}</td>
                       <td data-label="Status" className={check.status === 'ok' ? 'ok' : check.status === 'warn' ? 'wait' : 'fail'}
                         aria-label={`Check ${check.id} status ${doctorStatusWord(check.status)}`}>
-                        {doctorStatusWord(check.status)}
+                        <span className={`status-pill status-pill-${check.status === 'ok' ? 'ok' : check.status === 'warn' ? 'warn' : 'fail'}`}>{doctorStatusWord(check.status)}</span>
                       </td>
                       <td data-label="Detail" className="settings-detail">{tildePath(check.detail)}</td>
                     </tr>
@@ -143,24 +144,24 @@ export function SettingsView({
             )}
           </div>
           <div className="ov-entry" role="region" aria-label="Doctor paths">
-            <h3 className="ov-label ov-caps">Paths</h3>
+            <h3 className="ov-label ov-caps"><FolderTree size={14} aria-hidden="true" /> Paths</h3>
             <dl className="settings-paths">
               {doctorPathRows(doctor.report).map((row) => (
                 <div key={row.label}>
                   <dt>{row.label}</dt>
-                  <dd title={row.path}>{tildePath(row.path)}</dd>
+                  <dd title={row.path}><code className="mono-chip">{tildePath(row.path)}</code></dd>
                 </div>
               ))}
             </dl>
           </div>
           <div className="ov-entry" role="region" aria-label="Doctor outbound destinations">
-            <h3 className="ov-label ov-caps">Outbound</h3>
+            <h3 className="ov-label ov-caps"><Globe size={14} aria-hidden="true" /> Outbound</h3>
             {doctorOutbound(doctor.report).length === 0 ? (
               <p className="ov-muted">No outbound destinations registered.</p>
             ) : (
-              <ul className="settings-list">
+              <ul className="settings-list settings-chips">
                 {doctorOutbound(doctor.report).map((dest) => (
-                  <li key={dest} className="task-id">{dest}</li>
+                  <li key={dest}><code className="mono-chip">{dest}</code></li>
                 ))}
               </ul>
             )}

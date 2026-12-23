@@ -1809,7 +1809,7 @@ function AboutView() {
       {entries.length === 0 && total === 0 ? <p className="ov-muted">No third-party components are bundled.</p> : (
         <>
         <p className="ov-meta">{total} package{total === 1 ? '' : 's'} bundled, with their licences.</p>
-        <table className="gb-table licences-table">
+        <div className="table-scroll"><table className="gb-table licences-table">
           <thead>
             <tr><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
           </thead>
@@ -1820,7 +1820,7 @@ function AboutView() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <Pager total={total} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0); }} />
         </>
       )}
@@ -2623,7 +2623,7 @@ function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice }
   );
 }
 
-/** Full-screen Setup route (WUX-30) with a way back to the app. */
+/** Setup route (WUX-30): renders inside the normal shell (sidebar + top bar), with a way back. */
 function SetupRoute({ children, onExit }: { children: ReactNode; onExit: () => void }) {
   return (
     <div className="setup-route">
@@ -2633,7 +2633,7 @@ function SetupRoute({ children, onExit }: { children: ReactNode; onExit: () => v
           <h1 className="page-title">Get DevWeft ready</h1>
           <p className="page-lede">Connect an agent CLI or provider, choose roles, and run a first task. You can come back here any time from the sidebar.</p>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={onExit}>Skip for now</button>
+        <button type="button" className="btn btn-secondary" onClick={onExit}>Back to Overview</button>
       </header>
       {children}
     </div>
@@ -2986,7 +2986,6 @@ function App() {
         onToggleTheme={toggleTheme}
         counts={counts}
         bareHeader={section === 'tasks' && route.taskId !== undefined}
-        fullscreen={section === 'setup'}
       >
         <ErrorBoundary label={`${section} page`} key={`${section}-${route.taskId ?? ''}`}>
           {view}

@@ -638,3 +638,9 @@ test('buildTaskPrompt states the contract, skips empty fields and caps its lengt
   const long = buildTaskPrompt({ id: 't', objective: 'y'.repeat(100_000) });
   assert.ok(long.length < 70_000 && long.endsWith('[task contract truncated]'));
 });
+
+test('task prompt tells code-mode agents (OpenCode 2.6 execute tool) how to call the DevWeft MCP tools', () => {
+  const prompt = buildTaskPrompt({ id: 'T-1', title: 't', objective: 'o' });
+  assert.match(prompt, /not shell commands/);
+  assert.match(prompt, /await tools\.devweft\.task_complete\(\{\}\)/);
+});

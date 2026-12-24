@@ -1148,6 +1148,8 @@ export function buildTaskPrompt(
     '',
     'The owner may add notes while you work: call task.notes after each major step and before task_complete.',
     'When the work meets the acceptance criteria and is committed on this branch, call the DevWeft MCP tool task_complete. Do not change files outside the task, and do not push.',
+    // OpenCode 2.6 code mode exposes MCP tools only inside its JavaScript `execute` tool; free models otherwise look for a shell command.
+    'These are MCP tools from the "devweft" server, not shell commands. If your tools include `execute` (code mode), call them in JavaScript there: `await tools.devweft.task_complete({})`, `await tools.devweft["task.notes"]({})`.',
   );
   const prompt = lines.join('\n');
   return prompt.length > MAX_PROMPT_CHARS ? `${prompt.slice(0, MAX_PROMPT_CHARS)}\n[task contract truncated]` : prompt;

@@ -100,7 +100,7 @@ export function DashboardView({
         const list = (body as { sessions?: unknown } | null)?.sessions;
         if (Array.isArray(list)) setSessions(list as BoardSession[]);
       }).catch(() => undefined);
-      const result = await loadDashboard();
+      const result = await loadDashboard(projectId);
       if (result.ok) {
         setData(result.data);
         setSource(result.source);

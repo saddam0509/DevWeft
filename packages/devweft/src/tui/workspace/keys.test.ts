@@ -139,3 +139,11 @@ test('a local provider with no declared models takes them from discovery of the 
   const [r] = chatRoutes([{ id: 'ollama', kind: 'local', baseUrl: 'http://127.0.0.1:11434/v1' }], [], [{ url: 'http://127.0.0.1:11434', models: [{ id: 'qwen3:4b' }] }]);
   assert.equal(r!.model, 'qwen3:4b');
 });
+
+test('client: dashboard asks for the current project, or the workspace without one', async () => {
+  const paths: string[] = [];
+  const client = createWorkspaceClient(async (_m, p) => { paths.push(p); return { ok: true, value: {} }; });
+  await client.dashboard('p1');
+  await client.dashboard(null);
+  assert.deepEqual(paths, ['/v1/dashboard?projectId=p1', '/v1/dashboard']);
+});

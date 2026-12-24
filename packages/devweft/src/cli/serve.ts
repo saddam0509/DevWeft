@@ -4333,7 +4333,7 @@ export class ServeHandler implements TaskCommandHandler {
    * store, supervision view and quota view. Unknown health/quota stays
    * `null`; unknown-price runs count in neither free nor paid runs.
    */
-  async dashboardView(): Promise<{
+  async dashboardView(projectId?: string): Promise<{
     agents: Array<{ taskId: string; title: string; model: string; role: string | null; state: string; startedAt: string | null; attempt: number }>;
     taskCounts: Record<string, number>;
     providers: Array<{ id: string; healthy: boolean | null; quotaUsedPct: number | null }>;
@@ -4509,7 +4509,7 @@ export class ServeHandler implements TaskCommandHandler {
     // Computed here, read-only, from stored controller data only. Every
     // unsourced value stays null; `taskCounts` is never duplicated inside
     // `overview`. The tile set is identical for Web UI and TUI (UF-14).
-    const overview = this.buildOverview(now, allTasks, quotaRows, snapshot, overlays);
+    const overview = this.buildOverview(now, allTasks, quotaRows, snapshot, overlays, projectId);
 
     // R-H04: the stored per-project architect lease, verbatim (epoch =
     // fencing token). Projects without a lease row are omitted.
@@ -4553,6 +4553,7 @@ export class ServeHandler implements TaskCommandHandler {
     quotaRows: QuotaViewRow[],
     snapshot: Map<string, ModelEntry>,
     overlays: Map<string, string>,
+    projectId?: string,
   ): {
     projectId: string | null;
     reviewQueue: { count: number; oldestAgeMs: number | null } | null;
@@ -4567,11 +4568,15 @@ export class ServeHandler implements TaskCommandHandler {
       const day = `${d.getDate()}`.padStart(2, '0');
       return `${d.getFullYear()}-${m}-${day}`;
     };
-    const allEvents = this.store.listEvents({ limit: 100000 });
+    // One project's tasks, reviews and events; quota headroom and capacity stay workspace-wide.
+    const inScope = (row: { projectId: string | null }): boolean => projectId === undefined || row.projectId === projectId;
+    const tasks = allTasks.filter(inScope);
+    const taskIds = new Set(tasks.map((t) => t.id));
+    const allEvents = this.store.listEvents({ limit: 100000 }).filter(inScope);
 
     // Review queue: tasks currently in awaiting-review, aged from their
     // latest transition into that state.
-    const queueTasks = allTasks.filter((t) => t.status === 'awaiting-review');
+    const queueTasks = tasks.filter((t) => t.status === 'awaiting-review');
     let oldestAgeMs: number | null = null;
     if (queueTasks.length > 0) {
       const latestToReview = new Map<string, number>();
@@ -4595,7 +4600,7 @@ export class ServeHandler implements TaskCommandHandler {
     // any attempt counts as not-first-pass (the first verdict decides).
     const firstVerdict = new Map<string, string>();
     for (const review of this.store.listReviews()) {
-      if (review.verdict === null) continue;
+      if (review.verdict === null || (projectId !== undefined && !taskIds.has(review.taskId))) continue;
       const prev = firstVerdict.get(review.taskId);
       if (prev === undefined) firstVerdict.set(review.taskId, review.verdict);
     }
@@ -4608,7 +4613,7 @@ export class ServeHandler implements TaskCommandHandler {
     // Worker utilisation: active = leased/running tasks (the dashboard
     // `agents` set); capacity = live probe or null — the tile stays
     // visible either way and no ratio is ever invented.
-    const active = allTasks.filter((t) => t.status === 'leased' || t.status === 'running').length;
+    const active = tasks.filter((t) => t.status === 'leased' || t.status === 'running').length;
     let capacity: number | null = null;
     try {
       const controller = this.controllerForDispatch() as unknown as {
@@ -4668,7 +4673,7 @@ export class ServeHandler implements TaskCommandHandler {
     }
 
     return {
-      projectId: null,
+      projectId: projectId ?? null,
       reviewQueue,
       firstPassRate,
       workerUtilisation,
@@ -6780,7 +6785,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         },
       },
       dashboard: {
-        dashboard: () => activeHandler.dashboardView(),
+        dashboard: (projectId) => activeHandler.dashboardView(projectId),
       },
       modelVerdicts: () => activeHandler.modelVerdicts(),
       // R-P06a (DW-026; ADR-017/018/028): mission-progress seam over the

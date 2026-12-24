@@ -1,5 +1,20 @@
 # DevWeft — session handover
 
+## 2026-12-25 handover: free router live, workers on the router (read first)
+
+- **Free router (free-model-router):** 9.1 and 9.2 done; 9.3 live acceptance is in progress; 9.4 (full suite, docs, archive) is next.
+  - Commits this day: 9ffa67a3 (workers on `devweft/*`), 491a3b06 and 0a06ca84 (LMArena signals, CC-BY-4.0, owner exception recorded), bdf4a101 (vault check before OAuth), f3ab6708 (Setup "Free models"), 57efa47c (allow workers), bf3b4ddd (each source has its own key), dec7e401 (text-chat models only; more model-unavailable bodies), 1a91c8f9 (no-training header for workers without consent), 365b9eee (local sources: 5-minute header timeout).
+  - Live: Kilo, OpenRouter and Ollama ready. The owner must re-enter the keys for Gemini, Groq, NVIDIA, Cloudflare (+ account id), Z.ai, Cohere and Mistral: all had been linked to the OpenRouter key, so they were unlinked. The owner should also rotate the Cloudflare token that was pasted into the account-id field.
+- **Acceptance controller:** `DEVWEFT_HOME=/home/sadi/Projects/DevWeft-acceptance/home serve --port 38143`; router on 42107. Start it with `DEVWEFT_VAULT_PASSPHRASE` from `/home/sadi/Projects/DevWeft-acceptance/vault-passphrase.txt` (outside the repo, 600; never print it). Project `hello`: add-greeting is integrated (worker on devweft/auto → Ollama); add-readme is running on devweft/auto.
+- **TUI for the owner:** Agent Manager terminal `devweft-tui` (`tui --project hello`).
+- **Workers (Agent Manager, opencode, free route):**
+  - ux-w1-tables: WUX-49/17.
+  - ux-w2-newtask: WUX-24.
+  - Worktrees are under `/home/sadi/Projects/DevWeft-worktrees/`.
+  - docs-w3 was integrated (91c022c1) and its session archived.
+  - Review each worker's diff and rerun the checks before integrating.
+- **Next:** 9.3 remaining (Kilo through a worker on a consenting project; web/TUI/CLI router agreement), then 9.4. After that: web-premium-shell 1.3/1.4/4.2/5.1, agent-progress-board 1.4, offline-model-integration 1–2, the website, and a clean Ubuntu install E2E.
+
 ## 2026-12-24 (night) handover: TUI acceptance fixes, worker safety (read first)
 
 - **TUI acceptance:** `docs/acceptance/RESULTS-TUI-2026-12.md` has 78 cases. Each fail or partial maps to its fixing commit or a by-design reason in "Fixes and re-verification". ACT-15 still needs a re-check with real OpenCode resume.

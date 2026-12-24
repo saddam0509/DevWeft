@@ -30,6 +30,8 @@ export interface RouterApiDeps {
   now: () => number;
   /** OpenRouter PKCE sign-in (6.3); absent ⇒ start answers 501. */
   oauth?: OpenRouterOAuth;
+  /** Why a key cannot be saved right now (vault locked or unavailable), or null. */
+  vaultBlocked?: () => string | null;
   /** Called after a source change (8.4: worker candidates follow usable sources). */
   onSourcesChanged?: () => void;
 }
@@ -196,6 +198,9 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
       if (head === 'oauth' && id === 'start' && method === 'POST') {
         if (!isHuman(principal)) return forbidden('Signing in to OpenRouter');
         if (deps.oauth === undefined || callbackUrl === undefined) return { status: 501, body: { error: { code: 'not-implemented', message: 'OpenRouter sign-in is not available here. Paste a key instead.' } } };
+        // Check before sending the person to OpenRouter: a locked vault would lose the key.
+        const blocked = deps.vaultBlocked?.() ?? null;
+        if (blocked !== null) return { status: 409, body: { error: { code: 'vault-locked', message: blocked } } };
         return { status: 200, body: deps.oauth.start(callbackUrl) };
       }
       if (head === 'endpoint' && id === undefined && method === 'GET') return endpoint(principal, false);

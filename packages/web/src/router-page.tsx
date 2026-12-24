@@ -162,12 +162,16 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }:
   // The sign-in URL is fetched up front so the click is a plain link (no popup blocker).
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [vaultLocked, setVaultLocked] = useState(false);
   useEffect(() => {
     if (!oauth) return;
-    void postJson('/v1/router/oauth/start', {}).then((out) => {
+    void sendJson('/v1/router/oauth/start', 'POST', {}).then((out) => {
       const url = out.ok ? (out.value as { authUrl?: unknown }).authUrl : undefined;
       if (typeof url === 'string' && url.startsWith('https://openrouter.ai/')) setAuthUrl(url);
-      else setAuthError(out.serverMessage ?? 'Sign-in is not available right now. Use a saved key instead.');
+      else {
+        if (out.code === 'vault-locked') setVaultLocked(true);
+        setAuthError(out.serverMessage ?? 'Sign-in is not available right now. Use a saved key instead.');
+      }
     });
   }, [oauth]);
   useEffect(() => {
@@ -189,7 +193,12 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }:
         <div className="fr-oauth">
           {authUrl !== null ? (
             <a className={btnClass('primary')} href={authUrl} target="_blank" rel="noopener noreferrer" onClick={onSignInOpened}>Sign in with {source.label}</a>
-          ) : authError !== null ? <p role="alert">{authError}</p> : <p role="status">Preparing sign-in…</p>}
+          ) : authError !== null ? (
+            <>
+              <p role="alert">{authError}</p>
+              {vaultLocked ? <button type="button" className={btnClass('primary')} onClick={onOpenVault}>Unlock vault</button> : null}
+            </>
+          ) : <p role="status">Preparing sign-in…</p>}
           <p className="gp-muted">DevWeft gets a key for this computer only and keeps it in your vault.</p>
           <p className="fr-oauth-or">Or use a key you saved yourself:</p>
         </div>

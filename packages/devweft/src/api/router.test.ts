@@ -217,6 +217,16 @@ test('oauth start is human-only, needs the oauth seam, and builds the auth URL f
     assert.deepEqual(ok, { status: 200, body: { authUrl: 'https://openrouter.ai/auth?x=1' } });
     assert.deepEqual(started, [cb]);
     assert.deepEqual(await api.oauthCallback('s', 'c'), { ok: true });
+    const locked = createRouterApi({
+      service, snapshotDate: '2026-12-24', now: () => NOW,
+      endpoint: () => ({ running: false, reason: 'off', baseUrl: 'http://127.0.0.1:1/v1', port: 1, token: () => null, rotateToken: () => null }),
+      store: { listRouterSources: () => store.listRouterSources(), upsertRouterSource: (id, p) => store.upsertRouterSource(id, p), listRouterUsage: (d) => store.listRouterUsage(d), getVaultKey: () => null },
+      oauth: { start: () => { throw new Error('must not start'); }, complete: async () => ({ ok: true }) },
+      vaultBlocked: () => 'Your key vault is locked.',
+    });
+    const refused = await locked.handle({ method: 'POST', segments: ['oauth', 'start'], body: {}, principal: human, callbackUrl: cb });
+    assert.equal(refused.status, 409);
+    assert.equal((refused.body as { error: { code: string } }).error.code, 'vault-locked');
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });

@@ -6899,7 +6899,12 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     const state = routerWorkerState(await routerService.describeSources());
     return routerReviewedEntries({ running: true, ...state, today: new Date().toISOString().slice(0, 10) });
   });
-  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now(), oauth: routerOAuth, onSourcesChanged: () => { void activeHandler.rebuildCandidates().catch(() => undefined); } });
+  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now(), oauth: routerOAuth,
+    vaultBlocked: () => {
+      const v = activeHandler.getVaultService().status();
+      return v.locked ? 'Your key vault is locked. Unlock it under Keys first, then sign in.' : null;
+    },
+    onSourcesChanged: () => { void activeHandler.rebuildCandidates().catch(() => undefined); } });
 
   // Live agent sessions (ADR-044): one seam, so shutdown can stop its status watcher.
   const sessionsSeam = createSessionsSeam({

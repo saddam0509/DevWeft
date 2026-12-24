@@ -6,11 +6,11 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import {
   ACCOUNTS_EMPTY_HINT, ACCOUNTS_EMPTY_MESSAGE,
-  accountStatusLabel, accountToneClass, quotaCell,
+  accountStatusLabel, quotaCell,
   type AccountRow,
 } from './accounts-model.ts';
-import { statusToneOf } from './status-tone.ts';
 import { PageHeader, Field, ModalDialog, EmptyStateView, RowMenu, btnClass } from './primitives-view.ts';
+import { StatusBadge } from './state-chip.ts';
 
 export interface AccountsViewProps {
   rows: AccountRow[] | null;
@@ -57,10 +57,8 @@ function failurePanel(failure: FailureState, onRetry: () => void, canWrite: bool
 }
 
 function statusCell(row: AccountRow): ReactNode {
-  const tone = statusToneOf(row.status === 'signed-in' ? 'running' : row.status === 'paused' ? 'blocked' : row.status === 'signed-out' ? 'draft' : '');
-  return h('span', { className: accountToneClass(row) },
-    h('span', { 'aria-hidden': 'true' }, tone.symbol),
-    ` ${accountStatusLabel(row)}`);
+  // The shared badge, not an ASCII symbol (WUX-20).
+  return h(StatusBadge, { state: row.status === 'signed-in' ? 'done' : row.status === 'paused' ? 'blocked' : row.status === 'signed-out' ? 'cancelled' : '', label: accountStatusLabel(row) });
 }
 
 function quotaContent(row: AccountRow, now: number): ReactNode {

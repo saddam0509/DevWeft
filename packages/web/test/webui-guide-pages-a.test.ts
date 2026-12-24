@@ -114,7 +114,8 @@ test('providers render a guide table Provider | Kind | Endpoint | Status | Quota
   const html = await render('../src/providers-view.ts', 'ProvidersHubView', hubProps());
   assert.deepEqual(headers(html), ['Provider', 'Kind', 'Endpoint', 'Status', 'Quota', 'Actions']);
   assert.match(html, /http:\/\/127\.0\.0\.1:20128/);
-  assert.match(html, /ov-tone-review[^>]*>(?:<span[^>]*>⚠<\/span> )?Needs a key/);
+  assert.match(html, /data-tone="waiting"[^>]*>.*?<span>Needs a key<\/span>/, 'status is the shared badge (WUX-20)');
+  assert.doesNotMatch(html, />[⚠✓✕]</);
   assert.match(html, /btn btn-secondary[^>]*>Manage keys</);
   assert.doesNotMatch(html, /setup-card|Open the Vault/);
   assert.match(html, /aria-label="More actions for OmniRoute"/, 'Test is a kebab item (3.7)');

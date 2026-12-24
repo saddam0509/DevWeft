@@ -3985,3 +3985,6 @@ pre code, .diff-code code { color: inherit; background: none; }
 
 /* NEW-4: follow-up round badge in front of a task title */
 .task-round { display: inline-block; margin-right: 8px; padding: 0 4px; border-radius: 4px; font-size: 12px; line-height: 18px; color: var(--text-muted); border: 1px solid var(--border-default); font-variant-numeric: tabular-nums; }
+
+/* WUX-16: a link-style button that is a cell's first content starts on the header's text edge */
+.tasks-table td > .btn-ghost:first-child, .projects-table td > .btn-ghost:first-child { padding-left: 0; }

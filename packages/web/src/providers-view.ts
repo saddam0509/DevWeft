@@ -7,6 +7,7 @@ import type { FailureState } from './failure.ts';
 import { PROVIDERS_EMPTY_HINT, PROVIDERS_EMPTY_MESSAGE, PROVIDER_QUOTA_UNKNOWN_LABEL, healthLabel, type ProviderRow } from './providers-model.ts';
 import { failureHeading, testOutcome, type ConnectionTestResult } from './setup-model.ts';
 import { RowMenu, EmptyStateView, btnClass } from './primitives-view.ts';
+import { StatusBadge } from './state-chip.ts';
 
 export interface ProvidersHubViewProps {
   rows: ProviderRow[] | null;
@@ -41,7 +42,6 @@ function failurePanel(failure: FailureState, onRetry: () => void): ReactElement 
 function row(row: ProviderRow, props: ProvidersHubViewProps): ReactElement[] {
   const result = props.testResults[row.id];
   const failure = props.testFailures[row.id];
-  const tone = row.needsKey ? 'review' : row.reachable ? 'ok' : 'failed';
   const testing = props.testingId === row.id;
   const out = [h(
     'tr',
@@ -53,9 +53,8 @@ function row(row: ProviderRow, props: ProvidersHubViewProps): ReactElement[] {
     h('td', null, row.kind === 'gateway' ? 'Gateway' : 'Local server'),
     h('td', { className: 'gp-ellipsis gp-mono', title: row.url ?? undefined }, row.url ?? h('span', { className: 'gp-muted' }, '—')),
     h('td', { title: row.models.length > 0 ? `Models: ${row.models.join(', ')}` : undefined },
-      h('span', { className: `ov-tone-${tone}` },
-        h('span', { 'aria-hidden': 'true' }, row.needsKey ? '⚠' : row.reachable ? '✓' : '✕'),
-        ` ${healthLabel(row)}`)),
+      // One status style across pages: the shared badge, not text glyphs (WUX-20).
+      h(StatusBadge, { state: row.needsKey ? 'blocked' : row.reachable ? 'done' : 'failed', label: healthLabel(row) })),
     // R-H01 / OP-8: no quota figure exists on this contract — say so plainly.
     h('td', { className: 'gp-muted', 'aria-label': PROVIDER_QUOTA_UNKNOWN_LABEL }, 'unknown'),
     h('td', { className: 'row-actions' }, props.canWrite

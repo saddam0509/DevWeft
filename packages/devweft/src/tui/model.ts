@@ -1376,6 +1376,7 @@ export function humanEventText(event: Record<string, unknown>): string {
 /** Wording for lifecycle events that carry no detail worth showing (the Activity feed reads as sentences). */
 const PLAIN_EVENT_WORDS: Readonly<Record<string, string>> = {
   'knowledge.synced': 'knowledge index refreshed',
+  'listing-failed': 'could not list the worker CLI\'s models',
   'session-created': 'agent session started',
   'session-killed': 'agent session stopped',
   'session-revived': 'agent session revived',

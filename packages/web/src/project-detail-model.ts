@@ -357,6 +357,7 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
 /** Same wording as the TUI Activity feed for lifecycle events with no detail. */
 const PLAIN_EVENT_LABELS: Readonly<Record<string, string>> = {
   'knowledge.synced': 'Knowledge index refreshed',
+  'listing-failed': 'Could not list the worker CLI\'s models',
   'session-created': 'Agent session started',
   'session-killed': 'Agent session stopped',
   'session-revived': 'Agent session revived',

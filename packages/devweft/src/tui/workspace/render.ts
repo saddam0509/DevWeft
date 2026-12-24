@@ -23,6 +23,15 @@ import { displayWidth } from '../model.ts';
 
 const QUIET_KINDS = new Set(['knowledge.synced', 'queue-reconciled']);
 
+/** What an empty table offers instead of a bare 'Nothing here yet.' (SCR-11). */
+const EMPTY_HINT: Partial<Record<string, string>> = {
+  providers: 'No providers yet — a adds one (OmniRoute, Ollama, OpenAI-compatible…).',
+  accounts: 'No accounts yet — a adds one.',
+  agents: 'No agent CLIs registered yet — a adds one.',
+  models: 'No models yet — u refreshes the model catalogue.',
+  vault: 'No keys yet — a adds a provider key.',
+};
+
 export function age(now: number, at: number | null | undefined): string {
   if (at === undefined || at === null || at <= 0) return '';
   const s = Math.max(0, Math.floor((now - at) / 1000));
@@ -669,7 +678,7 @@ function chatScreen(ctx: Ctx): void {
   const cur = chatSession(s);
   if (g.list) {
     panel(ctx, g.list, [{ text: 'Chats', fg: p.accent, bold: true }, { text: ` ${chats.length}`, fg: p.muted }], s.chatFocus === 'list');
-    if (chats.length === 0) wrap(s.chats === null ? 'loading…' : 'No chats yet — n starts one; type your idea and press Enter.', g.list.w - 4).forEach((l, i) => c.text(g.list!.x + 2, g.list!.y + 1 + i, l, { fg: p.muted }));
+    if (chats.length === 0) wrap(s.chats === null ? 'loading…' : s.filter !== '' ? `No chats match “${s.filter}” — Esc clears the filter.` : 'No chats yet — n starts one; type your idea and press Enter.', g.list.w - 4).forEach((l, i) => c.text(g.list!.x + 2, g.list!.y + 1 + i, l, { fg: p.muted }));
     chats.slice(0, g.list.h - 2).forEach((ch, i) => {
       const y = g.list!.y + 1 + i;
       const a = age(now, ch.updatedAt);
@@ -741,7 +750,8 @@ function tableScreen(ctx: Ctx): void {
   const data = s.tables[tab];
   const rows = tableRows(s, tab);
   const L = g.list;
-  panel(ctx, L, [{ text: TAB_TITLES[tab], fg: p.accent, bold: true }, { text: ` ${rows.length}`, fg: p.muted }], true);
+  // The vault's status line is a header row, not a key (SCR-07).
+  panel(ctx, L, [{ text: TAB_TITLES[tab], fg: p.accent, bold: true }, { text: ` ${rows.filter((r) => r.key !== 'status').length}`, fg: p.muted }], true);
   const iw = L.w - 4;
   const cols = COLUMNS[tab];
   const total = cols.reduce((n, x) => n + x.w, 0);
@@ -751,7 +761,7 @@ function tableScreen(ctx: Ctx): void {
   cols.forEach((col, i) => { c.text(x, L.y + 1, pad(col.title, widths[i]! - 1), { fg: p.muted }); x += widths[i]!; });
   if (!data || data.status === 'loading') c.text(L.x + 2, L.y + 2, 'loading…', { fg: p.muted });
   else if (data.status === 'error') wrap(data.message ?? 'unavailable', iw).slice(0, 3).forEach((l, i) => c.text(L.x + 2, L.y + 2 + i, l, { fg: p.failed }));
-  else if (rows.length === 0) c.text(L.x + 2, L.y + 2, tab === 'knowledge' ? 'Press s to search the project knowledge.' : s.filter ? `no row matches /${s.filter}` : 'Nothing here yet.', { fg: p.muted }, iw);
+  else if (rows.length === 0) c.text(L.x + 2, L.y + 2, tab === 'knowledge' ? 'Press s to search the project knowledge.' : s.filter ? `no row matches /${s.filter}` : EMPTY_HINT[tab] ?? 'Nothing here yet.', { fg: p.muted }, iw);
   const top = tableTop(s, L);
   const cur = tableCursor(s, tab);
   for (let i = 0; i < L.h - 3 && top + i < rows.length; i += 1) {

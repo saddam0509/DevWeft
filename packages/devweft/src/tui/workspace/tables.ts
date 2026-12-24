@@ -81,7 +81,11 @@ export const agentRegRows = (body: unknown): TableRow[] => list(body).map((a) =>
 export const modelRows = (body: unknown): TableRow[] => list(body).map((m, i) => {
   const o = obj(m);
   const e = obj(o.entry);
-  const price = e.priceClass ?? e.price ?? e.cost ?? (e.free === true ? 'free' : undefined);
+  // cost is { input, output } per million tokens: print it, never as JSON.
+  const cost = obj(e.cost);
+  const costText = typeof cost.input === 'number' || typeof cost.output === 'number'
+    ? (cost.input === 0 && cost.output === 0 ? 'free' : `$${cost.input ?? '?'}/$${cost.output ?? '?'}`) : undefined;
+  const price = o.priceClass ?? e.priceClass ?? (typeof e.price === 'string' ? e.price : undefined) ?? costText ?? (e.free === true ? 'free' : undefined);
   return row(`${str(o.provider)}/${str(o.model)}#${i}`, [o.provider, o.model, price, e.contextWindow ?? e.context], m, price === 'free' ? 'done' : undefined);
 });
 export const vaultRows = (body: unknown): TableRow[] => list(body).map((k) => {

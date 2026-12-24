@@ -69,3 +69,10 @@ test('SCR-04 a code-mode DevWeft call reads as its tool, not raw JSON', async ()
   assert.equal(toolLine({ tool: 'execute', args: { code: 'await tools.devweft.task_complete({})' } }).arg, 'devweft task complete');
   assert.equal(toolLine({ tool: 'bash', args: { command: 'ls' } }).arg, 'ls');
 });
+
+test('Models price never prints a cost object as JSON', async () => {
+  const { modelRows } = await import('./tables.ts');
+  const rows = modelRows({ rows: [{ provider: 'p', model: 'm', entry: { cost: { input: 3, output: 15 } } }, { provider: 'p', model: 'f', entry: { cost: { input: 0, output: 0 } } }] });
+  assert.equal(String(rows[0]!.cells[2]), '$3/$15');
+  assert.equal(String(rows[1]!.cells[2]), 'free');
+});

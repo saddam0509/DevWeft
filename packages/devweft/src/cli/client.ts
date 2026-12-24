@@ -137,6 +137,14 @@ interface RawResult<T> {
   value?: T | undefined;
 }
 
+/**
+ * Socket idle limit. Chat calls (reply, BRS, Draft OpenSpec) wait on a model and stay silent for a minute or
+ * more, so ideation POSTs get 5 minutes; everything else keeps the short loopback limit.
+ */
+export function idleTimeoutMs(method: string, path: string): number {
+  return method === 'POST' && path.startsWith('/v1/ideation/') ? 300_000 : 10_000;
+}
+
 async function rawRequest<T>(
   host: string,
   port: number,
@@ -165,7 +173,7 @@ async function rawRequest<T>(
           ...(payload !== undefined ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } : {}),
           ...extraHeaders,
         },
-        timeout: 10_000,
+        timeout: idleTimeoutMs(method, path),
       },
       (res) => {
         let data = '';

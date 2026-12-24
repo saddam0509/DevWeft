@@ -244,3 +244,10 @@ test('followEvents refuses a non-loopback endpoint without dialling', async () =
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('idle timeout: model-backed chat POSTs wait 5 minutes; other requests keep 10 s', async () => {
+  const { idleTimeoutMs } = await import('./client.ts');
+  assert.equal(idleTimeoutMs('POST', '/v1/ideation/sessions/i1/draft-openspec'), 300_000);
+  assert.equal(idleTimeoutMs('GET', '/v1/ideation/sessions'), 10_000);
+  assert.equal(idleTimeoutMs('POST', '/v1/tasks/t/commands'), 10_000);
+});

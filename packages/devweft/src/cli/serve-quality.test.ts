@@ -143,6 +143,7 @@ test('registration initialises OpenSpec and writes Ponytail once; levels follow 
       openspec: { installed: true, version: '2.4.2', initialised: true },
       graphify: { installed: false, version: null, graphAgeMs: null },
       ponytail: { level: 'full', installed: true },
+      trainingConsent: false,
     });
 
     const ultra = await quality(f, 'p', 'PUT', { ponytail: 'ultra' });
@@ -217,5 +218,24 @@ test('graphify installs only on request (pipx, else uv) and builds with `update 
     assert.equal(state.version, '9.9.9');
     assert.ok(state.graphAgeMs >= 0);
     assert.equal(readFileSync(join(repo, 'graphify-out/graph.json'), 'utf8'), 'update .\n');
+  });
+});
+
+test('training consent: off by default, set once at registration or later by PUT, and read by router workers', async () => {
+  await withFakePath(async (f, _bin, repo) => {
+    assert.equal((await register(f, 'p', repo)).status, 201);
+    assert.equal((await quality(f, 'p')).json['trainingConsent'], false, 'off by default');
+    assert.equal((await quality(f, 'p', 'PUT', { trainingConsent: 'yes' })).status, 400);
+    const put = await quality(f, 'p', 'PUT', { trainingConsent: true });
+    assert.equal(put.status, 200);
+    assert.equal((await quality(f, 'p')).json['trainingConsent'], true);
+    f.store.insertTask({ id: 't1', projectId: 'p', status: 'draft' });
+    assert.equal(f.handler.trainingConsentForTask('t1'), true);
+    assert.equal(f.handler.trainingConsentForTask('missing'), false, 'unknown task fails closed');
+    const repo2 = join(f.home, 'repo2');
+    mkdirSync(repo2);
+    assert.equal((await register(f, 'q', repo2, { trainingConsent: true })).status, 201);
+    assert.equal(f.store.getTrainingConsent('q'), true, 'asked once at setup');
+    assert.equal((await register(f, 'r', join(f.home, 'repo3'), { trainingConsent: 1 })).status, 400);
   });
 });

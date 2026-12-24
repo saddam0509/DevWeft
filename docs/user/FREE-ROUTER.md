@@ -65,6 +65,18 @@ Some sources ask for your OK before they can be used. This happens when a source
 
 If a source's terms change in a new release, your old acceptance no longer counts and you are asked again. Kilo needs consent because its free models may train on prompts.
 
+### Workers and training
+
+Accepting a source's terms covers your own chats. Workers follow a separate rule, set per project: by default a project's workers only use sources that never train on prompts (for example Groq, Cloudflare or a local Ollama). A source that may train (Kilo, the Gemini free tier) is skipped for them.
+
+To let a project's workers use those sources too, do one of these:
+
+- add the project with `devweft project add <path> --allow-training`
+- run `devweft project training <id> allow` (`deny` turns it off again)
+- tick "Allow sources that may train" on the project's Quality stack card
+
+Each change is recorded in the activity log.
+
 ## Order
 
 The router decides which source to try first in one of two ways.

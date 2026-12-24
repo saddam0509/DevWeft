@@ -398,3 +398,26 @@ test('ORC-22: project add <path> derives the id from the folder name', async () 
   assert.equal(code, 0);
   assert.equal((calls[0]?.body as { id?: string } | undefined)?.id, 'my-repo');
 });
+
+test('project add --allow-training and project training show/allow/deny (provider-eligibility: consent at setup)', async () => {
+  const f = await setup();
+  try {
+    const repo = makeGitRepo(f.home);
+    if (repo === null) return;
+    const run = async (args: string[]): Promise<{ code: number; out: string }> => {
+      const cap = captureIo(repo);
+      const code = await runProjectCommand({ roots: f.roots, args, json: false }, cap.io);
+      return { code, out: cap.out.join('') };
+    };
+    assert.equal((await run(['add', 'alpha', repo, '--allow-training'])).code, 0);
+    assert.equal(f.store.getTrainingConsent('alpha'), true);
+    assert.match((await run(['training', 'alpha'])).out, /may use free sources that train/);
+    const deny = await run(['training', 'alpha', 'deny']);
+    assert.equal(deny.code, 0);
+    assert.match(deny.out, /only sources that never train/);
+    assert.equal(f.store.getTrainingConsent('alpha'), false);
+    assert.equal((await run(['training', 'alpha', 'maybe'])).code, 2);
+  } finally {
+    await teardown(f);
+  }
+});

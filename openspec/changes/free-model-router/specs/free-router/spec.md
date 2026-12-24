@@ -160,3 +160,8 @@ OpenCode workers SHALL reach the router through the `devweft/auto` and `devweft/
 
 - **WHEN** a project has not allowed training and its OpenCode worker runs on `devweft/auto` while Kilo (may train) and Ollama (no training) are both ready
 - **THEN** the worker is eligible, its requests carry `x-devweft-data: no-training`, the router never calls Kilo for it, and when no no-training source is left it answers 503 saying so
+
+#### Scenario: A project allows training once, and its workers may then use Kilo
+
+- **WHEN** the owner adds a project with `--allow-training` (or later runs `devweft project training <id> allow`, or ticks the web checkbox)
+- **THEN** the consent is stored with the project and audited, `devweft/*` workers for that project send no no-training header and may be routed to Kilo, and an agent token cannot change it

@@ -3593,8 +3593,10 @@ export interface QualityStatus {
   openspec: { installed: boolean; version: string | null; initialised: boolean };
   graphify: { installed: boolean; version: string | null; graphAgeMs: number | null };
   ponytail: { level: string; installed: boolean };
+  /** Absent from controllers older than migration 34. */
+  trainingConsent?: boolean;
 }
-export type QualityChange = { ponytail?: string; openspec?: 'init'; graphify?: 'build' };
+export type QualityChange = { ponytail?: string; openspec?: 'init'; graphify?: 'build'; trainingConsent?: boolean };
 type QualityResult = ApiResult<QualityStatus> & { serverMessage?: string | undefined };
 
 const qualityPath = (projectId: string): string => `/v1/projects/${encodeURIComponent(projectId)}/quality`;

@@ -34,13 +34,15 @@ export interface ProjectCommandOptions {
 }
 
 const PROJECT_USAGE =
-  'Usage: devweft project add|list|remove … [options]\n' +
-  '  add                        [<id>] <repository-path> [--target-branch <branch>] [--create]  (id defaults to the folder name)\n' +
+  'Usage: devweft project add|list|remove|training … [options]\n' +
+  '  add                        [<id>] <repository-path> [--target-branch <branch>] [--create] [--allow-training]  (id defaults to the folder name)\n' +
   '                             --create makes the folder and a first commit when the path is new or not yet a repository\n' +
+  '                             --allow-training lets workers use free sources that may train on prompts (default: never)\n' +
+  '  training                   <id> [allow|deny]  (show or change whether workers may use sources that train on prompts)\n' +
   '  list                       [--limit <1-100>] [--offset <n>]\n' +
   '  remove                     <id>\n';
 
-const SUBCOMMANDS = new Set(['add', 'list', 'remove']);
+const SUBCOMMANDS = new Set(['add', 'list', 'remove', 'training']);
 
 interface ProjectView {
   id: string;
@@ -79,6 +81,7 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
       options: {
         'target-branch': { type: 'string' },
         create: { type: 'boolean' },
+        'allow-training': { type: 'boolean' },
         limit: { type: 'string' },
         offset: { type: 'string' },
         json: { type: 'boolean' },
@@ -108,6 +111,10 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
   }
   if (sub === 'list' && positionals.length !== 0) {
     io.stderr(`devweft project list: unexpected argument "${sanitize(positionals[0] as string)}"\n\n${PROJECT_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (sub === 'training' && (positionals.length < 1 || positionals.length > 2 || (positionals[1] !== undefined && positionals[1] !== 'allow' && positionals[1] !== 'deny'))) {
+    io.stderr(`devweft project training: <id> [allow|deny]\n\n${PROJECT_USAGE}`);
     return EXIT_USAGE;
   }
   if (sub === 'remove' && positionals.length !== 1) {
@@ -142,6 +149,7 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
         repositoryPath,
         ...(targetBranch !== undefined && targetBranch !== '' ? { targetBranch } : {}),
         ...(values.create === true ? { create: true } : {}),
+        ...(values['allow-training'] === true ? { trainingConsent: true } : {}),
       };
       const res = await client.request<{ project: ProjectView }>('POST', '/v1/projects', body);
       if (!res.ok) return fail(io, sub, res);
@@ -183,6 +191,20 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
         if (res.value.rows.length === 0) io.stdout('(no projects)\n');
         io.stdout(`${showingLine(res.value.rows.length, res.value.total)}\n`);
       }
+      return EXIT_OK;
+    }
+    case 'training': {
+      const id = positionals[0] as string;
+      const path = `/v1/projects/${encodeURIComponent(id)}/quality`;
+      const choice = positionals[1];
+      const res = choice === undefined
+        ? await client.request<{ trainingConsent?: boolean }>('GET', path)
+        : await client.request<{ trainingConsent?: boolean }>('PUT', path, { trainingConsent: choice === 'allow' });
+      if (!res.ok) return fail(io, sub, res);
+      const allowed = res.value.trainingConsent === true;
+      io.stdout(options.json
+        ? `${jsonLine({ id, trainingConsent: allowed })}\n`
+        : `${sanitize(id)}: ${allowed ? 'workers may use free sources that train on prompts' : 'workers use only sources that never train on prompts'}\n`);
       return EXIT_OK;
     }
     case 'remove': {

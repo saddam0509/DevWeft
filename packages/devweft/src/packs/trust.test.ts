@@ -75,7 +75,7 @@ function withStore(fn: (ctx: { base: string; roots: DataRoots; store: Store }) =
 
 test('R-Q03 schema 28 includes quarantine and grant tables', () => {
   withStore(({ store }) => {
-    assert.equal(store.schemaVersion(), 33);
+    assert.equal(store.schemaVersion(), 34);
   });
 });
 

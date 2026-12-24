@@ -27,3 +27,23 @@ test('quality stack card offers Init, Install/Build and the level select', { ski
   assert.doesNotMatch(html.replace(/<button type="button" class="btn /g, ''), /<button/);
   assert.match(render(false, false), /read-only/);
 });
+
+test('training consent shows as a checkbox, off unless the project allowed it, disabled read-only', { skip }, async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { QualityStackView } = await import('../src/quality-stack.ts');
+  const render = (trainingConsent: boolean | undefined, canWrite = true): string => renderToStaticMarkup(createElement(QualityStackView, {
+    status: {
+      openspec: { installed: true, version: '2.4.2', initialised: true },
+      graphify: { installed: true, version: null, graphAgeMs: 0 },
+      ponytail: { level: 'full', installed: true },
+      ...(trainingConsent === undefined ? {} : { trainingConsent }),
+    },
+    projects: [], projectId: 'p', canWrite, busy: false, message: null,
+    onProject() {}, onChange() {}, onInstallGraphify() {},
+  }));
+  assert.match(render(undefined), /Not allowed/);
+  assert.doesNotMatch(render(false), /checked=""/);
+  assert.match(render(true), /Allowed[\s\S]*checked=""/);
+  assert.match(render(true, false), /type="checkbox"[^>]*disabled=""/);
+});

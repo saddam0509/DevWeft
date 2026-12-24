@@ -1124,6 +1124,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 32, sql: "ALTER TABLE projects ADD COLUMN ponytail_level TEXT NOT NULL DEFAULT 'full';" },
   // free-model-router 4.1: per-source state and daily usage (migration 33, ADR-045).
   { version: 33, sql: MIGRATION_33_SQL },
+  // provider-eligibility "consent asked once at project setup": per-project training consent (migration 34).
+  { version: 34, sql: 'ALTER TABLE projects ADD COLUMN training_consent INTEGER NOT NULL DEFAULT 0;' },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1836,6 +1838,9 @@ export interface Store {
   /** default-quality-stack: stored Ponytail level ('full' for unknown projects). */
   getPonytailLevel(projectId: string): string;
   setPonytailLevel(projectId: string, level: string): void;
+  /** Whether this project allows sources that may train on prompts (default false). */
+  getTrainingConsent(projectId: string): boolean;
+  setTrainingConsent(projectId: string, allowed: boolean): void;
   /** Remove one project row; `true` when a row existed. */
   removeProject(id: string): boolean;
   // --- R-U02b provider/agent registry (migration 18, ADR-017/021/041) ---
@@ -3794,6 +3799,17 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     setPonytailLevel(projectId: string, level: string): void {
       assertOpen();
       db.prepare('UPDATE projects SET ponytail_level = ? WHERE id = ?').run(level, projectId);
+    },
+
+    getTrainingConsent(projectId: string): boolean {
+      assertOpen();
+      const row = db.prepare('SELECT training_consent AS c FROM projects WHERE id = ?').get(projectId) as { c: number } | undefined;
+      return row?.c === 1;
+    },
+
+    setTrainingConsent(projectId: string, allowed: boolean): void {
+      assertOpen();
+      db.prepare('UPDATE projects SET training_consent = ? WHERE id = ?').run(allowed ? 1 : 0, projectId);
     },
 
     removeProject(id: string): boolean {

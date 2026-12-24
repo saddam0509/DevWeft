@@ -2540,7 +2540,7 @@ export class ServeHandler implements TaskCommandHandler {
   /** free-model-router 9.3: a router worker without project training consent stays on no-training sources (fail closed). */
   trainingConsentForTask(taskId: string): boolean {
     const projectId = this.store.getTask(taskId)?.projectId;
-    return projectId !== undefined && this.projects.get(projectId)?.trainingConsent === true;
+    return projectId !== undefined && this.store.getTrainingConsent(projectId);
   }
 
   setRouterEvidence(source: () => Promise<ReviewedOverlayEntry[]>): void {
@@ -2705,7 +2705,7 @@ export class ServeHandler implements TaskCommandHandler {
 
   private ensureProject(projectId: string): void {
     if (!this.projects.has(projectId)) {
-      this.projects.set(projectId, { id: projectId, trainingConsent: false });
+      this.projects.set(projectId, { id: projectId, trainingConsent: this.store.getTrainingConsent(projectId) });
       // Recreate the controller so the new project joins the tick snapshot.
       // The store is the source of truth; only the in-memory taskCtx resets
       // (role/minContext defaults are deterministic).
@@ -5947,6 +5947,9 @@ export class ServeHandler implements TaskCommandHandler {
     if (this.store.getProject(id) !== null) {
       return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
     }
+    if (body.trainingConsent !== undefined && typeof body.trainingConsent !== 'boolean') {
+      return envelope(400, 'bad-request', 'trainingConsent must be true or false');
+    }
     // Opt-in `create: true` (project-start-from-scratch): make the folder
     // and a first commit so a new project can start from nothing. Without
     // the flag every refusal below stays exactly as before.
@@ -5975,6 +5978,8 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(400, 'bad-request', err instanceof Error ? err.message : 'project registration refused');
     }
     this.repositories[id] = canonical;
+    // Training consent is asked once, at setup (provider-eligibility); later runs never ask.
+    if (body.trainingConsent === true) this.store.setTrainingConsent(id, true);
     this.ensureProject(id);
     // Live clients (web switcher, TUI) learn about the new project from the event stream.
     this.store.appendEvent({ projectId: null, taskId: null, kind: 'project-registered', actor: this.actor, payload: { id } });
@@ -6030,11 +6035,23 @@ export class ServeHandler implements TaskCommandHandler {
     if (!project) return envelope(404, 'not-found', `unknown project: ${projectId}`);
     const root = project.repositoryPath;
     if (request.method === 'PUT') {
-      const { ponytail, openspec, graphify } = body;
+      const { ponytail, openspec, graphify, trainingConsent } = body;
       if (ponytail !== undefined && !isPonytailLevel(ponytail)) return envelope(400, 'bad-request', 'ponytail must be off, lite, full or ultra');
+      if (trainingConsent !== undefined && typeof trainingConsent !== 'boolean') return envelope(400, 'bad-request', 'trainingConsent must be true or false');
       if (openspec !== undefined && openspec !== 'init') return envelope(400, 'bad-request', 'openspec must be "init"');
       if (graphify !== undefined && graphify !== 'build') return envelope(400, 'bad-request', 'graphify must be "build"');
-      if (!existsSync(root)) return envelope(409, 'repository-missing', `repository path does not exist: ${root}`);
+      if (typeof trainingConsent === 'boolean') {
+        this.store.setTrainingConsent(projectId, trainingConsent);
+        this.store.appendEvent({ projectId, kind: 'training-consent-changed', actor: this.actor, payload: { allowed: trainingConsent } });
+        const known = this.projects.get(projectId);
+        if (known !== undefined) {
+          this.projects.set(projectId, { ...known, trainingConsent });
+          // The tick snapshot holds project settings: rebuild so eligibility sees the change.
+          this.controller = this.buildController();
+        }
+      }
+      const touchesRepo = ponytail !== undefined || openspec !== undefined || graphify !== undefined;
+      if (touchesRepo && !existsSync(root)) return envelope(409, 'repository-missing', `repository path does not exist: ${root}`);
       if (ponytail !== undefined) {
         try {
           applyPonytail(root, ponytail);
@@ -6062,6 +6079,7 @@ export class ServeHandler implements TaskCommandHandler {
         openspec: openspecState,
         graphify: graphifyState,
         ponytail: { level: this.store.getPonytailLevel(projectId), installed: ponytailInstalled(root) },
+        trainingConsent: this.store.getTrainingConsent(projectId),
       },
     };
   }

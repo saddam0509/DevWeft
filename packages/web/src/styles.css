@@ -1087,6 +1087,10 @@
 .filter-chip[aria-pressed="true"] { color: var(--link); border-color: var(--link); }
 .filter-count { color: inherit; opacity: 0.75; }
 .gp-providers th:nth-child(1) { width: 26%; }
+.gp-clis th:nth-child(1) { width: 32%; }
+.gp-clis th:nth-child(2) { width: 18%; }
+.gp-clis th:nth-child(3) { width: 20%; }
+.gp-clis th:nth-child(4) { width: 10%; }
 .gp-providers th:nth-child(2) { width: 12%; }
 .gp-providers th:nth-child(3) { width: 24%; }
 .gp-providers th:nth-child(4) { width: 20%; }

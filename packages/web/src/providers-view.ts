@@ -154,7 +154,7 @@ export function CliConnectionsView({ rows, onOpenAgents }: { rows: CliConnection
     h('h3', { key: 'h', id: 'clis-heading' }, 'Coding CLIs on this machine'),
     h('p', { key: 'sub', className: 'gp-sub' },
       'Each CLI signs in on its own. Installed ones become workers automatically; enable, disable or add a custom CLI on ',
-      h('button', { type: 'button', className: btnClass('ghost'), onClick: onOpenAgents }, 'Agents'), '.'),
+      h('a', { href: '#/agents', onClick: (e: { preventDefault: () => void }) => { e.preventDefault(); onOpenAgents(); } }, 'Agents'), '.'),
   ];
   if (rows === null) {
     head.push(h('div', { key: 'load', 'aria-hidden': 'true', className: 'setup-skeleton' }, h('div', { className: 'skeleton skeleton-row' }),

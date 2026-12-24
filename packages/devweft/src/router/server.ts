@@ -99,6 +99,9 @@ export function startRouterServer(options: RouterServerOptions): Promise<RouterS
     handle(req, res).catch(() => sendError(res, 500, 'Router error', 'internal'));
   });
 
+  // A slow sender may not hold a connection open while uploading the request.
+  server.requestTimeout = 60_000;
+
   return new Promise((resolve) => {
     server.once('error', (err: NodeJS.ErrnoException) => {
       resolve(err.code === 'EADDRINUSE'

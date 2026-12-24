@@ -50,7 +50,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 - [x] 5.2 [A] `router/server.ts` loopback listener, router-token file (0600 / Windows ACL helper), 8 MiB body limit, 401 shape, port-in-use handling; proof `router/server.test.ts`
 - [x] 5.3 [A] Wire into `cli/serve.ts` start/stop; status in `/v1/health`
   - There is no `/v1/health` route; the running state and the reason it is off are served by `GET /v1/router/endpoint` (6.1). `routerEnabled: false` or a busy port leaves the controller running with the router off
-- [ ] 5.4 [A] Security review of 5.1–5.3 (token scope, SSRF: only catalogue/registered URLs, no key in logs/errors) by an opus review subagent; fix findings
+- [x] 5.4 [A] Security review of 5.1–5.3 (token scope, SSRF: only catalogue/registered URLs, no key in logs/errors) by an opus review subagent; fix findings
+  - Opus review 2026-12-25: no critical/high. Fixed all 7: header-only timeout (long answers no longer cut, body read failures fail over), 400 bad-key → auth, refused requests relay only the upstream message, capped upstream reads, masked token shows last 4 only, account id charset, router request timeout, no 503 after client abort
 
 ## 6. Management API and CLI
 
@@ -78,6 +79,7 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 ## 9. Signals, docs, acceptance
 
 - [ ] 9.1 [A] Confirm LMArena dataset licence; build the real snapshot (OpenRouter rankings CC BY 4.0 attribution + LMArena if licence allows) and THIRD-PARTY notice; opt-in refresh job behind `routerSignalsRefresh`
-- [ ] 9.2 [W] User guide `docs/user/FREE-ROUTER.md` (connect each source, consent meaning, ordering, client snippets); proof doc check
+- [x] 9.2 [W] User guide `docs/user/FREE-ROUTER.md` (connect each source, consent meaning, ordering, client snippets); proof doc check
+  - Worker fmr-w10; architect corrected `devweft/coding` (same as auto today), the two 503 messages and the router-off advice
 - [ ] 9.3 [A] Live acceptance on the fresh install: Kilo after consent answers through OpenCode worker and chat; a forced 429 fails over; web/TUI/CLI agree
 - [ ] 9.4 [A] `openspec validate free-model-router --strict`; full suite; `graphify update .`; PROJECT-STATUS.md and SESSION-HANDOVER.md

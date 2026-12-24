@@ -95,7 +95,7 @@ test('a 429 with retry-after fails over and cools the first source for exactly t
   assert.equal(svc.health.isAvailable({ source: 'alpha', model: 'a1' }), true);
 });
 
-test('a bad request is returned as is and no other source is called', async () => {
+test('a bad request returns its message and no other source is called', async () => {
   const { store, fake, svc } = setup([A, B], {
     'https://alpha.test/v1/models': models('a1'),
     'https://beta.test/v1/models': models('b1'),
@@ -199,4 +199,49 @@ test('disabled, unconnected and unknown-pinned sources are never called; a pin m
   const off = sink();
   await svc.route({ messages: [] }, off);
   assert.equal(off.status, 503);
+});
+
+// Security review 5.4 regressions.
+test('the timeout bounds only the wait for headers: a slow answer body still arrives', async () => {
+  const store = openStore(':memory:');
+  const slowBody = (): Response => new Response(new ReadableStream<Uint8Array>({
+    async start(ctl) {
+      await new Promise((r) => setTimeout(r, 60));
+      ctl.enqueue(new TextEncoder().encode(JSON.stringify({ choices: [{ message: { content: 'late' } }] })));
+      ctl.close();
+    },
+  }), { headers: { 'content-type': 'application/json' } });
+  const fake = fakeFetch({ 'https://beta.test/v1/models': models('b1'), 'https://beta.test/v1/chat/completions': slowBody });
+  const svc = createRouterService({ store, getSecret: () => null, fetch: fake.fetch, now: () => Date.now(), version: '1', sources: [B], timeoutMs: 20 });
+  const out = sink();
+  await svc.route({ messages: [] }, out);
+  assert.equal(out.status, 200);
+  assert.match(out.text, /late/);
+});
+
+test('a refused request relays only the upstream message, never the raw body', async () => {
+  const { store, svc } = setup([A], {
+    'https://alpha.test/v1/models': models('a1'),
+    'https://alpha.test/v1/chat/completions': () => new Response('{"error":{"message":"bad messages","debug":"Authorization: Bearer sk-alpha-secret"}}', { status: 422 }),
+  });
+  store.upsertRouterSource('alpha', { keyId: 'key-a' });
+  const out = sink();
+  await svc.route({ messages: [] }, out);
+  assert.equal(out.status, 422);
+  assert.deepEqual(JSON.parse(out.text), { error: { message: 'bad messages', type: 'upstream_error' } });
+});
+
+test('a 400 "API key not valid" is a key problem: lock the source and fail over', async () => {
+  const { store, svc } = setup([A, B], {
+    'https://alpha.test/v1/models': models('a1'),
+    'https://beta.test/v1/models': models('b1'),
+    'https://alpha.test/v1/chat/completions': () => new Response('{"error":{"message":"API key not valid. Please pass a valid API key."}}', { status: 400 }),
+    'https://beta.test/v1/chat/completions': ok('from beta'),
+  });
+  store.upsertRouterSource('alpha', { keyId: 'key-a' });
+  const out = sink();
+  const summary = await svc.route({ messages: [] }, out);
+  assert.equal(out.status, 200);
+  assert.match(out.text, /from beta/);
+  assert.equal(summary.tried[0]?.outcome, 'auth');
 });

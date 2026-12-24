@@ -58,7 +58,7 @@ function isHuman(principal: Principal | undefined): boolean {
 const forbidden = (what: string): RouterApiResponse => ({ status: 403, body: { error: { code: 'human-required', message: `${what} needs a person at this computer (CLI, TUI or web app), not a remote or automated session.` } } });
 
 export function maskRouterToken(token: string): string {
-  return token.length <= 8 ? '••••' : `${token.slice(0, 4)}…${token.slice(-4)}`;
+  return token.length <= 16 ? '••••' : `••••${token.slice(-4)}`;
 }
 
 function sourceJson(v: SourceView): Record<string, unknown> {
@@ -100,6 +100,7 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
       if (!isHuman(principal)) return forbidden('Connecting a key or account');
       const value = body[field];
       if (value !== null && (typeof value !== 'string' || value.trim() === '' || value.length > 200)) return bad(`${field} must be a non-empty string or null`);
+      if (field === 'accountId' && typeof value === 'string' && !/^[A-Za-z0-9_-]{1,64}$/.test(value)) return bad('accountId may use only letters, digits, - and _');
       if (field === 'keyId' && typeof value === 'string' && deps.store.getVaultKey(value) === null) return bad(`No key "${value}" in the vault. Add it first.`);
       patch[field] = value as string | null;
     }

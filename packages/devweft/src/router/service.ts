@@ -19,6 +19,9 @@ export const ROUTE_AUTO = 'devweft/auto';
 export const ROUTE_CODING = 'devweft/coding';
 const MODEL_TTL_MS = 10 * 60_000;
 const ERROR_BODY_CAP = 64 * 1024;
+const MODELS_BODY_CAP = 4 * 1024 * 1024;
+const ANSWER_BODY_CAP = 16 * 1024 * 1024;
+const BODY_TIMEOUT_MS = 5 * 60_000;
 
 export interface RouterStorePort {
   listRouterSources(): RouterSourceRow[];
@@ -150,7 +153,7 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
     try {
       const res = await deps.fetch(baseUrl(src, row) + src.modelsPath, { headers: headers(src, row), signal: AbortSignal.timeout(10_000) });
       if (res.ok) {
-        entry = { models: normaliseModels(src, await res.json()), fetchedAt: deps.now(), failed: null };
+        entry = { models: normaliseModels(src, JSON.parse(await readLimited(res, MODELS_BODY_CAP)) as unknown), fetchedAt: deps.now(), failed: null };
       } else {
         const outcome = classifyUpstream(res.status, await readCapped(res));
         if (outcome === 'auth' || outcome === 'region') health.record({ source: src.id, model: '*' }, outcome, null);
@@ -219,18 +222,22 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
     const started = deps.now();
     const stream = body['stream'] === true;
     let res: Response;
+    // timeoutMs bounds the wait for answer headers only; a long answer keeps flowing.
+    const upstream = new AbortController();
+    let timer = setTimeout(() => upstream.abort(), timeoutMs);
     try {
-      const timeout = AbortSignal.timeout(timeoutMs);
       res = await deps.fetch(baseUrl(src, row) + src.chatPath, {
         method: 'POST',
         headers: headers(src, row),
         body: JSON.stringify({ ...body, model: c.model }),
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        signal: signal ? AbortSignal.any([signal, upstream.signal]) : upstream.signal,
       });
     } catch {
+      clearTimeout(timer);
       health.record(c, 'network', null);
       return { outcome: 'network', delivered: false };
     }
+    clearTimeout(timer);
     const rl = parseRateLimit(res.headers, deps.now());
     if (rl.remaining !== undefined && rl.limit !== undefined && rl.limit > 0) lastRemaining.set(src.id, Math.max(0, rl.remaining / rl.limit));
     if (!res.ok) {
@@ -241,7 +248,16 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
     }
     const routeHeaders = { 'x-devweft-route': `${c.source}/${c.model}` };
     if (!stream || res.body === null) {
-      const text = await res.text();
+      let text: string;
+      timer = setTimeout(() => upstream.abort(), BODY_TIMEOUT_MS);
+      try {
+        text = await readLimited(res, ANSWER_BODY_CAP, true);
+      } catch {
+        health.record(c, 'network', null);
+        return { outcome: 'network', delivered: false };
+      } finally {
+        clearTimeout(timer);
+      }
       health.record(c, 'ok', deps.now() - started, rl);
       deps.store.addRouterUsage(src.id, utcDay(deps.now()), totalTokens(text));
       sink.start(200, { 'content-type': 'application/json', ...routeHeaders });
@@ -293,11 +309,12 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
         if (attempt.outcome === 'bad-request' && attempt.upstreamError !== undefined) {
           // The request itself is wrong: another source would refuse it too.
           sink.start(attempt.upstreamError.status, { 'content-type': 'application/json', 'x-devweft-route': `${c.source}/${c.model}` });
-          sink.write(attempt.upstreamError.text);
+          sink.write(JSON.stringify({ error: { message: upstreamMessage(attempt.upstreamError.text), type: 'upstream_error' } }));
           sink.end();
           return { status: attempt.upstreamError.status, route: c, tried };
         }
       }
+      if (signal?.aborted) return { status: 499, route: null, tried };
       const message = tried.length === 0
         ? 'No free model is available: connect a source or accept its terms in DevWeft (Connections › Free router).'
         : 'Every free source failed for this request.';
@@ -391,10 +408,40 @@ function totalTokens(text: string): number {
   }
 }
 
+/** Only the upstream `error.message`, capped: never a raw upstream body. */
+function upstreamMessage(text: string): string {
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: unknown } | string; message?: unknown };
+    const raw = typeof parsed.error === 'string' ? parsed.error : (parsed.error?.message ?? parsed.message);
+    if (typeof raw === 'string' && raw.trim() !== '') return raw.slice(0, 500);
+  } catch { /* not JSON */ }
+  return 'The model provider refused this request.';
+}
+
+/** Read at most `cap` bytes; past it either truncate (errors) or throw (answers). */
+async function readLimited(res: Response, cap: number, strict = false): Promise<string> {
+  if (res.body === null) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > cap) {
+      await reader.cancel().catch(() => {});
+      if (strict) throw new Error('upstream body too large');
+      chunks.push(value.subarray(0, value.byteLength - (size - cap)));
+      break;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 async function readCapped(res: Response): Promise<string> {
   try {
-    const text = await res.text();
-    return text.length > ERROR_BODY_CAP ? text.slice(0, ERROR_BODY_CAP) : text;
+    return await readLimited(res, ERROR_BODY_CAP);
   } catch {
     return '';
   }

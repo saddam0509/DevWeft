@@ -74,6 +74,7 @@ test('consent and key attach need a human; consent ties to the terms digest', as
     assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'missing' }, principal: human })).status, 400);
     assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'groq-key' }, principal: human })).status, 200);
     assert.equal(f.store.getRouterSource('groq')?.keyId, 'groq-key');
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'cloudflare'], body: { accountId: '..' }, principal: human })).status, 400, 'no path tricks in the account id');
   } finally {
     f.cleanup();
   }
@@ -106,7 +107,7 @@ test('endpoint shows the masked token to anyone, the full token and rotation onl
   const f = fixture();
   try {
     const read = await f.api.handle({ method: 'GET', segments: ['endpoint'], body: null, principal: remote });
-    assert.deepEqual(read.body, { running: true, reason: null, baseUrl: 'http://127.0.0.1:42107/v1', port: 42107, tokenMasked: 'rout…aaaa' });
+    assert.deepEqual(read.body, { running: true, reason: null, baseUrl: 'http://127.0.0.1:42107/v1', port: 42107, tokenMasked: '••••aaaa' });
     assert.equal((await f.api.handle({ method: 'GET', segments: ['endpoint', 'token'], body: null, principal: remote })).status, 403);
     const full = await f.api.handle({ method: 'GET', segments: ['endpoint', 'token'], body: null, principal: human });
     assert.equal((full.body as { token: string }).token, 'router-token-aaaaaaaaaaaaaaaa');

@@ -57,6 +57,9 @@ export function classifyUpstream(
   // Groq answers 413 when one request exceeds its tokens-per-minute limit: another source can take it.
   if (status === 413 && /rate.?limit|tokens per minute|\bTPM\b/i.test(bodyText)) return 'rate-limited';
 
+  // Gemini (and others) answer a bad key with 400 "API key not valid": that is the key, not the request.
+  if (status === 400 && /api.?key|unauthori[sz]ed|invalid.{0,20}(key|token)/i.test(bodyText)) return 'auth';
+
   // 400, 413, 422 → bad-request.
   if (status === 400 || status === 413 || status === 422) return 'bad-request';
 

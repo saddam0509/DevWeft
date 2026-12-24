@@ -306,6 +306,26 @@ function readJson<T>(path: string): T {
  */
 /** Third-party text copied into the source tree (not an npm package). */
 function vendoredComponents(root: string): Component[] {
+  return [...ponytailComponent(root), ...arenaSnapshotComponent(root)];
+}
+
+/** Bundled LMArena leaderboard snapshot (free-model-router 9.1, OA-51): listed once it holds data; version = snapshot date, so a new snapshot is re-reviewed. */
+function arenaSnapshotComponent(root: string): Component[] {
+  const path = join(root, 'packages', 'devweft', 'src', 'router', 'signals.snapshot.json');
+  if (!existsSync(path)) return [];
+  const snap = readJson<{ date?: string; models?: Record<string, unknown> }>(path);
+  if (typeof snap.date !== 'string' || Object.keys(snap.models ?? {}).length === 0) return [];
+  return [{
+    name: 'lmarena-leaderboard-dataset',
+    version: snap.date,
+    license: 'CC-BY-4.0',
+    source: 'https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset',
+    bundled: true,
+    notice: `LMArena text leaderboard, overall category, published ${snap.date}. © LMArena, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: ratings rescaled to 0..1 and model names normalised, in packages/devweft/src/router/signals.snapshot.json.`,
+  }];
+}
+
+function ponytailComponent(root: string): Component[] {
   if (!existsSync(join(root, 'packages', 'devweft', 'src', 'execution', 'ponytail.ts'))) return [];
   return [{
     name: 'ponytail',

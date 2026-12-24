@@ -13,7 +13,7 @@ import {
 } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
-import { LIVE, bindingById, canRun, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
+import { LIVE, bindingById, canRun, conflictTarget, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
 import { agentsGeo, hitTest, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace, slugOf } from './render.ts';
@@ -362,6 +362,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const taskConfirm = (t: WsTask, verb: string, command: string, danger = false, extra?: string): void => {
     confirm(`${verb[0]!.toUpperCase()}${verb.slice(1)} task?`, [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...(extra ? [extra] : [])], { cmd: 'task', args: { taskId: t.id, command, verb: `${verb}:` } }, danger);
   };
+  const redoConfirm = (t: WsTask): void => taskConfirm(t, 'redo on latest', 'redo-on-latest', false,
+    `Conflicts with ai/integration at ${(t.lastIntegrationConflict?.paths ?? []).join(', ')}. The work is kept on a backup branch; the task runs again from ai/integration.`);
   const mergeConfirm = (): void => {
     const pid = currentProject(ref.current);
     if (pid === null) return;
@@ -580,6 +582,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         return;
       }
       case 'center.integrate': if (t) taskConfirm(t, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); return;
+      case 'center.redo': { const target = conflictTarget(s); if (target) redoConfirm(target); return; }
       case 'center.merge': mergeConfirm(); return;
       case 'center.edit': if (t) setForm(editTaskForm(t)); return;
       case 'center.start': if (t) taskConfirm(t, 'start', t.status === 'draft' ? 'mark-ready' : 'resume', false, t.status === 'draft' ? 'The scheduler picks it up on its next tick.' : undefined); return;
@@ -976,6 +979,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         if (!it) return;
         if (it.id === 'review') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) taskConfirm(task, 'approve', 'review'); }
         else if (it.id === 'integrate') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) taskConfirm(task, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); }
+        else if (it.id === 'conflict') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) redoConfirm(task); }
         else if (it.id === 'fill') { const task = centerTasks(s).find(missingDetail); if (task) setForm(editTaskForm(task)); }
         else run('center.merge');
         return;

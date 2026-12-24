@@ -85,6 +85,8 @@ export interface TaskSummary {
   dependencies?: string[];
   /** R-N01: latest blocked-transition reason while blocked, else null. */
   blockedReason?: string | null;
+  /** integration-conflict-redo: the last refused integration, cleared by a later integration or redo. */
+  lastIntegrationConflict?: { at: number; paths: string[] } | null;
   /** Current attempt lease owner while leased/running, else null (R-H05). */
   owner?: string | null;
   /**
@@ -568,6 +570,9 @@ export type TaskReviewVerdict = 'pass' | 'fail';
 export type TaskCommandBody =
   | { command: 'review'; verdict: TaskReviewVerdict }
   | { command: 'integrate' }
+  // integration-conflict-redo: recovery for a conflicted reviewed task.
+  | { command: 'redo-on-latest' }
+  | { command: 'conflict-reject' }
   // R-N01 owner lifecycle commands (design.md §5).
   | { command: 'cancel'; reason?: string }
   | { command: 'hold'; reason?: string }

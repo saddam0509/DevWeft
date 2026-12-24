@@ -297,3 +297,62 @@ export function mergeDependencyBranches(
   }
   return { merged, skipped };
 }
+
+export type RedoBranchResult =
+  | { status: 'redone'; backupBranch: string; oldSha: string; baseSha: string }
+  | { status: 'refusing'; message: string };
+
+/**
+ * integration-conflict-redo: keep the task's work tip as
+ * `<taskBranch>-conflict-<n>` (created, never overwritten) and point the
+ * task branch at the current `ai/integration` tip, in the source
+ * repository, with plumbing only. The tip comes from the per-task
+ * checkout (FETCH_HEAD only, R-N15 B1) when one exists, else the source
+ * ref. The caller removes the checkout afterwards.
+ */
+export function redoTaskBranchOnLatest(
+  input: { repositoryPath: string; taskBranch: string; checkoutPath: string },
+  options: { gitPath?: string; gitRunner?: GitRunner } = {},
+): RedoBranchResult {
+  if (!validBranch(input.taskBranch)) {
+    return { status: 'refusing', message: `invalid task branch name: ${JSON.stringify(input.taskBranch)}` };
+  }
+  const run: GitRunner = options.gitRunner ?? defaultRunner(options.gitPath ?? 'git');
+  const git = (args: string[]): { status: number; stdout: string; stderr: string } =>
+    run(hardenedGitArgs(['-C', input.repositoryPath, ...args]));
+  const shaOf = (ref: string): string | null => {
+    const r = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : null;
+  };
+  const tail = (r: { stdout: string; stderr: string }): string =>
+    (r.stderr || r.stdout).trim().split('\n').slice(-2).join(' | ').slice(0, 200);
+  const taskRef = `refs/heads/${input.taskBranch}`;
+  const baseSha = shaOf(`refs/heads/${INTEGRATION_BRANCH}`);
+  if (baseSha === null) return { status: 'refusing', message: `${INTEGRATION_BRANCH} not found in ${input.repositoryPath}` };
+  const sourceSha = shaOf(taskRef);
+  let oldSha = sourceSha;
+  if (checkoutPathProblem(input.checkoutPath) === null) {
+    const fetched = git(['fetch', '--no-tags', input.checkoutPath, taskRef]);
+    if (fetched.status !== 0) {
+      return { status: 'refusing', message: `could not fetch ${input.taskBranch} from task checkout ${input.checkoutPath}: ${tail(fetched)}` };
+    }
+    oldSha = shaOf('FETCH_HEAD');
+  }
+  if (oldSha === null) return { status: 'refusing', message: `no tip found for ${input.taskBranch}; nothing to back up` };
+  const listed = git(['worktree', 'list', '--porcelain']);
+  if (listed.status !== 0) return { status: 'refusing', message: `could not list worktrees: ${tail(listed)}` };
+  if (listed.stdout.split('\n').some((l) => l.trim() === `branch ${taskRef}`)) {
+    return { status: 'refusing', message: `${input.taskBranch} is checked out in a worktree; switch that worktree to another branch first` };
+  }
+  const zero = '0000000000000000000000000000000000000000';
+  for (let n = 1; n <= 1000; n += 1) {
+    const backupBranch = `${input.taskBranch}-conflict-${n}`;
+    if (shaOf(`refs/heads/${backupBranch}`) !== null) continue;
+    const kept = git(['update-ref', `refs/heads/${backupBranch}`, oldSha, zero]);
+    if (kept.status !== 0) return { status: 'refusing', message: `could not create ${backupBranch}: ${tail(kept)}` };
+    const moved = git(['update-ref', taskRef, baseSha, sourceSha ?? zero]);
+    if (moved.status !== 0) return { status: 'refusing', message: `${input.taskBranch} moved meanwhile; refusing to clobber: ${tail(moved)}` };
+    return { status: 'redone', backupBranch, oldSha, baseSha };
+  }
+  return { status: 'refusing', message: `too many backup branches for ${input.taskBranch}` };
+}

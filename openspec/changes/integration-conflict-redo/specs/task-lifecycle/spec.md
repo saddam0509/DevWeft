@@ -10,3 +10,10 @@ After an integration of a task is refused for a conflict, a local principal SHAL
 #### Scenario: Redo needs a recorded conflict
 - **WHEN** Redo on latest is requested for a task with no refused integration
 - **THEN** it is refused with 409 and nothing changes
+
+### Requirement: A conflicted reviewed task can be rejected
+After an integration of a reviewed task is refused for a conflict, a local principal SHALL be able to reject it with `conflict-reject`; the task branch is left untouched. A fail review or other command SHALL NOT take the reviewed → rejected edge. (DW-010; ADR-014)
+
+#### Scenario: Reject a conflicted task
+- **WHEN** a reviewed task's integration was refused for conflicts and the person confirms Reject
+- **THEN** the task is rejected with reason `conflict-reject` and its branch is unchanged

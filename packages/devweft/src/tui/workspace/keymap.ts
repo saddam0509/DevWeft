@@ -1,7 +1,7 @@
 // The one workspace keymap (tui-agents-command-center; DW-026, ADR-020): keys,
 // footer hints, help and palette are all generated from BINDINGS, so a hint
 // can never advertise a command that does not exist.
-import type { WsState } from './store.ts';
+import type { WsState, WsTask } from './store.ts';
 import { centerTasks, isLiveSession, paneAgent, selectedItem, selectedTableRow, selectedTask, tableTab } from './store.ts';
 
 export type Scope =
@@ -31,6 +31,12 @@ const taskIn = (verb: string, ok: readonly string[]) => (s: WsState): string | n
   const t = selectedTask(s);
   if (t === null) return 'select a task first';
   return ok.includes(t.status) ? null : `cannot ${verb} ${t.id}: it is ${t.status}`;
+};
+/** integration-conflict-redo: the selected conflicted task, else the first one. */
+export const conflictTarget = (s: WsState): WsTask | null => {
+  const t = selectedTask(s);
+  const conflicted = (x: WsTask | null): boolean => x !== null && x.status === 'reviewed' && !!x.lastIntegrationConflict;
+  return conflicted(t) ? t : (centerTasks(s).find(conflicted) ?? null);
 };
 const rowNeeded = (s: WsState): string | null => (selectedTableRow(s) === null ? 'select a row first' : null);
 const rowKind = (prefix: string, what: string) => (s: WsState): string | null => (selectedTableRow(s)?.key.startsWith(prefix) ? null : `select ${what} first`);
@@ -75,6 +81,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'center.open', keys: ['enter'], label: 'open in Agents', help: 'Open the task in Agents; a draft missing detail opens “fill in”', scope: 'center', check: (s) => (selectedTask(s) === null ? 'no task selected' : null) },
   { id: 'center.approve', keys: ['a'], label: 'approve', help: 'Approve the review (selected, else the first waiting) (confirm)', scope: 'center', check: (s) => (centerTasks(s).some((t) => t.status === 'awaiting-review') ? null : 'nothing is waiting for review') },
   { id: 'center.integrate', keys: ['i'], label: 'integrate', help: 'Merge a reviewed task into ai/integration (confirm)', scope: 'center', check: taskIn('integrate', ['reviewed']) },
+  { id: 'center.redo', keys: ['r'], label: 'redo on latest', help: 'Keep a conflicted task\'s work on a backup branch and run it again from ai/integration (confirm)', scope: 'center', check: (s) => (conflictTarget(s) ? null : 'no task has an integration conflict') },
   { id: 'center.merge', keys: ['M'], label: 'merge into main', help: 'Merge ai/integration into the target branch, approve merged tasks (confirm)', scope: 'center', check: (s) => (centerTasks(s).some((t) => t.status === 'integrated') ? null : 'nothing integrated to merge') },
   { id: 'center.newTask', keys: ['n'], label: 'new task', help: 'Create a task', scope: 'center', check: needProject },
   { id: 'center.edit', keys: ['e'], label: 'fill in', help: 'Edit title, objective and acceptance of the task', scope: 'center', check: taskIn('edit', ['draft', 'ready', 'blocked', 'retryable']) },
@@ -200,7 +207,7 @@ export const keyLabel = (k: string): string => KEY_NAMES[k] ?? (k.startsWith('ct
 const FOOTERS: Record<string, string[]> = {
   agents: ['back', 'agents.open', 'agents.newTask', 'agents.newAgent', 'agents.raw', 'screen.center', 'screen.chat', 'filter', 'palette', 'help'],
   'agents.pane': ['back', 'agents.send', 'agents.raw', 'agents.diff', 'agents.ponytail', 'screen.center', 'screen.chat', 'palette', 'help'],
-  center: ['screen.agents', 'center.open', 'center.approve', 'center.integrate', 'center.merge', 'center.newTask', 'screen.chat', 'learn', 'help'],
+  center: ['screen.agents', 'center.open', 'center.approve', 'center.integrate', 'center.redo', 'center.merge', 'center.newTask', 'screen.chat', 'learn', 'help'],
   chat: ['screen.agents', 'screen.center', 'chat.new', 'chat.open', 'chat.brs', 'chat.spec', 'chat.tasks', 'chat.model', 'chat.rename', 'chat.delete', 'help'],
   'chat.input': ['back', 'chat.send', 'screen.agents', 'screen.center', 'palette', 'help'],
 };

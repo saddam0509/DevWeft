@@ -37,9 +37,9 @@ import { createOmniRouteGateway } from '../gateway/index.ts';
 import type { Gateway } from '../gateway/index.ts';
 import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
-import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
+import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, integrationConflicts, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
-import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts } from '../checkout/index.ts';
+import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts, redoTaskBranchOnLatest } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
@@ -5007,6 +5007,47 @@ export class ServeHandler implements TaskCommandHandler {
             const { task: moved, mergeSha } = this.controller.integrate(taskId, this.actor);
             return { status: 200, body: { task: serializeTask(moved), mergeSha: mergeSha ?? '' } };
           }
+          case 'redo-on-latest':
+          case 'conflict-reject': {
+            // integration-conflict-redo: keep the conflicted work on a backup
+            // branch, restart the task from the current ai/integration tip.
+            try {
+              requireLocalScope(request.principal);
+            } catch (err) {
+              return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
+            }
+            const conflict = integrationConflicts(this.store.listEvents({ taskId })).get(taskId);
+            if (!conflict || (task.status !== 'reviewed' && task.status !== 'awaiting-review')) {
+              return envelope(409, 'no-integration-conflict', `task ${taskId} is ${task.status} with no refused integration to redo`);
+            }
+            if (command === 'conflict-reject') {
+              // The branch stays as it is; only the task is closed.
+              const moved = this.controller.transition(taskId, 'rejected', { actor: this.actor, reason: 'conflict-reject' });
+              return { status: 200, body: { task: serializeTask(moved, this.store) } };
+            }
+            const project = this.store.getProject(task.projectId);
+            if (!project || !task.branch) {
+              return envelope(409, 'redo-unavailable', `task ${taskId} has no repository or branch to redo`);
+            }
+            const checkoutPath = join(this.dataRootPath, 'checkouts', task.projectId, task.id);
+            const redone = redoTaskBranchOnLatest({ repositoryPath: project.repositoryPath, taskBranch: task.branch, checkoutPath });
+            if (redone.status !== 'redone') return envelope(409, 'redo-unavailable', redone.message);
+            rmSync(checkoutPath, { recursive: true, force: true });
+            this.store.recordTaskBaseRef(taskId, redone.baseSha, { replace: true });
+            const moved = this.controller.transition(taskId, 'ready', { actor: this.actor, reason: 'redo-on-latest' });
+            const paths = conflict.paths.join(', ');
+            this.store.appendEvent({
+              projectId: task.projectId,
+              taskId,
+              kind: 'operator-note',
+              actor: this.actor,
+              payload: {
+                noteId: randomBytes(8).toString('hex'),
+                text: `Redo on latest: the last integration conflicted with ai/integration at ${paths}. The earlier work is kept on branch ${redone.backupBranch}. This branch now starts from the current ai/integration; rebuild the change on top of it.`,
+              },
+            });
+            return { status: 200, body: { task: serializeTask(moved, this.store), backupBranch: redone.backupBranch } };
+          }
           // --- R-N01 owner lifecycle commands (f7d3b67e; design.md §5) ---
           // Route scope is `local` (admission 403s read-only/remote-viewer
           // principals before this handler runs).
@@ -6280,6 +6321,7 @@ function serializeTask(
     }
     if (task.status !== 'blocked') blockedReason = null;
   }
+  const lastIntegrationConflict = store ? (integrationConflicts(store.listEvents({ taskId: task.id })).get(task.id) ?? null) : null;
   return {
     id: task.id,
     projectId: task.projectId,
@@ -6289,6 +6331,7 @@ function serializeTask(
     retryOf: task.retryOf ?? null,
     dependencies,
     blockedReason,
+    lastIntegrationConflict,
     ...(task.title ? { title: task.title } : {}),
     ...(task.objective !== undefined && task.objective !== null ? { objective: task.objective } : {}),
     ...(task.acceptanceCriteria !== undefined && task.acceptanceCriteria !== null

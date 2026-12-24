@@ -356,6 +356,8 @@ const PLAIN_EVENT_LABELS: Readonly<Record<string, string>> = {
   'session-revived': 'Agent session revived',
   'checkout-pruned': 'Task checkout cleaned up',
   'queue-reconciled': 'Queue reconciled',
+  'operator-note': 'Note saved for the agent',
+  'review-recorded': 'Review verdict recorded',
   'integration-merged': 'ai/integration merged into the target branch',
 };
 

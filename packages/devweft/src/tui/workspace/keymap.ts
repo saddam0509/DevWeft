@@ -38,6 +38,19 @@ export const conflictTarget = (s: WsState): WsTask | null => {
   const conflicted = (x: WsTask | null): boolean => x !== null && x.status === 'reviewed' && !!x.lastIntegrationConflict;
   return conflicted(t) ? t : (centerTasks(s).find(conflicted) ?? null);
 };
+/** `a` approve: the selected task awaiting review, else the first one in the list. */
+export const approveTarget = (s: WsState): WsTask | null => {
+  const t = selectedTask(s);
+  return t?.status === 'awaiting-review' ? t : (centerTasks(s).find((x) => x.status === 'awaiting-review') ?? null);
+};
+/** The task a "Needs you" row's key acts on, so the hint is only shown on that row. */
+export const needsKeyTaskId = (s: WsState, id: string): string | undefined => {
+  const t = selectedTask(s);
+  if (id === 'review') return approveTarget(s)?.id;
+  if (id === 'integrate') return t?.status === 'reviewed' && !t.lastIntegrationConflict ? t.id : undefined;
+  if (id === 'conflict') return conflictTarget(s)?.id;
+  return undefined;
+};
 /** redo-with-note: the selected reviewable task without a conflict (redo needs a note). */
 export const redoNoteTarget = (s: WsState): WsTask | null => {
   const t = selectedTask(s);

@@ -50,3 +50,19 @@ test('client sends redo-on-latest to the task command route', async () => {
   await client.command('T-2', { command: 'redo-on-latest', note: 'keep one package' });
   assert.deepEqual(calls[1], ['POST', '/v1/tasks/T-2/commands', { command: 'redo-on-latest', note: 'keep one package' }]);
 });
+
+test('Needs you: a review row shows the a key only when a would approve that task', async () => {
+  const { approveTarget, needsKeyTaskId } = await import('./keymap.ts');
+  const { centerTasks, selectedTask } = await import('./store.ts');
+  const base = busyState({ screen: 'center' });
+  const two = { ...base, tasks: [...base.tasks!, { id: 'T-9', projectId: base.tasks![0]!.projectId, title: 'Second', status: 'awaiting-review', attempt: 1 }] };
+  const reviews = centerTasks(two).filter((t) => t.status === 'awaiting-review');
+  assert.ok(reviews.length >= 2, 'fixture has two tasks in review');
+  for (const want of reviews) {
+    const s = { ...two, centerSel: centerTasks(two).indexOf(want) };
+    assert.equal(selectedTask(s)?.id, want.id);
+    assert.equal(approveTarget(s)?.id, want.id, 'a approves the selected review task');
+    const keyed = needsYou(s).filter((n) => n.id === 'review' && needsKeyTaskId(s, n.id) === n.taskId);
+    assert.deepEqual(keyed.map((n) => n.taskId), [want.id], 'only that row carries the key hint');
+  }
+});

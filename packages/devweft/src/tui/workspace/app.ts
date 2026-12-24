@@ -14,7 +14,7 @@ import {
 } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
-import { LIVE, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
+import { LIVE, approveTarget, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
 import { agentsGeo, hitTest, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace, slugOf } from './render.ts';
@@ -585,7 +585,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         return;
       case 'center.diff': if (t) openInAgents(t, 'diff'); return;
       case 'center.approve': {
-        const target = t?.status === 'awaiting-review' ? t : centerTasks(s).find((x) => x.status === 'awaiting-review');
+        const target = approveTarget(s);
         if (target) approveConfirm(target);
         return;
       }

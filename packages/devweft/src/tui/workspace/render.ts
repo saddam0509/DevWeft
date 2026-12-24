@@ -12,7 +12,7 @@ import type { Borders, Run, Style } from './canvas.ts';
 import { ASCII, Canvas, HEAVY, ROUND } from './canvas.ts';
 import type { PaneGeo, Rect } from './layout.ts';
 import { KPI_IDS, RAIL_STEPS, TAB_TEXT, agentsGeo, centerGeo, centerTop, chatGeo, footerChips, listRows, overlayGeometry, railStepY, tableGeo, tableTop } from './layout.ts';
-import { SCREEN_BADGE, activeScopes, helpLines, keyLabel, paletteCommands } from './keymap.ts';
+import { SCREEN_BADGE, activeScopes, helpLines, keyLabel, needsKeyTaskId, paletteCommands } from './keymap.ts';
 import { parseAnsiLines } from './ansi.ts';
 import { agentChat, bubble, prose, testSummary, turnHead } from './chat.ts';
 import { COLUMNS } from './tables.ts';
@@ -618,12 +618,15 @@ function centerScreen(ctx: Ctx): void {
     items.slice(0, g.needs.h - 2).forEach((it, i) => {
       const y = g.needs!.y + 1 + i;
       const fg = it.id === 'review' ? p.review : it.id === 'fill' ? p.waiting : p.ready;
-      const k = keyLabel(it.key);
-      const right = `${k} ${it.label}`;
+      // A task row's key acts on one task only: other rows say how to reach theirs instead of a key that would hit another task.
+      const keyed = it.taskId === undefined || needsKeyTaskId(s, it.id) === it.taskId;
+      const k = keyed ? keyLabel(it.key) : '↑↓';
+      const label = keyed ? it.label : 'select';
+      const right = `${k} ${label}`;
       c.text(g.needs!.x + 2, y, it.glyph, { fg });
       c.text(g.needs!.x + 4, y, it.text, { fg: p.text }, g.needs!.w - 8 - right.length);
-      c.text(g.needs!.x + g.needs!.w - 2 - right.length, y, k, { fg: p.accent, bold: true });
-      c.text(g.needs!.x + g.needs!.w - 2 - it.label.length, y, it.label, { fg: p.text });
+      c.text(g.needs!.x + g.needs!.w - 2 - right.length, y, k, keyed ? { fg: p.accent, bold: true } : { fg: p.muted });
+      c.text(g.needs!.x + g.needs!.w - 2 - label.length, y, label, { fg: keyed ? p.text : p.muted });
     });
   }
   // Activity

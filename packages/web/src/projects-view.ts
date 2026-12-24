@@ -3,9 +3,10 @@
 // server-render it; every value is inert React text.
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
-import type { ProjectRow } from './projects-model.ts';
+import { middleTruncatePath, type ProjectRow } from './projects-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { tildePath } from './settings.ts';
+import { statusToneOf } from './status-tone.ts';
 import { PageHeader, RowMenu, EmptyStateView, btnClass } from './primitives-view.ts';
 
 const h = createElement;
@@ -52,20 +53,29 @@ function registered(value: string | null): ReactNode {
 }
 
 /**
- * Tasks cell: the total on its own line, then one unit per state. A unit
- * never breaks inside ("2 awaiting review"), so a narrow column wraps
- * between states instead of between words.
+ * Tasks cell: a compact segmented bar — one segment per non-zero state,
+ * width by share, state colour via the existing `--state-*` tokens — plus a
+ * short accessible label (`aria-label` like "9 tasks: 2 done, 5 blocked, 2
+ * ready"). The existing `summarizeTasks` counts stay the source of numbers.
  */
 function taskCounts(tasks: ProjectRow['tasks']): ReactNode {
   if (tasks === null) return '—';
-  const units = tasks.summary === '' ? [] : tasks.summary.split(' · ');
-  const children: ReactNode[] = [h('strong', { key: 'total', className: 'project-tasks-total' }, String(tasks.total))];
-  if (units.length > 0) {
-    children.push(h('span', { key: 'units', className: 'project-tasks-units ov-muted' },
-      // The dot belongs to the unit before it, so no line starts with "·".
-      units.flatMap((u, i) => [i > 0 ? ' ' : '', h('span', { key: u, className: 'project-tasks-unit' }, i < units.length - 1 ? `${u} ·` : u)])));
-  }
-  return children;
+  const counts = tasks.counts ?? [];
+  const label = counts.length === 0
+    ? `${tasks.total} tasks`
+    : `${tasks.total} tasks: ${counts.map((c) => `${c.count} ${statusToneOf(c.status).label.toLowerCase()}`).join(', ')}`;
+  return h('div', { className: 'project-tasks-bar', role: 'img', 'aria-label': label, title: label },
+    h('strong', { className: 'project-tasks-total' }, String(tasks.total)),
+    tasks.total === 0 ? null : h('span', { className: 'project-tasks-track' },
+      counts.map((c) => {
+        const tone = statusToneOf(c.status).tone;
+        return h('span', {
+          key: c.status,
+          className: 'project-tasks-segment',
+          // The done token is named for the state, not the "verified" tone.
+          style: { width: `${(c.count / tasks.total) * 100}%`, backgroundColor: `var(--state-${tone === 'verified' ? 'done' : tone})` },
+        });
+      })));
 }
 
 export function ProjectsView(props: ProjectsViewProps): ReactElement {
@@ -90,7 +100,7 @@ export function ProjectsView(props: ProjectsViewProps): ReactElement {
       h('td', { 'data-label': 'Project', className: 'task-id' },
         h('button', { type: 'button', className: btnClass('ghost'), 'aria-label': `Open project ${r.id}`, onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onOpen?.(r.id); } }, r.id)),
       h('td', { 'data-label': 'Status', className: r.active ? 'ok' : 'ov-muted' }, r.active ? 'Active' : '—'),
-      h('td', { 'data-label': 'Repository', className: 'project-path gp-path', title: r.repositoryPath }, tildePath(r.repositoryPath)),
+      h('td', { 'data-label': 'Repository', className: 'project-path gp-path', title: r.repositoryPath }, middleTruncatePath(tildePath(r.repositoryPath), 30)),
       h('td', { 'data-label': 'Target branch' }, r.targetBranch),
       h('td', { 'data-label': 'Tasks', className: 'project-tasks' }, taskCounts(r.tasks)),
       h('td', { 'data-label': 'Registered' }, registered(r.createdAt)),

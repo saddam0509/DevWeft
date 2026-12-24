@@ -19,10 +19,11 @@ test('summarizeTasks counts total and orders states by count', () => {
   ]);
   assert.equal(s.total, 5);
   assert.equal(s.summary, '3 running · 2 awaiting review');
+  assert.deepEqual(s.counts, [{ status: 'running', count: 3 }, { status: 'awaiting-review', count: 2 }]);
 });
 
 test('summarizeTasks with none and unknown (null) never invents a count', () => {
-  assert.deepEqual(summarizeTasks([]), { total: 0, summary: '' });
+  assert.deepEqual(summarizeTasks([]), { total: 0, summary: '', counts: [] });
   assert.equal(summarizeTasks(null), null);
 });
 

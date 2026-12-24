@@ -116,6 +116,8 @@ export function TasksView({
   const facets = serverFiltered === true ? [] : stateFacets(tasks);
   const visible = serverFiltered === true ? tasks : filterTasks(tasks, filter, query);
   const stamp = now ?? Date.now();
+  // WUX-49: hide the Owner column entirely when no rendered task has an owner.
+  const hasOwner = visible.some((task) => task.owner);
 
   const chip = (value: StateFilter, label: string, count: number): ReactElement => {
     // R-H20: tinted filter chips carry a lucide icon (§03 tone icon set,
@@ -218,13 +220,13 @@ export function TasksView({
           : h('span', { className: 'change-warning', title: STANDALONE_WARNING, 'aria-label': STANDALONE_WARNING }, 'standalone'),
       ),
       h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status, blockedReason: task.blockedReason ?? null })),
-      h(
+      hasOwner ? h(
         'td',
         { 'data-label': 'Owner' },
         task.owner
           ? task.owner
           : h('span', { className: 'cell-empty', 'aria-label': 'no owner' }, '—'),
-      ),
+      ) : null,
       h('td', { 'data-label': 'Attempt', className: 'task-attempt' }, taskAttemptLabel(task)),
       h('td', { 'data-label': 'Updated' }, ageCell(task)),
       scopes !== undefined && onToggleMenu ? menuCell(task) : null,
@@ -296,7 +298,7 @@ export function TasksView({
               h('th', { scope: 'col' }, 'Title'),
               h('th', { scope: 'col' }, 'Change'),
               h('th', { scope: 'col' }, 'State'),
-              h('th', { scope: 'col' }, 'Owner'),
+              hasOwner ? h('th', { scope: 'col' }, 'Owner') : null,
               h('th', { scope: 'col' }, 'Attempt'),
               h('th', { scope: 'col' }, 'Updated'),
               scopes !== undefined && onToggleMenu ? h('th', { scope: 'col' }, h('span', { className: 'sr-only' }, 'Actions')) : null,

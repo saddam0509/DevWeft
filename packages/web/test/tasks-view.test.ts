@@ -13,7 +13,7 @@ const SKIP_MSG = 'SKIP: react-dom not installed (run npm install at the workspac
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 
 const tasks = [
-  { id: 't-1', projectId: 'alpha', status: 'running', title: 'Wire the CLI', attempt: 2, updatedAt: NOW - 12 * 60_000 },
+  { id: 't-1', projectId: 'alpha', status: 'running', title: 'Wire the CLI', attempt: 2, owner: 'Worker 01', updatedAt: NOW - 12 * 60_000 },
   { id: 't-2', projectId: 'alpha', status: 'awaiting-review', title: 'Key vault', attempt: 1, createdAt: NOW - 3600_000 },
   { id: 't-3', projectId: 'alpha', status: 'done', title: 'Ship it', attempt: 3 },
 ];
@@ -200,6 +200,30 @@ test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; o
   // Title: ellipsis cell with the full text in a title attribute; objective is the fallback.
   assert.match(html, /class="task-title" title="Wire the CLI"/);
   assert.match(html, /title="Objective only"/);
+});
+
+// WUX-49: Owner column hidden when all owners empty; shown when one is set.
+test('WUX-49 hides the Owner header and cells when every owner is empty', { skip: available ? false : SKIP_MSG }, async () => {
+  const allEmpty = [
+    { id: 't-1', projectId: 'alpha', status: 'running', title: 'Wire the CLI', owner: null },
+    { id: 't-2', projectId: 'alpha', status: 'draft', title: 'Legacy row', owner: '' },
+  ];
+  const html = await render({ tasks: allEmpty, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
+  const heads = [...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, ['ID', 'Title', 'Change', 'State', 'Attempt', 'Updated']);
+  assert.doesNotMatch(html, /data-label="Owner"/);
+});
+
+test('WUX-49 shows the Owner column when at least one task has an owner', { skip: available ? false : SKIP_MSG }, async () => {
+  const mixed = [
+    { id: 't-1', projectId: 'alpha', status: 'running', title: 'Wire the CLI', owner: null },
+    { id: 't-2', projectId: 'alpha', status: 'draft', title: 'Legacy row', owner: 'Worker 01' },
+  ];
+  const html = await render({ tasks: mixed, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
+  const heads = [...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, ['ID', 'Title', 'Change', 'State', 'Owner', 'Attempt', 'Updated']);
+  assert.match(html, /<td data-label="Owner"[^>]*>Worker 01</);
+  assert.match(html, /aria-label="no owner"[^>]*>—</);
 });
 
 // R-U03b: linked rows show `<change>#<line>`; legacy standalone rows

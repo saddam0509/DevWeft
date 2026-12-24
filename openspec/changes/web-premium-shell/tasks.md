@@ -26,6 +26,7 @@
 - [x] 4.3 WUX-06/07 overview scope labels and `status-meta.ts`. Check: tests.
   - Done without a new `status-meta.ts`: one label map already serves every view (`statusLabel`/`STATE_LABELS`, used by StatusBadge, Tasks and Overview); Overview titles "All projects" when no project is chosen; WUX-07 rejected history no longer counts as blocked (0a433041). Verified 2026-12-25
 - [ ] 4.4 WUX-13…36 per the review (opaque menus, single error, tables, phone rows, dialog, empty states, keys locked, activity, setup route + first-run, learn sections, companions to Settings › Integrations). Check: render tests + screenshots.
+  - 2026-12-25: WUX-49 Owner column hidden when no listed task has an owner (Tasks and Overview recent tasks); WUX-17 Projects path middle-truncated on one line, Tasks cell a segmented state bar with an accessible label (worker ux-w1; architect fixes: structured counts, fixed track, done token for the verified tone). Verified live in Chrome. WUX-24 in progress (ux-w2)
 
 ## 5. Verification
 

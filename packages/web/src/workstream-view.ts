@@ -131,12 +131,14 @@ export function WorkstreamTable({
   if (tasks === null) return note('Loading tasks…');
   if (tasks.length === 0) return note('No tasks in this project yet.');
   const { rows, total } = workstreamRows(tasks, WORKSTREAM_LIMIT);
+  // WUX-49: no Owner column when no listed task has one.
+  const hasOwner = rows.some((task) => task.owner);
   return h('div', { className: 'ov-workstream' },
     h('table', { className: 'ov-table br-row-in', 'aria-label': `Recent tasks in ${projectId}` },
       h('thead', null, h('tr', null,
         h('th', { scope: 'col' }, 'Task'),
         h('th', { scope: 'col' }, 'State'),
-        h('th', { scope: 'col' }, 'Owner'),
+        hasOwner ? h('th', { scope: 'col' }, 'Owner') : null,
       )),
       h('tbody', null, rows.map((task) => h('tr', { key: task.id },
         h('td', { className: 'ov-task', title: `${task.id} · ${taskTitle(task)}` },
@@ -147,9 +149,9 @@ export function WorkstreamTable({
             onClick: () => onOpenTask(task.id),
           }, h('span', { className: 'ov-task-id' }, task.id), `\u00a0· ${taskTitle(task)}`)),
         h('td', null, h(StatusBadge, { state: task.status, blockedReason: task.blockedReason ?? null })),
-        h('td', { className: 'ov-owner' }, task.owner
+        hasOwner ? h('td', { className: 'ov-owner' }, task.owner
           ? task.owner
-          : h('span', { className: 'ov-muted', 'aria-label': 'no owner' }, '—')),
+          : h('span', { className: 'ov-muted', 'aria-label': 'no owner' }, '—')) : null,
       ))),
     ),
     onViewAll

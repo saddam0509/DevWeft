@@ -16,7 +16,7 @@ async function render(file: string, name: string, props: Record<string, unknown>
 
 const row = (id: string, active: boolean) => ({
   id, repositoryPath: '/r/' + id, targetBranch: 'main', createdAt: '2026-12-13T09:00:00Z', active,
-  tasks: { total: 5, summary: '3 running · 2 awaiting review' },
+  tasks: { total: 5, summary: '3 running · 2 awaiting review', counts: [{ status: 'running', count: 3 }, { status: 'awaiting-review', count: 2 }] },
 });
 
 test('projects table lists rows, marks active, Switch only on others', SKIP, async () => {
@@ -24,9 +24,11 @@ test('projects table lists rows, marks active, Switch only on others', SKIP, asy
   assert.doesNotMatch(html, /overview-eyebrow/); // eyebrow now rendered once by the shell (R-H12)
   assert.match(html, /Repository path/);
   assert.match(html, /Active/);
-  // The Tasks cell: total on its own line, then one unbreakable unit per state.
+  // The Tasks cell: total on its own line, then one segment per state; the
+  // segment widths follow the state share, state colour via --state-* tokens.
   assert.match(html, /<strong class="project-tasks-total">5<\/strong>/);
-  assert.match(html, /<span class="project-tasks-unit">3 running ·<\/span> <span class="project-tasks-unit">2 awaiting review<\/span>/);
+  assert.equal((html.match(/class="project-tasks-segment"/g) ?? []).length, 4, 'two rows, two states each');
+  assert.match(html, /aria-label="5 tasks: 3 running, 2 awaiting review"/);
   assert.match(html, /aria-haspopup="menu"/, 'Switch lives in the row kebab (3.6)');
   const openHtml = await render('../src/projects-view.ts', 'ProjectsView', { rows: [row('alpha', true), row('beta', false)], failure: null, openMenuId: 'beta', onToggleMenu: () => undefined });
   assert.equal((openHtml.match(/Switch to project/g) ?? []).length, 1);

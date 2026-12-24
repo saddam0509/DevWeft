@@ -144,3 +144,9 @@ test('overview keeps the TokenEconomizer panel off and shows the agent progress 
   assert.match(src, /ProgressBoard/);
   assert.match(src, /OverviewRail/);
 });
+
+test('workstream table drops the Owner column when no listed task has an owner (WUX-49)', SKIP, async () => {
+  const html = await render({ projectId: 'p', failure: null, tasks: [t('UI-050', { owner: null }), t('UI-051', { owner: null })] });
+  assert.deepEqual([...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]), ['Task', 'State']);
+  assert.doesNotMatch(html, /no owner/);
+});

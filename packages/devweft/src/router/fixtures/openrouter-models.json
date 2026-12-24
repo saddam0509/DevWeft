@@ -1,0 +1,9 @@
+{
+  "data": [
+    { "id": "anthropic/claude-3.5-sonnet:free", "pricing": { "prompt": "3", "completion": "15" } },
+    { "id": "meta-llama/llama-3.1-8b-instruct:free", "pricing": { "prompt": "0", "completion": "0" } },
+    { "id": "google/gemma-2-9b-it", "pricing": { "prompt": "0.1", "completion": "0.2" } },
+    { "id": "openai/gpt-4o-mini", "pricing": { "prompt": "0.15", "completion": "0.6" } },
+    { "id": "deepseek/deepseek-chat", "pricing": { "prompt": "0.55", "completion": "2.19" } }
+  ]
+}

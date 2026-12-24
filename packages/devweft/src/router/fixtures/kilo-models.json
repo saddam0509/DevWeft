@@ -1,0 +1,7 @@
+[
+  { "id": "kilo/kilo-gpt-5-mini", "isFree": true, "context_length": 128000, "supported_parameters": ["tools", "tool_choice"] },
+  { "id": "kilo/kilo-gpt-5", "isFree": false, "context_length": 128000, "supported_parameters": ["tools"] },
+  { "id": "kilo/kilo-claude-haiku", "isFree": true, "contextLength": 200000, "supportedParameters": ["tools"] },
+  { "id": "kilo/kilo-embed-small", "isFree": true },
+  { "id": "kilo/kilo-no-meta", "context_length": 8192 }
+]

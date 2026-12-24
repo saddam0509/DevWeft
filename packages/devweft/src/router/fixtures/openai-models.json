@@ -1,0 +1,12 @@
+{
+  "data": [
+    { "id": "gpt-4o-mini", "context_length": 128000 },
+    { "id": "text-embedding-3-small", "context_length": 8192 },
+    { "id": "gpt-4o", "context_length": 128000 },
+    { "id": "whisper-1", "context_length": 8192 },
+    { "id": "tts-1", "context_length": 8192 },
+    { "id": "dall-e-3", "context_length": 8192 },
+    { "id": 12345 },
+    { "id": "o1-mini" }
+  ]
+}

@@ -33,12 +33,12 @@ function columnNames(file: string, table: string): string[] {
 const SECRETISH = /secret|password|token|api_?key|credential|passphrase/i;
 
 test('latest schema is 19 (registry 18, attempts.agent_id 19) and the new tables exist (scenario: Migration adds tables without touching existing rows)', () => {
-  assert.equal(LATEST_SCHEMA_VERSION, 32);
+  assert.equal(LATEST_SCHEMA_VERSION, 33);
   const dir = tmpDir();
   try {
     const file = join(dir, 'devweft.db');
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 32);
+    assert.equal(store.schemaVersion(), 33);
     store.insertTask({ id: 't1', projectId: 'p1', status: 'draft' });
     store.close();
     // Reopen: prior rows survive; the registry tables are empty.

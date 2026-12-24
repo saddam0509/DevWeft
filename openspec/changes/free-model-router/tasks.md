@@ -58,7 +58,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 ## 7. Web (packages/web)
 
-- [ ] 7.1 [W] `router-model.ts` pure view-model (status words, consent text, limit/usage strings, order list ops); proof `test/router-model.test.ts`
+- [x] 7.1 [W] `router-model.ts` pure view-model (status words, consent text, limit/usage strings, order list ops); proof `test/router-model.test.ts`
+  - Worker fmr-w7 (OpenCode, free route): router-model.ts, 20 tests; architect review: accepted unchanged
 - [ ] 7.2 [W] `router-view.ts` Connections › Free router page markup (source cards: status badge, Connect / Create account / Paste key, consent card, enable toggle, usage bar; endpoint + token copy; auto/manual order with drag handles), props-driven; proof `test/router-render.test.ts`
 - [ ] 7.3 [A] `router-page.tsx` container + `api.ts` calls + `sections.ts` tab; live check in Chrome
 - [ ] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test

@@ -51,14 +51,23 @@ const ALLOWED: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   checkpointed: ['ready', 'cancelled'],
   blocked: ['ready', 'cancelled'],
   retryable: ['leased', 'failed', 'cancelled'],
-  'awaiting-review': ['reviewed', 'rejected'],
-  reviewed: ['integrated'],
+  // integration-conflict-redo: reviewed/awaiting-review -> ready only with
+  // reason 'redo-on-latest', reviewed -> rejected only with 'conflict-reject' (see transition()).
+  'awaiting-review': ['reviewed', 'rejected', 'ready'],
+  reviewed: ['integrated', 'ready', 'rejected'],
   integrated: ['approved-merge'],
   'approved-merge': [],
   rejected: [],
   failed: [],
   cancelled: [],
 };
+
+/** integration-conflict-redo: edges that only the conflict recovery commands may take. */
+function reasonGated(from: string, to: string, reason: string | undefined): boolean {
+  if (to === 'ready' && (from === 'reviewed' || from === 'awaiting-review')) return reason !== 'redo-on-latest';
+  if (to === 'rejected' && from === 'reviewed') return reason !== 'conflict-reject';
+  return false;
+}
 
 /** Statuses in which a dependency counts as satisfied for promotion (D8). */
 const SATISFIED: ReadonlySet<string> = new Set(['reviewed', 'integrated', 'approved-merge']);
@@ -483,7 +492,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     const from = row.status as TaskStatus;
     const actor = opts.actor ?? 'scheduler';
     const edges = ALLOWED[from] ?? [];
-    if (!edges.includes(to)) {
+    if (!edges.includes(to) || reasonGated(from, to, opts.reason)) {
       store.appendEvent({
         projectId: row.projectId,
         taskId,
@@ -974,7 +983,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       const before = store.getTask(taskId);
       if (!before) throw new ValidationError(`task ${taskId} not found`);
       const from = before.status as TaskStatus;
-      if (!(ALLOWED[from] ?? []).includes(to)) {
+      if (!(ALLOWED[from] ?? []).includes(to) || reasonGated(from, to, undefined)) {
         store.appendEvent({
           projectId: before.projectId,
           taskId,

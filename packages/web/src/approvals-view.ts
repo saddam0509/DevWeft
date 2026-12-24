@@ -19,7 +19,22 @@ const h = createElement;
 export type ReviewConfirmation =
   | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
   | { taskId: string; kind: 'integrate' }
+  | { taskId: string; kind: 'conflict'; action: ConflictAction }
   | { taskId: string; kind: 'request-changes'; note: string };
+
+export type ConflictAction = 'redo-on-latest' | 'conflict-reject';
+
+/** integration-conflict-redo: the row line for a refused integration. */
+export function conflictLine(paths: readonly string[]): string {
+  return `Conflicts with ai/integration at ${paths.length > 0 ? paths.join(', ') : 'unknown paths'}`;
+}
+
+/** Confirmation copy for the two conflict actions (Reviews row and task page). */
+export function conflictConfirmText(taskId: string, action: ConflictAction, paths: readonly string[]): string {
+  return action === 'redo-on-latest'
+    ? `Redo ${taskId} on latest? The current work is kept on a backup branch, the task branch restarts from ai/integration, and the task runs again with a note naming ${paths.join(', ') || 'the conflicting paths'}.`
+    : `Reject ${taskId}? The task closes; its branch is kept and nothing is integrated.`;
+}
 
 export interface ApprovalsTableProps {
   pending: readonly TaskSummary[];
@@ -35,6 +50,9 @@ export interface ApprovalsTableProps {
   now?: number;
   onOpenReview: (taskId: string, verdict: 'pass' | 'fail') => void;
   onOpenIntegrate: (taskId: string) => void;
+  /** integration-conflict-redo: arm / send Redo on latest or Reject for a conflicted row. */
+  onOpenConflict?: (taskId: string, action: ConflictAction) => void;
+  onConfirmConflict?: (taskId: string, action: ConflictAction) => void;
   /** R-N01: arms the request-changes confirmation (note required). */
   onOpenRequestChanges?: (taskId: string) => void;
   onCancel: () => void;
@@ -181,6 +199,24 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     const reviewedItems: RowMenuItem[] = [
       { label: `Integrate into ai/integration ${t.id}`, onSelect: () => props.onOpenIntegrate(t.id) },
     ];
+    const conflict = t.lastIntegrationConflict ?? null;
+    if (conflict && props.onOpenConflict) {
+      reviewedRows.push(row(t, idle
+        ? h('span', { className: 'row-inline-actions' },
+            h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: inFlight, 'aria-label': `Redo ${t.id} on latest`, onClick: () => props.onOpenConflict?.(t.id, 'redo-on-latest') }, 'Redo on latest'),
+            h('button', { type: 'button', className: btnClass('ghost', 'btn-sm btn-danger-text'), disabled: inFlight, 'aria-label': `Reject ${t.id}`, onClick: () => props.onOpenConflict?.(t.id, 'conflict-reject') }, 'Reject'))
+        : null));
+      reviewedRows.push(h('tr', { key: `${t.id}-conflict`, className: 'gp-conflict' }, h('td', { colSpan: 4 },
+        h('span', { role: 'note', className: 'review-refusal' }, conflictLine(conflict.paths)))));
+      if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'conflict') {
+        const action = confirming.action;
+        reviewedRows.push(confirmRow(`${t.id}-confirm`,
+          conflictConfirmText(t.id, action, conflict.paths),
+          inFlight ? 'Sending…' : action === 'redo-on-latest' ? 'Confirm redo on latest' : 'Confirm reject',
+          () => props.onConfirmConflict?.(t.id, action)));
+      }
+      continue;
+    }
     reviewedRows.push(row(t, idle
       ? h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: inFlight, 'aria-label': reviewedItems[0]!.label, onClick: () => props.onOpenIntegrate(t.id) }, 'Integrate')
       : null));

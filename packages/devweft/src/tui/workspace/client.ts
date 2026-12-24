@@ -60,7 +60,14 @@ export function toTask(v: unknown): WsTask | null {
     id, projectId, status: str(o.status) ?? 'unknown', title: str(o.title), objective: str(o.objective), acceptance: str(o.acceptanceCriteria),
     branch: str(o.branch) ?? null, attempt: num(o.attempt) ?? 0, createdAt: num(o.createdAt), updatedAt: num(o.updatedAt),
     agentId: str(o.agentId), model: str(o.model),
+    lastIntegrationConflict: toConflict(o.lastIntegrationConflict),
   };
+}
+function toConflict(v: unknown): { at: number; paths: string[] } | null {
+  const o = obj(v);
+  const at = num(o.at);
+  if (at === undefined || !Array.isArray(o.paths)) return null;
+  return { at, paths: o.paths.filter((p): p is string => typeof p === 'string') };
 }
 export function toSession(v: unknown): WsSession | null {
   const o = obj(v);

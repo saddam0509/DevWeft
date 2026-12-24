@@ -185,7 +185,7 @@ import { SecurityView } from './security-view.tsx';
 import { DeviceView } from './device-view.tsx';
 import { LocalModelsView } from './local-models-view.tsx';
 import { VaultContainer } from './vault-view.ts';
-import { ApprovalsTable, type ReviewConfirmation } from './approvals-view.ts';
+import { ApprovalsTable, conflictConfirmText, conflictLine, type ConflictAction, type ReviewConfirmation } from './approvals-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
 import { NewTaskButton } from './task-dialog-view.ts';
@@ -550,6 +550,25 @@ function ApprovalsView({
     setRefusal(null);
     setConfirming({ taskId, kind: 'integrate' });
   };
+  const openConflict = (taskId: string, action: ConflictAction): void => {
+    confirmReturnRef.current = captureReturnFocus(document);
+    setRefusal(null);
+    setConfirming({ taskId, kind: 'conflict', action });
+  };
+  const confirmConflict = async (taskId: string, action: ConflictAction): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(taskId, { command: action });
+    setInFlight(false);
+    setConfirming(null);
+    if (result.ok) {
+      setRefusal(null);
+      say(action === 'redo-on-latest' ? `${taskId} restarts from ai/integration: ${result.value.status}.` : `${taskId} rejected.`);
+      void reload();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
   const openRequestChanges = (taskId: string): void => {
     setRefusal(null);
     setRequestChangesNote('');
@@ -640,6 +659,8 @@ function ApprovalsView({
       onCancel={cancelConfirm}
       onConfirmReview={(verdict, taskId) => void confirmReview(verdict, taskId)}
       onConfirmIntegrate={(taskId) => void confirmIntegrate(taskId)}
+      onOpenConflict={openConflict}
+      onConfirmConflict={(taskId, action) => void confirmConflict(taskId, action)}
       onConfirmRequestChanges={(taskId, note) => void confirmRequestChanges(taskId, note)}
       requestChangesNote={requestChangesNote}
       onRequestChangesNoteChange={setRequestChangesNote}
@@ -2246,7 +2267,7 @@ function TaskSheetActions({
 }) {
   const [fetchedScopes, setFetchedScopes] = useState<readonly string[]>([]);
   const scopes = scopesProp ?? fetchedScopes;
-  const [confirming, setConfirming] = useState<'pass' | 'fail' | 'integrate' | null>(null);
+  const [confirming, setConfirming] = useState<'pass' | 'fail' | 'integrate' | ConflictAction | null>(null);
   const [confirmLifecycle, setConfirmLifecycle] = useState<TaskAction | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
@@ -2373,11 +2394,27 @@ function TaskSheetActions({
       setRefusal(result.serverMessage ?? result.failure.message);
     }
   };
+  const confirmConflict = async (action: ConflictAction): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(task.id, { command: action });
+    setInFlight(false);
+    setConfirming(null);
+    if (result.ok) {
+      setRefusal(null);
+      onNotice(action === 'redo-on-latest' ? `${task.id} restarts from ai/integration: ${result.value.status}.` : `${task.id} rejected.`);
+      onDone();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
+  const conflict = task.status === 'reviewed' ? (task.lastIntegrationConflict ?? null) : null;
   const confirmCurrent = (): void => {
     if (confirming === 'integrate') void confirmIntegrate();
+    else if (confirming === 'redo-on-latest' || confirming === 'conflict-reject') void confirmConflict(confirming);
     else if (confirming !== null) void confirmReview(confirming);
   };
-  const beginConfirm = (kind: 'pass' | 'fail' | 'integrate'): void => {
+  const beginConfirm = (kind: 'pass' | 'fail' | 'integrate' | ConflictAction): void => {
     returnRef.current = captureReturnFocus(document);
     setRefusal(null);
     setConfirming(kind);
@@ -2539,7 +2576,9 @@ function TaskSheetActions({
   ) : null;
 
   if (confirming) {
-    const label = confirming === 'integrate'
+    const label = confirming === 'redo-on-latest' || confirming === 'conflict-reject'
+      ? conflictConfirmText(task.id, confirming, conflict?.paths ?? [])
+      : confirming === 'integrate'
       ? `Integrate ${task.id} (${taskTitle(task)}) into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`
       : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.`;
     return (
@@ -2566,6 +2605,12 @@ function TaskSheetActions({
           <>
             <button type="button" className="btn btn-primary" aria-label={`Pass review ${task.id}`} onClick={() => beginConfirm('pass')}>Pass review</button>
             <button className="btn btn-danger-outline" type="button" aria-label={`Fail review ${task.id}`} onClick={() => beginConfirm('fail')}>Fail review</button>
+          </>
+        ) : conflict ? (
+          <>
+            <p role="note" className="review-refusal">{conflictLine(conflict.paths)}</p>
+            <button type="button" className="btn btn-primary" aria-label={`Redo ${task.id} on latest`} onClick={() => beginConfirm('redo-on-latest')}>Redo on latest</button>
+            <button className="btn btn-danger-outline" type="button" aria-label={`Reject ${task.id}`} onClick={() => beginConfirm('conflict-reject')}>Reject</button>
           </>
         ) : (
           <button type="button" className="btn btn-primary" aria-label={`Integrate into ai/integration ${task.id}`} title="Integrate into ai/integration" onClick={() => beginConfirm('integrate')}>Integrate</button>

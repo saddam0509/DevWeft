@@ -10,6 +10,8 @@ export interface WsTask {
   id: string; projectId: string; status: string; title?: string | undefined; objective?: string | undefined; acceptance?: string | undefined;
   branch?: string | null | undefined; attempt: number; createdAt?: number | undefined; updatedAt?: number | undefined;
   agentId?: string | undefined; model?: string | undefined;
+  /** integration-conflict-redo: the last refused integration, null once integrated or redone. */
+  lastIntegrationConflict?: { at: number; paths: string[] } | null | undefined;
 }
 export interface WsSession {
   id: string; projectId: string; taskId: string | null; agentId: string; model: string | null; name: string;
@@ -342,7 +344,7 @@ export function counts(s: WsState): { running: number; review: number; blocked: 
   return c;
 }
 
-export interface NeedsItem { id: 'review' | 'integrate' | 'fill' | 'merge'; glyph: string; text: string; key: string; label: string; taskId?: string | undefined }
+export interface NeedsItem { id: 'review' | 'integrate' | 'conflict' | 'fill' | 'merge'; glyph: string; text: string; key: string; label: string; taskId?: string | undefined }
 export function needsYou(s: WsState): NeedsItem[] {
   const out: NeedsItem[] = [];
   for (const t of scopedTasks(s).filter((x) => x.status === 'awaiting-review' || x.status === 'escalated')) {
@@ -350,6 +352,8 @@ export function needsYou(s: WsState): NeedsItem[] {
   }
   // Same list as the web's "Ready to integrate": a passed review waits for the person to integrate it.
   for (const t of scopedTasks(s).filter((x) => x.status === 'reviewed')) {
+    // integration-conflict-redo: a refused integration offers redo instead of the same failing integrate.
+    if (t.lastIntegrationConflict) { out.push({ id: 'conflict', glyph: '⚠', text: `Conflict “${t.title ?? t.id}”`, key: 'r', label: 'redo', taskId: t.id }); continue; }
     out.push({ id: 'integrate', glyph: '✓', text: `Integrate “${t.title ?? t.id}”`, key: 'i', label: 'integrate', taskId: t.id });
   }
   const c = counts(s);

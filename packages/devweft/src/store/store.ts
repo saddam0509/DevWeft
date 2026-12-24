@@ -1627,9 +1627,10 @@ export interface Store {
    * (R-M04, #115), only while it is still null — an explicit caller-supplied
    * base ref or a previously recorded SHA is never overwritten. Returns
    * `true` when this call recorded the value. The existing column fits, so
-   * no schema migration is needed.
+   * no schema migration is needed. `replace` (integration-conflict-redo
+   * only) overwrites it when the branch is reset to a new base.
    */
-  recordTaskBaseRef(id: string, baseSha: string): boolean;
+  recordTaskBaseRef(id: string, baseSha: string, options?: { replace?: boolean }): boolean;
   addTaskDep(input: { projectId: string; taskId: string; dependsOnTaskId: string }): void;
   /**
    * Partial write of `title`/`objective`/`acceptance_criteria`/`role`/
@@ -3260,10 +3261,10 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), id);
     },
 
-    recordTaskBaseRef(id: string, baseSha: string): boolean {
+    recordTaskBaseRef(id: string, baseSha: string, options: { replace?: boolean } = {}): boolean {
       assertOpen();
       const changed = db
-        .prepare('UPDATE tasks SET base_ref = ?, updated_at = ? WHERE id = ? AND base_ref IS NULL')
+        .prepare(`UPDATE tasks SET base_ref = ?, updated_at = ? WHERE id = ?${options.replace === true ? '' : ' AND base_ref IS NULL'}`)
         .run(baseSha, now(), id);
       return Number(changed.changes) > 0;
     },

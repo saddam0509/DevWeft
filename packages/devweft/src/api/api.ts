@@ -14,7 +14,7 @@ import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
 import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
 import type { Store, StoredAccount, StoredEvent, StoredSkillIntake, StoredVaultKey } from '../store/index.ts';
-import { NOTE_MAX_CHARS, cleanNoteText, listTaskNotes } from '../controller/index.ts';
+import { NOTE_MAX_CHARS, cleanNoteText, integrationConflicts, listTaskNotes } from '../controller/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
 import { listResourceCatalogue, resourceCatalogueStatus } from '../resources/index.ts';
 import { skillPathsFor, verdictFor } from '../skills/index.ts';
@@ -2735,7 +2735,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             // R-N01: latest blocked reason per task (same derivation as the
             // controller's `blockedReasonsFor`), computed once per request.
             const blockedReasons: Record<string, string> = {};
-            for (const e of internals.store.listEvents({ projectId })) {
+            const projectEvents = internals.store.listEvents({ projectId });
+            const conflicts = integrationConflicts(projectEvents);
+            for (const e of projectEvents) {
               if (e.kind !== 'transition' || !e.taskId) continue;
               const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
               if (p.to === 'blocked' && typeof p.reason === 'string' && p.reason !== '') blockedReasons[e.taskId] = p.reason;
@@ -2746,6 +2748,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               retryOf: t.retryOf ?? null,
               dependencies: Array.isArray(t.dependencies) ? (t.dependencies as string[]) : [],
               blockedReason: t.status === 'blocked' ? (blockedReasons[t.id] ?? null) : null,
+              lastIntegrationConflict: conflicts.get(t.id) ?? null,
               owner: t.status === 'leased' || t.status === 'running' ? (internals.store.currentLease(t.id)?.owner ?? null) : null,
             }));
             // web-ui-consistency (web-ui spec "Filter change resets"):
@@ -2879,6 +2882,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 }
                 return task.status === 'blocked' ? reason : null;
               })(),
+              lastIntegrationConflict: integrationConflicts(internals.store.listEvents({ taskId: id })).get(id) ?? null,
               ...(egmReview ? { egmReview } : {}),
             }, redactor);
             return;

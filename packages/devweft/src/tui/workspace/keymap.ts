@@ -149,6 +149,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'acct.add', keys: ['a'], label: 'add', help: 'Add an account (id + provider, no secrets)', scope: 'conn.accounts' },
   { id: 'acct.signin', keys: ['s'], label: 'sign in', help: 'Mark the account signed in', scope: 'conn.accounts', check: rowNeeded },
   { id: 'acct.signout', keys: ['o'], label: 'sign out', help: 'Mark the account signed out', scope: 'conn.accounts', check: rowNeeded },
+  { id: 'acct.pause', keys: ['p'], label: 'pause', help: 'Pause the account until a time (no work is routed to it)', scope: 'conn.accounts', check: rowNeeded },
   { id: 'acct.clear', keys: ['c'], label: 'clear pause', help: 'Clear a limit pause', scope: 'conn.accounts', check: rowNeeded },
   { id: 'agentreg.add', keys: ['a'], label: 'add', help: 'Register a custom agent CLI', scope: 'conn.agents' },
   { id: 'agentreg.edit', keys: ['e'], label: 'edit', help: 'Edit a custom agent CLI', scope: 'conn.agents', check: rowNeeded },

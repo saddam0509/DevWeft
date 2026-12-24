@@ -23,7 +23,7 @@ import type { WorkspaceClient } from './client.ts';
 import { parseAnsiLines } from './ansi.ts';
 import {
   accountForm, agentRegForm, chatModelForm, configForm, confirmRepoForm, editTaskForm, focusTo, formKey, knowledgeForm, newProjectForm, newSessionForm,
-  newTaskForm, openRepoForm, providerForm, slug, taskBody, textForm, validate, value, vaultExportForm, vaultForm, vaultImportForm, vaultRotateForm, DEFAULT_MODEL,
+  accountPauseForm, newTaskForm, openRepoForm, pauseUntil, providerForm, slug, taskBody, textForm, validate, value, vaultExportForm, vaultForm, vaultImportForm, vaultRotateForm, DEFAULT_MODEL,
 } from './forms.ts';
 import type { TuiMouseEvent } from '../mouse.ts';
 import { humanEventText } from '../model.ts';
@@ -671,6 +671,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'prov.toggle': if (row) void runHttp(http('POST', `/v1/providers/${rid}/${row.raw.enabled === false ? 'enable' : 'disable'}`, {}, `${row.key} ${row.raw.enabled === false ? 'enabled' : 'disabled'}`, 'providers')); return;
       case 'prov.delete': if (row) confirm('Remove provider?', [row.key, 'Routing that names it stops working until reassigned.'], http('DELETE', `/v1/providers/${rid}`, null, `removed ${row.key}`, 'providers'), true); return;
       case 'acct.add': setForm(accountForm()); return;
+      case 'acct.pause': if (row) setForm(accountPauseForm(row.key)); return;
       case 'acct.signin': case 'acct.signout': case 'acct.clear': {
         const command = id === 'acct.signin' ? 'sign-in' : id === 'acct.signout' ? 'sign-out' : 'clear-pause';
         if (row) void runHttp(http('POST', `/v1/accounts/${rid}/commands`, { command }, `${row.key}: ${command}`, 'accounts'));
@@ -853,6 +854,11 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const secret = f.fields.find((x) => x.key === 'secret')?.value ?? '';
         // The secret leaves the form here, once; the form is closed (and dropped) on success.
         return send('POST', '/v1/vault/keys', { provider: value(f, 'provider'), label: value(f, 'label'), secret, ...(value(f, 'account') ? { account: value(f, 'account') } : {}) }, 'key saved (only its fingerprint is kept for display)', 'vault');
+      }
+      case 'account-pause': {
+        const until = pauseUntil(value(f, 'until'), Date.now());
+        if (until === null) return;
+        return send('POST', `/v1/accounts/${encodeURIComponent(f.context.id ?? '')}/commands`, { command: 'pause', pausedUntil: until, resetSource: 'manual' }, `paused ${f.context.id ?? ''} until ${new Date(until).toLocaleString()}`, 'accounts');
       }
       case 'vault-rotate': {
         const secret = f.fields.find((x) => x.key === 'secret')?.value ?? '';

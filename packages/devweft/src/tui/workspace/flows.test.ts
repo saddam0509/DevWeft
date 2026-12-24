@@ -76,3 +76,15 @@ test('Models price never prints a cost object as JSON', async () => {
   assert.equal(String(rows[0]!.cells[2]), '$3/$15');
   assert.equal(String(rows[1]!.cells[2]), 'free');
 });
+
+test('ACT-26 account pause reads a duration or a future local time', async () => {
+  const { pauseUntil } = await import('./forms.ts');
+  const now = Date.UTC(2026, 11, 24, 12, 0);
+  assert.equal(pauseUntil('2h', now), now + 2 * 3_600_000);
+  assert.equal(pauseUntil('30m', now), now + 30 * 60_000);
+  assert.equal(pauseUntil('1D', now), now + 86_400_000);
+  assert.equal(pauseUntil('2020-01-01 09:00', now), null);
+  assert.equal(pauseUntil('soon', now), null);
+  assert.equal(pauseUntil('', now), null);
+  assert.ok((pauseUntil('2027-01-01 09:00', now) ?? 0) > now);
+});

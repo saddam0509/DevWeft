@@ -868,7 +868,8 @@ function overlay(ctx: Ctx): void {
     const inputStyle: Style = S({ fg: fld.value === '' ? p.muted : p.text, ...(focused && !ctx.noColor ? { bg: p.selBgDim } : {}) });
     c.fill(r.x + 2, gf.y + 1, iw, 1, inputStyle);
     const raw = fld.kind === 'secret' ? '•'.repeat([...fld.value].length) : fld.value;
-    const shown = fld.value === '' && !focused ? (fld.placeholder ?? '') : raw;
+    // An empty field's example reads as one ("e.g. anthropic"), never as a typed value.
+    const shown = fld.value === '' && !focused ? (fld.placeholder ? `e.g. ${fld.placeholder}` : '') : raw;
     const tailW = iw - 3;
     const vis = displayWidth(shown) > tailW ? `…${shown.slice(-(tailW - 1))}` : shown;
     const used = c.text(r.x + 3, gf.y + 1, vis, inputStyle, tailW);

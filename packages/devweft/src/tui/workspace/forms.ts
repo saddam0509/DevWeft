@@ -99,6 +99,18 @@ export const vaultForm = (): FormState => makeForm('vault-add', 'Add provider ke
   { key: 'account', label: 'Account', kind: 'text', value: '', hint: 'optional' },
 ], 'Save key');
 
+/** `30m`, `2h`, `1d`, or a local time (`2026-12-25 09:00`) → epoch ms in the future; null when unreadable or past. */
+export function pauseUntil(text: string, now: number): number | null {
+  const t = text.trim();
+  const d = /^(\d+)\s*(m|h|d)$/i.exec(t);
+  const ms = d ? now + Number(d[1]) * ({ m: 60_000, h: 3_600_000, d: 86_400_000 } as Record<string, number>)[d[2]!.toLowerCase()]! : t === '' ? NaN : new Date(t.replace(' ', 'T')).getTime();
+  return Number.isFinite(ms) && ms > now ? ms : null;
+}
+
+export const accountPauseForm = (id: string): FormState => makeForm('account-pause', `Pause account — ${id}`, [
+  { key: 'until', label: 'Pause for / until', kind: 'text', value: '2h', hint: '30m, 2h, 1d, or a local time like 2026-12-25 09:00' },
+], 'Pause', { id });
+
 export const vaultRotateForm = (id: string): FormState => makeForm('vault-rotate', `Rotate key — ${id}`, [
   { key: 'secret', label: 'New secret', kind: 'secret', value: '', hint: 'sent once, never shown again' },
 ], 'Rotate', { id });
@@ -246,6 +258,7 @@ export function validate(f: FormState): string | null {
     case 'agent-edit': return value(f, 'command') === '' ? 'Command is required' : null;
     case 'provider-edit': case 'config-edit': return null;
     case 'vault-add': return value(f, 'provider') === '' || value(f, 'label') === '' || (f.fields.find((x) => x.key === 'secret')?.value ?? '') === '' ? 'Provider, label and secret are required' : null;
+    case 'account-pause': return pauseUntil(f.fields.find((x) => x.key === 'until')?.value ?? '', Date.now()) === null ? 'Type a duration (30m, 2h, 1d) or a future local time' : null;
     case 'vault-rotate': return (f.fields.find((x) => x.key === 'secret')?.value ?? '') === '' ? 'Type the new secret' : null;
     case 'vault-export': case 'vault-import': return value(f, 'path') === '' || (f.fields.find((x) => x.key === 'passphrase')?.value ?? '') === '' ? 'File and passphrase are required' : null;
     case 'chat-model': return value(f, 'route') === '' ? 'Register a provider or agent CLI first (F4)' : null;

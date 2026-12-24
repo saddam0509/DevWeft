@@ -33,7 +33,7 @@ export type FieldKind = 'text' | 'path' | 'select' | 'check' | 'secret';
 export interface Field { key: string; label: string; kind: FieldKind; value: string; options?: string[]; placeholder?: string; hint?: string }
 export type FormId =
   | 'new-project' | 'open-repo' | 'confirm-repo' | 'new-task' | 'new-session' | 'send' | 'request-changes' | 'redo-on-latest' | 'steer' | 'edit-task'
-  | 'provider-add' | 'provider-edit' | 'agent-add' | 'agent-edit' | 'account-add' | 'vault-add' | 'vault-rotate' | 'vault-export' | 'vault-import' | 'config-edit'
+  | 'provider-add' | 'provider-edit' | 'agent-add' | 'agent-edit' | 'account-add' | 'account-pause' | 'vault-add' | 'vault-rotate' | 'vault-export' | 'vault-import' | 'config-edit'
   | 'chat-model' | 'chat-rename' | 'knowledge';
 export interface FormState {
   id: FormId; title: string; fields: Field[]; focus: number; error: string | null; busy: boolean;

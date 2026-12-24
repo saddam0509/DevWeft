@@ -1,5 +1,1119 @@
 {
-  "date": "2026-12-24",
-  "sources": [],
-  "models": {}
+  "date": "2026-12-23",
+  "sources": [
+    {
+      "name": "LMArena text leaderboard (lmarena-ai/leaderboard-dataset)",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset",
+      "licence": "CC-BY-4.0"
+    }
+  ],
+  "models": {
+    "alpaca-13b": {
+      "accuracy": 0.139
+    },
+    "amazon-nova-2-lite": {
+      "accuracy": 0.739
+    },
+    "amazon-nova-experimental-chat": {
+      "accuracy": 0.861
+    },
+    "amazon-nova-lite-1.0": {
+      "accuracy": 0.553
+    },
+    "amazon-nova-micro-1.0": {
+      "accuracy": 0.525
+    },
+    "amazon-nova-pro-1.0": {
+      "accuracy": 0.595
+    },
+    "athene-70b": {
+      "accuracy": 0.604
+    },
+    "athene-v2-chat": {
+      "accuracy": 0.641
+    },
+    "aya-expanse-32b": {
+      "accuracy": 0.546
+    },
+    "aya-expanse-8b": {
+      "accuracy": 0.492
+    },
+    "beam-1.0-501b-a23b": {
+      "accuracy": 0.824
+    },
+    "chatglm-6b": {
+      "accuracy": 0.119
+    },
+    "chatglm2-6b": {
+      "accuracy": 0.147
+    },
+    "chatglm3-6b": {
+      "accuracy": 0.194
+    },
+    "chatgpt-4o": {
+      "accuracy": 0.832
+    },
+    "claude-3-haiku": {
+      "accuracy": 0.505
+    },
+    "claude-3-opus": {
+      "accuracy": 0.6
+    },
+    "claude-3-sonnet": {
+      "accuracy": 0.538
+    },
+    "claude-3.5-haiku": {
+      "accuracy": 0.59
+    },
+    "claude-3.5-sonnet": {
+      "accuracy": 0.65
+    },
+    "claude-3.7-sonnet": {
+      "accuracy": 0.673
+    },
+    "claude-fable-5": {
+      "accuracy": 0.921
+    },
+    "claude-fable-5.1": {
+      "accuracy": 0.948
+    },
+    "claude-fable-5.2": {
+      "accuracy": 0.904
+    },
+    "claude-haiku-4.5": {
+      "accuracy": 0.788
+    },
+    "claude-haiku-5.5": {
+      "accuracy": 0.793
+    },
+    "claude-opus-4": {
+      "accuracy": 0.76
+    },
+    "claude-opus-4.1": {
+      "accuracy": 0.819
+    },
+    "claude-opus-4.5": {
+      "accuracy": 0.863
+    },
+    "claude-opus-4.6": {
+      "accuracy": 0.935
+    },
+    "claude-opus-4.7": {
+      "accuracy": 0.918
+    },
+    "claude-opus-4.8": {
+      "accuracy": 0.879
+    },
+    "claude-opus-5": {
+      "accuracy": 0.941
+    },
+    "claude-opus-5.5": {
+      "accuracy": 0.946
+    },
+    "claude-sonnet-4": {
+      "accuracy": 0.724
+    },
+    "claude-sonnet-4.5": {
+      "accuracy": 0.846
+    },
+    "claude-sonnet-4.6": {
+      "accuracy": 0.874
+    },
+    "claude-sonnet-5": {
+      "accuracy": 0.851
+    },
+    "claude-sonnet-5.5": {
+      "accuracy": 0.89
+    },
+    "code-llama-34b-instruct": {
+      "accuracy": 0.325
+    },
+    "code-llama-70b-instruct": {
+      "accuracy": 0.313
+    },
+    "command-a": {
+      "accuracy": 0.696
+    },
+    "command-r": {
+      "accuracy": 0.495
+    },
+    "command-r+": {
+      "accuracy": 0.553
+    },
+    "dbrx-instruct": {
+      "accuracy": 0.399
+    },
+    "deepseek-coder-v2": {
+      "accuracy": 0.5
+    },
+    "deepseek-llm-67b-chat": {
+      "accuracy": 0.38
+    },
+    "deepseek-r1": {
+      "accuracy": 0.831
+    },
+    "deepseek-v2.5": {
+      "accuracy": 0.644
+    },
+    "deepseek-v3": {
+      "accuracy": 0.757
+    },
+    "deepseek-v3.1": {
+      "accuracy": 0.821
+    },
+    "deepseek-v3.1-terminus": {
+      "accuracy": 0.819
+    },
+    "deepseek-v3.2": {
+      "accuracy": 0.827
+    },
+    "deepseek-v3.2-exp": {
+      "accuracy": 0.828
+    },
+    "deepseek-v4-flash": {
+      "accuracy": 0.837
+    },
+    "deepseek-v4-pro": {
+      "accuracy": 0.865
+    },
+    "dola-seed-2.0-pro": {
+      "accuracy": 0.861
+    },
+    "dolly-2.0-12b": {
+      "accuracy": 0.025
+    },
+    "dolphin-2.2.1-mistral-7b": {
+      "accuracy": 0.346
+    },
+    "ernie-5.0": {
+      "accuracy": 0.854
+    },
+    "ernie-5.1": {
+      "accuracy": 0.888
+    },
+    "falcon-180b-chat": {
+      "accuracy": 0.309
+    },
+    "fastchat-t5-3b": {
+      "accuracy": 0.085
+    },
+    "gemini-1.5-flash": {
+      "accuracy": 0.634
+    },
+    "gemini-1.5-flash-8b": {
+      "accuracy": 0.549
+    },
+    "gemini-1.5-pro": {
+      "accuracy": 0.679
+    },
+    "gemini-2.0-flash": {
+      "accuracy": 0.729
+    },
+    "gemini-2.0-flash-lite": {
+      "accuracy": 0.694
+    },
+    "gemini-2.5-flash": {
+      "accuracy": 0.816
+    },
+    "gemini-2.5-flash-lite": {
+      "accuracy": 0.763
+    },
+    "gemini-2.5-pro": {
+      "accuracy": 0.874
+    },
+    "gemini-3-flash": {
+      "accuracy": 0.885
+    },
+    "gemini-3-pro": {
+      "accuracy": 0.904
+    },
+    "gemini-3.1-flash-lite": {
+      "accuracy": 0.815
+    },
+    "gemini-3.1-pro": {
+      "accuracy": 0.905
+    },
+    "gemini-3.5-flash": {
+      "accuracy": 0.908
+    },
+    "gemini-3.5-flash-lite": {
+      "accuracy": 0.842
+    },
+    "gemini-3.6-flash": {
+      "accuracy": 0.904
+    },
+    "gemini-3.7-flash": {
+      "accuracy": 0.918
+    },
+    "gemini-3.8-flash": {
+      "accuracy": 0.934
+    },
+    "gemini-4-argon": {
+      "accuracy": 0.977
+    },
+    "gemini-4-carbon": {
+      "accuracy": 0.987
+    },
+    "gemini-4-hydrogen": {
+      "accuracy": 0.941
+    },
+    "gemini-4-neon": {
+      "accuracy": 0.97
+    },
+    "gemini-advanced": {
+      "accuracy": 0.623
+    },
+    "gemini-helium": {
+      "accuracy": 0.938
+    },
+    "gemini-pro": {
+      "accuracy": 0.441
+    },
+    "gemma-1.1-2b-it": {
+      "accuracy": 0.264
+    },
+    "gemma-1.1-7b-it": {
+      "accuracy": 0.364
+    },
+    "gemma-2-27b-it": {
+      "accuracy": 0.557
+    },
+    "gemma-2-2b-it": {
+      "accuracy": 0.451
+    },
+    "gemma-2-9b-it": {
+      "accuracy": 0.523
+    },
+    "gemma-2-9b-it-simpo": {
+      "accuracy": 0.551
+    },
+    "gemma-2b-it": {
+      "accuracy": 0.236
+    },
+    "gemma-3-12b-it": {
+      "accuracy": 0.701
+    },
+    "gemma-3-27b-it": {
+      "accuracy": 0.734
+    },
+    "gemma-3-4b-it": {
+      "accuracy": 0.64
+    },
+    "gemma-3n-e4b-it": {
+      "accuracy": 0.66
+    },
+    "gemma-4-26b-a4b": {
+      "accuracy": 0.841
+    },
+    "gemma-4-31b": {
+      "accuracy": 0.853
+    },
+    "gemma-7b-it": {
+      "accuracy": 0.312
+    },
+    "glm-4": {
+      "accuracy": 0.549
+    },
+    "glm-4-plus": {
+      "accuracy": 0.696
+    },
+    "glm-4.5": {
+      "accuracy": 0.835
+    },
+    "glm-4.5-air": {
+      "accuracy": 0.77
+    },
+    "glm-4.5v": {
+      "accuracy": 0.698
+    },
+    "glm-4.6": {
+      "accuracy": 0.849
+    },
+    "glm-4.6v": {
+      "accuracy": 0.759
+    },
+    "glm-4.7": {
+      "accuracy": 0.842
+    },
+    "glm-4.7-flash": {
+      "accuracy": 0.724
+    },
+    "glm-5": {
+      "accuracy": 0.857
+    },
+    "glm-5.1": {
+      "accuracy": 0.88
+    },
+    "glm-5.2": {
+      "accuracy": 0.89
+    },
+    "glm-5.3": {
+      "accuracy": 0.899
+    },
+    "glm-5.3-flash": {
+      "accuracy": 0.891
+    },
+    "gpt-3.5-turbo": {
+      "accuracy": 0.408
+    },
+    "gpt-4": {
+      "accuracy": 0.521
+    },
+    "gpt-4-turbo": {
+      "accuracy": 0.613
+    },
+    "gpt-4.1": {
+      "accuracy": 0.769
+    },
+    "gpt-4.1-mini": {
+      "accuracy": 0.709
+    },
+    "gpt-4.1-nano": {
+      "accuracy": 0.631
+    },
+    "gpt-4.5": {
+      "accuracy": 0.817
+    },
+    "gpt-4o": {
+      "accuracy": 0.653
+    },
+    "gpt-4o-mini": {
+      "accuracy": 0.634
+    },
+    "gpt-5": {
+      "accuracy": 0.802
+    },
+    "gpt-5-chat": {
+      "accuracy": 0.797
+    },
+    "gpt-5-mini": {
+      "accuracy": 0.756
+    },
+    "gpt-5-nano": {
+      "accuracy": 0.681
+    },
+    "gpt-5.1": {
+      "accuracy": 0.852
+    },
+    "gpt-5.2": {
+      "accuracy": 0.816
+    },
+    "gpt-5.2-chat": {
+      "accuracy": 0.846
+    },
+    "gpt-5.3-chat": {
+      "accuracy": 0.777
+    },
+    "gpt-5.4": {
+      "accuracy": 0.889
+    },
+    "gpt-5.4-mini": {
+      "accuracy": 0.809
+    },
+    "gpt-5.4-nano": {
+      "accuracy": 0.753
+    },
+    "gpt-5.5": {
+      "accuracy": 0.892
+    },
+    "gpt-5.5-instant": {
+      "accuracy": 0.82
+    },
+    "gpt-5.6-luna": {
+      "accuracy": 0.836
+    },
+    "gpt-5.6-sol": {
+      "accuracy": 0.873
+    },
+    "gpt-5.6-terra": {
+      "accuracy": 0.861
+    },
+    "gpt-6-astra": {
+      "accuracy": 0.853
+    },
+    "gpt-6-luna": {
+      "accuracy": 0.776
+    },
+    "gpt-6-sol": {
+      "accuracy": 0.792
+    },
+    "gpt-6.1-sol": {
+      "accuracy": 0.857
+    },
+    "gpt-6.1-terra": {
+      "accuracy": 0.827
+    },
+    "gpt-6.2-astra": {
+      "accuracy": 0.798
+    },
+    "gpt-6.2-sol": {
+      "accuracy": 0.811
+    },
+    "gpt-6.3-astra": {
+      "accuracy": 1
+    },
+    "gpt-oss-120b": {
+      "accuracy": 0.744
+    },
+    "gpt-oss-20b": {
+      "accuracy": 0.636
+    },
+    "gpt4all-13b-snoozy": {
+      "accuracy": 0.172
+    },
+    "granite-3.0-2b-instruct": {
+      "accuracy": 0.345
+    },
+    "granite-3.0-8b-instruct": {
+      "accuracy": 0.368
+    },
+    "granite-3.1-2b-instruct": {
+      "accuracy": 0.411
+    },
+    "granite-3.1-8b-instruct": {
+      "accuracy": 0.442
+    },
+    "granite-4.0-h-small": {
+      "accuracy": 0.57
+    },
+    "granite-4.1-8b": {
+      "accuracy": 0.64
+    },
+    "granite-4.2-30b": {
+      "accuracy": 0.737
+    },
+    "granite-4.2-3b": {
+      "accuracy": 0.644
+    },
+    "granite-4.2-8b": {
+      "accuracy": 0.68
+    },
+    "grok-2": {
+      "accuracy": 0.659
+    },
+    "grok-2-mini": {
+      "accuracy": 0.626
+    },
+    "grok-3": {
+      "accuracy": 0.828
+    },
+    "grok-3-mini": {
+      "accuracy": 0.75
+    },
+    "grok-3-mini-beta": {
+      "accuracy": 0.743
+    },
+    "grok-4": {
+      "accuracy": 0.809
+    },
+    "grok-4-fast": {
+      "accuracy": 0.802
+    },
+    "grok-4.1": {
+      "accuracy": 0.844
+    },
+    "grok-4.1-fast": {
+      "accuracy": 0.804
+    },
+    "grok-4.20-beta": {
+      "accuracy": 0.865
+    },
+    "grok-4.20-beta-1": {
+      "accuracy": 0.855
+    },
+    "grok-4.20-multi-agent-beta": {
+      "accuracy": 0.864
+    },
+    "grok-4.3": {
+      "accuracy": 0.788
+    },
+    "grok-4.5": {
+      "accuracy": 0.86
+    },
+    "grok-4.6": {
+      "accuracy": 0.834
+    },
+    "grok-4.7": {
+      "accuracy": 0.791
+    },
+    "guanaco-33b": {
+      "accuracy": 0.308
+    },
+    "hunyuan-large": {
+      "accuracy": 0.636
+    },
+    "hunyuan-large-vision": {
+      "accuracy": 0.601
+    },
+    "hunyuan-standard": {
+      "accuracy": 0.616
+    },
+    "hunyuan-standard-256k": {
+      "accuracy": 0.515
+    },
+    "hunyuan-t1": {
+      "accuracy": 0.794
+    },
+    "hunyuan-turbo": {
+      "accuracy": 0.669
+    },
+    "hunyuan-turbos": {
+      "accuracy": 0.761
+    },
+    "hunyuan-vision-1.5-thinking": {
+      "accuracy": 0.802
+    },
+    "hy3": {
+      "accuracy": 0.85
+    },
+    "inkling": {
+      "accuracy": 0.853
+    },
+    "inkling-2-mini": {
+      "accuracy": 0.718
+    },
+    "inkling-2-small": {
+      "accuracy": 0.794
+    },
+    "inkling-small": {
+      "accuracy": 0.813
+    },
+    "intellect-3": {
+      "accuracy": 0.731
+    },
+    "internlm2.5-20b-chat": {
+      "accuracy": 0.455
+    },
+    "jamba-1.5-large": {
+      "accuracy": 0.565
+    },
+    "jamba-1.5-mini": {
+      "accuracy": 0.494
+    },
+    "kimi-k2": {
+      "accuracy": 0.764
+    },
+    "kimi-k2-thinking-turbo": {
+      "accuracy": 0.813
+    },
+    "kimi-k2.5": {
+      "accuracy": 0.855
+    },
+    "kimi-k2.6": {
+      "accuracy": 0.871
+    },
+    "kimi-k3": {
+      "accuracy": 0.897
+    },
+    "kimi-k3.1-pro": {
+      "accuracy": 0.873
+    },
+    "kimi-k3.2-flash": {
+      "accuracy": 0.869
+    },
+    "koala-13b": {
+      "accuracy": 0.218
+    },
+    "ling-flash-2.0": {
+      "accuracy": 0.738
+    },
+    "llama-13b": {
+      "accuracy": 0
+    },
+    "llama-2-13b-chat": {
+      "accuracy": 0.351
+    },
+    "llama-2-70b-chat": {
+      "accuracy": 0.394
+    },
+    "llama-2-70b-steerlm-chat": {
+      "accuracy": 0.37
+    },
+    "llama-2-7b-chat": {
+      "accuracy": 0.308
+    },
+    "llama-3-70b-instruct": {
+      "accuracy": 0.542
+    },
+    "llama-3-8b-instruct": {
+      "accuracy": 0.465
+    },
+    "llama-3.1-405b-instruct": {
+      "accuracy": 0.63
+    },
+    "llama-3.1-70b-instruct": {
+      "accuracy": 0.598
+    },
+    "llama-3.1-8b-instruct": {
+      "accuracy": 0.494
+    },
+    "llama-3.1-nemotron-51b-instruct": {
+      "accuracy": 0.552
+    },
+    "llama-3.1-nemotron-70b-instruct": {
+      "accuracy": 0.628
+    },
+    "llama-3.1-nemotron-ultra-253b-v1": {
+      "accuracy": 0.68
+    },
+    "llama-3.1-tulu-3-70b": {
+      "accuracy": 0.591
+    },
+    "llama-3.1-tulu-3-8b": {
+      "accuracy": 0.503
+    },
+    "llama-3.2-1b-instruct": {
+      "accuracy": 0.309
+    },
+    "llama-3.2-3b-instruct": {
+      "accuracy": 0.386
+    },
+    "llama-3.3-70b-instruct": {
+      "accuracy": 0.617
+    },
+    "llama-3.3-nemotron-super-49b-v1": {
+      "accuracy": 0.664
+    },
+    "llama-3.3-nemotron-super-49b-v1.5": {
+      "accuracy": 0.707
+    },
+    "llama-4-maverick-17b-128e-instruct": {
+      "accuracy": 0.635
+    },
+    "llama-4-scout-17b-16e-instruct": {
+      "accuracy": 0.623
+    },
+    "longcat-flash-chat": {
+      "accuracy": 0.824
+    },
+    "longcat-flash-chat-exp": {
+      "accuracy": 0.829
+    },
+    "magistral-medium": {
+      "accuracy": 0.59
+    },
+    "mercury": {
+      "accuracy": 0.626
+    },
+    "mercury-2": {
+      "accuracy": 0.729
+    },
+    "mimo-v2-flash": {
+      "accuracy": 0.808
+    },
+    "mimo-v2-omni": {
+      "accuracy": 0.824
+    },
+    "mimo-v2-pro": {
+      "accuracy": 0.843
+    },
+    "mimo-v2.5": {
+      "accuracy": 0.832
+    },
+    "mimo-v2.5-pro": {
+      "accuracy": 0.882
+    },
+    "mimo-v2.6-flash": {
+      "accuracy": 0.865
+    },
+    "mimo-v2.6-pro": {
+      "accuracy": 0.922
+    },
+    "minimax-m1": {
+      "accuracy": 0.712
+    },
+    "minimax-m2": {
+      "accuracy": 0.709
+    },
+    "minimax-m2.1": {
+      "accuracy": 0.781
+    },
+    "minimax-m2.5": {
+      "accuracy": 0.735
+    },
+    "minimax-m2.7": {
+      "accuracy": 0.799
+    },
+    "minimax-m3": {
+      "accuracy": 0.826
+    },
+    "minimax-m4": {
+      "accuracy": 0.851
+    },
+    "ministral-8b": {
+      "accuracy": 0.5
+    },
+    "mistral-5-flash": {
+      "accuracy": 0.795
+    },
+    "mistral-5-nano": {
+      "accuracy": 0.737
+    },
+    "mistral-7b-instruct": {
+      "accuracy": 0.266
+    },
+    "mistral-7b-instruct-v0.2": {
+      "accuracy": 0.358
+    },
+    "mistral-large": {
+      "accuracy": 0.604
+    },
+    "mistral-large-2": {
+      "accuracy": 0.605
+    },
+    "mistral-large-3": {
+      "accuracy": 0.833
+    },
+    "mistral-large-4": {
+      "accuracy": 0.813
+    },
+    "mistral-medium": {
+      "accuracy": 0.464
+    },
+    "mistral-medium-3": {
+      "accuracy": 0.751
+    },
+    "mistral-medium-3.1": {
+      "accuracy": 0.827
+    },
+    "mistral-medium-3.5": {
+      "accuracy": 0.821
+    },
+    "mistral-small-24b-instruct": {
+      "accuracy": 0.56
+    },
+    "mistral-small-3.1-24b-instruct": {
+      "accuracy": 0.62
+    },
+    "mistral-small-3.2": {
+      "accuracy": 0.707
+    },
+    "mixtral-8x22b-instruct-v0.1": {
+      "accuracy": 0.46
+    },
+    "mixtral-8x7b-instruct-v0.1": {
+      "accuracy": 0.417
+    },
+    "molmo-2-8b": {
+      "accuracy": 0.634
+    },
+    "mpt-30b-chat": {
+      "accuracy": 0.329
+    },
+    "mpt-7b-chat": {
+      "accuracy": 0.17
+    },
+    "muse-ember-1.0": {
+      "accuracy": 0.885
+    },
+    "muse-glimmer": {
+      "accuracy": 0.778
+    },
+    "muse-spark": {
+      "accuracy": 0.897
+    },
+    "muse-spark-1.1": {
+      "accuracy": 0.904
+    },
+    "muse-spark-1.2": {
+      "accuracy": 0.911
+    },
+    "muse-spark-1.3": {
+      "accuracy": 0.922
+    },
+    "muse-wonder": {
+      "accuracy": 0.94
+    },
+    "nemotron-4-340b-instruct": {
+      "accuracy": 0.548
+    },
+    "nous-hermes-2-mixtral-8x7b-dpo": {
+      "accuracy": 0.39
+    },
+    "nvidia-nemotron-3-nano-30b-a3b": {
+      "accuracy": 0.72
+    },
+    "nvidia-nemotron-3-super-120b-a12b": {
+      "accuracy": 0.761
+    },
+    "nvidia-nemotron-3-ultra-550b-a55b": {
+      "accuracy": 0.856
+    },
+    "nvidia-nemotron-3.5-lightning-30b-a3b": {
+      "accuracy": 0.694
+    },
+    "nvidia-nemotron-3.5-super-vl-120b-a12b": {
+      "accuracy": 0.804
+    },
+    "o1": {
+      "accuracy": 0.745
+    },
+    "o1-mini": {
+      "accuracy": 0.677
+    },
+    "o3": {
+      "accuracy": 0.806
+    },
+    "o3-mini": {
+      "accuracy": 0.704
+    },
+    "o4-mini": {
+      "accuracy": 0.727
+    },
+    "olmo-2-32b-instruct": {
+      "accuracy": 0.538
+    },
+    "olmo-3-32b-think": {
+      "accuracy": 0.652
+    },
+    "olmo-3.1-32b-instruct": {
+      "accuracy": 0.669
+    },
+    "olmo-3.1-32b-think": {
+      "accuracy": 0.612
+    },
+    "olmo-7b-instruct": {
+      "accuracy": 0.277
+    },
+    "openassistant-pythia-12b": {
+      "accuracy": 0.116
+    },
+    "openchat-3.5": {
+      "accuracy": 0.382
+    },
+    "openhermes-2.5-mistral-7b": {
+      "accuracy": 0.362
+    },
+    "palm-2": {
+      "accuracy": 0.271
+    },
+    "phi-3-medium-4k-instruct": {
+      "accuracy": 0.425
+    },
+    "phi-3-mini-128k-instruct": {
+      "accuracy": 0.303
+    },
+    "phi-3-mini-4k-instruct": {
+      "accuracy": 0.345
+    },
+    "phi-3-small-8k-instruct": {
+      "accuracy": 0.387
+    },
+    "phi-4": {
+      "accuracy": 0.536
+    },
+    "qwen-14b-chat": {
+      "accuracy": 0.304
+    },
+    "qwen-max": {
+      "accuracy": 0.627
+    },
+    "qwen-plus": {
+      "accuracy": 0.69
+    },
+    "qwen1.5-110b-chat": {
+      "accuracy": 0.477
+    },
+    "qwen1.5-14b-chat": {
+      "accuracy": 0.412
+    },
+    "qwen1.5-32b-chat": {
+      "accuracy": 0.425
+    },
+    "qwen1.5-4b-chat": {
+      "accuracy": 0.229
+    },
+    "qwen1.5-72b-chat": {
+      "accuracy": 0.465
+    },
+    "qwen1.5-7b-chat": {
+      "accuracy": 0.35
+    },
+    "qwen2-72b-instruct": {
+      "accuracy": 0.517
+    },
+    "qwen2.5-72b-instruct": {
+      "accuracy": 0.609
+    },
+    "qwen2.5-coder-32b-instruct": {
+      "accuracy": 0.555
+    },
+    "qwen2.5-max": {
+      "accuracy": 0.746
+    },
+    "qwen2.5-plus": {
+      "accuracy": 0.652
+    },
+    "qwen3-235b-a22b": {
+      "accuracy": 0.783
+    },
+    "qwen3-235b-a22b-instruct": {
+      "accuracy": 0.819
+    },
+    "qwen3-235b-a22b-thinking": {
+      "accuracy": 0.814
+    },
+    "qwen3-30b-a3b": {
+      "accuracy": 0.676
+    },
+    "qwen3-30b-a3b-instruct": {
+      "accuracy": 0.77
+    },
+    "qwen3-32b": {
+      "accuracy": 0.709
+    },
+    "qwen3-coder-480b-a35b-instruct": {
+      "accuracy": 0.732
+    },
+    "qwen3-max": {
+      "accuracy": 0.847
+    },
+    "qwen3-next-80b-a3b-instruct": {
+      "accuracy": 0.817
+    },
+    "qwen3-next-80b-a3b-thinking": {
+      "accuracy": 0.749
+    },
+    "qwen3-vl-235b-a22b-instruct": {
+      "accuracy": 0.821
+    },
+    "qwen3-vl-235b-a22b-thinking": {
+      "accuracy": 0.793
+    },
+    "qwen3.5-122b-a10b": {
+      "accuracy": 0.817
+    },
+    "qwen3.5-27b": {
+      "accuracy": 0.805
+    },
+    "qwen3.5-35b-a3b": {
+      "accuracy": 0.785
+    },
+    "qwen3.5-397b-a17b": {
+      "accuracy": 0.845
+    },
+    "qwen3.5-flash": {
+      "accuracy": 0.789
+    },
+    "qwen3.5-max": {
+      "accuracy": 0.892
+    },
+    "qwen3.6-max": {
+      "accuracy": 0.857
+    },
+    "qwen3.6-plus": {
+      "accuracy": 0.843
+    },
+    "qwen3.7-max": {
+      "accuracy": 0.897
+    },
+    "qwen3.7-plus": {
+      "accuracy": 0.868
+    },
+    "qwen3.8-27b": {
+      "accuracy": 0.853
+    },
+    "qwen3.8-max": {
+      "accuracy": 0.914
+    },
+    "qwq-32b": {
+      "accuracy": 0.693
+    },
+    "reka-core": {
+      "accuracy": 0.58
+    },
+    "reka-flash": {
+      "accuracy": 0.538
+    },
+    "reka-flash-21b": {
+      "accuracy": 0.471
+    },
+    "ring-flash-2.0": {
+      "accuracy": 0.7
+    },
+    "rwkv-4-raven-14b": {
+      "accuracy": 0.161
+    },
+    "smollm2-1.7b-instruct": {
+      "accuracy": 0.292
+    },
+    "snowflake-arctic-instruct": {
+      "accuracy": 0.374
+    },
+    "solar-10.7b-instruct-v1.0": {
+      "accuracy": 0.349
+    },
+    "solar-pro-4": {
+      "accuracy": 0.775
+    },
+    "stablelm-tuned-alpha-7b": {
+      "accuracy": 0.046
+    },
+    "starling-lm-7b-alpha": {
+      "accuracy": 0.384
+    },
+    "starling-lm-7b-beta": {
+      "accuracy": 0.418
+    },
+    "step-1o-turbo": {
+      "accuracy": 0.703
+    },
+    "step-2-16k-exp": {
+      "accuracy": 0.682
+    },
+    "step-3": {
+      "accuracy": 0.723
+    },
+    "step-3.5-flash": {
+      "accuracy": 0.796
+    },
+    "step-5": {
+      "accuracy": 0.852
+    },
+    "stripedhyena-nous-7b": {
+      "accuracy": 0.287
+    },
+    "trinity-large": {
+      "accuracy": 0.707
+    },
+    "trinity-large-thinking": {
+      "accuracy": 0.709
+    },
+    "tulu-2-dpo-70b": {
+      "accuracy": 0.402
+    },
+    "vicuna-13b": {
+      "accuracy": 0.314
+    },
+    "vicuna-33b": {
+      "accuracy": 0.38
+    },
+    "vicuna-7b": {
+      "accuracy": 0.276
+    },
+    "wizardlm-13b": {
+      "accuracy": 0.34
+    },
+    "wizardlm-70b": {
+      "accuracy": 0.4
+    },
+    "yi-1.5-34b-chat": {
+      "accuracy": 0.475
+    },
+    "yi-34b-chat": {
+      "accuracy": 0.413
+    },
+    "yi-lightning": {
+      "accuracy": 0.655
+    },
+    "zephyr-7b-alpha": {
+      "accuracy": 0.315
+    },
+    "zephyr-7b-beta": {
+      "accuracy": 0.33
+    },
+    "zephyr-orpo-141b-a35b-v0.1": {
+      "accuracy": 0.434
+    }
+  }
 }

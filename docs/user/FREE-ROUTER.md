@@ -73,7 +73,7 @@ The router decides which source to try first in one of two ways.
 
 - availability — how often the source has answered recently
 - headroom — how much of its daily quota is left
-- accuracy and popularity — from the bundled snapshot of model quality
+- accuracy and popularity — from the bundled snapshot of model quality: the [LMArena text leaderboard](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (overall ratings, published 2026-12-23; © LMArena, CC BY 4.0, ratings rescaled to 0–1)
 - fit — whether the source supports the tools you asked for and has enough context for your prompt
 - speed — how quickly the source tends to answer
 

@@ -117,6 +117,7 @@ Every bundled component appears exactly once with its name, version, licence, so
 | layout-base | 1.0.2 | MIT | https://registry.npmjs.org/layout-base/-/layout-base-1.0.2.tgz | true |
 | layout-base | 2.0.1 | MIT | https://registry.npmjs.org/layout-base/-/layout-base-2.0.1.tgz | true |
 | linkify-it | 6.1.0 | MIT | https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.0.tgz | true |
+| lmarena-leaderboard-dataset | 2026-12-23 | CC-BY-4.0 | https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset | true |
 | lodash-es | 4.18.1 | MIT | https://registry.npmjs.org/lodash-es/-/lodash-es-4.18.1.tgz | true |
 | lucide-react | 1.89.0 | ISC | https://registry.npmjs.org/lucide-react/-/lucide-react-1.89.0.tgz | true |
 | markdown-it | 15.0.3 | MIT | https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz | true |
@@ -194,6 +195,10 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
+## lmarena-leaderboard-dataset
+
+LMArena text leaderboard, overall category, published 2026-12-23. © LMArena, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: ratings rescaled to 0..1 and model names normalised, in packages/devweft/src/router/signals.snapshot.json.
 
 ## playwright-core
 

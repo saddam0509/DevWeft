@@ -34,6 +34,13 @@
       "licence": "OFL-1.1",
       "reason": "Owner-approved OA-47: brand font files self-hosted in the web app; OFL-1.1 permits bundling with software",
       "date": "2026-12-23"
+    },
+    {
+      "package": "lmarena-leaderboard-dataset",
+      "version": "2026-12-23",
+      "licence": "CC-BY-4.0",
+      "reason": "Owner-approved OA-51: LMArena leaderboard snapshot bundled with attribution for free-router ranking",
+      "date": "2026-12-25"
     }
   ]
 }

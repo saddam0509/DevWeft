@@ -71,6 +71,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 - [ ] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test
 - [x] 7.5 [A] Chat model picker lists `devweft/auto` first; live check
   - `routerChatRoute` puts "DevWeft free router · auto" first, only while the router runs and a source is ready; the token never reaches the browser
+- [x] 7.6 [A] Web "My order": drag-to-reorder with dnd-kit (OA-50; pointer + keyboard sensors, one save on drop), Move up/down kept; proof render test + live check
+  - `router-sortable.ts` (dnd-kit 6.3.1/10.0.0/3.2.2, exact pins): drag handle per row, pointer + keyboard sensors, one PUT per drop, dropped order held until reload; Move up/down kept. THIRD-PARTY-NOTICES regenerated (release check ok, 147 components; tslib not bundled). Live: mouse drag and keyboard (Space, ArrowDown, Space) both saved; CLI shows the same order; no console errors
 
 ## 8. TUI and clients
 

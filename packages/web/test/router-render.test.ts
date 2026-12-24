@@ -40,6 +40,7 @@ const baseProps = {
   onAction: () => {},
   onToggle: () => {},
   onMove: () => {},
+  onReorder: () => {},
   onCopyToken: () => {},
   onRetry: () => {},
 };
@@ -101,8 +102,8 @@ test('manual mode move buttons: first up and last down disabled', { skip: availa
   const html = await renderPage({
     mode: 'manual',
     rows: [
-      row({ label: 'First', statusTone: 'ok', statusLabel: 'Ready' }),
-      row({ label: 'Last', statusTone: 'ok', statusLabel: 'Ready' }),
+      row({ id: 'first', label: 'First', statusTone: 'ok', statusLabel: 'Ready' }),
+      row({ id: 'last', label: 'Last', statusTone: 'ok', statusLabel: 'Ready' }),
     ],
   });
   assert.match(html, /aria-label="Move First up"/);
@@ -179,4 +180,25 @@ test('warning shown when present', { skip: available ? false : SKIP_MSG }, async
     rows: [row({ label: 'Kilo', statusTone: 'warn', statusLabel: 'Needs your OK', warning: 'DSH warns about OpenCode lane' })],
   });
   assert.match(html, /DSH warns about OpenCode lane/);
+});
+
+// free-model-router 7.6 (OA-50): drag-to-reorder in My order.
+test('My order rows get a drag handle and keep Move up/down; Automatic has no handle', { skip: available ? false : SKIP_MSG }, async () => {
+  const rows = [row({ id: 'groq', label: 'Groq' }), row({ id: 'kilo', label: 'Kilo' })];
+  const manual = await renderPage({ rows, mode: 'manual' });
+  assert.match(manual, /aria-label="Drag Groq to reorder"/);
+  assert.match(manual, /aria-roledescription="sortable"/);
+  assert.match(manual, /Move Kilo up/);
+  assert.match(manual, /Drag a row by its handle/);
+  const auto = await renderPage({ rows, mode: 'auto' });
+  assert.doesNotMatch(auto, /fr-drag-handle/);
+});
+
+test('reorderIds moves one id and ignores no-op drops', { skip: available ? false : SKIP_MSG }, async () => {
+  const { reorderIds } = await import('../src/router-sortable.ts');
+  assert.deepEqual(reorderIds(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b']);
+  assert.deepEqual(reorderIds(['a', 'b', 'c'], 'a', 'c'), ['b', 'c', 'a']);
+  assert.equal(reorderIds(['a', 'b'], 'a', 'a'), null);
+  assert.equal(reorderIds(['a', 'b'], 'a', null), null);
+  assert.equal(reorderIds(['a', 'b'], 'x', 'a'), null);
 });

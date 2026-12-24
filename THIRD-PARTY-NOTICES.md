@@ -10,8 +10,38 @@ Every bundled component appears exactly once with its name, version, licence, so
 | @chevrotain/gast | 13.2.0 | Apache-2.0 | https://registry.npmjs.org/@chevrotain/gast/-/gast-13.2.0.tgz | true |
 | @chevrotain/regexp-to-ast | 13.2.0 | Apache-2.0 | https://registry.npmjs.org/@chevrotain/regexp-to-ast/-/regexp-to-ast-13.2.0.tgz | true |
 | @chevrotain/utils | 13.2.0 | Apache-2.0 | https://registry.npmjs.org/@chevrotain/utils/-/utils-13.2.0.tgz | true |
+| @dnd-kit/accessibility | 3.1.1 | MIT | https://registry.npmjs.org/@dnd-kit/accessibility/-/accessibility-3.1.1.tgz | true |
+| @dnd-kit/core | 6.3.1 | MIT | https://registry.npmjs.org/@dnd-kit/core/-/core-6.3.1.tgz | true |
+| @dnd-kit/sortable | 10.0.0 | MIT | https://registry.npmjs.org/@dnd-kit/sortable/-/sortable-10.0.0.tgz | true |
+| @dnd-kit/utilities | 3.2.2 | MIT | https://registry.npmjs.org/@dnd-kit/utilities/-/utilities-3.2.2.tgz | true |
+| @floating-ui/core | 1.8.1 | MIT | https://registry.npmjs.org/@floating-ui/core/-/core-1.8.1.tgz | true |
+| @floating-ui/dom | 1.8.1 | MIT | https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.1.tgz | true |
+| @floating-ui/react-dom | 2.1.10 | MIT | https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.10.tgz | true |
+| @floating-ui/utils | 0.2.13 | MIT | https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.13.tgz | true |
+| @fontsource-variable/geist-mono | 5.3.1 | OFL-1.1 | https://registry.npmjs.org/@fontsource-variable/geist-mono/-/geist-mono-5.3.1.tgz | true |
+| @fontsource-variable/geist | 5.3.1 | OFL-1.1 | https://registry.npmjs.org/@fontsource-variable/geist/-/geist-5.3.1.tgz | true |
+| @fontsource-variable/inter | 5.3.2 | OFL-1.1 | https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.2.tgz | true |
 | @iconify/utils | 3.1.8 | MIT | https://registry.npmjs.org/@iconify/utils/-/utils-3.1.8.tgz | true |
 | @mermaid-js/parser | 2.0.1 | MIT | https://registry.npmjs.org/@mermaid-js/parser/-/parser-2.0.1.tgz | true |
+| @radix-ui/react-arrow | 1.1.21 | MIT | https://registry.npmjs.org/@radix-ui/react-arrow/-/react-arrow-1.1.21.tgz | true |
+| @radix-ui/react-compose-refs | 1.1.7 | MIT | https://registry.npmjs.org/@radix-ui/react-compose-refs/-/react-compose-refs-1.1.7.tgz | true |
+| @radix-ui/react-context | 1.3.2 | MIT | https://registry.npmjs.org/@radix-ui/react-context/-/react-context-1.3.2.tgz | true |
+| @radix-ui/react-dismissable-layer | 1.2.5 | MIT | https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.5.tgz | true |
+| @radix-ui/react-focus-scope | 1.3.5 | MIT | https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.5.tgz | true |
+| @radix-ui/react-id | 1.1.7 | MIT | https://registry.npmjs.org/@radix-ui/react-id/-/react-id-1.1.7.tgz | true |
+| @radix-ui/react-popper | 1.5.1 | MIT | https://registry.npmjs.org/@radix-ui/react-popper/-/react-popper-1.5.1.tgz | true |
+| @radix-ui/react-portal | 1.3.1 | MIT | https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.3.1.tgz | true |
+| @radix-ui/react-presence | 1.1.15 | MIT | https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.15.tgz | true |
+| @radix-ui/react-primitive | 2.2.4 | MIT | https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.4.tgz | true |
+| @radix-ui/react-slot | 1.5.4 | MIT | https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.4.tgz | true |
+| @radix-ui/react-tooltip | 1.5.1 | MIT | https://registry.npmjs.org/@radix-ui/react-tooltip/-/react-tooltip-1.5.1.tgz | true |
+| @radix-ui/react-use-callback-ref | 1.1.7 | MIT | https://registry.npmjs.org/@radix-ui/react-use-callback-ref/-/react-use-callback-ref-1.1.7.tgz | true |
+| @radix-ui/react-use-controllable-state | 1.3.4 | MIT | https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.4.tgz | true |
+| @radix-ui/react-use-effect-event | 0.0.7 | MIT | https://registry.npmjs.org/@radix-ui/react-use-effect-event/-/react-use-effect-event-0.0.7.tgz | true |
+| @radix-ui/react-use-layout-effect | 1.1.6 | MIT | https://registry.npmjs.org/@radix-ui/react-use-layout-effect/-/react-use-layout-effect-1.1.6.tgz | true |
+| @radix-ui/react-use-size | 1.1.8 | MIT | https://registry.npmjs.org/@radix-ui/react-use-size/-/react-use-size-1.1.8.tgz | true |
+| @radix-ui/react-visually-hidden | 1.2.17 | MIT | https://registry.npmjs.org/@radix-ui/react-visually-hidden/-/react-visually-hidden-1.2.17.tgz | true |
+| @radix-ui/utils | 0.0.6 | MIT | https://registry.npmjs.org/@radix-ui/utils/-/utils-0.0.6.tgz | true |
 | @upsetjs/venn.js | 2.0.0 | MIT | https://registry.npmjs.org/@upsetjs/venn.js/-/venn.js-2.0.0.tgz | true |
 | @xterm/addon-fit | 0.11.0 | MIT | https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz | true |
 | @xterm/xterm | 6.0.0 | MIT | https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz | true |
@@ -76,7 +106,6 @@ Every bundled component appears exactly once with its name, version, licence, so
 | environment | 1.1.0 | MIT | https://registry.npmjs.org/environment/-/environment-1.1.0.tgz | true |
 | es-toolkit | 1.53.2 | MIT | https://registry.npmjs.org/es-toolkit/-/es-toolkit-1.53.2.tgz | true |
 | escape-string-regexp | 2.0.0 | MIT | https://registry.npmjs.org/escape-string-regexp/-/escape-string-regexp-2.0.0.tgz | true |
-| framer-motion | 15.0.2 | MIT | https://registry.npmjs.org/framer-motion/-/framer-motion-15.0.2.tgz | true |
 | get-east-asian-width | 1.7.0 | MIT | https://registry.npmjs.org/get-east-asian-width/-/get-east-asian-width-1.7.0.tgz | true |
 | indent-string | 5.0.0 | MIT | https://registry.npmjs.org/indent-string/-/indent-string-5.0.0.tgz | true |
 | ink | 8.0.0 | MIT | https://registry.npmjs.org/ink/-/ink-8.0.0.tgz | true |
@@ -95,13 +124,11 @@ Every bundled component appears exactly once with its name, version, licence, so
 | mdurl | 2.1.0 | MIT | https://registry.npmjs.org/mdurl/-/mdurl-2.1.0.tgz | true |
 | mermaid | 12.4.1 | MIT | https://registry.npmjs.org/mermaid/-/mermaid-12.4.1.tgz | true |
 | mimic-fn | 2.1.0 | MIT | https://registry.npmjs.org/mimic-fn/-/mimic-fn-2.1.0.tgz | true |
-| motion-dom | 15.0.2 | MIT | https://registry.npmjs.org/motion-dom/-/motion-dom-15.0.2.tgz | true |
-| motion-utils | 15.0.0 | MIT | https://registry.npmjs.org/motion-utils/-/motion-utils-15.0.0.tgz | true |
-| motion | 15.0.2 | MIT | https://registry.npmjs.org/motion/-/motion-15.0.2.tgz | true |
 | onetime | 5.1.2 | MIT | https://registry.npmjs.org/onetime/-/onetime-5.1.2.tgz | true |
 | patch-console | 2.0.0 | MIT | https://registry.npmjs.org/patch-console/-/patch-console-2.0.0.tgz | true |
 | playwright-core | 1.65.2 | Apache-2.0 | https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz | true |
 | playwright | 1.65.2 | Apache-2.0 | https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz | true |
+| ponytail | 5.3.3 | MIT | https://github.com/dietrichgebert/ponytail | true |
 | punycode.js | 2.3.1 | MIT | https://registry.npmjs.org/punycode.js/-/punycode.js-2.3.1.tgz | true |
 | quick-lru | 7.3.0 | MIT | https://registry.npmjs.org/quick-lru/-/quick-lru-7.3.0.tgz | true |
 | react-dom | 19.3.1 | MIT | https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz | true |
@@ -185,4 +212,8 @@ Copyright (c) Microsoft Corporation
 This software contains code derived from the Puppeteer project (https://github.com/puppeteer/puppeteer),
 available under the Apache 2.0 license (https://github.com/puppeteer/puppeteer/blob/master/LICENSE).
 
+
+## ponytail
+
+MIT License. Copyright (c) 2026 DietrichGebert. Rule text condensed into packages/devweft/src/execution/ponytail.ts.
 

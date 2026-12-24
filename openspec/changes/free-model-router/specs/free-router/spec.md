@@ -118,6 +118,11 @@ The person SHALL be able to set a source order, which wins. Without one, the rou
 - **WHEN** the person orders Groq above OpenRouter
 - **THEN** healthy Groq candidates are tried before any OpenRouter candidate regardless of score
 
+#### Scenario: Reorder by dragging or by keyboard
+
+- **WHEN** the person drags a source row in "My order" on the web page, or focuses its handle and uses the arrow keys
+- **THEN** the new order is saved once on drop, and the Move up/Move down buttons still work for anyone who cannot drag (OA-50)
+
 #### Scenario: Automatic order prefers the healthier source
 
 - **WHEN** two sources tie on accuracy and popularity and one failed 8 of its last 10 requests

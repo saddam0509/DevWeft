@@ -5,6 +5,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import { btnClass, EmptyStateView, CodeBlock, SegmentedControl } from './primitives-view.ts';
 import { StatusBadge } from './state-chip.ts';
 import type { RouterSourceRow } from './router-model.ts';
+import { SortableSourceList } from './router-sortable.ts';
 
 const h = createElement;
 
@@ -27,6 +28,8 @@ export interface RouterPageProps {
   onAction: (id: string, action: NonNullable<RouterSourceRow['action']>) => void;
   onToggle: (id: string, enabled: boolean) => void;
   onMove: (id: string, delta: -1 | 1) => void;
+  /** My order: the full order after a drag (one save per drop). */
+  onReorder: (ids: string[]) => void;
   onCopyToken: () => void;
   onRetry: () => void;
 }
@@ -35,8 +38,8 @@ function badgeTone(tone: RouterSourceRow['statusTone']): 'done' | 'blocked' | 'f
   return TONE_OF[tone];
 }
 
-/** One ordered source row. */
-function sourceRow(row: RouterSourceRow, index: number, total: number, props: RouterPageProps): ReactElement {
+/** One ordered source row's content (the list item is added by the caller). */
+function sourceRow(row: RouterSourceRow, index: number, total: number, props: RouterPageProps): ReactNode[] {
   const manual = props.mode === 'manual';
   const isOff = row.statusLabel === 'Off';
   const primaryActions = new Set(['connect', 'consent', 'enable']);
@@ -126,11 +129,12 @@ function sourceRow(row: RouterSourceRow, index: number, total: number, props: Ro
         }, l.label)))
     : null;
 
-  return h('li', { key: row.id, className: 'fr-source', role: 'listitem' },
-    h('div', { className: 'fr-source-top' },
+  return [
+    h('div', { key: 'top', className: 'fr-source-top' },
       head,
       h('div', { className: 'fr-source-controls' }, actionButton, ...moves, h('label', { className: 'fr-switch' }, toggle, h('span', { 'aria-hidden': 'true' }, isOff ? 'Off' : 'On')))),
-    h('div', { className: 'fr-source-details' }, usageLine, limits, warning, reasons, links));
+    h('div', { key: 'details', className: 'fr-source-details' }, usageLine, limits, warning, reasons, links),
+  ];
 }
 
 export function RouterPage(props: RouterPageProps): ReactElement {
@@ -207,12 +211,20 @@ export function RouterPage(props: RouterPageProps): ReactElement {
     h('p', { className: 'fr-order-help' },
       isAuto
         ? `Ordered by availability, remaining quota, accuracy, popularity, fit and speed (rankings from ${props.snapshotDate}).`
-        : 'Sources are tried top to bottom. Use the arrows to reorder.'));
+        : 'Sources are tried top to bottom. Drag a row by its handle, or use Move up and Move down.'));
 
   // Source list — rows narrowed to non-null by the guards above.
   const sources = props.rows as RouterSourceRow[];
-  const sourceList = h('ul', { key: 'sources', className: 'fr-sources', role: 'list', 'aria-label': 'Free router sources' },
-    sources.map((row, i) => sourceRow(row, i, sources.length, props)));
+  const sourceList = isAuto
+    ? h('ul', { key: 'sources', className: 'fr-sources', role: 'list', 'aria-label': 'Free router sources' },
+        sources.map((row, i) => h('li', { key: row.id, className: 'fr-source', role: 'listitem' }, ...sourceRow(row, i, sources.length, props))))
+    : h(SortableSourceList, {
+        key: 'sources',
+        ids: sources.map((r) => r.id),
+        labels: Object.fromEntries(sources.map((r) => [r.id, r.label])),
+        items: Object.fromEntries(sources.map((r, i) => [r.id, sourceRow(r, i, sources.length, props)])),
+        onReorder: props.onReorder,
+      });
 
   return h('section', { className: 'panel', 'aria-labelledby': 'fr-heading' },
     [...head, endpointCard, orderControl, sourceList]);

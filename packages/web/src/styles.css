@@ -4059,3 +4059,11 @@ pre code, .diff-code code { color: inherit; background: none; }
   .fr-endpoint-body { grid-template-columns: 1fr; }
   .fr-order { gap: var(--space-2); }
 }
+
+/* free-model-router 7.6: drag handle for My order (dnd-kit) */
+.fr-source.fr-sortable { position: relative; padding-left: calc(var(--space-3) + 1.75rem); }
+.fr-drag-handle { position: absolute; left: var(--space-1); top: var(--space-2); width: 1.75rem; height: 1.75rem; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-tertiary); cursor: grab; touch-action: none; font-size: 1rem; }
+.fr-drag-handle:hover { color: var(--text-primary); background: var(--bg-hover, rgba(255,255,255,0.06)); }
+.fr-drag-handle:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
+.fr-source.fr-dragging { z-index: 2; box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.35)); cursor: grabbing; }
+.fr-source.fr-dragging .fr-drag-handle { cursor: grabbing; }

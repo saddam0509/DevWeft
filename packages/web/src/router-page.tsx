@@ -73,6 +73,10 @@ export function RouterPageContainer({ onNotice, onOpenVault }: { onNotice: (text
       if (api === null) return;
       void change(() => putJson('/v1/router/order', { mode: 'manual', order: moveSource(manualOrderFrom(api), id, delta) }), 'Order saved.');
     },
+    onReorder: (ids) => {
+      if (api === null) return;
+      void change(() => putJson('/v1/router/order', { mode: 'manual', order: ids }), 'Order saved.');
+    },
     onToggle: toggle,
     onAction: (id, action: NonNullable<RouterSourceRow['action']>) => {
       const source = byId(id);

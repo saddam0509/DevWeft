@@ -1,5 +1,24 @@
 # DevWeft — session handover
 
+## 2026-12-24 (night) handover: TUI acceptance fixes, worker safety (read first)
+
+- **TUI acceptance:** `docs/acceptance/RESULTS-TUI-2026-12.md` has 78 cases. Each fail or partial maps to its fixing commit or a by-design reason in "Fixes and re-verification". ACT-15 still needs a re-check with real OpenCode resume.
+- **Worker-safety incident (pantry-planner-1-3, attempt 4):** the task "Run openspec validate" could not reach openspec in the L1 sandbox. The worker then downloaded get-pip, PyPI `openspec 0.1.0` (a look-alike, not OpenSpec) and npm. All of it landed in the sandbox's masked home and /tmp and was discarded. Audit: the owner's `~/.local/bin/openspec` (1.16.1, Nov 7) is unchanged; no new pip, npm, `.npmrc` or nvm global packages. The task was cancelled.
+  - Fix cb017ee9: the worker prompt forbids installing or downloading software and asks the worker to name the missing tool instead. The template tasks.md no longer has the "run openspec validate" task (DevWeft validates it itself).
+- **Also fixed:** TUI `R` retry is offered only for failed, rejected and cancelled tasks (80aacd4d); the server refuses a held task. Follow-ups start from the latest ai/integration (883a2833, deployed).
+- **Fresh install (:42510, controller cb017ee):**
+  - Merged into main: habit-streaks, tip-split and temp-convert.
+  - pantry-planner: 1-1 is integrated. 1-2-r1-r1-r1 is running from base c4eeb77; review its tests: `python3 -m unittest` must find them. 1-3 is cancelled (it was the openspec task).
+  - TUI N session on opencode: verified live (the reply arrived).
+- **Next:**
+  - Review pantry 1-2-r1-r1-r1 and merge pantry into main.
+  - Read the full suite result (`scratchpad/full.tap`).
+  - Run `test:e2e` and `openspec validate --all --strict`, then `graphify update .`.
+  - Journeys 6 (web→TUI) and 7 (Learn).
+  - Remaining web, sync and NEG cases.
+  - Website only after all of that.
+- **Owner-only:** unchanged (OA-48, CLI trust prompts, `~/.grok` duplicate key, OmniRoute key, real data-root cleanup).
+
 ## 2026-12-24 (evening) handover: build order, conflict recovery, TUI journeys (read first)
 
 - **Merged and archived:** `sequential-drafted-tasks` (drafted tasks depend on the previous one; a new branch merges reviewed dependency branches; new projects get a starter `.gitignore`) and `integration-conflict-redo` (conflict paths on the Reviews row, task page and TUI Needs-you; **Redo on latest** keeps the old tip as `task/…-conflict-<n>` and restarts from `ai/integration`; `conflict-reject`). OpenSpec 77/77.

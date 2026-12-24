@@ -86,5 +86,9 @@ Method limits: resizing to 390x844 had no effect (innerWidth stayed 1536), frami
 | NEW-6 | Reviewer requests are numbered review history under the checklist, not ticked criteria | a240aab7 |
 | WUX-11 | Connections lists "Coding CLIs on this machine" (install, version, cost, worker state, link to Agents). Found and fixed on the way: Antigravity was never registered as a worker (discovery id `antigravity` vs adapter `agy`), and a Grok-backed `cursor-agent` showed as installed | d967dbda, 300d3c14 |
 | NEW-5 | Overview task titles end in "…"; no stray mark after the state badge | d967dbda |
+| WUX-27 | Plugins, Skills and Knowledge search use the shared empty state (icon, title, body; Retry on a retryable search error) | ab2bc42e |
+| WUX-30 | Setup footer: Start over (ghost, left) … Skip for now, Continue (right), 8 px gap | ab2bc42e |
+| WUX-31 | Architect plan: Task weight label, select and Check again form one control row (unit; not checked live) | ab2bc42e |
+| WUX-33 | Role reasons in plain words on Roles and Setup (e.g. "Best eligible model (no chain set)"); "Saved roles shown" once. The inline editor is unchanged (drawer not done) | 7a9aa999 |
 
-Still open after this pass: WUX-14, 17, 19, 22, 23, 24, 26, 27, 30, 31, 33, 34, 35, 36 and the S3 items.
+Still open after this pass: WUX-14, 17, 19, 22, 23, 24, 26, 34, 35, 36, the WUX-33 drawer editor and the S3 items.

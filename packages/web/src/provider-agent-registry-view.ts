@@ -11,6 +11,7 @@ import type { FailureState } from './failure.ts';
 import type { AgentRecordView, ProviderRecordView } from './api.ts';
 import type { ConnectionTestResult } from './setup-model.ts';
 import { btnClass, EmptyStateView, RowMenu, type RowMenuItem } from './primitives-view.ts';
+import { StatusBadge } from './state-chip.ts';
 import { verdictText } from './setup-model.ts';
 import {
   AGENTS_EMPTY_HINT,
@@ -162,12 +163,7 @@ export function ProvidersRegistrySection(props: ProvidersRegistrySectionProps): 
         h(
           'td',
           null,
-          h(
-            'span',
-            { className: `ov-tone-${state.tone}` },
-            h('span', { 'aria-hidden': 'true' }, state.glyph),
-            ` ${state.word}`,
-          ),
+          h(StatusBadge, { state: state.tone === 'ok' ? 'done' : 'cancelled', label: state.word }),
         ),
         h(
           'td',
@@ -318,12 +314,7 @@ export function AgentsRegistrySection(props: AgentsRegistrySectionProps): ReactE
       h(
         'td',
         null,
-        h(
-          'span',
-          { className: `ov-tone-${state.tone}` },
-          h('span', { 'aria-hidden': 'true' }, state.glyph),
-          ` ${state.word}`,
-        ),
+        h(StatusBadge, { state: state.tone === 'ok' ? 'done' : 'cancelled', label: state.word }),
       ),
       h(
         'td',

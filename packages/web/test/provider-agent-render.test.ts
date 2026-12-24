@@ -43,7 +43,7 @@ test('registered provider rows carry kind, icon+state word and running count bes
   assert.match(html, /Registered providers/);
   assert.match(html, /Custom/);
   assert.match(html, /Known/);
-  assert.match(html, /aria-hidden="true">✓<\/span> Enabled/);
+  assert.match(html, /data-tone="verified".*?<span>Enabled<\/span>/);
   assert.match(html, /Disabled · 2 running/);
   assert.match(html, /key …wxyz/);
   assert.match(html, /aria-label="Test Acme"/);
@@ -102,7 +102,7 @@ test('agent rows: discovered agents offer enable/disable only; custom-cli offers
   });
   assert.match(html, /Discovered/);
   assert.match(html, /Custom CLI/);
-  assert.match(html, /aria-hidden="true">⊘<\/span> Disabled/);
+  assert.match(html, /data-tone="idle".*?<span>Disabled<\/span>/);
   assert.match(html, /Edit Mine/);
   assert.match(html, /Delete Mine/);
   assert.match(html, /Add custom agent/);

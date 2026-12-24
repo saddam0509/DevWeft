@@ -125,3 +125,24 @@ test('chat uses the DevWeft logo, inline confirm and design tokens only', () => 
   assert.deepEqual(literals, ['#ffffff'], 'only the white text on the accent user bubble is a literal');
   assert.match(block, /\.chat-bubble-user[^}]*background: var\(--btn-primary-bg\)/);
 });
+
+test('chat markdown: sibling elements get unique React keys, so a re-render never repeats bold ids (FR-4FR-4 bug)', async () => {
+  const { ChatMarkdown } = await import('../src/chat-markdown.ts');
+  type El = { key?: string | null; props?: { children?: unknown } };
+  const dupes: string[] = [];
+  const walk = (node: unknown): void => {
+    const kids = (node as El)?.props?.children;
+    const list = Array.isArray(kids) ? kids : kids === undefined ? [] : [kids];
+    const seen = new Set<string>();
+    for (const k of list) {
+      if (k && typeof k === 'object' && 'key' in (k as El) && (k as El).key != null) {
+        const key = String((k as El).key);
+        if (seen.has(key)) dupes.push(key);
+        seen.add(key);
+      }
+      walk(k);
+    }
+  };
+  walk(ChatMarkdown({ source: '- **FR-4** Streak definition.\n  - AC: **a** and **b** then `c`.\n- **FR-5** Persistence.\n\nText **x** and *y* and `z`.' }));
+  assert.deepEqual(dupes, [], 'no two siblings share a key');
+});

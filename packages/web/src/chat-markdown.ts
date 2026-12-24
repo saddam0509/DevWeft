@@ -34,8 +34,7 @@ export function ChatCodeBlock({ code, lang }: { code: string; lang: string }): R
 
 interface Frame { tag: string; props: Record<string, unknown>; children: ReactNode[] }
 
-function build(tokens: readonly Token[]): ReactNode[] {
-  const root: Frame = { tag: '', props: {}, children: [] };
+function build(tokens: readonly Token[], root: Frame = { tag: '', props: {}, children: [] }): ReactNode[] {
   const stack: Frame[] = [root];
   const top = () => stack[stack.length - 1] as Frame;
   const add = (node: ReactNode) => { const f = top(); f.children.push(node); };
@@ -56,11 +55,12 @@ function build(tokens: readonly Token[]): ReactNode[] {
     }
     if (t.nesting === -1) {
       const f = stack.pop() as Frame;
-      add(h(f.tag, { key, ...f.props }, ...f.children));
+      // The key is the element's position in its parent, read after the pop: duplicate sibling keys made React repeat nodes on re-render.
+      add(h(f.tag, { key: top().children.length, ...f.props }, ...f.children));
       continue;
     }
     switch (t.type) {
-      case 'inline': for (const child of build(t.children ?? [])) add(child); break;
+      case 'inline': build(t.children ?? [], top()); break;
       case 'text': add(t.content); break;
       case 'code_inline': add(h('code', { key, className: 'chat-icode' }, t.content)); break;
       case 'softbreak': case 'hardbreak': add(h('br', { key })); break;

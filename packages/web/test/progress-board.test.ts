@@ -33,6 +33,7 @@ test('tiles count the project tasks; unknown is null, never zero', () => {
   assert.deepEqual(tileCounts(tasks, null), { running: 2, review: 1, blocked: 1, done: 1 });
   assert.deepEqual(tileCounts(null, null), { running: null, review: null, blocked: null, done: null });
   assert.deepEqual(tileCounts(null, { integrated: 3, blocked: 2 }), { running: 0, review: 0, blocked: 2, done: 3 });
+  assert.equal(tileCounts(null, { rejected: 4, failed: 1 }).blocked, 1, 'a rejected task is history, not blocked (WUX-07)');
 });
 
 test('elapsed and activity lines', () => {

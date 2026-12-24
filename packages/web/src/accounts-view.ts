@@ -169,7 +169,8 @@ function addForm(props: AccountsViewProps): ReactNode {
 
 export function AccountsView(props: AccountsViewProps): ReactElement {
   if (props.failure) return failurePanel(props.failure, props.onRetry, props.canWrite);
-  const openAdd = (): void => props.onOpenAdd?.() ?? props.onToggleAdd?.();
+  // onOpenAdd returns void, so `??` used to run onToggleAdd too and close the form it had just opened (WUX-02).
+  const openAdd = (): void => { if (props.onOpenAdd) props.onOpenAdd(); else props.onToggleAdd?.(); };
   const body: ReactNode[] = [
     h('p', { key: 'intro', className: 'gp-sub' },
       'The authorised accounts DevWeft records for each provider — sign-in state, pause and quota from the controller. Only the account id and provider are recorded; secrets stay in Keys.'),

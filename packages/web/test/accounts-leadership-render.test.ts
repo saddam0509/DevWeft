@@ -207,3 +207,21 @@ test('leadership: editor moves with buttons and confirm names next handover', SK
   });
   assert.match(refused, /candidateIds must be unique/);
 });
+
+test('accounts: "Add account" opens the form once — it is not opened and toggled shut in the same click (WUX-02)', SKIP, async () => {
+  const { AccountsView } = await import('../src/accounts-view.ts');
+  const calls: string[] = [];
+  const tree = AccountsView({ ...ACCOUNTS_PROPS, rows: [], onOpenAdd: () => { calls.push('open'); }, onToggleAdd: () => { calls.push('toggle'); } } as never);
+  const find = (n: unknown): { onClick: () => void } | null => {
+    if (Array.isArray(n)) { for (const c of n) { const f = find(c); if (f) return f; } return null; }
+    const p = (n as { type?: unknown; props?: Record<string, unknown> })?.props;
+    if (!p) return null;
+    const primary = p.primary as { label?: string; onClick?: () => void } | undefined;
+    if (primary?.label === 'Add account' && typeof primary.onClick === 'function') return primary as never;
+    return find(p.children);
+  };
+  const button = find(tree);
+  assert.ok(button, 'an Add account button with a handler');
+  button!.onClick();
+  assert.deepEqual(calls, ['open']);
+});

@@ -49,7 +49,7 @@ const KNOWN: Record<string, StatusTone> = {
   // integrated; approved-merge is the owner's final state.
   reviewed: { tone: 'verified', symbol: 'v', label: 'Reviewed' },
   integrated: { tone: 'verified', symbol: 'v', label: 'Integrated' },
-  'approved-merge': { tone: 'verified', symbol: 'v', label: 'Approved for merge' },
+  'approved-merge': { tone: 'verified', symbol: 'v', label: 'Merged' },
   done: { tone: 'verified', symbol: 'v', label: 'Done' },
   completed: { tone: 'verified', symbol: 'v', label: 'Done' },
   // Live agent sessions (web-session-terminal).

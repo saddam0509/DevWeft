@@ -76,6 +76,7 @@ export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, o
   const [lists, setLists] = useState<Record<string, TaskSummary[] | null>>({});
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [sessionScopeList, setSessionScopeList] = useState<readonly string[]>([]);
 
   const load = useCallback(async () => {
@@ -126,6 +127,8 @@ export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, o
       onRetry={() => { void load(); }}
       onSwitch={onSelectProject}
       onOpen={(id) => setDetailId(id)}
+      openMenuId={openMenuId}
+      onToggleMenu={setOpenMenuId}
       onRegisterProject={onOpenRegistration ? () => onOpenRegistration() : undefined}
       registerDisabledReason={sessionScopeList.includes('local') ? null : 'Registering a project needs local scope. Re-run `devweft ui`.'}
     />

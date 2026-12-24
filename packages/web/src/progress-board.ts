@@ -169,7 +169,8 @@ export function ProgressBoard({ cards, now, projectLabel, onOpenTask, onOpenSess
 export const TILE_GROUPS = [
   { key: 'running', label: 'Running', states: ['leased', 'running'], drill: 'running' },
   { key: 'review', label: 'In review', states: ['awaiting-review', 'review', 'reviewed'], drill: 'awaiting-review' },
-  { key: 'blocked', label: 'Blocked', states: ['blocked', 'retryable', 'checkpointed', 'failed', 'rejected'], drill: 'blocked' },
+  // A rejected task is history (its follow-up carries the work), so it is not counted as blocked (WUX-07).
+  { key: 'blocked', label: 'Blocked or failed', states: ['blocked', 'retryable', 'checkpointed', 'failed'], drill: 'blocked' },
   { key: 'done', label: 'Done', states: ['integrated', 'approved-merge', 'done', 'completed'], drill: 'integrated' },
 ] as const;
 

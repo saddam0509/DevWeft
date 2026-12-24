@@ -49,6 +49,7 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [dialog, setDialog] = useState<RegistryDialog>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [hubMenuId, setHubMenuId] = useState<string | null>(null);
 
   const say = useCallback((text: string) => {
     setNotice(text);
@@ -153,6 +154,8 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
         onRetry={() => void reload()}
         onTest={(id) => void doTest(id)}
         onOpenVault={onOpenVault}
+        openMenuId={hubMenuId}
+        onToggleMenu={setHubMenuId}
       />
       <ProvidersRegistrySection
         providers={registeredProviders}

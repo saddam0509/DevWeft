@@ -20,7 +20,7 @@ const CASES: Array<[string, string, string, string]> = [
   ['review', 'review', '?', 'In review'],
   ['reviewed', 'verified', 'v', 'Reviewed'],
   ['integrated', 'verified', 'v', 'Integrated'],
-  ['approved-merge', 'verified', 'v', 'Approved for merge'],
+  ['approved-merge', 'verified', 'v', 'Merged'],
   ['done', 'verified', 'v', 'Done'],
   ['completed', 'verified', 'v', 'Done'],
   ['rejected', 'failed', 'x', 'Rejected'],

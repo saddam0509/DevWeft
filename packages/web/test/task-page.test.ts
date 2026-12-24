@@ -56,10 +56,10 @@ test('parseTranscript prefers parsed turns over the raw JSON stream (no raw JSON
   const lines = parseTranscript({
     lines: [{ ts: 'x', stream: 'stdout', text: '{"type":"step_start"}' }],
     turns: [
-      { ts: 't1', role: 'tool', tool: 'read', args: { path: 'convert.py' } },
+      { ts: 't1', role: 'tool', tool: 'read', args: { path: '/home/u/.local/share/devweft/checkouts/p/t-1/convert.py' } },
       { ts: 't2', role: 'tool', tool: 'execute', args: { code: 'await tools.devweft.task_complete({})' } },
       { ts: 't3', role: 'assistant', text: 'Both acceptance criteria pass.' },
     ],
   });
-  assert.deepEqual(lines.map((l) => `${l.role}|${l.text}`), ['tool|read convert.py', 'tool|execute devweft task complete', 'agent|Both acceptance criteria pass.']);
+  assert.deepEqual(lines.map((l) => `${l.role}|${l.text}`), ['tool|read ./convert.py', 'tool|execute devweft task complete', 'agent|Both acceptance criteria pass.']);
 });

@@ -3568,7 +3568,9 @@ function transcriptTurn(raw: unknown): TranscriptLine[] {
   const call = code ? /tools\.devweft\.([a-z_]+)/i.exec(code)?.[1] : undefined;
   const arg = s('file_path') ?? s('filePath') ?? s('path') ?? s('command') ?? s('pattern') ?? s('query') ?? s('url') ?? s('description')
     ?? (call ? `devweft ${call.replace(/_/g, ' ')}` : code?.split('\n')[0]) ?? '';
-  return [{ at, role: 'tool', text: `${typeof t.tool === 'string' ? t.tool : 'tool'} ${arg.slice(0, 200)}`.trim() }];
+  // Paths inside the task checkout read relative to it (./convert.py), as in the TUI.
+  const shown = arg.replace(/\/[^\s]*?\/checkouts\/[^/\s]+\/[^/\s]+(?=\/|\s|$)/g, '.');
+  return [{ at, role: 'tool', text: `${typeof t.tool === 'string' ? t.tool : 'tool'} ${shown.slice(0, 200)}`.trim() }];
 }
 
 /** `GET /v1/tasks/:id/transcript` (read scope, when the controller has it). */

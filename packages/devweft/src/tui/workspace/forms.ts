@@ -99,6 +99,20 @@ export const vaultForm = (): FormState => makeForm('vault-add', 'Add provider ke
   { key: 'account', label: 'Account', kind: 'text', value: '', hint: 'optional' },
 ], 'Save key');
 
+export const vaultRotateForm = (id: string): FormState => makeForm('vault-rotate', `Rotate key — ${id}`, [
+  { key: 'secret', label: 'New secret', kind: 'secret', value: '', hint: 'sent once, never shown again' },
+], 'Rotate', { id });
+
+export const vaultExportForm = (path: string): FormState => makeForm('vault-export', 'Export keys (encrypted)', [
+  { key: 'path', label: 'File', kind: 'path', value: path },
+  { key: 'passphrase', label: 'Passphrase', kind: 'secret', value: '', hint: 'needed to import it again' },
+], 'Export');
+
+export const vaultImportForm = (): FormState => makeForm('vault-import', 'Import keys', [
+  { key: 'path', label: 'File', kind: 'path', value: '' },
+  { key: 'passphrase', label: 'Passphrase', kind: 'secret', value: '' },
+], 'Import');
+
 export const configForm = (key: string, current: unknown): FormState => makeForm('config-edit', `Setting — ${key}`, [
   { key: 'value', label: 'Value', kind: 'text', value: Array.isArray(current) ? current.join(', ') : current === undefined || current === null ? '' : String(current), hint: Array.isArray(current) ? 'comma separated' : typeof current === 'boolean' ? 'true or false' : '' },
 ], 'Save', { key, type: Array.isArray(current) ? 'array' : typeof current });
@@ -232,6 +246,8 @@ export function validate(f: FormState): string | null {
     case 'agent-edit': return value(f, 'command') === '' ? 'Command is required' : null;
     case 'provider-edit': case 'config-edit': return null;
     case 'vault-add': return value(f, 'provider') === '' || value(f, 'label') === '' || (f.fields.find((x) => x.key === 'secret')?.value ?? '') === '' ? 'Provider, label and secret are required' : null;
+    case 'vault-rotate': return (f.fields.find((x) => x.key === 'secret')?.value ?? '') === '' ? 'Type the new secret' : null;
+    case 'vault-export': case 'vault-import': return value(f, 'path') === '' || (f.fields.find((x) => x.key === 'passphrase')?.value ?? '') === '' ? 'File and passphrase are required' : null;
     case 'chat-model': return value(f, 'route') === '' ? 'Register a provider or agent CLI first (F4)' : null;
     case 'knowledge': return null;
     default: return value(f, 'text') === '' ? 'Type something first' : null;

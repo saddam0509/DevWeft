@@ -2,6 +2,7 @@
 // state, keyboard (F-keys included) and mouse input, polling and the SSE
 // stream, and the async commands. Painting is pure (render.ts); this file only
 // wires effects.
+import { readFileSync, writeFileSync } from 'node:fs';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'ink';
 import type { Instance } from 'ink';
@@ -22,7 +23,7 @@ import type { WorkspaceClient } from './client.ts';
 import { parseAnsiLines } from './ansi.ts';
 import {
   accountForm, agentRegForm, chatModelForm, configForm, confirmRepoForm, editTaskForm, focusTo, formKey, knowledgeForm, newProjectForm, newSessionForm,
-  newTaskForm, openRepoForm, providerForm, slug, taskBody, textForm, validate, value, vaultForm, DEFAULT_MODEL,
+  newTaskForm, openRepoForm, providerForm, slug, taskBody, textForm, validate, value, vaultExportForm, vaultForm, vaultImportForm, vaultRotateForm, DEFAULT_MODEL,
 } from './forms.ts';
 import type { TuiMouseEvent } from '../mouse.ts';
 import { humanEventText } from '../model.ts';
@@ -330,11 +331,16 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     const body = JSON.parse(a.args.body ?? 'null') as unknown;
     const r = await client.send(a.args.method as 'POST' | 'PUT' | 'DELETE', a.args.path as string, body === null ? undefined : body);
     // Some routes answer 200 with { ok: false, detail } (plugin install with no agent CLI on PATH): that is a failure (ACT-39).
-    const refused = r.ok && r.value.ok === false;
+    // …and a vault verify answers 200 with result.ok false (ACT-29).
+    const res = r.ok && typeof r.value.result === 'object' && r.value.result !== null ? r.value.result as { ok?: unknown; detail?: unknown } : null;
+    const refused = r.ok && (r.value.ok === false || res?.ok === false);
     if (r.ok && !refused) {
       const extra = typeof r.value.warning === 'string' ? ` — ${r.value.warning}` : '';
       toast(`${a.args.ok}${extra}`, 'ok');
-    } else toast(r.ok ? (typeof r.value.detail === 'string' ? r.value.detail : 'refused') : r.message, 'err');
+    } else {
+      const detail = r.ok ? (res?.ok === false ? res.detail : r.value.detail) : r.message;
+      toast(typeof detail === 'string' && detail !== '' ? detail : 'failed', 'err');
+    }
     if (a.args.reload) { void loadTable(a.args.reload as TableTab, true); if (a.args.reload === 'providers' || a.args.reload === 'agents') void loadRoutes(); }
     return r.ok && !refused;
   };
@@ -672,6 +678,9 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'models.refresh': void runHttp(http('POST', '/v1/catalogue/refresh', {}, 'catalogue refreshed', 'models')); return;
       case 'vault.add': setForm(vaultForm()); return;
       case 'vault.verify': if (row && row.key !== 'status') void runHttp(http('POST', `/v1/vault/keys/${rid}/commands`, { command: 'verify' }, `verified ${row.key}`, 'vault')); else toast('select a key first', 'err'); return;
+      case 'vault.rotate': if (row && row.key !== 'status') setForm(vaultRotateForm(row.key)); else toast('select a key first', 'err'); return;
+      case 'vault.export': setForm(vaultExportForm(`${props.home}/devweft-vault-${new Date().toISOString().slice(0, 10)}.json`)); return;
+      case 'vault.import': setForm(vaultImportForm()); return;
       case 'vault.delete': if (row && row.key !== 'status') confirm('Delete key?', [`${row.key} (${row.cells[1] ?? ''} · ${row.cells[2] ?? ''})`, 'The secret is removed from the vault.'], http('DELETE', `/v1/vault/keys/${rid}`, null, `deleted ${row.key}`, 'vault'), true); else toast('select a key first', 'err'); return;
       case 'config.edit': if (row) setForm(configForm(String(row.raw.key), row.raw.value)); return;
       case 'remote.pair': void client.send('POST', '/v1/remote/pairing', {}).then((r) => {
@@ -839,6 +848,25 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const secret = f.fields.find((x) => x.key === 'secret')?.value ?? '';
         // The secret leaves the form here, once; the form is closed (and dropped) on success.
         return send('POST', '/v1/vault/keys', { provider: value(f, 'provider'), label: value(f, 'label'), secret, ...(value(f, 'account') ? { account: value(f, 'account') } : {}) }, 'key saved (only its fingerprint is kept for display)', 'vault');
+      }
+      case 'vault-rotate': {
+        const secret = f.fields.find((x) => x.key === 'secret')?.value ?? '';
+        return send('POST', `/v1/vault/keys/${encodeURIComponent(f.context.id ?? '')}/commands`, { command: 'rotate', secret }, `rotated ${f.context.id ?? ''}`, 'vault');
+      }
+      case 'vault-export': case 'vault-import': {
+        const path = resolveP(value(f, 'path'));
+        const passphrase = f.fields.find((x) => x.key === 'passphrase')?.value ?? '';
+        if (f.id === 'vault-export') {
+          const r = await client.send('POST', '/v1/vault/export', { passphrase });
+          if (!r.ok) { fail(r.message); return; }
+          // The bundle is encrypted; still owner-only, and never over an existing file.
+          try { writeFileSync(path, String(r.value.file ?? ''), { mode: 0o600, flag: 'wx' }); } catch (e) { fail(`could not write ${path}: ${(e as Error).message}`); return; }
+          done(`exported keys to ${path}`);
+          return;
+        }
+        let file: string;
+        try { file = readFileSync(path, 'utf8'); } catch (e) { fail(`could not read ${path}: ${(e as Error).message}`); return; }
+        return send('POST', '/v1/vault/import', { file, passphrase }, `imported keys from ${path}`, 'vault');
       }
       case 'config-edit': {
         const raw = value(f, 'value');

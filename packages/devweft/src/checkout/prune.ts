@@ -87,8 +87,10 @@ export function pruneCheckouts(input: PruneCheckoutsInput): PrunedCheckout[] {
           // The clone is the only source of the task's diff: save it first, keep the clone if that fails.
           const target = input.targetBranchOf(projectId);
           if (target === null) continue;
-          const remote = git(['-C', dir, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${target}`]);
-          const diff = git(['-C', dir, 'diff', '--no-color', `${remote.status === 0 ? `origin/${target}` : target}...HEAD`]);
+          // Same base as the live review diff (task-base-integration): the clone's origin/ai/integration is the task's base snapshot.
+          const base = ['origin/ai/integration', 'ai/integration', `origin/${target}`, target].find((ref) => git(['-C', dir, 'rev-parse', '--verify', '--quiet', ref]).status === 0);
+          if (base === undefined) continue;
+          const diff = git(['-C', dir, 'diff', '--no-color', `${base}...HEAD`]);
           if (diff.status !== 0) continue;
           const saved = savedDiffPath(input.checkoutsRoot, projectId, taskId);
           mkdirSync(join(projectDir, '.diffs'), { recursive: true, mode: 0o700 });

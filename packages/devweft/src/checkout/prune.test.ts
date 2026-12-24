@@ -71,3 +71,30 @@ test('ORC-13: merged clones go at once (diff saved) with their merged task ref; 
     assert.equal(spawnSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/heads/task/t2-b']).status, 0, 'abandoned task ref kept');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('the saved diff of a merged task is measured from ai/integration, so spec commits there are not shown as the task\'s work (task-base-integration)', { skip: gitMissing }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-prune-base-'));
+  try {
+    const repo = join(root, 'repo');
+    mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
+    git(repo, 'checkout', '-q', '-b', 'ai/integration');
+    writeFileSync(join(repo, 'spec.md'), 'drafted spec\n');
+    git(repo, 'add', 'spec.md');
+    git(repo, 'commit', '-q', '-m', 'spec');
+    git(repo, 'checkout', '-q', 'main');
+    git(repo, 'branch', 'task/t1-a', 'ai/integration');
+    const checkouts = join(root, 'checkouts');
+    mkdirSync(join(checkouts, 'p1'), { recursive: true });
+    const t1 = join(checkouts, 'p1', 't1');
+    git(root, 'clone', '-q', '--shared', '--branch', 'task/t1-a', '--', repo, t1);
+    writeFileSync(join(t1, 'work.txt'), 'task work\n');
+    git(t1, 'add', 'work.txt');
+    git(t1, 'commit', '-q', '-m', 'work');
+    pruneCheckouts({ checkoutsRoot: checkouts, statusOf: () => 'approved-merge', repositories: { p1: repo }, now: Date.now(), live: new Set(), abandonedAt: () => null, targetBranchOf: () => 'main' });
+    const diff = await taskBranchDiff({ checkoutsRoot: checkouts, projectId: 'p1', taskId: 't1', targetBranch: 'main' });
+    assert.match(diff, /\+task work/);
+    assert.doesNotMatch(diff, /drafted spec/, 'the spec on ai/integration is not the task\'s change');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

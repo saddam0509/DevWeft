@@ -4085,3 +4085,10 @@ pre code, .diff-code code { color: inherit; background: none; }
 .project-tasks-track { display: flex; width: 8rem; height: var(--space-2); border-radius: var(--radius-xs); overflow: hidden; background: var(--state-neutral); gap: 1px; }
 .project-tasks-segment { display: block; height: 100%; }
 .projects-table td.project-path { max-width: 22rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* web-premium-shell 4.4 WUX-24: optional New task fields fold under "More options" */
+.new-task-more { margin-top: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.new-task-more > summary { padding: var(--space-2) var(--space-3); color: var(--text-secondary); cursor: pointer; font-weight: 600; }
+.new-task-more > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.new-task-more[open] { padding: 0 var(--space-3) var(--space-3); }
+.new-task-more[open] > summary { margin: 0 calc(-1 * var(--space-3)) var(--space-2); }

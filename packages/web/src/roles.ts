@@ -206,3 +206,17 @@ export function canEditRoles(scopes: readonly string[]): boolean {
 
 export const ROLES_EMPTY_HINT = 'devweft roles set coder omniroute/coding-free-fallback';
 export const ROLES_EMPTY_MESSAGE = 'No roles configuration loaded yet. The controller returns the saved roles here; create or edit them from the CLI first.';
+
+/** WUX-33: the controller's role reason ids in plain words (an unknown id is shown as-is). */
+const ROLE_REASON_TEXT: Readonly<Record<string, string>> = {
+  'ranked-default': 'Best eligible model (no chain set)',
+  'ranked-default-none': 'No eligible model — add a provider or a model',
+  'chain-primary': 'First choice in your chain',
+  'chain-fallback': 'Fallback: earlier choices are not eligible',
+  'chain-blocked': 'No model in your chain is eligible',
+  disabled: 'Role turned off',
+};
+
+export function roleReasonText(reason: string): string {
+  return ROLE_REASON_TEXT[reason] ?? reason;
+}

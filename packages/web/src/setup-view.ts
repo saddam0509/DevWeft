@@ -5,6 +5,7 @@
 // renders props only. Every server-supplied string is a React text
 // child (inert), the key field is type=password, and no secret is ever
 // a prop — only the returned last-4 fingerprint.
+import { roleReasonText } from './roles.ts';
 import { tildePath } from './settings.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
@@ -912,7 +913,7 @@ function doneStep(props: SetupWizardViewProps): ReactElement {
           { className: 'setup-card-meta' },
           r.active ? `Will use ${r.active}` : 'Blocked — no model available',
         ),
-        h('p', { className: 'setup-card-meta' }, r.reason),
+        h('p', { className: 'setup-card-meta' }, roleReasonText(r.reason)),
         r.fallbacks.length > 0
           ? h(
               'ul',

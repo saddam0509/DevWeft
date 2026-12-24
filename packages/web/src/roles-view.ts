@@ -13,6 +13,7 @@ import {
   ROLES_EMPTY_HINT,
   ROLES_EMPTY_MESSAGE,
   availableCandidates,
+  roleReasonText,
   type RoleAssignment,
   type RoleId,
   type RoleModelCandidate,
@@ -224,8 +225,8 @@ function rolesTable(
         p === undefined
           ? h('span', { className: 'ov-muted' }, '—')
           : p.active
-            ? [h('span', { key: 'm', className: 'role-chain' }, p.active), h('span', { key: 'r', className: 'ov-muted' }, ` · ${p.reason}`)]
-            : [h('span', { key: 'b', className: 'fail' }, 'Blocked'), h('span', { key: 'r', className: 'ov-muted' }, ` · ${p.reason}`)]),
+            ? [h('span', { key: 'm', className: 'role-chain' }, p.active), h('span', { key: 'r', className: 'ov-muted' }, ` · ${roleReasonText(p.reason)}`)]
+            : [h('span', { key: 'b', className: 'fail' }, 'Blocked'), h('span', { key: 'r', className: 'ov-muted' }, ` · ${roleReasonText(p.reason)}`)]),
       h('td', { 'data-label': 'Budget', className: a.rules.budgetCeiling === null ? 'ov-muted' : 'task-attempt' },
         a.rules.budgetCeiling === null ? 'No ceiling' : String(a.rules.budgetCeiling)),
       h('td', { className: 'role-action' },
@@ -271,7 +272,6 @@ export function RolesView(props: RolesViewProps): ReactElement {
           title: !dirty ? 'No unsaved changes — Save unlocks after an edit.' : undefined,
         }
       : null,
-    children: h('span', { key: 'state', role: 'status', className: 'gp-sub' }, dirty ? 'Unsaved changes' : 'Saved roles shown'),
   });
 
   if (failure) {

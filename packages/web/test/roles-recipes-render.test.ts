@@ -55,11 +55,12 @@ test('roles view renders chains, rules and the preview (scenario: Roles load wit
   assert.match(html, /Coder/);
   assert.match(html, /omniroute\/coding-free-fallback/);
   assert.match(html, /Free only/);
-  assert.match(html, /chain-primary/);
+  assert.match(html, /First choice in your chain/); // WUX-33: no internal reason ids
+  assert.doesNotMatch(html, /chain-primary/);
   assert.match(html, /Blocked/);
-  assert.match(html, /chain-blocked/);
+  assert.match(html, /No model in your chain is eligible/);
   assert.match(html, /price-unknown/);
-  assert.match(html, /Saved roles shown/);
+  assert.equal((html.match(/Saved roles shown/g) ?? []).length, 1, 'WUX-33: the save state shows once, in the save bar');
 });
 
 test('roles view shows loading and failure states explicitly (scenario: Failure states are explicit with retry)', { skip: available ? false : SKIP_MSG }, async () => {

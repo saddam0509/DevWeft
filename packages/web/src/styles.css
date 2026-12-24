@@ -1708,6 +1708,8 @@
   gap: var(--space-3);
   margin: 0 0 var(--space-4);
 }
+/* WUX-26: a field's bottom margin pushed the button below the inputs' line. */
+.kn-search-form .field { margin-bottom: 0; }
 
 .kn-input,
 .kn-select {
@@ -2971,6 +2973,8 @@ input.palette-input:not([type="checkbox"]) {
 .palette-item[aria-selected="true"], .palette-item:hover { background: var(--bg-active); }
 .palette-item svg { color: var(--text-tertiary); flex: none; }
 .palette-kind { margin-left: auto; color: var(--text-tertiary); font-size: var(--text-xs); }
+.palette-foot { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: var(--text-xs); }
+.palette-foot kbd { margin-right: var(--space-1); }
 
 /* ---------- toasts ---------- */
 .toast-stack {

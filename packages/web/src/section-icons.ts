@@ -15,6 +15,7 @@ import {
   Rocket,
   Settings,
   Blocks, Boxes, ChefHat, Cpu, HardDrive, Info, KeyRound, Lock, Puzzle, Shield, SlidersHorizontal, Sparkles, SquareTerminal, UserCog,
+  CheckSquare, Command, File, FileText, Plug, Search,
   type LucideIcon,
 } from 'lucide-react';
 import type { AreaId, SectionId } from './sections.ts';
@@ -41,3 +42,12 @@ export const SECTION_ICONS: Partial<Record<SectionId, LucideIcon>> = {
   knowledge: BookOpen, skills: Sparkles, plugins: Puzzle, recipes: ChefHat,
   settings: SlidersHorizontal, security: Shield, device: Cpu, local: HardDrive, integrations: Blocks, about: Info,
 };
+
+/** WUX-35: one icon per palette result type, so sections, tasks and search hits are told apart at a glance. */
+const SEARCH_KIND_ICONS: Record<string, LucideIcon> = { tasks: CheckSquare, specs: FileText, files: File, agents: Bot, providers: Plug };
+export function paletteIcon(item: { kind: string; id: string; searchKind?: string | undefined }): LucideIcon {
+  if (item.kind === 'section') return SECTION_ICONS[item.id as SectionId] ?? AREA_ICONS[(item.id === 'dashboard' ? 'overview' : item.id) as AreaId] ?? Command;
+  if (item.kind === 'task') return CheckSquare;
+  if (item.kind === 'search') return (item.searchKind !== undefined ? SEARCH_KIND_ICONS[item.searchKind] : undefined) ?? Search;
+  return Command;
+}

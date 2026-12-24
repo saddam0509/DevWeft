@@ -122,7 +122,7 @@ test('palette tip no longer claims a coming-next placeholder', () => {
   const palette = srcText('palette-view.tsx');
   assert.doesNotMatch(palette, /coming-next/);
   assert.doesNotMatch(palette, /without a backend/i);
-  assert.match(palette, /Every section is live/);
+  assert.match(palette, /palette-foot/); // WUX-35: key hints replaced the tip
 });
 
 async function render(modPath: string, exportName: string, props: Record<string, unknown>): Promise<string> {

@@ -97,3 +97,9 @@ test('controller match markers around query words are stripped; code brackets st
   assert.equal(stripMatchMarkers('The [quokka] must never block', 'quokka'), 'The quokka must never block');
   assert.equal(stripMatchMarkers('arr[i] = [Quokka]', 'quokka'), 'arr[i] = Quokka');
 });
+
+test('WUX-26: snippets drop Markdown syntax but keep the words', async () => {
+  const { plainSnippet } = await import('../src/knowledge-search-view.ts');
+  assert.equal(plainSnippet('## Install\n- run **npm** `ci` see [the guide](https://x.y/z)'), 'Install run npm ci see the guide');
+  assert.equal(plainSnippet('C# and F# stay; a#b stays'), 'C# and F# stay; a#b stays');
+});

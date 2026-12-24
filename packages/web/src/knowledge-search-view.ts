@@ -48,8 +48,19 @@ export function stripMatchMarkers(snippet: string, query: string): string {
     words.some((w) => inner.toLowerCase().includes(w)) ? inner : all);
 }
 
+/** WUX-26: snippets are prose, so Markdown syntax (headings, emphasis, code ticks, links, bullets) is dropped. */
+export function plainSnippet(text: string): string {
+  return text
+    .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/(^|\n)\s{0,3}#{1,6}\s+/g, '$1')
+    .replace(/(^|\n)\s{0,3}[-*+]\s+/g, '$1')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/\s*\n\s*/g, ' ')
+    .trim();
+}
+
 function snippetParagraph(snippet: string, query: string): ReactElement {
-  const children = highlightSegments(stripMatchMarkers(snippet, query), query).map((seg, i) =>
+  const children = highlightSegments(plainSnippet(stripMatchMarkers(snippet, query)), query).map((seg, i) =>
     seg.match
       ? h('mark', { key: i, className: 'kn-mark' }, seg.text)
       : seg.text,

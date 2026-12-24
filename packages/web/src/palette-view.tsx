@@ -9,7 +9,8 @@
 // scripts/styles — overlay and content are styled from the external
 // stylesheet, so the strict CSP is untouched.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Command, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
+import { paletteIcon } from './section-icons.ts';
 import { buildPaletteResults, searchPaletteItems, SEARCH_KIND_LABELS, type PaletteItem } from './palette.ts';
 import type { GlobalSearchResult, TaskSummary } from './api.ts';
 import { SECTION_LABELS } from './palette.ts';
@@ -276,7 +277,7 @@ export function CommandPalette({
                   onMouseEnter={() => setHighlight(i)}
                   onClick={() => activate(item)}
                 >
-                  <Command size={14} aria-hidden="true" />
+                  {(() => { const Icon = paletteIcon(item); return <Icon size={14} aria-hidden="true" />; })()}
                   <span>{item.kind === 'section' ? `${SECTION_LABELS[item.id as SectionId] ?? item.label}` : item.label}</span>
                   {item.kind === 'search' && item.searchKind !== undefined ? (
                     <span className="palette-kind">{SEARCH_KIND_LABELS[item.searchKind]} · {item.detail}</span>
@@ -288,12 +289,13 @@ export function CommandPalette({
             })}
           </ul>
         )}
-        <p className="note">
-          {searchMode
-            ? 'Tip: arrow keys + Enter; Escape closes. File results open in the Files view.'
-            : 'Tip: arrow keys + Enter; Escape closes. Every section is live; press / anywhere to search everything.'}
+        {/* WUX-35: a short key-hint bar of its own, below the list instead of a tip over it. */}
+        <p className="palette-foot" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span>
+          {searchMode ? null : <span><kbd>/</kbd> search everything</span>}
         </p>
       </div>
     </>
   );
 }
+

@@ -12,13 +12,24 @@ export const ROUND: Borders = { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '
 export const HEAVY: Borders = { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '━', v: '┃', lt: '┣', rt: '┫' };
 export const ASCII: Borders = { tl: '+', tr: '+', bl: '+', br: '+', h: '-', v: '|', lt: '+', rt: '+' };
 
+/** One-cell glyphs and their ASCII stand-ins for DEVWEFT_ASCII=1 (SCR-13): same width, so layout never shifts. */
+const ASCII_FOLD: Readonly<Record<string, string>> = {
+  '◆': '*', '◇': '*', '◐': '~', '◑': '~', '●': '#', '○': 'o', '✓': '+', '✔': '+', '✗': 'x', '✖': 'x', '⏎': '<', '⇅': '=',
+  '▸': '>', '▶': '>', '›': '>', '❯': '>', '⌄': 'v', '↳': '-', '→': '>', '←': '<', '↑': '^', '↓': 'v', '…': '~', '·': '.',
+  '▎': '|', '▏': '|', '━': '=', '─': '-', '│': '|', '╭': '+', '╮': '+', '╰': '+', '╯': '+', '├': '+', '┤': '+',
+  '┏': '+', '┓': '+', '┗': '+', '┛': '+', '┃': '|', '┣': '+', '┫': '+', '■': '#', '□': 'o', '⟳': '@', '⎇': '@',
+  '✎': '*', 'ℹ': 'i', '⚠': '!', '•': '*', '—': '-', '–': '-', '×': 'x', '▲': '^', '▼': 'v', '◂': '<',
+};
+
 export class Canvas {
   readonly cols: number;
   readonly rows: number;
   private grid: Cell[][];
   private base: Style;
-  /** `base` fills every cell that sets no fg/bg of its own (the brand canvas). */
-  constructor(cols: number, rows: number, base: Style = {}) {
+  private ascii: boolean;
+  /** `base` fills every cell that sets no fg/bg of its own (the brand canvas); `ascii` folds glyphs to ASCII. */
+  constructor(cols: number, rows: number, base: Style = {}, ascii = false) {
+    this.ascii = ascii;
     this.base = base;
     this.cols = cols;
     this.rows = rows;
@@ -51,7 +62,7 @@ export class Canvas {
   set(x: number, y: number, ch: string, style: Style): void {
     const row = this.grid[y];
     if (!row || x < 0 || x >= this.cols) return;
-    row[x] = { ch, ...style, fg: style.fg ?? this.base.fg, bg: style.bg ?? this.base.bg };
+    row[x] = { ch: this.ascii ? (ASCII_FOLD[ch] ?? ch) : ch, ...style, fg: style.fg ?? this.base.fg, bg: style.bg ?? this.base.bg };
   }
 
   /** Restyle a span without changing its characters (selection bars). */

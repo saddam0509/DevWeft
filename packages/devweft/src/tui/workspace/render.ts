@@ -894,7 +894,7 @@ function overlay(ctx: Ctx): void {
 /** Paint the whole screen. */
 export function paintWorkspace(s: WsState, now: number): Canvas {
   const p = wsPalette(s.theme, s.depth);
-  const c = new Canvas(Math.max(20, s.cols), Math.max(8, s.rows), p.canvas === undefined ? {} : { fg: p.text, bg: p.canvas });
+  const c = new Canvas(Math.max(20, s.cols), Math.max(8, s.rows), p.canvas === undefined ? {} : { fg: p.text, bg: p.canvas }, s.ascii);
   const ctx: Ctx = { c, p, s, now, noColor: s.depth === 'none', b: s.ascii ? ASCII : ROUND };
   topBar(ctx);
   if (s.screen === 'agents') agentsScreen(ctx);

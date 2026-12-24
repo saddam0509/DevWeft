@@ -124,3 +124,11 @@ test('F3 a multi-line chat message shows all its lines (up to 3), not only the l
   const t = text(busyState({ screen: 'chat', cols: 160, rows: 40, chatFocus: 'input', chatInput: 'line one\nline two' }));
   assert.ok(t.includes('line one') && t.includes('line two'));
 });
+
+test('SCR-13 DEVWEFT_ASCII folds every status glyph and box line to ASCII', async () => {
+  for (const screen of ['agents', 'center', 'chat', 'conn', 'settings'] as const) {
+    const lines = paintWorkspace(busyState({ screen, cols: 120, rows: 30, ascii: true }), 0).lines();
+    const glyphs = lines.join('\n').match(/[◆◐●○✓✔✖⏎⇅▸▶›❯↳╭╮╰╯│─━▎]/g);
+    assert.equal(glyphs, null, `${screen}: ${glyphs?.slice(0, 8).join(' ')}`);
+  }
+});

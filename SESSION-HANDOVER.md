@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+## 2026-12-24 (evening) handover: build order, conflict recovery, TUI journeys (read first)
+
+- **Merged and archived:** `sequential-drafted-tasks` (drafted tasks depend on the previous one; a new branch merges reviewed dependency branches; new projects get a starter `.gitignore`) and `integration-conflict-redo` (conflict paths on the Reviews row, task page and TUI Needs-you; **Redo on latest** keeps the old tip as `task/…-conflict-<n>` and restarts from `ai/integration`; `conflict-reject`). OpenSpec 77/77.
+- **Live fixes:** a separate Validate & Sync call kept the drafted objective/acceptance/order (ed64679f); the TUI Chat & spec is project-scoped (8b3ae3dc); chat POSTs get a 5-minute idle limit (8f53f529).
+- **Checks:** full devweft suite 4192 pass / 0 fail / 27 skip (before the conflict-redo merge); conflict-redo targeted 528/0, web 896/0. `test:e2e` not rerun.
+- **Fresh install (isolated home, :42510) journeys:** web existing project wordcount-cli: 1-1 and 1-2 passed and integrated from the web (tests OK on ai/integration). TUI new project tip-split and TUI existing project temp-convert: created/registered with P/o, chat → /brs → /spec → /tasks; temp-convert tasks verified chained with drafted objectives. habit-streaks-1-3 conflict was redone from the web, verified in git.
+- **Next:** review/integrate the worker output for tip-split, temp-convert, wordcount 1-3..1-5; habit-streaks 1-4..1-8 predate chaining and will need redo after conflicts; exercise TUI `r` redo; merge into main per project; then run docs/acceptance/TEST-CASES-2026-12.md and record RESULTS.md. Website stays last.
+
 ## 2026-12-24 (later) handover: TUI rebuild + fresh-install journeys (read first)
 
 Owner 14-point overnight mandate (2026-12-24): prototype-exact TUI, full web parity, real providers, fresh install, new + existing project journeys in web and TUI, web→TUI sync, then (only when everything is 100% and properly tested) the website. Owner: "Do not go for the website right now."

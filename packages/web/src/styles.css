@@ -4067,3 +4067,8 @@ pre code, .diff-code code { color: inherit; background: none; }
 .fr-drag-handle:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
 .fr-source.fr-dragging { z-index: 2; box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.35)); cursor: grabbing; }
 .fr-source.fr-dragging .fr-drag-handle { cursor: grabbing; }
+
+/* free-model-router 6.3 */
+.fr-oauth { display: grid; gap: 0.5rem; justify-items: start; margin-bottom: 0.75rem; }
+.fr-oauth p { margin: 0; }
+.fr-oauth-or { margin-top: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); width: 100%; font-weight: 600; }

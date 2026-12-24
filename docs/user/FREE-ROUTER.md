@@ -40,7 +40,7 @@ Every source in the catalogue is listed below. Only Kilo and the local servers (
 | Source | What you need | Free limits | Things to know |
 |--------|---------------|-------------|----------------|
 | Kilo | no key | Anonymous, limited per IP address (about 200 requests an hour) | Some providers may log or train on your prompts. Do not send private code you cannot share. |
-| OpenRouter | sign in, then a free key at openrouter.ai/settings/keys | 20 a minute; 50 a day; 1,000 a day after a one-time $10 credit purchase | Free models are served by third parties whose data policies vary. One account per person; no sharing or reselling. |
+| OpenRouter | **Sign in with OpenRouter** in Connections › Free router (DevWeft gets a key and keeps it in your vault), or paste a key from openrouter.ai/settings/keys | 20 a minute; 50 a day; 1,000 a day after a one-time $10 credit purchase | Free models are served by third parties whose data policies vary. One account per person; no sharing or reselling. |
 | Gemini | sign in at aistudio.google.com, then a free key at aistudio.google.com/apikey | Per-project daily limits at aistudio.google.com/rate-limit; reset at midnight Pacific | May train on your prompts; may be reviewed by people. 18+ only. Not available in the EU, UK or Switzerland. |
 | Groq | sign in at console.groq.com, then a free key at console.groq.com/keys | Small per-minute token limit; best for short prompts (10 a minute, 100 a day, 8,000 tokens a minute, 200,000 tokens a day) | No training on your prompts. One account per person; no reselling. |
 | NVIDIA NIM | sign up at build.nvidia.com, then a key at build.nvidia.com | Trial credits on sign-up; evaluation only (40 a minute) | Inputs and outputs are logged. Evaluation only, not production work. |

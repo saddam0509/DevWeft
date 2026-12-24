@@ -120,6 +120,11 @@ export function RouterPageContainer({ onNotice, onOpenVault }: { onNotice: (text
         <ConnectDialog
           source={dialog.source}
           onOpenVault={() => { setDialog(null); onOpenVault(); }}
+          onSignInOpened={() => {
+            setDialog(null);
+            onNotice('Finish signing in on the OpenRouter tab. This page updates when you come back.');
+            window.addEventListener('focus', () => { void reload(); }, { once: true });
+          }}
           onClose={() => setDialog(null)}
           onSave={(keyId, accountId) => {
             setDialog(null);
@@ -148,11 +153,23 @@ function ConsentDialog({ source, onClose, onAccept }: { source: RouterSourceApi;
   );
 }
 
-function ConnectDialog({ source, onClose, onSave, onOpenVault }: { source: RouterSourceApi; onClose: () => void; onSave: (keyId: string, accountId: string | null) => void; onOpenVault: () => void }) {
+function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }: { source: RouterSourceApi; onClose: () => void; onSave: (keyId: string, accountId: string | null) => void; onOpenVault: () => void; onSignInOpened: () => void }) {
   const [keys, setKeys] = useState<VaultKeyView[] | null>(null);
   const [keyId, setKeyId] = useState('');
   const [accountId, setAccountId] = useState('');
   const needsAccount = source.auth === 'account-and-token';
+  const oauth = source.auth === 'oauth-pkce';
+  // The sign-in URL is fetched up front so the click is a plain link (no popup blocker).
+  const [authUrl, setAuthUrl] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!oauth) return;
+    void postJson('/v1/router/oauth/start', {}).then((out) => {
+      const url = out.ok ? (out.value as { authUrl?: unknown }).authUrl : undefined;
+      if (typeof url === 'string' && url.startsWith('https://openrouter.ai/')) setAuthUrl(url);
+      else setAuthError(out.serverMessage ?? 'Sign-in is not available right now. Use a saved key instead.');
+    });
+  }, [oauth]);
   useEffect(() => {
     void listVaultKeys().then((r) => {
       const rows = r.ok ? r.value.rows : [];
@@ -168,6 +185,15 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault }: { source: Route
       onClose={onClose}
       onSubmit={(e) => { e.preventDefault(); if (canSave) onSave(keyId, needsAccount ? accountId : null); }}
     >
+      {oauth ? (
+        <div className="fr-oauth">
+          {authUrl !== null ? (
+            <a className={btnClass('primary')} href={authUrl} target="_blank" rel="noopener noreferrer" onClick={onSignInOpened}>Sign in with {source.label}</a>
+          ) : authError !== null ? <p role="alert">{authError}</p> : <p role="status">Preparing sign-in…</p>}
+          <p className="gp-muted">DevWeft gets a key for this computer only and keeps it in your vault.</p>
+          <p className="fr-oauth-or">Or use a key you saved yourself:</p>
+        </div>
+      ) : null}
       {source.keyUrl ? <p>Get a free key at <a href={source.keyUrl} target="_blank" rel="noopener noreferrer">{source.keyUrl}</a>, add it under Keys, then choose it here.</p> : null}
       {keys === null ? <p role="status">Loading your keys…</p> : keys.length === 0 ? (
         <p>No keys saved yet. <button type="button" className={btnClass('secondary')} onClick={onOpenVault}>Add a key</button></p>

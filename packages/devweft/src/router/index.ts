@@ -5,3 +5,4 @@ export { openaiEnvSnippet, opencodeProviderSnippet, opendesignSnippet } from './
 export { utcDay } from './usage.ts';
 export { ROUTER_HOST, startRouterServer, type RouterServerHandle } from './server.ts';
 export { loadSignals, type SignalsSnapshot } from './signals.ts';
+export { createOpenRouterOAuth, type OAuthResult, type OpenRouterOAuth } from './oauth.ts';

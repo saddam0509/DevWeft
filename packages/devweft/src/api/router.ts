@@ -3,7 +3,7 @@
 // token. Changes are local scope (the route table); attaching a key or
 // account, giving consent and rotating the token also need a human principal.
 import { requireHumanPrincipal } from '../accounts/index.ts';
-import { consentDigestFor, openaiEnvSnippet, opencodeProviderSnippet, opendesignSnippet, ROUTER_SOURCES, utcDay, type RouterService, type SourceView } from '../router/index.ts';
+import { consentDigestFor, openaiEnvSnippet, opencodeProviderSnippet, opendesignSnippet, ROUTER_SOURCES, utcDay, type OAuthResult, type OpenRouterOAuth, type RouterService, type SourceView } from '../router/index.ts';
 import type { RouterSourcePatch, RouterSourceRow, RouterUsageRow } from '../store/index.ts';
 import type { Principal } from './types.ts';
 
@@ -28,6 +28,8 @@ export interface RouterApiDeps {
   endpoint(): RouterEndpointState;
   snapshotDate: string;
   now: () => number;
+  /** OpenRouter PKCE sign-in (6.3); absent ⇒ start answers 501. */
+  oauth?: OpenRouterOAuth;
 }
 
 export interface RouterApiRequest {
@@ -36,10 +38,16 @@ export interface RouterApiRequest {
   segments: string[];
   body: Record<string, unknown> | null;
   principal: Principal | undefined;
+  /** `http://localhost:<controller port>/v1/router/oauth/callback`, set by the API server. */
+  callbackUrl?: string;
 }
 
 export interface RouterApiResponse { status: number; body: unknown }
-export interface RouterApiSeam { handle(req: RouterApiRequest): Promise<RouterApiResponse> }
+export interface RouterApiSeam {
+  handle(req: RouterApiRequest): Promise<RouterApiResponse>;
+  /** Browser redirect back from OpenRouter; admitted by the one-time state only. */
+  oauthCallback(state: string, code: string): Promise<OAuthResult>;
+}
 
 const bad = (message: string): RouterApiResponse => ({ status: 400, body: { error: { code: 'bad-request', message } } });
 const notFound = (message: string): RouterApiResponse => ({ status: 404, body: { error: { code: 'not-found', message } } });
@@ -158,7 +166,12 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
   }
 
   return {
-    async handle({ method, segments, body, principal }): Promise<RouterApiResponse> {
+    async oauthCallback(state, code) {
+      if (deps.oauth === undefined) return { ok: false, reason: 'OpenRouter sign-in is not available in this build.' };
+      return deps.oauth.complete(state, code);
+    },
+
+    async handle({ method, segments, body, principal, callbackUrl }): Promise<RouterApiResponse> {
       const [head, id, extra] = segments;
       if (extra !== undefined) return notFound('Unknown router path');
       const needId = (): RouterApiResponse | null => (id !== undefined && known.has(id) ? null : notFound(`Unknown source "${id ?? ''}"`));
@@ -176,6 +189,11 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
       if (head === 'usage' && id === undefined && method === 'GET') {
         const day = utcDay(deps.now());
         return { status: 200, body: { day, usage: deps.store.listRouterUsage(day) } };
+      }
+      if (head === 'oauth' && id === 'start' && method === 'POST') {
+        if (!isHuman(principal)) return forbidden('Signing in to OpenRouter');
+        if (deps.oauth === undefined || callbackUrl === undefined) return { status: 501, body: { error: { code: 'not-implemented', message: 'OpenRouter sign-in is not available here. Paste a key instead.' } } };
+        return { status: 200, body: deps.oauth.start(callbackUrl) };
       }
       if (head === 'endpoint' && id === undefined && method === 'GET') return endpoint(principal, false);
       if (head === 'endpoint' && id === 'token' && method === 'GET') return endpoint(principal, true);

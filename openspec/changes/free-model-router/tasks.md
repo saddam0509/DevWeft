@@ -6,7 +6,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 - [x] 1.1 [A] ADR-045 "DevWeft owns a local free-model router": own router, Kilo built in after consent, OpenCode Zen never a source, DSH opt-in upstream, no impersonation, one account per provider, no telemetry; `docs/decisions/ADR-045-FREE-MODEL-ROUTER.md`, decision log entry
 - [x] 1.2 [A] `router/types.ts` shared contracts exactly as design.md; proof `npm run typecheck`
-- [ ] 1.3 [A] `router/README.md` module map and worker rules (pure modules, injected clock/fetch, no new dependency)
+- [x] 1.3 [A] `router/README.md` module map and worker rules (pure modules, injected clock/fetch, no new dependency)
+  - Module map checked against each file header; the boundary rule (import via `index.ts`) added after the CI repair
 
 ## 2. Source catalogue (`router/sources.ts`) [W]
 
@@ -58,7 +59,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 - [x] 6.1 [A] `/v1/router/*` routes in `api/api.ts` + handlers `api/router.ts`; proof API tests (read scope hides token and key ids; human principal for key attach)
 - [x] 6.2 [W] `cli/router.ts` `devweft router status|sources|enable|disable|order|consent|test|explain|token [--rotate]` over the API client; proof `cli/router.test.ts`
   - Worker fmr-w11; architect wired `devweft router` into cli/index.ts and help, made an off router explain itself on `token`, listed sources in your order in manual mode, fixed singular wording; live-checked against a disposable controller
-- [ ] 6.3 [A] OpenRouter OAuth PKCE: loopback callback route, code exchange, key into vault as human action; proof test with a fake token endpoint
+- [x] 6.3 [A] OpenRouter OAuth PKCE: loopback callback route, code exchange, key into vault as human action; proof test with a fake token endpoint
+  - `router/oauth.ts`: S256 verifier, one-time state (10 min, single use, max 8 pending), exchange via injected fetch, key never logged or returned; locked vault reported. `POST /v1/router/oauth/start` human-only; `GET /v1/router/oauth/callback` admitted by loopback Host + state only (the cookie is set for 127.0.0.1, the callback lands on localhost), static escaped page, strict CSP. Web: the connect dialog fetches the sign-in URL up front and shows a plain link (no popup blocker), reloads on return. Proof: `router/oauth.test.ts` (6) + `api/router.test.ts` callback/start tests. Live: dialog link checked (S256, localhost callback); forged state and foreign Host refused on a running controller. A real OpenRouter sign-in needs the owner's account (9.3)
 
 ## 7. Web (packages/web)
 

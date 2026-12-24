@@ -172,7 +172,7 @@ test('the routes are wired through the API server and answer 501 when the seam i
   const tokenFile = join(dir, 'api-token');
   const token = requireBearerToken(tokenFile);
   const seen: Array<{ method: string; segments: string[]; body: unknown }> = [];
-  const seam: RouterApiSeam = { handle: async (r) => { seen.push({ method: r.method, segments: r.segments, body: r.body }); return { status: 200, body: { ok: true } }; } };
+  const seam: RouterApiSeam = { handle: async (r) => { seen.push({ method: r.method, segments: r.segments, body: r.body }); return { status: 200, body: { ok: true } }; }, oauthCallback: async () => ({ ok: true }) };
   const wired = createApiServer({ store, tokenFile, router: seam });
   const bare = createApiServer({ store, tokenFile });
   const a = await wired.listen();
@@ -187,6 +187,87 @@ test('the routes are wired through the API server and answer 501 when the seam i
   } finally {
     await wired.close();
     await bare.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('oauth start is human-only, needs the oauth seam, and builds the auth URL from the callback', async () => {
+  const f = fixture();
+  try {
+    const cb = 'http://localhost:4100/v1/router/oauth/callback';
+    assert.equal((await f.api.handle({ method: 'POST', segments: ['oauth', 'start'], body: {}, principal: human, callbackUrl: cb })).status, 501);
+  } finally {
+    f.cleanup();
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-router-oauth-'));
+  const store = openStore(join(dir, 'devweft.db'));
+  try {
+    const service = createRouterService({ store, getSecret: () => null, version: 'test', now: () => NOW, fetch: (async () => { throw new Error('no network'); }) as typeof fetch });
+    const started: string[] = [];
+    const api = createRouterApi({
+      service, snapshotDate: '2026-12-24', now: () => NOW,
+      endpoint: () => ({ running: false, reason: 'off', baseUrl: 'http://127.0.0.1:1/v1', port: 1, token: () => null, rotateToken: () => null }),
+      store: { listRouterSources: () => store.listRouterSources(), upsertRouterSource: (id, p) => store.upsertRouterSource(id, p), listRouterUsage: (d) => store.listRouterUsage(d), getVaultKey: () => null },
+      oauth: { start: (cb) => { started.push(cb); return { authUrl: 'https://openrouter.ai/auth?x=1' }; }, complete: async () => ({ ok: true }) },
+    });
+    const cb = 'http://localhost:4100/v1/router/oauth/callback';
+    assert.equal((await api.handle({ method: 'POST', segments: ['oauth', 'start'], body: {}, principal: remote, callbackUrl: cb })).status, 403);
+    const ok = await api.handle({ method: 'POST', segments: ['oauth', 'start'], body: {}, principal: human, callbackUrl: cb });
+    assert.deepEqual(ok, { status: 200, body: { authUrl: 'https://openrouter.ai/auth?x=1' } });
+    assert.deepEqual(started, [cb]);
+    assert.deepEqual(await api.oauthCallback('s', 'c'), { ok: true });
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function rawGet(port: number, path: string, host: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path, method: 'GET', headers: { host } }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('the OAuth callback is admitted by loopback Host plus state only, and answers an escaped static page', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-router-cb-'));
+  const store = openStore(join(dir, 'devweft.db'));
+  const tokenFile = join(dir, 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const calls: Array<[string, string]> = [];
+  const seam: RouterApiSeam = {
+    handle: async (r) => ({ status: 200, body: { callbackUrl: r.callbackUrl } }),
+    oauthCallback: async (state, code) => { calls.push([state, code]); return state === 'good' ? { ok: true } : { ok: false, reason: '<script>x</script> bad' }; },
+  };
+  const server = createApiServer({ store, tokenFile, router: seam });
+  const { port } = await server.listen();
+  try {
+    const host = `localhost:${port}`;
+    const started = await request(port, 'POST', '/v1/router/oauth/start', token, {});
+    assert.equal(started.json.callbackUrl, `http://localhost:${port}/v1/router/oauth/callback`);
+    assert.equal((await rawGet(port, '/v1/router/oauth/callback?state=good&code=c1', 'evil.example')).status, 421);
+    const missing = await rawGet(port, '/v1/router/oauth/callback?code=c1', host);
+    assert.equal(missing.status, 400);
+    assert.equal(calls.length, 0);
+    const ok = await rawGet(port, '/v1/router/oauth/callback?state=good&code=c1', host);
+    assert.equal(ok.status, 200);
+    assert.match(ok.text, /OpenRouter connected/);
+    assert.match(String(ok.headers['content-security-policy']), /default-src 'none'/);
+    assert.equal(ok.headers['cache-control'], 'no-store');
+    const bad = await rawGet(port, '/v1/router/oauth/callback?state=other&code=c2', host);
+    assert.equal(bad.status, 400);
+    assert.doesNotMatch(bad.text, /<script>/);
+    assert.match(bad.text, /&#60;script&#62;/);
+    assert.deepEqual(calls, [['good', 'c1'], ['other', 'c2']]);
+  } finally {
+    await server.close();
     store.close();
     rmSync(dir, { recursive: true, force: true });
   }

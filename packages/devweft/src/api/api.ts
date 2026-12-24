@@ -953,6 +953,7 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'router', 'endpoint'], scope: 'read', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'endpoint', 'token'], scope: 'local', kind: 'router' },
   { method: 'POST', segments: ['v1', 'router', 'endpoint', 'rotate'], scope: 'local', kind: 'router' },
+  { method: 'POST', segments: ['v1', 'router', 'oauth', 'start'], scope: 'local', kind: 'router' },
   { method: 'GET', segments: ['v1', 'agents', ':id'], scope: 'read', kind: 'agent-registry' },
   { method: 'PUT', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
   { method: 'DELETE', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
@@ -2474,6 +2475,34 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             'set-cookie': `${COOKIE_NAME}_${localPort(req)}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
           });
           res.end();
+          return;
+        }
+
+        // OpenRouter OAuth callback (free-model-router 6.3): a browser redirect
+        // from openrouter.ai to localhost carries no session cookie (that is
+        // set for 127.0.0.1), so it is admitted by Host plus the one-time
+        // PKCE state checked in the router seam. Answers a static page only.
+        if (url.pathname === '/v1/router/oauth/callback' && method === 'GET') {
+          if (!authoritiesAndOrigins().authorities.has(req.headers.host ?? '')) {
+            writeAdmitRefusal(res, 421, 'bad-host', redactor);
+            return;
+          }
+          const state = url.searchParams.get('state') ?? '';
+          const code = url.searchParams.get('code') ?? '';
+          const result = internals.router === undefined || state === '' || code === ''
+            ? { ok: false as const, reason: 'Sign-in was cancelled or incomplete. Start again from Free router.' }
+            : await internals.router.oauthCallback(state, code);
+          const title = result.ok ? 'OpenRouter connected' : 'OpenRouter sign-in did not finish';
+          const text = result.ok ? 'DevWeft saved the key in your vault and turned on OpenRouter. You can close this tab and go back to DevWeft.' : result.reason;
+          const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+          res.writeHead(result.ok ? 200 : 400, {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': `default-src 'none'; style-src '${EXPIRED_STYLE_HASH}'`,
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          });
+          res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${EXPIRED_STYLE}</style></head><body><main><h1>${esc(title)}</h1><p>${esc(text)}</p></main></body></html>\n`);
           return;
         }
 
@@ -5056,7 +5085,8 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const body = method === 'GET' ? null : await readOptionalJsonObject(req, res, redactor);
             if (method !== 'GET' && body === null) return;
             const segments = url.pathname.split('/').slice(3).map((part) => decodeURIComponent(part));
-            const out = await internals.router.handle({ method, segments, body, principal });
+            const callbackUrl = `http://localhost:${localPort(req)}/v1/router/oauth/callback`;
+            const out = await internals.router.handle({ method, segments, body, principal, callbackUrl });
             writeJson(res, out.status, out.body, redactor);
             return;
           }

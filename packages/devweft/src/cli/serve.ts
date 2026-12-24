@@ -46,7 +46,7 @@ import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buil
 import { createSessionsSeam } from '../sessions/index.ts';
 import { VERSION } from '../index.ts';
 import { createRouterApi, type RouterEndpointState } from '../api/index.ts';
-import { createRouterService, loadSignals, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
+import { createOpenRouterOAuth, createRouterService, loadSignals, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -6845,7 +6845,17 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       rotateToken: () => routerHandle?.rotateToken() ?? null,
     };
   };
-  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now() });
+  // OpenRouter sign-in (6.3): the user signed in, so storing the key is their action.
+  const routerOAuth = createOpenRouterOAuth({
+    fetch: globalThis.fetch,
+    now: () => Date.now(),
+    saveKey: (key) => {
+      const saved = activeHandler.getVaultService().addKey({ provider: 'openrouter', label: 'OpenRouter (signed in)', secret: key });
+      store.upsertRouterSource('openrouter', { keyId: saved.id, enabled: true });
+      routerService.health.unlock('openrouter');
+    },
+  });
+  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now(), oauth: routerOAuth });
 
   // Live agent sessions (ADR-044): one seam, so shutdown can stop its status watcher.
   const sessionsSeam = createSessionsSeam({

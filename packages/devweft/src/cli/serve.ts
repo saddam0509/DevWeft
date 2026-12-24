@@ -28,7 +28,7 @@ import type { ControllerLock, Store, StoredEvent } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
 import { loadConfig, setConfigValue, unsetConfigValue, KEY_SPECS } from '../config/index.ts';
-import { appendOverlayEntry, checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
+import { appendOverlayEntry, checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
 import type { ReviewedOverlayEntry } from '../models/index.ts';
 import type { Config } from '../config/index.ts';
 import { createOpenCodeListing } from '../listing/index.ts';
@@ -44,6 +44,11 @@ import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
 import { createSessionsSeam } from '../sessions/index.ts';
+import { VERSION } from '../index.ts';
+import { createRouterApi, type RouterEndpointState } from '../api/router.ts';
+import { createRouterService } from '../router/service.ts';
+import { ROUTER_HOST, startRouterServer, type RouterServerHandle } from '../router/server.ts';
+import { loadSignals, type SignalsSnapshot } from '../router/signals.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -1803,6 +1808,19 @@ export async function fetchSnapshotFromNetwork(destination: string): Promise<unk
   });
   if (!response.ok) throw new Error(`catalogue refresh fetch failed (HTTP ${response.status})`);
   return (await response.json()) as unknown;
+}
+
+/**
+ * The bundled model-rankings snapshot (free-model-router 3.9). Missing or
+ * unreadable (e.g. a single-file build without the JSON) means no signals:
+ * every model scores the neutral 0.5 on accuracy and popularity.
+ */
+function readRouterSnapshot(): SignalsSnapshot {
+  try {
+    return JSON.parse(readFileSync(new URL('../router/signals.snapshot.json', import.meta.url), 'utf8')) as SignalsSnapshot;
+  } catch {
+    return { date: '', sources: [], models: {} };
+  }
 }
 
 /**
@@ -6798,6 +6816,36 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     activeHandler.tick();
   }
 
+  // Free-model router (ADR-045): one service shared by the loopback router
+  // listener and the /v1/router/* management routes.
+  const routerSnapshot = readRouterSnapshot();
+  const routerService = createRouterService({
+    store,
+    getSecret: (keyId) => activeHandler.getVaultService().getSecret(keyId),
+    fetch: globalThis.fetch,
+    now: () => Date.now(),
+    version: VERSION,
+    signals: loadSignals(routerSnapshot),
+  });
+  const routerPort = (): number => {
+    const value = activeHandler.getConfig().get('routerPort');
+    return typeof value === 'number' ? value : 42107;
+  };
+  let routerHandle: RouterServerHandle | null = null;
+  let routerReason: string | null = 'Starting…';
+  const routerEndpoint = (): RouterEndpointState => {
+    const port = routerHandle?.port ?? routerPort();
+    return {
+      running: routerHandle !== null,
+      reason: routerHandle !== null ? null : routerReason,
+      baseUrl: `http://${ROUTER_HOST}:${port}/v1`,
+      port,
+      token: () => routerHandle?.token() ?? null,
+      rotateToken: () => routerHandle?.rotateToken() ?? null,
+    };
+  };
+  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now() });
+
   // Live agent sessions (ADR-044): one seam, so shutdown can stop its status watcher.
   const sessionsSeam = createSessionsSeam({
     store,
@@ -7010,6 +7058,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       ideation: ideationSeam,
       // Live agent sessions on a private tmux server (ADR-044, live-agent-sessions).
       sessions: sessionsSeam,
+      router: routerApi,
       // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).
       readiness: {
         get: (projectId: string) => {
@@ -7309,6 +7358,21 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   logger.log('info', 'serve', 'controller started', { port: bound.port });
 
+  if (activeHandler.getConfig().get('routerEnabled') === false) {
+    routerReason = 'The free router is turned off (routerEnabled is false).';
+  } else {
+    const started = await startRouterServer({ service: routerService, tokenFile: join(roots.config, 'router-token'), port: routerPort() });
+    if (started.ok) {
+      routerHandle = started.handle;
+      routerReason = null;
+      io.stdout(`devweft serve: free router on ${started.handle.baseUrl}\n`);
+    } else {
+      routerReason = started.message;
+      io.stderr(`devweft serve: ${started.message}\n`);
+    }
+    logger.log(started.ok ? 'info' : 'warn', 'serve', started.ok ? 'router started' : 'router not started', { port: routerPort(), ...(started.ok ? {} : { reason: started.reason }) });
+  }
+
   const tickMs = options.tickMs ?? 1000;
   const timer = setInterval(() => {
     void (async () => {
@@ -7341,6 +7405,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   if (dispatcher) await dispatcher.shutdown().catch(() => {});
   activeHandler.closeKnowledgeIndex();
   gateway?.close();
+  await routerHandle?.close();
   await server.close();
   sessionsSeam.service.close();
   // Remove this instance's discovery files, so a client starting after the

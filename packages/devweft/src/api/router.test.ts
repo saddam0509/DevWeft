@@ -1,0 +1,189 @@
+// free-model-router 6.1 (ADR-045, ADR-018): /v1/router/* management routes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import http from 'node:http';
+import { openStore, type Store } from '../store/index.ts';
+import { createRouterService } from '../router/service.ts';
+import { createApiServer, requireBearerToken } from './index.ts';
+import { createRouterApi, type RouterApiSeam, type RouterEndpointState } from './router.ts';
+import type { Principal } from './types.ts';
+
+const human: Principal = { kind: 'cli', id: 'cli', scopes: ['read', 'local'] };
+const remote: Principal = { kind: 'remote', id: 'phone', scopes: ['read'] };
+const NOW = Date.UTC(2026, 11, 24, 12);
+
+function fixture(running = true): { api: RouterApiSeam; store: Store; rotated: string[]; cleanup(): void } {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-router-api-'));
+  const store = openStore(join(dir, 'devweft.db'));
+  const service = createRouterService({
+    store, getSecret: (id) => (id === 'groq-key' ? 'fake-secret-value' : null), version: 'test', now: () => NOW,
+    fetch: (async () => { throw new Error('no network in tests'); }) as typeof fetch,
+  });
+  let token = 'router-token-aaaaaaaaaaaaaaaa';
+  const rotated: string[] = [];
+  const endpoint = (): RouterEndpointState => ({
+    running, reason: running ? null : 'Port 42107 is in use; the free router is off.', baseUrl: 'http://127.0.0.1:42107/v1', port: 42107,
+    token: () => (running ? token : null),
+    rotateToken: () => { if (!running) return null; token = 'router-token-bbbbbbbbbbbbbbbb'; rotated.push(token); return token; },
+  });
+  const api = createRouterApi({
+    service, endpoint, snapshotDate: '2026-12-24', now: () => NOW,
+    store: { listRouterSources: () => store.listRouterSources(), upsertRouterSource: (id, p) => store.upsertRouterSource(id, p), listRouterUsage: (d) => store.listRouterUsage(d), getVaultKey: (id) => (id === 'groq-key' ? { id } : null) },
+  });
+  return { api, store, rotated, cleanup: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test('GET sources lists the whole catalogue in the web shape, with no key id or token', async () => {
+  const f = fixture();
+  try {
+    f.store.upsertRouterSource('groq', { keyId: 'groq-key' });
+    const out = await f.api.handle({ method: 'GET', segments: ['sources'], body: null, principal: remote });
+    assert.equal(out.status, 200);
+    const body = out.body as { mode: string; snapshotDate: string; sources: Array<Record<string, unknown>> };
+    assert.equal(body.mode, 'auto');
+    assert.equal(body.snapshotDate, '2026-12-24');
+    assert.equal(body.sources.length, 17);
+    const kilo = body.sources.find((s) => s.id === 'kilo');
+    for (const key of ['label', 'tier', 'auth', 'enabled', 'connected', 'status', 'consentNeeded', 'consented', 'consentReasons', 'terms', 'warning', 'limitsNote', 'verifiedOn', 'limits', 'usageToday', 'priority', 'coolingUntil', 'lockReason', 'modelCount', 'signupUrl', 'keyUrl', 'docsUrl']) {
+      assert.ok(kilo && key in kilo, `missing ${key}`);
+    }
+    assert.equal(kilo?.status, 'needs-consent');
+    const text = JSON.stringify(body);
+    assert.doesNotMatch(text, /groq-key|keyId|router-token|fake-secret-value/);
+    assert.equal(body.sources.find((s) => s.id === 'groq')?.connected, true);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('consent and key attach need a human; consent ties to the terms digest', async () => {
+  const f = fixture();
+  try {
+    const denied = await f.api.handle({ method: 'PUT', segments: ['sources', 'kilo'], body: { consent: true }, principal: remote });
+    assert.equal(denied.status, 403);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'groq-key' }, principal: remote })).status, 403);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'kilo'], body: { consent: true }, principal: human })).status, 200);
+    const row = f.store.getRouterSource('kilo');
+    assert.equal(row?.consentedAt, NOW);
+    assert.match(row?.consentDigest ?? '', /^[0-9a-f]{64}$/);
+    const view = await f.api.handle({ method: 'GET', segments: ['sources', 'kilo'], body: null, principal: remote });
+    assert.equal((view.body as { consented: boolean }).consented, true);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'missing' }, principal: human })).status, 400);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'groq-key' }, principal: human })).status, 200);
+    assert.equal(f.store.getRouterSource('groq')?.keyId, 'groq-key');
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('enable, priority and order validate input; auto clears the manual order', async () => {
+  const f = fixture();
+  try {
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'nope'], body: { enabled: true }, principal: human })).status, 404);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { enabled: 'yes' }, principal: human })).status, 400);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { priority: -1 }, principal: human })).status, 400);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: {}, principal: human })).status, 400);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { enabled: false }, principal: remote })).status, 200, 'enable is gated by local scope in the route table, not by the human check');
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['order'], body: { mode: 'manual', order: ['groq', 'groq'] }, principal: human })).status, 400);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['order'], body: { mode: 'manual', order: ['bogus'] }, principal: human })).status, 400);
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['order'], body: { mode: 'manual', order: ['groq', 'kilo'] }, principal: human })).status, 200);
+    assert.equal(f.store.getRouterSource('groq')?.priority, 0);
+    assert.equal(f.store.getRouterSource('kilo')?.priority, 1);
+    assert.equal(f.store.getRouterSource('pollinations')?.priority, 16);
+    const manual = await f.api.handle({ method: 'GET', segments: ['sources'], body: null, principal: human });
+    assert.equal((manual.body as { mode: string }).mode, 'manual');
+    await f.api.handle({ method: 'PUT', segments: ['order'], body: { mode: 'auto' }, principal: human });
+    assert.ok(f.store.listRouterSources().every((r) => r.priority === null));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('endpoint shows the masked token to anyone, the full token and rotation only to a human', async () => {
+  const f = fixture();
+  try {
+    const read = await f.api.handle({ method: 'GET', segments: ['endpoint'], body: null, principal: remote });
+    assert.deepEqual(read.body, { running: true, reason: null, baseUrl: 'http://127.0.0.1:42107/v1', port: 42107, tokenMasked: 'rout…aaaa' });
+    assert.equal((await f.api.handle({ method: 'GET', segments: ['endpoint', 'token'], body: null, principal: remote })).status, 403);
+    const full = await f.api.handle({ method: 'GET', segments: ['endpoint', 'token'], body: null, principal: human });
+    assert.equal((full.body as { token: string }).token, 'router-token-aaaaaaaaaaaaaaaa');
+    assert.equal((await f.api.handle({ method: 'POST', segments: ['endpoint', 'rotate'], body: {}, principal: remote })).status, 403);
+    const rotated = await f.api.handle({ method: 'POST', segments: ['endpoint', 'rotate'], body: {}, principal: human });
+    assert.equal((rotated.body as { token: string }).token, 'router-token-bbbbbbbbbbbbbbbb');
+    assert.equal(f.rotated.length, 1);
+  } finally {
+    f.cleanup();
+  }
+  const off = fixture(false);
+  try {
+    const read = await off.api.handle({ method: 'GET', segments: ['endpoint'], body: null, principal: human });
+    assert.equal((read.body as { running: boolean }).running, false);
+    assert.match((read.body as { reason: string }).reason, /in use/);
+    assert.equal((read.body as { tokenMasked: null }).tokenMasked, null);
+    assert.equal((await off.api.handle({ method: 'POST', segments: ['endpoint', 'rotate'], body: {}, principal: human })).status, 409);
+  } finally {
+    off.cleanup();
+  }
+});
+
+test('usage, explain and unknown paths', async () => {
+  const f = fixture();
+  try {
+    f.store.addRouterUsage('kilo', '2026-12-24', 120);
+    const usage = await f.api.handle({ method: 'GET', segments: ['usage'], body: null, principal: remote });
+    assert.equal((usage.body as { day: string }).day, '2026-12-24');
+    assert.equal((usage.body as { usage: Array<{ tokens: number }> }).usage[0]?.tokens, 120);
+    const explain = await f.api.handle({ method: 'GET', segments: ['explain'], body: null, principal: remote });
+    assert.ok(Array.isArray((explain.body as { ordered: unknown[] }).ordered));
+    assert.equal((await f.api.handle({ method: 'GET', segments: ['sources', 'kilo', 'x'], body: null, principal: human })).status, 404);
+    assert.equal((await f.api.handle({ method: 'DELETE', segments: ['sources', 'kilo'], body: null, principal: human })).status, 404);
+  } finally {
+    f.cleanup();
+  }
+});
+
+function request(port: number, method: string, path: string, token: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? null : JSON.stringify(body);
+    const req = http.request({ host: '127.0.0.1', port, method, path, headers: { authorization: `Bearer ${token}`, ...(payload !== null ? { 'content-type': 'application/json' } : {}) } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode ?? 0, json: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) });
+      });
+    });
+    req.on('error', reject);
+    if (payload !== null) req.write(payload);
+    req.end();
+  });
+}
+
+test('the routes are wired through the API server and answer 501 when the seam is absent', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-router-routes-'));
+  const store = openStore(join(dir, 'devweft.db'));
+  const tokenFile = join(dir, 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const seen: Array<{ method: string; segments: string[]; body: unknown }> = [];
+  const seam: RouterApiSeam = { handle: async (r) => { seen.push({ method: r.method, segments: r.segments, body: r.body }); return { status: 200, body: { ok: true } }; } };
+  const wired = createApiServer({ store, tokenFile, router: seam });
+  const bare = createApiServer({ store, tokenFile });
+  const a = await wired.listen();
+  const b = await bare.listen();
+  try {
+    assert.equal((await request(a.port, 'GET', '/v1/router/sources', token)).status, 200);
+    assert.equal((await request(a.port, 'PUT', '/v1/router/sources/open%20router', token, { enabled: true })).status, 200);
+    assert.deepEqual(seen[1], { method: 'PUT', segments: ['sources', 'open router'], body: { enabled: true } });
+    assert.equal((await request(a.port, 'POST', '/v1/router/endpoint/rotate', token, {})).status, 200);
+    assert.equal((await request(a.port, 'DELETE', '/v1/router/sources/kilo', token)).status, 405);
+    assert.equal((await request(b.port, 'GET', '/v1/router/sources', token)).status, 501);
+  } finally {
+    await wired.close();
+    await bare.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

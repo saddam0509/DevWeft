@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
+import type { RouterApiSeam } from './router.ts';
 import type { Redactor } from '../log/index.ts';
 import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
 import type { Store, StoredAccount, StoredEvent, StoredSkillIntake, StoredVaultKey } from '../store/index.ts';
@@ -734,7 +735,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript' | 'router';
 }
 
 const ROUTES: readonly Route[] = [
@@ -940,6 +941,18 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'agents'], scope: 'local', kind: 'agent-registry' },
   // live-agent-sessions (ADR-044): installed CLIs; before `agents/:id` (first match wins).
   { method: 'GET', segments: ['v1', 'agents', 'clis'], scope: 'read', kind: 'agent-clis' },
+  // free-model-router 6.1 (ADR-045): reads carry no key id or token; changes are local
+  // scope, and key attach, consent, token reveal and rotation also need a human principal.
+  { method: 'GET', segments: ['v1', 'router', 'sources'], scope: 'read', kind: 'router' },
+  { method: 'GET', segments: ['v1', 'router', 'sources', ':id'], scope: 'read', kind: 'router' },
+  { method: 'PUT', segments: ['v1', 'router', 'sources', ':id'], scope: 'local', kind: 'router' },
+  { method: 'PUT', segments: ['v1', 'router', 'order'], scope: 'local', kind: 'router' },
+  { method: 'POST', segments: ['v1', 'router', 'test', ':id'], scope: 'local', kind: 'router' },
+  { method: 'GET', segments: ['v1', 'router', 'explain'], scope: 'read', kind: 'router' },
+  { method: 'GET', segments: ['v1', 'router', 'usage'], scope: 'read', kind: 'router' },
+  { method: 'GET', segments: ['v1', 'router', 'endpoint'], scope: 'read', kind: 'router' },
+  { method: 'GET', segments: ['v1', 'router', 'endpoint', 'token'], scope: 'local', kind: 'router' },
+  { method: 'POST', segments: ['v1', 'router', 'endpoint', 'rotate'], scope: 'local', kind: 'router' },
   { method: 'GET', segments: ['v1', 'agents', ':id'], scope: 'read', kind: 'agent-registry' },
   { method: 'PUT', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
   { method: 'DELETE', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
@@ -1444,6 +1457,8 @@ interface ApiInternals {
   ideation?: IdeationSeam | undefined;
   readiness?: ReadinessSeam | undefined;
   sessions?: SessionsSeam | undefined;
+  /** Injected free-model router management seam (ADR-045); absent ⇒ 501. */
+  router?: RouterApiSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
   taskDiff?: TaskDiffSeam | undefined;
   /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
@@ -1846,6 +1861,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
   ideation?: IdeationSeam | undefined;
   readiness?: ReadinessSeam | undefined;
   sessions?: SessionsSeam | undefined;
+  router?: RouterApiSeam | undefined;
   taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
@@ -1888,6 +1904,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     ideation: options.ideation,
     readiness: options.readiness,
     sessions: options.sessions,
+    router: options.router,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
     companions: options.companions,
@@ -5029,6 +5046,18 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             await handleSessionRoute(route.kind, req, res, url, params.id === undefined ? undefined : decodeURIComponent(params.id), internals.sessions);
+            return;
+          }
+          case 'router': {
+            if (!internals.router) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const body = method === 'GET' ? null : await readOptionalJsonObject(req, res, redactor);
+            if (method !== 'GET' && body === null) return;
+            const segments = url.pathname.split('/').slice(3).map((part) => decodeURIComponent(part));
+            const out = await internals.router.handle({ method, segments, body, principal });
+            writeJson(res, out.status, out.body, redactor);
             return;
           }
           case 'ideation-sessions-list': {

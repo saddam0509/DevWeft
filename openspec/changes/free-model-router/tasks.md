@@ -48,12 +48,13 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 - [x] 5.1 [A] `router/service.ts` candidate build (enabled, connected, consent, cooldown, limits, free, need) and the try-in-order loop with honest headers; fake upstream servers in tests; proof `router/service.test.ts` covering every free-router scenario
 - [x] 5.2 [A] `router/server.ts` loopback listener, router-token file (0600 / Windows ACL helper), 8 MiB body limit, 401 shape, port-in-use handling; proof `router/server.test.ts`
-- [ ] 5.3 [A] Wire into `cli/serve.ts` start/stop; status in `/v1/health`
+- [x] 5.3 [A] Wire into `cli/serve.ts` start/stop; status in `/v1/health`
+  - There is no `/v1/health` route; the running state and the reason it is off are served by `GET /v1/router/endpoint` (6.1). `routerEnabled: false` or a busy port leaves the controller running with the router off
 - [ ] 5.4 [A] Security review of 5.1–5.3 (token scope, SSRF: only catalogue/registered URLs, no key in logs/errors) by an opus review subagent; fix findings
 
 ## 6. Management API and CLI
 
-- [ ] 6.1 [A] `/v1/router/*` routes in `api/api.ts` + handlers `api/router.ts`; proof API tests (read scope hides token and key ids; human principal for key attach)
+- [x] 6.1 [A] `/v1/router/*` routes in `api/api.ts` + handlers `api/router.ts`; proof API tests (read scope hides token and key ids; human principal for key attach)
 - [ ] 6.2 [W] `cli/router.ts` `devweft router status|sources|enable|disable|order|consent|test|explain|token [--rotate]` over the API client; proof `cli/router.test.ts`
 - [ ] 6.3 [A] OpenRouter OAuth PKCE: loopback callback route, code exchange, key into vault as human action; proof test with a fake token endpoint
 

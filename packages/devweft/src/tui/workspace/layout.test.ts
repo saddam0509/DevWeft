@@ -32,3 +32,12 @@ test('canvas renders exactly rows x cols with no extra line', () => {
     }
   }
 });
+test('confirm dialog wraps a long explanation instead of cutting it mid-word', async () => {
+  const { confirmBody } = await import('./layout.ts');
+  const long = 'Conflicts with ai/integration at tip_split/cli.py. The work is kept on a backup branch, the task branch restarts from ai/integration, and the task runs again.';
+  const body = confirmBody(['a-task — Title', long]);
+  assert.equal(body[0], 'a-task — Title');
+  assert.ok(body.length >= 3, 'the long line wrapped');
+  assert.equal(body.slice(1).join(' '), long, 'no text lost');
+  assert.ok(body.every((l) => l.length <= 84));
+});

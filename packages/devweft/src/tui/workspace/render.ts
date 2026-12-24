@@ -11,7 +11,7 @@ import { WS_TRUECOLOR, statusRole, wsPalette } from './theme.ts';
 import type { Borders, Run, Style } from './canvas.ts';
 import { ASCII, Canvas, HEAVY, ROUND } from './canvas.ts';
 import type { PaneGeo, Rect } from './layout.ts';
-import { KPI_IDS, RAIL_STEPS, TAB_TEXT, agentsGeo, centerGeo, centerTop, chatGeo, footerChips, listRows, overlayGeometry, railStepY, tableGeo, tableTop } from './layout.ts';
+import { KPI_IDS, RAIL_STEPS, TAB_TEXT, agentsGeo, confirmBody, centerGeo, centerTop, chatGeo, footerChips, listRows, overlayGeometry, railStepY, tableGeo, tableTop } from './layout.ts';
 import { SCREEN_BADGE, activeScopes, helpLines, keyLabel, needsKeyTaskId, paletteCommands } from './keymap.ts';
 import { parseAnsiLines } from './ansi.ts';
 import { agentChat, bubble, prose, testSummary, turnHead } from './chat.ts';
@@ -821,7 +821,7 @@ function overlay(ctx: Ctx): void {
     return;
   }
   if (o.kind === 'confirm') {
-    o.lines.forEach((l, i) => c.text(r.x + 2, r.y + 2 + i, l, S({ fg: i === 0 ? p.text : p.dim, bold: i === 0 }), iw));
+    confirmBody(o.lines).forEach((l, i) => c.text(r.x + 2, r.y + 2 + i, l, S({ fg: i === 0 ? p.text : p.dim, bold: i === 0 }), iw));
     for (const b of geo.buttons) {
       const label = b.id === 'confirm' ? (o.danger ? '[ y  Yes, do it ]' : '[ y  Confirm ]') : '[ n  Cancel ]';
       c.text(b.x, b.y, label, S({ fg: b.id === 'confirm' ? (o.danger ? p.failed : p.done) : p.dim, bold: true }));

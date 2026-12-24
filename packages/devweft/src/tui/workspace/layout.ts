@@ -6,6 +6,13 @@ import { AGENT_TABS, CONN_TABS, LEVELS, SET_TABS, TAB_TITLES, agentCursor, agent
 import { footerBindings, helpLines, keyLabel, paletteCommands, SCREEN_BADGE, footerKey } from './keymap.ts';
 import type { Binding } from './keymap.ts';
 import { displayWidth } from '../model.ts';
+import { wrap } from './wrap.ts';
+
+const CONFIRM_MAX_W = 90;
+/** Confirm text wrapped to the dialog's inner width, so an explanation is never cut off mid-word. */
+export function confirmBody(lines: readonly string[]): string[] {
+  return lines.flatMap((l) => (displayWidth(l) <= CONFIRM_MAX_W - 6 ? [l] : wrap(l, CONFIRM_MAX_W - 6)));
+}
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export const inRect = (r: Rect | null, x: number, y: number): boolean => r !== null && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
@@ -251,7 +258,8 @@ export function overlayGeometry(s: WsState): OverlayGeometry | null {
     return geo;
   }
   if (o.kind === 'confirm') {
-    geo.rect = center(Math.max(44, Math.min(90, Math.max(o.title.length, ...o.lines.map((l) => displayWidth(l))) + 6)), o.lines.length + 5);
+    const body = confirmBody(o.lines);
+    geo.rect = center(Math.max(44, Math.min(CONFIRM_MAX_W, Math.max(o.title.length, ...body.map((l) => displayWidth(l))) + 6)), body.length + 5);
     const by = geo.rect.y + geo.rect.h - 2;
     const yes = o.danger ? '[ y  Yes, do it ]' : '[ y  Confirm ]';
     const no = '[ n  Cancel ]';

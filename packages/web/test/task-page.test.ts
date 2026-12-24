@@ -50,3 +50,16 @@ test('changesTaskDetail: status transitions and completions refetch the task, lo
   for (const kind of ['transition', 'task-complete', 'review-recorded']) assert.equal(changesTaskDetail(kind), true, kind);
   for (const kind of ['conversation', 'task-command', 'attempt-stalled']) assert.equal(changesTaskDetail(kind), false, kind);
 });
+
+test('parseTranscript prefers parsed turns over the raw JSON stream (no raw JSON on the task page)', async () => {
+  const { parseTranscript } = await import('../src/api.ts');
+  const lines = parseTranscript({
+    lines: [{ ts: 'x', stream: 'stdout', text: '{"type":"step_start"}' }],
+    turns: [
+      { ts: 't1', role: 'tool', tool: 'read', args: { path: 'convert.py' } },
+      { ts: 't2', role: 'tool', tool: 'execute', args: { code: 'await tools.devweft.task_complete({})' } },
+      { ts: 't3', role: 'assistant', text: 'Both acceptance criteria pass.' },
+    ],
+  });
+  assert.deepEqual(lines.map((l) => `${l.role}|${l.text}`), ['tool|read convert.py', 'tool|execute devweft task complete', 'agent|Both acceptance criteria pass.']);
+});

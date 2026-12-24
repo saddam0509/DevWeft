@@ -119,8 +119,8 @@ function pauseForm(row: AccountRow, props: AccountsViewProps): ReactNode {
         hint: 'Source: manual. Local time.',
       }),
       h('div', { key: 'acts', className: 'modal-actions' },
-        h('button', { key: 'go', type: 'submit', className: btnClass('primary') }, 'Confirm pause'),
-        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: close }, 'Cancel'))));
+        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: close }, 'Cancel'),
+        h('button', { key: 'go', type: 'submit', className: btnClass('primary') }, 'Confirm pause'))));
 }
 
 function addForm(props: AccountsViewProps): ReactNode {
@@ -161,8 +161,8 @@ function addForm(props: AccountsViewProps): ReactNode {
               : props.addFailure.message)
         : null,
       h('div', { key: 'acts', className: 'modal-actions' },
-        h('button', { key: 'add', type: 'submit', className: btnClass('primary') }, 'Add account'),
-        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: close }, 'Cancel'))));
+        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: close }, 'Cancel'),
+        h('button', { key: 'add', type: 'submit', className: btnClass('primary') }, 'Add account'))));
 }
 
 export function AccountsView(props: AccountsViewProps): ReactElement {

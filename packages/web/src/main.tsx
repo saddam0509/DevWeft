@@ -2607,10 +2607,10 @@ function TaskSheetActions({
       />
       {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
       <div className="modal-actions">
+        <button className="btn btn-secondary" type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={editSaving}>
           {editSaving ? 'Saving…' : 'Save changes'}
         </button>
-        <button className="btn btn-secondary" type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Cancel</button>
       </div>
     </ModalDialog>
   ) : null;

@@ -230,8 +230,8 @@ export function ModelsView(props: ModelsViewProps): ReactElement {
       field('models-overlay-evidence', 'Evidence', formIssues.evidence, textInput({ id: 'models-overlay-evidence', value: form.evidence, onChange: updated('evidence'), placeholder: 'What did you review (pricing page, terms)?' }), true),
       canSubmitOverlay
         ? h('div', { key: 'acts', className: 'modal-actions' },
-            h('button', { key: 'submit', type: 'submit', className: btnClass('primary'), disabled: submitting }, submitting ? 'Recording…' : 'Record reviewed entry'),
-            h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => onCloseOverlay?.() }, 'Cancel'))
+            h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => onCloseOverlay?.() }, 'Cancel'),
+            h('button', { key: 'submit', type: 'submit', className: btnClass('primary'), disabled: submitting }, submitting ? 'Recording…' : 'Record reviewed entry'))
         : h('p', { key: 'scope-note', className: 'ov-muted' },
             'Your session cannot record overlay entries (needs local scope).'),
     )

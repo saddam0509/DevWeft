@@ -243,8 +243,8 @@ export function VaultView(props: VaultViewProps): ReactElement {
         field({ id: 'vault-expires', label: 'Expires (optional)', type: 'date', value: f.expiresAtIso, onChange: set('expiresAtIso') }),
         h('p', { key: 'note', className: 'gp-muted gp-form-note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
         h('div', { key: 'acts', className: 'modal-actions' },
-          h('button', { key: 'submit', type: 'submit', className: btnClass('primary'), disabled: addDisabled }, sending ? 'Adding…' : 'Add key'),
-          h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => props.onCloseDialog?.() }, 'Cancel')),
+          h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => props.onCloseDialog?.() }, 'Cancel'),
+          h('button', { key: 'submit', type: 'submit', className: btnClass('primary'), disabled: addDisabled }, sending ? 'Adding…' : 'Add key')),
       )));
     } else {
       dialogs.push(h(ModalDialog, {

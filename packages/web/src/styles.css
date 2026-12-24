@@ -3982,3 +3982,6 @@ pre code, .diff-code code { color: inherit; background: none; }
 .conversation-count { font-size: var(--text-xs); color: var(--text-tertiary); }
 
 .st-purpose { margin: 0 0 var(--space-2); }
+
+/* NEW-4: follow-up round badge in front of a task title */
+.task-round { display: inline-block; margin-right: 8px; padding: 0 4px; border-radius: 4px; font-size: 12px; line-height: 18px; color: var(--text-muted); border: 1px solid var(--border-default); font-variant-numeric: tabular-nums; }

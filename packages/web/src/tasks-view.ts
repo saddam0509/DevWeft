@@ -192,8 +192,9 @@ export function TasksView({
         ),
       ),
       // Follow-ups share the title and a truncated id; the round tells them apart (NEW-4).
-      h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task),
-        followUpRound(task.id) > 0 ? h('span', { className: 'task-round gp-muted' }, ` · follow-up ${followUpRound(task.id)}`) : null),
+      h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) },
+        followUpRound(task.id) > 0 ? h('span', { className: 'task-round', title: `Follow-up ${followUpRound(task.id)} of the original task` }, `↻${followUpRound(task.id)}`) : null,
+        taskTitle(task)),
       // OpenSpec link (R-U03b): `<change>#<line>`; legacy standalone
       // rows carry the warning instead of a link.
       h(

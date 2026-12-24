@@ -11,7 +11,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
@@ -46,7 +46,7 @@ import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buil
 import { createSessionsSeam } from '../sessions/index.ts';
 import { VERSION } from '../index.ts';
 import { createRouterApi, type RouterEndpointState } from '../api/index.ts';
-import { createOpenRouterOAuth, createRouterService, loadSignals, opencodeRouterProvider, routerReviewedEntries, routerWorkerState, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
+import { createOpenRouterOAuth, createRouterService, fetchArenaSnapshot, loadSignals, signalsStale, opencodeRouterProvider, routerReviewedEntries, routerWorkerState, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -6829,13 +6829,34 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   // Free-model router (ADR-045): one service shared by the loopback router
   // listener and the /v1/router/* management routes.
   const routerSnapshot = readRouterSnapshot();
+  // free-model-router 9.1: an opt-in refreshed snapshot (data folder) replaces the bundled one.
+  const signalsFile = join(roots.data, 'router-signals.json');
+  const storedSignals = ((): { fetchedAt: number; snapshot: SignalsSnapshot } | null => {
+    try {
+      const v = JSON.parse(readFileSync(signalsFile, 'utf8')) as { fetchedAt?: unknown; snapshot?: SignalsSnapshot };
+      return typeof v.fetchedAt === 'number' && v.snapshot !== undefined && typeof v.snapshot.models === 'object' ? { fetchedAt: v.fetchedAt, snapshot: v.snapshot } : null;
+    } catch {
+      return null;
+    }
+  })();
+  let routerSignals = loadSignals(storedSignals?.snapshot ?? routerSnapshot);
+  const refreshSignals = (): void => {
+    if (activeHandler.getConfig().get('routerSignalsRefresh') !== true || !signalsStale(storedSignals?.fetchedAt ?? null, Date.now())) return;
+    void fetchArenaSnapshot(globalThis.fetch).then((snapshot) => {
+      if (snapshot === null) return;
+      writeFileSync(`${signalsFile}.tmp`, JSON.stringify({ fetchedAt: Date.now(), snapshot }));
+      renameSync(`${signalsFile}.tmp`, signalsFile);
+      routerSignals = loadSignals(snapshot);
+      logger.log('info', 'serve', 'router signals refreshed', { date: snapshot.date, models: Object.keys(snapshot.models).length });
+    }).catch(() => undefined);
+  };
   const routerService = createRouterService({
     store,
     getSecret: (keyId) => activeHandler.getVaultService().getSecret(keyId),
     fetch: globalThis.fetch,
     now: () => Date.now(),
     version: VERSION,
-    signals: loadSignals(routerSnapshot),
+    signals: (model) => routerSignals(model),
   });
   const routerPort = (): number => {
     // Under `node --test` (inherited by spawned serves) take a free port, so
@@ -7403,6 +7424,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     const started = await startRouterServer({ service: routerService, tokenFile: join(roots.config, 'router-token'), port: routerPort() });
     if (started.ok) {
       routerHandle = started.handle;
+      refreshSignals();
       // A running router makes `devweft/*` worker candidates eligible (8.4).
       // Fire and forget: a shutdown may close the store first.
       void activeHandler.rebuildCandidates().catch(() => undefined);

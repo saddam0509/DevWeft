@@ -157,7 +157,7 @@ Model: devweft/auto
 
 - `routerEnabled` — turns the router on or off.
 - `routerPort` — the loopback port the router listens on (1024–65535; default 42107).
-- `routerSignalsRefresh` — off by default. Nothing is downloaded unless you turn it on. When on, the router refreshes its bundled model-quality snapshot.
+- `routerSignalsRefresh` — off by default. Nothing is downloaded unless you turn it on. When on, DevWeft downloads the public [LMArena text leaderboard](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (CC BY 4.0, © LMArena) at most once a week and uses its ratings to prefer stronger models in automatic order. It is a plain download; nothing about you is sent. The copy is kept in your DevWeft data folder (`router-signals.json`).
 
 These are user-only settings. A project config file cannot change them.
 

@@ -91,6 +91,7 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 ## 9. Signals, docs, acceptance
 
 - [ ] 9.1 [A] Confirm LMArena dataset licence; build the real snapshot (OpenRouter rankings CC BY 4.0 attribution + LMArena if licence allows) and THIRD-PARTY notice; opt-in refresh job behind `routerSignalsRefresh`
+  - Done: opt-in refresh (`router/signals-refresh.ts`): LMArena `lmarena-ai/leaderboard-dataset` (HF tag CC BY 4.0), text/latest, overall category, latest date, rating scaled to accuracy; weekly at most, kept in the data folder, swapped in live; fail closed. Live fetch 2026-12-25: 378 models. OpenRouter rankings dropped (no licence, terms forbid scraping). Open: bundling a snapshot waits on owner decision OA-51; the bundled file stays empty until then
 - [x] 9.2 [W] User guide `docs/user/FREE-ROUTER.md` (connect each source, consent meaning, ordering, client snippets); proof doc check
   - Worker fmr-w10; architect corrected `devweft/coding` (same as auto today), the two 503 messages and the router-off advice
 - [ ] 9.3 [A] Live acceptance on the fresh install: Kilo after consent answers through OpenCode worker and chat; a forced 429 fails over; web/TUI/CLI agree

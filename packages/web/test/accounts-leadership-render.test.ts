@@ -225,3 +225,10 @@ test('accounts: "Add account" opens the form once — it is not opened and toggl
   button!.onClick();
   assert.deepEqual(calls, ['open']);
 });
+
+test('leadership: a slot never held reads as one sentence with the next candidate, not fields of dashes (WUX-32)', SKIP, async () => {
+  const never = { ...LEAD, holder: null, token: null, epoch: null, expiry: null, acquiredAt: null, renewedAt: null, history: [] };
+  const html = await render('../src/leadership-view.ts', 'LeadershipView', { ...LEAD_PROPS, data: never });
+  assert.match(html, /No architect holds the lease right now\./);
+  assert.doesNotMatch(html, />Epoch</);
+});

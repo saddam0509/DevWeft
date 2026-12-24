@@ -205,7 +205,12 @@ export function LeadershipView(props: LeadershipViewProps): ReactElement {
 
   const vm = leadershipViewModel(props.data, props.now, props.preview ?? null);
   const tone = statusToneOf(vm.state === 'live' ? 'leased' : vm.state === 'expired' ? 'blocked' : 'draft');
-  const head: ReactNode[] = [
+  // A slot never held is one sentence, not eight fields of dashes (WUX-32); a lapsed lease keeps its fields.
+  const head: ReactNode[] = vm.state === 'vacant' && vm.history.length === 0 ? [
+    h('p', { key: 'vacant', className: 'gp-sub' },
+      'No architect holds the lease right now.',
+      vm.nextCandidate !== NOT_REPORTED ? ` Next candidate: ${vm.nextCandidate}.` : ''),
+  ] : [
     h('div', { key: 'fields', className: 'acc-fields' },
       field('Holder', vm.holder),
       field('Epoch', vm.epoch === null ? NOT_REPORTED : `epoch ${vm.epoch}`),

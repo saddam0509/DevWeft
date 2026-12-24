@@ -155,7 +155,7 @@ export function ProvidersRegistrySection(props: ProvidersRegistrySectionProps): 
           'td',
           { className: 'gp-ellipsis' },
           h('span', { className: 'ov-strong' }, name),
-          h('span', { className: 'gp-muted' }, ` (${row.id})`),
+          name === row.id ? null : h('span', { className: 'gp-muted' }, ` (${row.id})`),
           fp !== undefined ? h('span', { className: 'gp-muted' }, ` · key …${fp}`) : null,
         ),
         h('td', null, row.kind === 'custom' ? 'Custom' : row.kind === 'known' ? 'Known' : 'Local'),
@@ -302,7 +302,7 @@ export function AgentsRegistrySection(props: AgentsRegistrySectionProps): ReactE
         'td',
         { className: 'gp-ellipsis' },
         h('span', { className: 'ov-strong' }, name),
-        h('span', { className: 'gp-muted' }, ` (${row.id})`),
+        name === row.id ? null : h('span', { className: 'gp-muted' }, ` (${row.id})`),
       ),
       h('td', null, row.kind === 'discovered' ? 'Discovered' : 'Custom CLI'),
       h(

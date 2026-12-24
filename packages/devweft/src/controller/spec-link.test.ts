@@ -165,9 +165,9 @@ test('syncSpecs accepts a hand tick as owner-confirmed completion and records it
     git(root, 'update-ref', 'refs/heads/ai/integration', newCommit, headRef);
 
     const result = h.controller.syncSpecs('p1', 'alpha', 'owner');
-    // Acceptance now ticks the committed line inside the same sync, so
-    // the sync lands a real commit rather than a bare noop.
-    assert.equal(result.status, 'committed', result.message);
+    // The hand tick is already committed, so the sync writes no empty commit (ACT-21);
+    // the completion below is still recorded.
+    assert.equal(result.status, 'noop', result.message);
     assert.deepEqual(result.conflicts, []);
     assert.equal(h.store.getTask('t-1')?.status, 'integrated');
     // Owner-confirmed completion is audited (task-complete via hand tick).

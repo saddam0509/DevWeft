@@ -188,6 +188,7 @@ test('R-N01 request-changes: note required, appends reviewer line, original reje
   const h = makeReady('rc1');
   try {
     const lease = leaseAndRun(h, 'rc1');
+    h.store.recordTaskBaseRef('rc1', 'a'.repeat(40));
     h.controller.completeTask('rc1', lease.owner, lease.token);
     assert.throws(
       () => h.controller.requestChanges('rc1', ACTOR, '   '),
@@ -198,6 +199,7 @@ test('R-N01 request-changes: note required, appends reviewer line, original reje
     assert.equal(followUp.id, 'rc1-r1');
     assert.equal(followUp.retryOf, 'rc1');
     assert.match(followUp.acceptanceCriteria ?? '', /Reviewer requested: fix the title/);
+    assert.equal(followUp.baseRef, null, 'the follow-up starts from the latest ai/integration, not the original base');
     assert.equal(followUp.status, 'ready');
     const cmd = eventsOf(h, 'rc1', 'task-command');
     assert.equal(payload(cmd[cmd.length - 1]).command, 'request-changes');

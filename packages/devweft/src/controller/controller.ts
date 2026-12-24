@@ -1384,7 +1384,8 @@ export function createController(store: Store, options: ControllerOptions = {}):
       selectedSkills: orig.selectedSkills ?? null,
       status: 'draft',
       branch: `task/${newId}-${slugify(newId)}`,
-      baseRef: orig.baseRef ?? null,
+      // A follow-up starts from the latest ai/integration (its checkout picks it), not the original's older base: an old base re-adds integrated files and conflicts.
+      baseRef: null,
       costCeiling: orig.costCeiling ?? null,
       attempt: 0,
       role: orig.role ?? 'worker',

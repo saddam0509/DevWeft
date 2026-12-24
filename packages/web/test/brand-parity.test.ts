@@ -192,3 +192,9 @@ test('no former private palette hex remains in web sources', () => {
   }
   assert.doesNotMatch(haystack, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
 });
+
+test('row entrance animations leave no transform behind (it would trap the fixed row menu inside a scrolling table)', () => {
+  const rule = /\.br-row-in tbody tr \{[^}]*animation:[^;]*;/.exec(stylesCss)?.[0] ?? '';
+  assert.match(rule, /br-row-in/);
+  assert.doesNotMatch(rule, /\b(both|forwards)\b/);
+});

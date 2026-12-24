@@ -68,3 +68,21 @@ Method limits: resizing to 390x844 had no effect (innerWidth stayed 1536), frami
 - NEW-4 (S2): retry tasks show as identical "pantry-planner-1-2-r1-r1…" rows with identical titles; only a tooltip tells them apart.
 - NEW-5 (S3): Overview "Recent tasks" shows a stray "…" after each "Approved for merge" badge and cuts titles without an ellipsis.
 - NEW-6 (S3): task acceptance criteria list "Reviewer requested: …" notes as already-ticked green checkboxes.
+
+## Fixed after this re-check (2026-12-24, lead architect; each verified live in Chrome on the fresh install unless noted)
+
+| ID | Fix | Commit |
+|---|---|---|
+| WUX-02 | Add account opens its form (it was opened and toggled shut in one click) | 0a433041 |
+| WUX-03, NEW-1 | Providers gateway rows and Projects rows open their ⋯ menu | 0a433041 |
+| NEW-2 | A merged task reads "Merged" in the list, Overview and badge | 0a433041 |
+| WUX-07 | Overview tile "Blocked or failed" no longer counts rejected history (unit) | 0a433041 |
+| NEW-3 | The project in the URL becomes the remembered one; Projects/Agents keep it | be2c591c |
+| WUX-28 | Add a key disabled with "Unlock the vault first" while locked (unit) | e29bf1f9 |
+| NEW-4 | Follow-up rows carry a ↻N badge in front of the title | e29bf1f9, 31c5d214 |
+| WUX-16 | ID and project links start on their header's text edge | 8174f677 |
+| WUX-20 | Providers, Accounts and registered providers/agents use the shared status badge | 8174f677, 6547c795 |
+| WUX-32 | Architect slot never held reads as one sentence; names no longer repeat an identical id | fd57abee, a240aab7 |
+| NEW-6 | Reviewer requests are numbered review history under the checklist, not ticked criteria | a240aab7 |
+
+Still open after this pass: WUX-11 (connect detected CLIs from Connections), WUX-14, 17, 19, 22, 23, 24, 26, 27, 30, 31, 33, 34, 35, 36 and the S3 items. NEW-5 (stray "…" on Overview) also remains.

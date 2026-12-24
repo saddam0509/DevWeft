@@ -135,6 +135,14 @@ test('setup rows say whether a local server or gateway is reachable', () => {
   assert.deepEqual(states, ['reachable', 'not reachable']);
 });
 
+test('ACT-40 setup rows give a CLI version and sign-in, and the quality stack its versions and next step', async () => {
+  const { qualityRows } = await import('./tables.ts');
+  const cli = setupRows({ agents: [{ id: 'opencode', installed: true, version: 'opencode v2.6.6', models: ['a', 'b'] }, { id: 'gemini', installed: false }] }).map((r) => r.cells[1]);
+  assert.deepEqual(cli, ['opencode v2.6.6 · 2 models', 'not installed']);
+  const q = qualityRows({ openspec: { installed: true, version: '1.2.0', initialised: false }, graphify: { installed: false }, ponytail: { level: 'full' } }).map((r) => r.cells[1]);
+  assert.deepEqual(q, ['1.2.0 · not set up — o sets it up', 'not installed — i installs it', 'level full']);
+});
+
 test('a local provider with no declared models takes them from discovery of the same server', () => {
   const [r] = chatRoutes([{ id: 'ollama', kind: 'local', baseUrl: 'http://127.0.0.1:11434/v1' }], [], [{ url: 'http://127.0.0.1:11434', models: [{ id: 'qwen3:4b' }] }]);
   assert.equal(r!.model, 'qwen3:4b');

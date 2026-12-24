@@ -6006,6 +6006,8 @@ export class ServeHandler implements TaskCommandHandler {
       if (graphify === 'build') {
         if (findOnPath('graphify') === null) return envelope(409, 'graphify-not-installed', 'install Graphify first');
         const built = await buildGraph(root);
+        // An empty repository is a state, not a crash: say it plainly instead of Graphify's raw log.
+        if (!built.ok && /no code files found/i.test(built.output)) return envelope(409, 'graphify-no-code', 'No source files in this project yet, so there is nothing to graph. Merge some work into the main branch, then build again.');
         if (!built.ok) return envelope(500, 'graphify-build-failed', built.output);
       }
     }

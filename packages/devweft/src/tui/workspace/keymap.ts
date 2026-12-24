@@ -169,6 +169,9 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'knowledge.search', keys: ['s'], label: 'search', help: 'Search the project knowledge', scope: 'set.knowledge', check: needProject },
   { id: 'recipe.plan', keys: ['p'], label: 'plan', help: 'Dry-run the recipe on this machine (writes nothing)', scope: 'set.recipes', check: rowNeeded },
   { id: 'recipe.apply', keys: ['a'], label: 'apply', help: 'Plan, then apply the recipe (confirm)', scope: 'set.recipes', check: rowNeeded },
+  { id: 'setup.install', keys: ['i'], label: 'install', help: 'Install the selected quality tool (OpenSpec or Graphify) on this machine (confirm)', scope: 'set.setup', check: (s) => (/^quality:(openspec|graphify)$/.test(selectedTableRow(s)?.key ?? '') ? null : 'select the OpenSpec or Graphify row') },
+  { id: 'setup.openspec', keys: ['o'], label: 'set up OpenSpec', help: 'Set up OpenSpec in this project (confirm)', scope: 'set.setup' },
+  { id: 'setup.graph', keys: ['b'], label: 'build graph', help: 'Build the Graphify knowledge graph for this project (confirm)', scope: 'set.setup' },
   { id: 'setup.refresh', keys: ['u'], label: 'refresh discovery', help: 'Scan this machine for CLIs, servers and keys again', scope: 'set.setup' },
   // everywhere
   { id: 'move.down', keys: ['down', 'j'], label: 'down', help: 'Move down / scroll', scope: 'global', noPalette: true },

@@ -142,11 +142,33 @@ export function recipePlanLines(plan: unknown): { changes: string[]; count: numb
   const missing = (Array.isArray(p.missing) ? p.missing : []).map((x) => `missing ${String(obj(x).kind)}: ${String(obj(x).fix)}`);
   return { changes: [...changes, ...missing], count: changes.length };
 }
+/** A discovered item's state in words: version and sign-in for a CLI, reachability and model count for a server (ACT-40). */
+function setupState(e: Record<string, unknown>): string {
+  const n = Array.isArray(e.models) ? e.models.length : 0;
+  const models = n > 0 ? ` · ${n} model${n === 1 ? '' : 's'}` : '';
+  if (typeof e.installed === 'boolean') {
+    if (!e.installed) return 'not installed';
+    return `${str(e.version) ?? 'installed'}${e.signedIn === true ? ' · signed in' : e.signedIn === false ? ' · not signed in' : ''}${models}`;
+  }
+  if (typeof e.reachable === 'boolean') return e.reachable ? `reachable${e.authRequired === true ? ' · needs a key' : ''}${models}` : 'not reachable';
+  return String(e.status ?? e.state ?? e.found ?? e.version ?? '');
+}
+/** The project's quality stack (OpenSpec, Graphify, Ponytail) as Setup rows: what is installed and set up here. */
+export function qualityRows(body: unknown): TableRow[] {
+  const q = obj(body);
+  const os = obj(q.openspec); const gf = obj(q.graphify); const pt = obj(q.ponytail);
+  const age = typeof gf.graphAgeMs === 'number' ? `graph ${Math.max(1, Math.round(gf.graphAgeMs / 3_600_000))}h old` : 'no graph yet — b builds it';
+  return [
+    row('quality:openspec', ['quality · OpenSpec', os.installed === true ? `${str(os.version) ?? 'installed'} · ${os.initialised === true ? 'set up in this project' : 'not set up — o sets it up'}` : 'not installed — i installs it'], q.openspec),
+    row('quality:graphify', ['quality · Graphify', gf.installed === true ? `${str(gf.version) ?? 'installed'} · ${age}` : 'not installed — i installs it'], q.graphify),
+    row('quality:ponytail', ['quality · Ponytail', `level ${str(pt.level) ?? 'off'}${pt.installed === false ? ' · not installed' : ''}`], q.ponytail),
+  ];
+}
 export function setupRows(body: unknown): TableRow[] {
   const o = obj(body);
   const out: TableRow[] = [];
   for (const [k, v] of Object.entries(o)) {
-    if (Array.isArray(v)) for (const [i, x] of v.entries()) { const e = obj(x); out.push(row(`${k}:${str(e.id ?? e.name ?? i)}`, [`${k} · ${str(e.displayName ?? e.name ?? e.id ?? i)}`, e.status ?? e.state ?? e.installed ?? e.found ?? (typeof e.reachable === 'boolean' ? (e.reachable ? 'reachable' : 'not reachable') : e.version)], x)); }
+    if (Array.isArray(v)) for (const [i, x] of v.entries()) { const e = obj(x); out.push(row(`${k}:${str(e.id ?? e.name ?? i)}`, [`${k} · ${str(e.displayName ?? e.name ?? e.id ?? i)}`, setupState(e)], x)); }
     else out.push({ key: k, cells: [k, v !== null && typeof v === 'object' ? flatten(v).map(([a, b]) => `${a}=${b}`).join(' · ') : show(v)], detail: flatten({ [k]: v }), raw: {} });
   }
   return out;

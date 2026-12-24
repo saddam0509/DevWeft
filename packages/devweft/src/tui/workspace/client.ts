@@ -3,7 +3,7 @@
 // until they are integrated a 404/501 reads as "not available on this
 // controller", never as an error that breaks the other panes.
 import type { ChatLine, ChatMsg, ChatSession, Dash, Level, Readiness, TableRow, TableTab, WsAgent, WsCli, WsProject, WsSession, WsTask } from './store.ts';
-import { aboutRows, accountRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
+import { aboutRows, accountRows, qualityRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
 import type { DiffFile } from './diff.ts';
 import { parseUnifiedDiff } from './diff.ts';
 import { parseConversation } from '../conversation.ts';
@@ -280,7 +280,12 @@ export function createWorkspaceClient(req: Req) {
           if (ctx.query.trim() === '') return { ok: true, value: [] };
           return rows(req, `/v1/projects/${enc(ctx.projectId)}/knowledge/search?q=${enc(ctx.query)}`, knowledgeRows);
         case 'recipes': return paged('/v1/recipes', recipeRows);
-        case 'setup': return rows(req, '/v1/setup/discovery', setupRows);
+        case 'setup': {
+          const d = await rows(req, '/v1/setup/discovery', setupRows);
+          if (!d.ok || ctx.projectId === null) return d;
+          const q = await call(req, 'GET', `/v1/projects/${enc(ctx.projectId)}/quality`, undefined, (v) => v);
+          return { ok: true, value: [...(q.ok ? qualityRows(q.value) : []), ...d.value] };
+        }
         case 'about': {
           const v = await call(req, 'GET', '/v1/version', undefined, (x) => x);
           const l = await call(req, 'GET', '/v1/about/licences', undefined, (x) => x);

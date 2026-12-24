@@ -716,6 +716,19 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         // Apply sends confirmOverlay, so the dialog has to name every change it consents to.
         confirm('Apply recipe?', [row.cells[0] ?? row.key, ...(plan.changes.length > 0 ? plan.changes : ['nothing to change'])], { cmd: 'recipe-apply', args: { id: row.key, planId: plan.planId } });
       } return;
+      case 'setup.install': {
+        const tool = row?.key === 'quality:graphify' ? 'graphify' : row?.key === 'quality:openspec' ? 'openspec' : null;
+        if (tool) confirm(`Install ${tool === 'graphify' ? 'Graphify' : 'OpenSpec'}?`, ['Installs it for your user on this machine.'], http('POST', `/v1/setup/quality/${tool}/install`, {}, `${tool} installed`, 'setup'));
+        return;
+      }
+      case 'setup.openspec': case 'setup.graph': {
+        const pid = currentProject(s);
+        if (pid === null) { toast('add a project first', 'err'); return; }
+        const openspec = id === 'setup.openspec';
+        confirm(openspec ? 'Set up OpenSpec?' : 'Build the knowledge graph?', [`project ${pid}`, openspec ? 'Adds the openspec/ folder to the project.' : 'Runs graphify on the project (local, no cloud).'],
+          http('PUT', `/v1/projects/${encodeURIComponent(pid)}/quality`, openspec ? { openspec: 'init' } : { graphify: 'build' }, openspec ? 'OpenSpec set up' : 'graph built', 'setup'));
+        return;
+      }
       case 'setup.refresh': void runHttp(http('POST', '/v1/setup/discovery/refresh', {}, 'discovery refreshed', 'setup')); return;
       default: return;
     }

@@ -2841,6 +2841,10 @@ function App() {
   const [route, navigate] = useHashRoute(() => storedRef.current);
   const section = route.section;
   const projectId = route.projectId !== '' ? route.projectId : storedProject;
+  // The project in the URL is the current one: a workspace page (no project in its URL) must not fall back to an older choice (NEW-3).
+  useEffect(() => {
+    if (route.projectId !== '' && route.projectId !== storedRef.current) { setStoredProject(route.projectId); rememberProject(route.projectId); }
+  }, [route.projectId]);
   const [summary, setSummary] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMode, setPaletteMode] = useState<'palette' | 'search'>('palette');

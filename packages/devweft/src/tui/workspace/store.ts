@@ -34,7 +34,7 @@ export interface Field { key: string; label: string; kind: FieldKind; value: str
 export type FormId =
   | 'new-project' | 'open-repo' | 'confirm-repo' | 'new-task' | 'new-session' | 'send' | 'request-changes' | 'redo-on-latest' | 'steer' | 'edit-task'
   | 'provider-add' | 'provider-edit' | 'agent-add' | 'agent-edit' | 'account-add' | 'account-pause' | 'vault-add' | 'vault-rotate' | 'vault-export' | 'vault-import' | 'config-edit'
-  | 'chat-model' | 'chat-rename' | 'knowledge';
+  | 'chat-model' | 'chat-rename' | 'knowledge' | 'router-connect';
 export interface FormState {
   id: FormId; title: string; fields: Field[]; focus: number; error: string | null; busy: boolean;
   submitLabel: string; suggestions: string[]; sugIdx: number; context: Record<string, string>;
@@ -58,11 +58,11 @@ export const SCREENS: ReadonlyArray<{ id: ScreenId; fkey: string; digit: string;
 ];
 export type AgentTab = 'chat' | 'raw' | 'diff' | 'info';
 export const AGENT_TABS: readonly AgentTab[] = ['chat', 'raw', 'diff', 'info'];
-export const CONN_TABS = ['providers', 'accounts', 'agents', 'models', 'vault'] as const;
+export const CONN_TABS = ['providers', 'router', 'accounts', 'agents', 'models', 'vault'] as const;
 export const SET_TABS = ['settings', 'security', 'device', 'local-models', 'plugins', 'knowledge', 'recipes', 'setup', 'about'] as const;
 export type TableTab = typeof CONN_TABS[number] | typeof SET_TABS[number];
 export const TAB_TITLES: Record<TableTab, string> = {
-  providers: 'Providers', accounts: 'Accounts', agents: 'Agents', models: 'Models', vault: 'Vault',
+  providers: 'Providers', router: 'Free router', accounts: 'Accounts', agents: 'Agents', models: 'Models', vault: 'Vault',
   settings: 'Settings', security: 'Security', device: 'Device', 'local-models': 'Local models', plugins: 'Plugins',
   knowledge: 'Knowledge', recipes: 'Recipes', setup: 'Setup', about: 'About',
 };

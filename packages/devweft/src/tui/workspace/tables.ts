@@ -7,6 +7,7 @@ import type { TableRow, TableTab } from './store.ts';
 export interface Column { title: string; w: number }
 export const COLUMNS: Record<TableTab, Column[]> = {
   providers: [{ title: 'provider', w: 20 }, { title: 'kind', w: 7 }, { title: 'state', w: 9 }, { title: 'base url', w: 30 }, { title: 'models', w: 7 }],
+  router: [{ title: 'source', w: 20 }, { title: 'status', w: 18 }, { title: 'today', w: 14 }, { title: 'order', w: 6 }],
   accounts: [{ title: 'account', w: 20 }, { title: 'provider', w: 14 }, { title: 'signed in', w: 10 }, { title: 'availability', w: 22 }],
   agents: [{ title: 'agent', w: 18 }, { title: 'kind', w: 11 }, { title: 'state', w: 9 }, { title: 'command', w: 30 }],
   models: [{ title: 'provider', w: 16 }, { title: 'model', w: 34 }, { title: 'price', w: 9 }, { title: 'context', w: 9 }],
@@ -65,13 +66,83 @@ export const providerRows = (body: unknown): TableRow[] => list(body).map((p) =>
   const o = obj(p);
   return row(str(o.id), [o.displayName ?? o.id, o.kind, o.enabled === false ? 'disabled' : 'enabled', o.baseUrl, Array.isArray(o.models) ? o.models.length : 0], p, o.enabled === false ? 'muted' : 'done');
 });
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+const routerStatusWord = (status: string, lockReason: string | null): string => {
+  switch (status) {
+    case 'ready': return 'Ready';
+    case 'off': return 'Off';
+    case 'needs-key': return 'Needs a key';
+    case 'needs-consent': return 'Needs your OK';
+    case 'cooling': return 'Busy, back soon';
+    case 'locked': return lockReason !== null && lockReason.includes('region') ? 'Not available in your region' : 'Key rejected';
+    case 'unreachable': return 'Not running';
+    default: return status;
+  }
+};
+
+const routerStatusTone = (status: string): string | undefined => {
+  switch (status) {
+    case 'ready': return 'done';
+    case 'needs-key': case 'needs-consent': return 'blocked';
+    case 'locked': return 'failed';
+    case 'off': case 'unreachable': return 'muted';
+    default: return undefined;
+  }
+};
+
+export const routerSourceRows = (body: unknown): TableRow[] => {
+  const o = obj(body);
+  const mode = str(o.mode);
+  const sources = Array.isArray(o.sources) ? o.sources.map(obj) : [];
+  const ordered = mode === 'manual'
+    ? sources.slice().sort((a, b) => {
+        const pa = num(a.priority); const pb = num(b.priority);
+        if (pa === undefined && pb === undefined) return 0;
+        if (pa === undefined) return 1;
+        if (pb === undefined) return -1;
+        return pa - pb;
+      })
+    : sources;
+  return ordered.map((s) => {
+    const status = str(s.status) ?? '';
+    const label = str(s.label) ?? str(s.id) ?? '';
+    const ut = obj(s.usageToday);
+    const todayReq = num(ut.requests);
+    const todayTok = num(ut.tokens);
+    const order = mode === 'manual' && typeof s.priority === 'number' ? `#${s.priority + 1}` : '—';
+    const tone = routerStatusTone(status);
+    const detail: Array<[string, string]> = [
+      ['tier', str(s.tier) ?? ''],
+      ['terms', str(s.terms) ?? ''],
+      ['limits note', str(s.limitsNote) ?? ''],
+      ['verified on', str(s.verifiedOn) ?? '—'],
+      ['usage tokens today', String(todayTok ?? 0)],
+    ];
+    if (str(s.warning) !== '') detail.push(['warning', str(s.warning)!]);
+    if (Array.isArray(s.consentReasons) && s.consentReasons.length > 0) {
+      detail.push(['consent reasons', (s.consentReasons as unknown[]).map(String).join(', ')]);
+    }
+    const raw: Record<string, unknown> = {
+      id: str(s.id), enabled: s.enabled === true, status, terms: str(s.terms) ?? '',
+      warning: str(s.warning) ?? null,
+      consentReasons: Array.isArray(s.consentReasons) ? s.consentReasons : [],
+      auth: str(s.auth) ?? '', mode,
+      orderedIds: ordered.map((x) => str(x.id) ?? ''),
+    };
+    const out: TableRow = { key: str(s.id), cells: [label, routerStatusWord(status, str(s.lockReason) ?? null), todayReq === undefined ? '—' : `${todayReq} req`, order].map(show), detail, raw };
+    if (tone !== undefined) out.tone = tone;
+    return out;
+  });
+};
 export function accountRows(accounts: unknown, quota: unknown): TableRow[] {
   const q = new Map(list(quota).map((r) => [str(obj(r).id), obj(r)]));
   return list(accounts).map((a) => {
     const o = obj(a);
     const av = obj(q.get(str(o.id))?.availability);
     const state = av.state === 'limit-paused' ? `paused until ${new Date(Number(av.pausedUntil)).toLocaleString()}` : av.state === 'available' ? 'available' : o.pausedUntil ? 'paused' : 'unknown';
-    return row(str(o.id), [o.id, o.provider, o.signedIn === true ? 'yes' : 'no', state], { ...o, ...(q.get(str(o.id)) ?? {}) }, o.signedIn === true ? 'done' : 'muted');
+    return row(str(o.id), [o.id, o.provider, o.signedIn === true ? 'yes' : 'no', state], { ...o, ...q.get(str(o.id)) }, o.signedIn === true ? 'done' : 'muted');
   });
 }
 export const agentRegRows = (body: unknown): TableRow[] => list(body).map((a) => {

@@ -6,7 +6,7 @@ import { centerTasks, isLiveSession, paneAgent, selectedItem, selectedTableRow, 
 
 export type Scope =
   | 'global' | 'agents' | 'agents.list' | 'agents.pane' | 'agents.diff' | 'center' | 'chat' | 'chat.list' | 'chat.input' | 'table'
-  | `conn.${'providers' | 'accounts' | 'agents' | 'models' | 'vault'}`
+  | `conn.${'providers' | 'router' | 'accounts' | 'agents' | 'models' | 'vault'}`
   | `set.${'settings' | 'security' | 'device' | 'local-models' | 'plugins' | 'knowledge' | 'recipes' | 'setup' | 'about'}`;
 export interface Binding {
   id: string;
@@ -57,6 +57,12 @@ export const redoNoteTarget = (s: WsState): WsTask | null => {
   return t !== null && (t.status === 'awaiting-review' || t.status === 'reviewed') && !t.lastIntegrationConflict ? t : null;
 };
 const rowNeeded = (s: WsState): string | null => (selectedTableRow(s) === null ? 'select a row first' : null);
+const routerManual = (s: WsState): string | null => {
+  const row = selectedTableRow(s);
+  if (row === null) return 'select a row first';
+  if (row.raw.mode !== 'manual') return 'switch to your order with m first';
+  return null;
+};
 const rowKind = (prefix: string, what: string) => (s: WsState): string | null => (selectedTableRow(s)?.key.startsWith(prefix) ? null : `select ${what} first`);
 const chatNeeded = (s: WsState): string | null => (s.chatSel === null ? 'select a chat first' : null);
 
@@ -146,6 +152,13 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'prov.test', keys: ['t'], label: 'test', help: 'Test the connection (one minimal request)', scope: 'conn.providers', check: rowNeeded },
   { id: 'prov.toggle', keys: [' '], label: 'enable/disable', help: 'Enable or disable the provider', scope: 'conn.providers', check: rowNeeded },
   { id: 'prov.delete', keys: ['D'], label: 'delete', help: 'Remove the provider (confirm)', scope: 'conn.providers', check: rowNeeded },
+  { id: 'router.toggle', keys: [' '], label: 'enable/disable', help: 'Enable or disable this free-router source', scope: 'conn.router', check: rowNeeded },
+  { id: 'router.consent', keys: ['a'], label: 'accept terms', help: 'Accept this source\'s terms so it can be used', scope: 'conn.router', check: rowNeeded },
+  { id: 'router.connect', keys: ['e'], label: 'attach key', help: 'Attach a vault key (and account id when the source needs one)', scope: 'conn.router', check: rowNeeded },
+  { id: 'router.test', keys: ['t'], label: 'test', help: 'Test the connection (one minimal request)', scope: 'conn.router', check: rowNeeded },
+  { id: 'router.mode', keys: ['m'], label: 'order mode', help: 'Switch automatic order ↔ your order (then move rows with J/K)', scope: 'conn.router', check: rowNeeded },
+  { id: 'router.up', keys: ['K'], label: 'move up', help: 'Move this source up one place in your order (m first to switch to your order)', scope: 'conn.router', check: routerManual },
+  { id: 'router.down', keys: ['J'], label: 'move down', help: 'Move this source down one place in your order (m first to switch to your order)', scope: 'conn.router', check: routerManual },
   { id: 'acct.add', keys: ['a'], label: 'add', help: 'Add an account (id + provider, no secrets)', scope: 'conn.accounts' },
   { id: 'acct.signin', keys: ['s'], label: 'sign in', help: 'Mark the account signed in', scope: 'conn.accounts', check: rowNeeded },
   { id: 'acct.signout', keys: ['o'], label: 'sign out', help: 'Mark the account signed out', scope: 'conn.accounts', check: rowNeeded },

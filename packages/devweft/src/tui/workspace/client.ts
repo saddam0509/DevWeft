@@ -3,7 +3,7 @@
 // until they are integrated a 404/501 reads as "not available on this
 // controller", never as an error that breaks the other panes.
 import type { ChatLine, ChatMsg, ChatSession, Dash, Level, Readiness, TableRow, TableTab, WsAgent, WsCli, WsProject, WsSession, WsTask } from './store.ts';
-import { aboutRows, accountRows, qualityRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
+import { aboutRows, accountRows, qualityRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, routerSourceRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
 import type { DiffFile } from './diff.ts';
 import { parseUnifiedDiff } from './diff.ts';
 import { parseConversation } from '../conversation.ts';
@@ -250,6 +250,7 @@ export function createWorkspaceClient(req: Req) {
       };
       switch (tab) {
         case 'providers': return paged('/v1/providers', providerRows);
+        case 'router': return rows(req, '/v1/router/sources', routerSourceRows);
         case 'accounts': {
           const a = await pages(req, (o) => `/v1/accounts?limit=100&offset=${o}`);
           if (!a.ok) return a;

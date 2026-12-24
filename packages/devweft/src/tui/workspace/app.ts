@@ -22,7 +22,7 @@ import { paintWorkspace, slugOf } from './render.ts';
 import type { WorkspaceClient } from './client.ts';
 import { parseAnsiLines } from './ansi.ts';
 import {
-  accountForm, agentRegForm, chatModelForm, configForm, confirmRepoForm, editTaskForm, focusTo, formKey, knowledgeForm, newProjectForm, newSessionForm,
+  accountForm, agentRegForm, chatModelForm, configForm, confirmRepoForm, editTaskForm, focusTo, formKey, knowledgeForm, makeForm, newProjectForm, newSessionForm,
   accountPauseForm, newTaskForm, openRepoForm, pauseUntil, providerForm, slug, taskBody, textForm, validate, value, vaultExportForm, vaultForm, vaultImportForm, vaultRotateForm, DEFAULT_MODEL,
 } from './forms.ts';
 import type { TuiMouseEvent } from '../mouse.ts';
@@ -682,6 +682,49 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'agentreg.toggle': if (row) void runHttp(http('POST', `/v1/agents/${rid}/${row.raw.enabled === false ? 'enable' : 'disable'}`, {}, `${row.key} ${row.raw.enabled === false ? 'enabled' : 'disabled'}`, 'agents')); return;
       case 'agentreg.delete': if (row) confirm('Remove agent CLI?', [row.key], http('DELETE', `/v1/agents/${rid}`, null, `removed ${row.key}`, 'agents'), true); return;
       case 'models.refresh': void runHttp(http('POST', '/v1/catalogue/refresh', {}, 'catalogue refreshed', 'models')); return;
+      case 'router.toggle': if (row) {
+        const enabled = row.raw.enabled === true;
+        void runHttp(http('PUT', `/v1/router/sources/${rid}`, { enabled: !enabled }, `${row.key} ${enabled ? 'disabled' : 'enabled'}`, 'router'));
+      } return;
+      case 'router.consent': if (row) {
+        const label = row.key;
+        const lines = [label, ...(typeof row.raw.terms === 'string' && row.raw.terms !== '' ? [row.raw.terms] : [])];
+        if (typeof row.raw.warning === 'string' && row.raw.warning !== '') lines.push(row.raw.warning);
+        for (const r of Array.isArray(row.raw.consentReasons) ? row.raw.consentReasons : []) lines.push(String(r));
+        lines.push('If these terms change, DevWeft asks again.');
+        confirm(`Use ${label}?`, lines, http('PUT', `/v1/router/sources/${rid}`, { consent: true, enabled: true }, `${label} accepted`, 'router'), true);
+      } return;
+      case 'router.connect': if (row) {
+        const fields = [
+          { key: 'keyId', label: 'Vault key id', kind: 'text' as const, value: '', hint: 'a key from Vault; the secret is never shown again' },
+        ];
+        if (row.raw.auth === 'account-and-token') {
+          fields.push({ key: 'accountId', label: 'Account id', kind: 'text' as const, value: '', hint: 'letters, digits, - and _ only' });
+        }
+        setForm(makeForm('router-connect', `Connect ${row.key}`, fields, 'Connect', { id: str(row.raw.id) }));
+      } return;
+      case 'router.test': if (row) void client.send('POST', `/v1/router/test/${rid}`, {}).then((r) => {
+        if (!r.ok) { toast(`test ${row.key}: ${r.message}`, 'err'); return; }
+        const v = obj(r.value);
+        if (v.ok !== true) { toast(`${row.key}: failed — ${str(v.outcome) || 'no answer'}`, 'err'); return; }
+        const count = typeof v.modelCount === 'number' ? v.modelCount : 0;
+        const ms = typeof v.latencyMs === 'number' ? v.latencyMs : 0;
+        toast(`${row.key}: ${count} free model${count === 1 ? '' : 's'}, ${ms} ms`, 'ok');
+      }); return;
+      case 'router.mode': {
+        const ids = row ? orderedIds(s) : [];
+        if (ids.length === 0) { toast('no sources to order', 'err'); return; }
+        const auto = s.tables.router?.rows.some((r) => r.raw.mode === 'auto');
+        void runHttp(http('PUT', '/v1/router/order', { mode: auto ? 'manual' : 'auto', order: auto ? ids : undefined }, auto ? 'your order' : 'automatic order', 'router'));
+      } return;
+      case 'router.up': case 'router.down': if (row) {
+        const all = orderedIds(s);
+        const i = all.indexOf(str(row.raw.id));
+        if (i < 0) { toast(`${row.key} is not in the order`, 'err'); return; }
+        const at = id === 'router.up' ? Math.max(0, i - 1) : Math.min(all.length - 1, i + 1);
+        const [moved] = all.splice(i, 1); all.splice(at, 0, moved!);
+        void runHttp(http('PUT', '/v1/router/order', { mode: 'manual', order: all }, `${row.key} moved`, 'router'));
+      } return;
       case 'vault.add': setForm(vaultForm()); return;
       case 'vault.verify': if (row && row.key !== 'status') void runHttp(http('POST', `/v1/vault/keys/${rid}/commands`, { command: 'verify' }, `verified ${row.key}`, 'vault')); else toast('select a key first', 'err'); return;
       case 'vault.rotate': if (row && row.key !== 'status') setForm(vaultRotateForm(row.key)); else toast('select a key first', 'err'); return;
@@ -932,6 +975,16 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         await loadTable('knowledge', true);
         return;
       }
+      case 'router-connect': {
+        const keyId = value(f, 'keyId');
+        const accountId = value(f, 'accountId');
+        if (keyId === '') { fail('Key id is required'); return; }
+        if (accountId !== '' && !/^[A-Za-z0-9_-]{1,64}$/.test(accountId)) { fail('Account id: letters, digits, - and _ only'); return; }
+        const body: Record<string, unknown> = { keyId, enabled: true };
+        if (accountId !== '') body.accountId = accountId;
+        void runHttp(http('PUT', `/v1/router/sources/${f.context.id as string}`, body, `connected ${f.context.id}`, 'router'));
+        return;
+      }
     }
   };
 
@@ -1119,6 +1172,15 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
+
+/** The source ids in the current table order (manual: priorities ascending; otherwise catalogue order). */
+export const orderedIds = (s: WsState): string[] => {
+  const tab = tableTab(s);
+  const data = s.tables[tab];
+  const rows = data ? data.rows : [];
+  return rows.map((r) => str(r.raw.id ?? r.key)).filter(Boolean);
+};
 
 export function renderWorkspace(props: WorkspaceProps, options?: { stdout?: NodeJS.WriteStream | undefined; stdin?: NodeJS.ReadStream | undefined }): Instance {
   return render(h(WorkspaceApp, props), {

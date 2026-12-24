@@ -592,7 +592,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'center.integrate': if (t) taskConfirm(t, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); return;
       case 'center.redo': {
         const review = redoNoteTarget(s);
-        if (review) { setForm(textForm('redo-on-latest', `Redo on latest — ${review.id}`, 'Note for the agent', 'Redo', { taskId: review.id }, 'work is kept on a backup branch; runs again from ai/integration')); return; }
+        if (review) { setForm(textForm('redo-on-latest', `Redo on latest — ${review.id}`, 'Note for the agent', 'Redo', { taskId: review.id }, 'old work is kept on a backup branch')); return; }
         const target = conflictTarget(s);
         if (target) redoConfirm(target);
         return;

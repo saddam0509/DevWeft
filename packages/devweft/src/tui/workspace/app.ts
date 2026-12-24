@@ -16,7 +16,7 @@ import {
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
 import { LIVE, approveTarget, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, pasteClean, splitKeys, textMode } from './keymap.ts';
-import { agentsGeo, hitTest, overlayGeometry } from './layout.ts';
+import { agentsGeo, centerGeo, hitTest, inRect, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace, slugOf } from './render.ts';
 import type { WorkspaceClient } from './client.ts';
@@ -1008,6 +1008,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       else if (s.overlay === null) {
         if (s.screen === 'agents' && target.kind === 'pane') { const tail = s.agentTab === 'chat' || s.agentTab === 'raw'; patch({ paneScroll: Math.max(0, Math.min(s.paneScroll, 100_000) + (tail ? -d : d)) }); }
         else if (s.screen === 'chat' && target.kind === 'chat-pane') patch({ chatScroll: Math.max(0, Math.min(s.chatScroll, 100_000) - d) });
+        // On F2 the wheel moves the Tasks selection only over Tasks; Activity and the side panels don't scroll it (KEY-25).
+        else if (s.screen === 'center' && !inRect(centerGeo(s).tasks, e.col - 1, e.row - 1)) return;
         else dispatch({ type: 'move', delta: Math.sign(d) });
       }
       return;

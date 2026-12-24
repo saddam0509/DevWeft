@@ -39,6 +39,7 @@ test('every legacy section id resolves to its (area, tab)', () => {
     accounts: ['Connections', 'Accounts'],
     models: ['Connections', 'Models'],
     vault: ['Connections', 'Keys'],
+    router: ['Connections', 'Free router'],
     knowledge: ['Knowledge', 'Search'],
     learn: ['Learn', 'Learn'],
     skills: ['Knowledge', 'Skills'],
@@ -55,7 +56,7 @@ test('every legacy section id resolves to its (area, tab)', () => {
   };
   for (const id of SECTION_IDS) assert.deepEqual([areaOf(id).label, tabLabel(id)], expected[id], id);
   assert.deepEqual(AREAS.find((a) => a.id === 'knowledge')!.sections, ['knowledge', 'skills', 'plugins', 'recipes']);
-  assert.deepEqual(AREAS.find((a) => a.id === 'connections')!.sections, ['providers', 'accounts', 'models', 'vault']);
+  assert.deepEqual(AREAS.find((a) => a.id === 'connections')!.sections, ['providers', 'router', 'accounts', 'models', 'vault']);
   // R-H19: no tab repeats its area's name.
   for (const area of AREAS) if (area.sections.length > 1) for (const id of area.sections) assert.notEqual(tabLabel(id), area.label, id);
 });
@@ -99,7 +100,7 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   const tabs = (current: SectionId) => render(React.createElement(AreaTabs, { current, onSelect: () => undefined }));
   for (const single of ['dashboard', 'logs', 'tasks', 'projects'] as const) assert.equal(await tabs(single), '');
   const html = await tabs('vault');
-  assert.deepEqual([...html.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]), ['Providers', 'Accounts', 'Models', 'Keys']);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]), ['Providers', 'Free router', 'Accounts', 'Models', 'Keys']);
   assert.match(html, /aria-current="page" tabindex="0">(?:<svg[\s\S]*?<\/svg>)?Keys</);
   const settings = await tabs('about');
   assert.deepEqual([...settings.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]), ['General', 'Security', 'Device', 'Local models', 'Integrations', 'About']);

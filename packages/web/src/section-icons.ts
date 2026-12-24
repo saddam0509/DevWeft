@@ -14,7 +14,7 @@ import {
   PlugZap,
   Rocket,
   Settings,
-  Blocks, Boxes, ChefHat, Cpu, HardDrive, Info, KeyRound, Lock, Puzzle, Shield, SlidersHorizontal, Sparkles, SquareTerminal, UserCog,
+  Blocks, Boxes, ChefHat, Cpu, HardDrive, Info, KeyRound, Lock, Puzzle, Shield, SlidersHorizontal, Sparkles, SquareTerminal, UserCog, Waypoints,
   CheckSquare, Command, File, FileText, Plug, Search,
   type LucideIcon,
 } from 'lucide-react';
@@ -38,7 +38,7 @@ export const AREA_ICONS: Record<AreaId, LucideIcon> = {
 /** Per-section icons for the area tab strips (web-visual-polish). */
 export const SECTION_ICONS: Partial<Record<SectionId, LucideIcon>> = {
   agents: Bot, roles: UserCog, sessions: SquareTerminal,
-  providers: PlugZap, accounts: KeyRound, models: Boxes, vault: Lock,
+  providers: PlugZap, accounts: KeyRound, models: Boxes, vault: Lock, router: Waypoints,
   knowledge: BookOpen, skills: Sparkles, plugins: Puzzle, recipes: ChefHat,
   settings: SlidersHorizontal, security: Shield, device: Cpu, local: HardDrive, integrations: Blocks, about: Info,
 };

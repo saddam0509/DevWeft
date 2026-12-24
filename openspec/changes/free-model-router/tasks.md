@@ -63,8 +63,10 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 - [x] 7.1 [W] `router-model.ts` pure view-model (status words, consent text, limit/usage strings, order list ops); proof `test/router-model.test.ts`
   - Worker fmr-w7 (OpenCode, free route): router-model.ts, 20 tests; architect review: accepted unchanged
-- [ ] 7.2 [W] `router-view.ts` Connections › Free router page markup (source cards: status badge, Connect / Create account / Paste key, consent card, enable toggle, usage bar; endpoint + token copy; auto/manual order with drag handles), props-driven; proof `test/router-render.test.ts`
-- [ ] 7.3 [A] `router-page.tsx` container + `api.ts` calls + `sections.ts` tab; live check in Chrome
+- [x] 7.2 [W] `router-view.ts` Connections › Free router page markup (source cards: status badge, Connect / Create account / Paste key, consent card, enable toggle, usage bar; endpoint + token copy; auto/manual order with drag handles), props-driven; proof `test/router-render.test.ts`
+  - Worker fmr-w9; architect restructured each row (status left, controls right, details below), made the endpoint card compact with collapsed per-tool snippets, guarded a missing endpoint, dropped the duplicate enable button
+- [x] 7.3 [A] `router-page.tsx` container + `api.ts` calls + `sections.ts` tab; live check in Chrome
+  - Live-checked in Chrome on a disposable controller: router on, snippets, consent dialog (closed with Not now), My order + move, turning a keyless source on shows Needs a key + connect dialog; no console errors. The OAuth label waits on 6.3 and opens the key dialog until then
 - [ ] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test
 - [ ] 7.5 [A] Chat model picker lists `devweft/auto` first; live check
 

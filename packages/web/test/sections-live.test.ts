@@ -70,7 +70,7 @@ test('areas partition SECTION_IDS exactly once (web-premium-shell IA)', async ()
   assert.deepEqual([...all].sort(), [...SECTION_IDS].sort());
   assert.equal(new Set(all).size, SECTION_IDS.length);
   assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'tasks', 'reviews', 'agents']);
-  assert.equal(SECTION_IDS.length, 25);
+  assert.equal(SECTION_IDS.length, 26);
   assert.deepEqual(AREAS.find((a) => a.id === 'learn')!.sections, ['learn']);
   assert.deepEqual(AREAS.find((a) => a.id === 'setup')!.sections, ['setup']);
   assert.deepEqual(AREAS.find((a) => a.id === 'settings')!.sections, [

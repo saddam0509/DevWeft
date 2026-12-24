@@ -21,6 +21,7 @@ export type SectionId =
   | 'setup'
   | 'roles'
   | 'vault'
+  | 'router'
   | 'recipes'
   | 'logs'
   | 'approvals'
@@ -48,6 +49,7 @@ export const SECTION_IDS: readonly SectionId[] = [
   'setup',
   'roles',
   'vault',
+  'router',
   'recipes',
   'logs',
   'approvals',
@@ -101,7 +103,7 @@ export const AREAS: readonly Area[] = [
   { id: 'chat', label: 'Chat & spec', group: 'project', sections: ['idea'] },
   { id: 'activity', label: 'Activity', group: 'project', sections: ['logs'] },
   { id: 'agents', label: 'Agents', group: 'workspace', sections: ['agents', 'roles', 'sessions'] },
-  { id: 'connections', label: 'Connections', group: 'workspace', sections: ['providers', 'accounts', 'models', 'vault'] },
+  { id: 'connections', label: 'Connections', group: 'workspace', sections: ['providers', 'router', 'accounts', 'models', 'vault'] },
   { id: 'knowledge', label: 'Knowledge', group: 'workspace', sections: ['knowledge', 'skills', 'plugins', 'recipes'] },
   { id: 'learn', label: 'Learn', group: 'workspace', sections: ['learn'] },
   { id: 'projects', label: 'Projects', group: 'workspace', sections: ['projects'] },
@@ -149,6 +151,7 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'plugins',
   'about',
   'vault',
+  'router',
   'settings',
   'projects',
   'idea',

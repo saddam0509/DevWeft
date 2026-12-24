@@ -5,7 +5,7 @@
 // section table.
 
 import type { GlobalSearchKind, GlobalSearchResult, TaskSummary } from './api.ts';
-import { SECTION_IDS, areaOf, type SectionId, AREA_GROUP_LABELS, type AreaGroup, AREAS, type Area } from './sections.ts';
+import { SECTION_IDS, areaOf, type SectionId, type AreaGroup, AREAS, type Area } from './sections.ts';
 
 export { SECTION_IDS, type SectionId };
 
@@ -46,6 +46,7 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   setup: 'Setup',
   roles: 'Roles',
   vault: 'Keys',
+  router: 'Free router',
   recipes: 'Recipes',
   logs: 'Activity',
   approvals: 'Reviews',

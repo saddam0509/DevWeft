@@ -5,6 +5,7 @@
 import { requireHumanPrincipal } from '../accounts/accounts.ts';
 import { consentDigestFor, type RouterService, type SourceView } from '../router/service.ts';
 import { ROUTER_SOURCES } from '../router/sources.ts';
+import { openaiEnvSnippet, opencodeProviderSnippet, opendesignSnippet } from '../router/snippets.ts';
 import { utcDay } from '../router/usage.ts';
 import type { RouterSourcePatch, RouterSourceRow, RouterUsageRow } from '../store/index.ts';
 import type { Principal } from './types.ts';
@@ -75,6 +76,17 @@ function sourceJson(v: SourceView): Record<string, unknown> {
   };
 }
 
+/** Client configs with a placeholder: the real token is never embedded in a snippet. */
+function clientSnippets(baseUrl: string): Array<{ id: string; label: string; code: string }> {
+  const ep = { baseUrl, token: '<router-token>' };
+  return [
+    { id: 'opencode', label: 'OpenCode (opencode.json)', code: opencodeProviderSnippet(ep) },
+    { id: 'env-posix', label: 'Any OpenAI client (macOS, Linux)', code: openaiEnvSnippet(ep, 'posix') },
+    { id: 'env-powershell', label: 'Any OpenAI client (Windows PowerShell)', code: openaiEnvSnippet(ep, 'powershell') },
+    { id: 'opendesign', label: 'OpenDesign', code: opendesignSnippet(ep) },
+  ];
+}
+
 export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
   const known = new Set(ROUTER_SOURCES.map((s) => s.id));
 
@@ -139,6 +151,7 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
     const body: Record<string, unknown> = {
       running: ep.running, reason: ep.reason, baseUrl: ep.baseUrl, port: ep.port,
       tokenMasked: token === null ? null : maskRouterToken(token),
+      snippets: clientSnippets(ep.baseUrl),
     };
     if (reveal) {
       if (!isHuman(principal)) return forbidden('Showing the router token');

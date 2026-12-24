@@ -36,7 +36,7 @@ const PROJECT_SEGMENTS: Record<string, SectionId> = {
 const WORKSPACE: Record<string, Record<string, SectionId>> = {
   projects: { '': 'projects' },
   agents: { '': 'agents', workers: 'agents', roles: 'roles', sessions: 'sessions' },
-  connections: { '': 'providers', providers: 'providers', accounts: 'accounts', models: 'models', keys: 'vault' },
+  connections: { '': 'providers', providers: 'providers', accounts: 'accounts', models: 'models', keys: 'vault', 'free-router': 'router' },
   knowledge: { '': 'knowledge', search: 'knowledge', skills: 'skills', plugins: 'plugins', recipes: 'recipes' },
   learn: { '': 'learn' },
   activity: { '': 'logs' },
@@ -102,6 +102,7 @@ const SECTION_PATH: Partial<Record<SectionId, string>> = {
   accounts: '/connections/accounts',
   models: '/connections/models',
   vault: '/connections/keys',
+  router: '/connections/free-router',
   knowledge: '/knowledge/search',
   skills: '/knowledge/skills',
   plugins: '/knowledge/plugins',

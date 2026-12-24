@@ -195,6 +195,7 @@ import { type SectionId } from './sections.ts';
 import { getDiscovery } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
+import { RouterPageContainer } from './router-page.tsx';
 import { ProvidersHub } from './providers-hub.tsx';
 import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
@@ -3080,6 +3081,7 @@ function App() {
       return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={(id) => openTask(id)} projectId={projectId} />;
     }
     if (section === 'vault') return <VaultContainer onNotice={stableNotice} />;
+    if (section === 'router') return <RouterPageContainer key={`router-${reloadNonce}`} onNotice={stableNotice} onOpenVault={() => go({ section: 'vault' })} />;
     if (section === 'providers') {
       return (
         <ProvidersHub

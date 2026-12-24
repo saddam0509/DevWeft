@@ -107,7 +107,10 @@ test('endpoint shows the masked token to anyone, the full token and rotation onl
   const f = fixture();
   try {
     const read = await f.api.handle({ method: 'GET', segments: ['endpoint'], body: null, principal: remote });
-    assert.deepEqual(read.body, { running: true, reason: null, baseUrl: 'http://127.0.0.1:42107/v1', port: 42107, tokenMasked: '••••aaaa' });
+    const { snippets, ...rest } = read.body as { snippets: Array<{ id: string; code: string }> };
+    assert.deepEqual(rest, { running: true, reason: null, baseUrl: 'http://127.0.0.1:42107/v1', port: 42107, tokenMasked: '••••aaaa' });
+    assert.deepEqual(snippets.map((x) => x.id), ['opencode', 'env-posix', 'env-powershell', 'opendesign']);
+    assert.ok(snippets.every((x) => x.code.includes('<router-token>') && !x.code.includes('router-token-aaaa')));
     assert.equal((await f.api.handle({ method: 'GET', segments: ['endpoint', 'token'], body: null, principal: remote })).status, 403);
     const full = await f.api.handle({ method: 'GET', segments: ['endpoint', 'token'], body: null, principal: human });
     assert.equal((full.body as { token: string }).token, 'router-token-aaaaaaaaaaaaaaaa');

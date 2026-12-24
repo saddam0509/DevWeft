@@ -4886,6 +4886,8 @@ export class ServeHandler implements TaskCommandHandler {
       const commandsMatch = /^\/v1\/tasks\/([^/]+)\/commands$/.exec(request.path);
       if (commandsMatch) {
         const taskId = decodeURIComponent(commandsMatch[1] as string);
+        // The person's surface, as the operator note already records it: 'ui' from the web, else the CLI actor.
+        const actor = request.principal?.kind === 'ui' ? 'ui' : this.actor;
         const command = typeof body.command === 'string' ? body.command : '';
         const task = this.controller.getTask(taskId);
         if (!task) return envelope(404, 'not-found', `task ${taskId} not found`);
@@ -4895,10 +4897,10 @@ export class ServeHandler implements TaskCommandHandler {
             const verdict = body.verdict === 'fail' ? 'fail' : 'pass';
             // WFN-14: a pass needs something to pass — refuse an empty diff.
             if (verdict === 'pass' && task.status === 'awaiting-review' && !(await this.taskHasDiff(task))) {
-              this.store.appendEvent({ projectId: task.projectId, taskId, kind: 'transition-refused', actor: this.actor, payload: { from: task.status, to: 'reviewed', reason: 'empty-diff' } });
+              this.store.appendEvent({ projectId: task.projectId, taskId, kind: 'transition-refused', actor: actor, payload: { from: task.status, to: 'reviewed', reason: 'empty-diff' } });
               return envelope(409, 'empty-diff', `task ${taskId} has no changes on its branch; nothing to pass (request changes or fail the review instead)`);
             }
-            const reviewer = typeof body.reviewer === 'string' ? body.reviewer : this.actor;
+            const reviewer = typeof body.reviewer === 'string' ? body.reviewer : actor;
             const notes = typeof body.notes === 'string' ? body.notes : undefined;
             const moved = this.controller.recordReview(taskId, verdict, reviewer, notes);
             return { status: 200, body: { task: serializeTask(moved) } };
@@ -4906,7 +4908,7 @@ export class ServeHandler implements TaskCommandHandler {
           case 'resume': {
             // checkpointed/blocked -> ready is the declared recovery edge;
             // the scheduler re-leases on the next tick.
-            const moved = this.controller.transition(taskId, 'ready', { actor: this.actor, reason: 'cli-resume' });
+            const moved = this.controller.transition(taskId, 'ready', { actor: actor, reason: 'cli-resume' });
             return { status: 200, body: { task: serializeTask(moved) } };
           }
           case 'egm-review': {
@@ -4939,14 +4941,14 @@ export class ServeHandler implements TaskCommandHandler {
                 projectId: task.projectId,
                 taskId: task.id,
                 kind: 'egm-review-started',
-                actor: this.actor,
+                actor: actor,
                 payload: { reviewerAgent: resolution.agent, trigger: 'manual' },
               });
               this.store.appendEvent({
                 projectId: task.projectId,
                 taskId: task.id,
                 kind: 'egm-review-finished',
-                actor: this.actor,
+                actor: actor,
                 payload: {
                   outcome: result.outcome,
                   reviewerAgent: result.reviewerAgent,
@@ -5004,7 +5006,7 @@ export class ServeHandler implements TaskCommandHandler {
           case 'integrate': {
             // R-N20: carry the merge SHA so the Web UI banner/notice can
             // show it in the same response ('' when no merge ran).
-            const { task: moved, mergeSha } = this.controller.integrate(taskId, this.actor);
+            const { task: moved, mergeSha } = this.controller.integrate(taskId, actor);
             return { status: 200, body: { task: serializeTask(moved), mergeSha: mergeSha ?? '' } };
           }
           case 'redo-on-latest':
@@ -5025,7 +5027,7 @@ export class ServeHandler implements TaskCommandHandler {
             }
             if (command === 'conflict-reject') {
               // The branch stays as it is; only the task is closed.
-              const moved = this.controller.transition(taskId, 'rejected', { actor: this.actor, reason: 'conflict-reject' });
+              const moved = this.controller.transition(taskId, 'rejected', { actor: actor, reason: 'conflict-reject' });
               return { status: 200, body: { task: serializeTask(moved, this.store) } };
             }
             const project = this.store.getProject(task.projectId);
@@ -5037,7 +5039,7 @@ export class ServeHandler implements TaskCommandHandler {
             if (redone.status !== 'redone') return envelope(409, 'redo-unavailable', redone.message);
             rmSync(checkoutPath, { recursive: true, force: true });
             this.store.recordTaskBaseRef(taskId, redone.baseSha, { replace: true });
-            const moved = this.controller.transition(taskId, 'ready', { actor: this.actor, reason: 'redo-on-latest' });
+            const moved = this.controller.transition(taskId, 'ready', { actor: actor, reason: 'redo-on-latest' });
             const why = [
               ...(conflict ? [`Redo on latest: the last integration conflicted with ai/integration at ${conflict.paths.join(', ')}.`] : []),
               ...(note ? [`Redo on latest (reviewer): ${note}${/[.!?]$/.test(note) ? '' : '.'}`] : []),
@@ -5046,7 +5048,7 @@ export class ServeHandler implements TaskCommandHandler {
               projectId: task.projectId,
               taskId,
               kind: 'operator-note',
-              actor: this.actor,
+              actor: actor,
               payload: {
                 noteId: randomBytes(8).toString('hex'),
                 text: `${why} The earlier work is kept on branch ${redone.backupBranch}. This branch now starts from the current ai/integration; rebuild the change on top of it.`,
@@ -5062,40 +5064,40 @@ export class ServeHandler implements TaskCommandHandler {
               await this.stopLiveAttempt(taskId, 'operator-stop');
             }
             const reason = typeof body.reason === 'string' ? body.reason : undefined;
-            const moved = this.controller.cancelTask(taskId, this.actor, reason);
+            const moved = this.controller.cancelTask(taskId, actor, reason);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'hold': {
             const reason = typeof body.reason === 'string' ? body.reason : undefined;
-            const moved = this.controller.holdTask(taskId, this.actor, reason);
+            const moved = this.controller.holdTask(taskId, actor, reason);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'release-hold': {
-            const moved = this.controller.releaseHold(taskId, this.actor);
+            const moved = this.controller.releaseHold(taskId, actor);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'hold-draft': {
             // R-K20 F6: draft stays draft under the draft-held marker;
             // the scheduler withholds promotion until mark-ready.
-            const moved = this.controller.holdDraft(taskId, this.actor);
+            const moved = this.controller.holdDraft(taskId, actor);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'mark-ready': {
-            const moved = this.controller.markReady(taskId, this.actor);
+            const moved = this.controller.markReady(taskId, actor);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'pause': {
             await this.stopLiveAttempt(taskId, 'owner-pause');
-            const moved = this.controller.pauseTask(taskId, this.actor);
+            const moved = this.controller.pauseTask(taskId, actor);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'retry': {
-            const { task: followUp } = this.controller.retryTask(taskId, this.actor);
+            const { task: followUp } = this.controller.retryTask(taskId, actor);
             return { status: 200, body: { task: serializeTask(followUp, this.store), retryOf: taskId } };
           }
           case 'request-changes': {
             const note = typeof body.note === 'string' ? body.note : '';
-            const { task: rejected, followUp } = this.controller.requestChanges(taskId, this.actor, note);
+            const { task: rejected, followUp } = this.controller.requestChanges(taskId, actor, note);
             return {
               status: 200,
               body: { task: serializeTask(rejected, this.store), followUp: serializeTask(followUp, this.store) },
@@ -5116,11 +5118,11 @@ export class ServeHandler implements TaskCommandHandler {
               ...(typeof body.model === 'string' ? { model: body.model } : {}),
               // `priority` is accepted and ignored (no such column; design §2).
             };
-            const moved = this.controller.editTask(taskId, this.actor, patch);
+            const moved = this.controller.editTask(taskId, actor, patch);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'delete': {
-            this.controller.deleteTask(taskId, this.actor);
+            this.controller.deleteTask(taskId, actor);
             return { status: 200, body: { taskId, deleted: true } };
           }
           default:

@@ -119,7 +119,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
   const send = async (id: string, content: string, stream?: IdeationStream): Promise<SeamOutcome> => {
     try {
       const session = requireSession(id);
-      const config = configFromRow(session);
+      const config = { ...configFromRow(session), cwd: session.projectId ? deps.projectRoot(session.projectId) : null };
       const refusal = policyRefusal(config);
       if (refusal !== null) return { status: 403, body: { error: { code: 'policy-refused', message: refusal } } };
       // A retry after a provider error re-sends the unanswered last user turn: do not store it twice.
@@ -146,7 +146,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
   const askDraft = async (session: IdeationSessionRow, messages: IdeationMessageRow[]): Promise<{ draft: ConversationDraft } | { reason: string }> => {
     const turns = turnsFrom(messages).filter((t) => t.role !== 'system');
     if (!turns.some((t) => t.role === 'user')) return { reason: 'the conversation is empty' };
-    const config = configFromRow(session);
+    const config = { ...configFromRow(session), cwd: session.projectId ? deps.projectRoot(session.projectId) : null };
     const refusal = policyRefusal(config);
     if (refusal !== null) return { reason: `policy: ${refusal}` };
     const res = await reply(config, draftPromptTurns(session.title, turns), deps.ideationDeps);

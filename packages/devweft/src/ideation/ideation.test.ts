@@ -68,7 +68,7 @@ test('HTTP Anthropic adapter parses text blocks; native CLI uses the injected ru
     runCli: async (argv, prompt) => ({ ok: true, stdout: `ran ${argv.join(' ')} :: ${prompt.includes('hi') ? 'prompt-ok' : 'bad'}` }),
   });
   assert.equal(cli.ok, true);
-  if (cli.ok) assert.match(cli.content, /ran opencode run :: prompt-ok/);
+  if (cli.ok) assert.match(cli.content, /ran opencode run --agent plan :: prompt-ok/);
 });
 
 test('ideation sessions and messages persist in the store and survive reopening', () => {
@@ -595,4 +595,19 @@ test('draft text: a leading inline-code backtick is kept; a ``` fence is still e
   assert.equal(draftText('`habit add NAME` succeeds', 200, true), '`habit add NAME` succeeds');
   assert.equal(draftText('```js', 200, true), '\\```js');
   assert.equal(draftText('~~~', 200, true), '\\~~~');
+});
+
+test('chat CLI runs read-only in the project folder: opencode gets --agent plan unless named; cwd is the project root', async () => {
+  const { chatArgv, requestIdeationReply } = await import('./index.ts');
+  assert.deepEqual(chatArgv('opencode run --model m'), ['opencode', 'run', '--model', 'm', '--agent', 'plan']);
+  assert.deepEqual(chatArgv('opencode run --agent build'), ['opencode', 'run', '--agent', 'build']);
+  assert.deepEqual(chatArgv('claude -p'), ['claude', '-p']);
+  let seen: string | undefined;
+  const res = await requestIdeationReply(
+    { adapter: 'native-cli', model: 'm', baseUrl: null, command: 'opencode run', costClass: 'free', policy: 'free-only', projectId: 'p', title: 't', cwd: '/repo/p' },
+    [{ role: 'user', content: 'hi' }],
+    { runCli: async (_argv, _prompt, _signal, cwd) => { seen = cwd; return { ok: true, stdout: 'ok' }; } },
+  );
+  assert.equal(res.ok, true);
+  assert.equal(seen, '/repo/p');
 });

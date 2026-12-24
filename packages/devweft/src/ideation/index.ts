@@ -35,6 +35,8 @@ export interface IdeationConfig {
   policy: IdeationPolicy;
   projectId: string | null;
   title: string;
+  /** The project folder a native CLI runs in, so the chat reads the user's code (never DevWeft's own install). */
+  cwd?: string | null;
 }
 
 export interface IdeationTurn {
@@ -101,7 +103,7 @@ export function policyRefusal(config: IdeationConfig): string | null {
 
 export interface IdeationDeps {
   fetchImpl?: typeof fetch;
-  runCli?: (argv: string[], prompt: string, signal?: AbortSignal) => Promise<{ ok: true; stdout: string } | { ok: false; message: string }>;
+  runCli?: (argv: string[], prompt: string, signal?: AbortSignal, cwd?: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string }>;
   /** Key bound to the registered provider whose base URL this is (vault, by reference); null when none. */
   resolveApiKey?: (baseUrl: string) => string | null;
 }
@@ -112,13 +114,13 @@ export interface IdeationStream {
   signal?: AbortSignal | undefined;
 }
 
-function runCliDefault(argv: string[], prompt: string, signal?: AbortSignal): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
+function runCliDefault(argv: string[], prompt: string, signal?: AbortSignal, cwd?: string): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
   return new Promise((resolvePromise) => {
     if (argv.length === 0) {
       resolvePromise({ ok: false, message: 'empty native CLI command' });
       return;
     }
-    execFile(argv[0] as string, [...argv.slice(1), prompt], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8', ...(signal ? { signal } : {}) }, (err, stdout, stderr) => {
+    execFile(argv[0] as string, [...argv.slice(1), prompt], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8', ...(signal ? { signal } : {}), ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => {
       if (err) {
         resolvePromise({ ok: false, message: `${argv[0]}: ${String(stderr || err.message).trim().slice(0, 400)}` });
         return;
@@ -159,11 +161,11 @@ export function parseCliStreamLine(mode: 'claude' | 'opencode', line: string): {
   return {};
 }
 
-function runCliStreaming(argv: readonly string[], prompt: string, onDelta: (text: string) => void, signal?: AbortSignal): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
+function runCliStreaming(argv: readonly string[], prompt: string, onDelta: (text: string) => void, signal?: AbortSignal, cwd?: string): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
   return new Promise((resolvePromise) => {
     if (argv.length === 0) { resolvePromise({ ok: false, message: 'empty native CLI command' }); return; }
     const plan = cliStreamPlan(argv);
-    const child = spawn(plan.argv[0] as string, [...plan.argv.slice(1), prompt], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal ? { signal } : {}) });
+    const child = spawn(plan.argv[0] as string, [...plan.argv.slice(1), prompt], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal ? { signal } : {}), ...(cwd ? { cwd } : {}) });
     let raw = '';
     let text = '';
     let final: string | null = null;
@@ -208,6 +210,14 @@ function runCliStreaming(argv: readonly string[], prompt: string, onDelta: (text
   });
 }
 
+/** Chat runs read-only: OpenCode gets its built-in `plan` agent unless the command names one. */
+export function chatArgv(command: string | null): string[] {
+  const argv = (command ?? '').split(/\s+/).filter((s) => s !== '');
+  const bin = (argv[0] ?? '').split(/[\\/]/).pop();
+  if (bin === 'opencode' && argv[1] === 'run' && !argv.includes('--agent')) argv.push('--agent', 'plan');
+  return argv;
+}
+
 function buildTranscript(messages: readonly IdeationTurn[]): string {
   return messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
 }
@@ -239,13 +249,14 @@ export async function requestIdeationReply(
 
   if (config.adapter === 'native-cli') {
     const runCli = deps.runCli ?? runCliDefault;
-    const argv = (config.command ?? '').split(/\s+/).filter((s) => s !== '');
+    const argv = chatArgv(config.command);
+    const cwd = config.cwd ?? undefined;
     const prompt = `${systemPrompt(messages)}\n\nConversation so far:\n${buildTranscript(spoken(messages))}\n\n${seedOf(messages) === null ? 'Respond as the requirements analyst' : 'Respond in the role described above'} to the last USER message.`;
     // Streaming asks the CLI for its structured stream (cli-chat-streaming); a test runCli keeps the one-delta path.
     let streamed = false;
     const res = stream && !deps.runCli
-      ? await runCliStreaming(argv, prompt, (d) => { streamed = true; stream.onDelta(d); }, stream.signal)
-      : await runCli(argv, prompt, stream?.signal);
+      ? await runCliStreaming(argv, prompt, (d) => { streamed = true; stream.onDelta(d); }, stream.signal, cwd)
+      : await runCli(argv, prompt, stream?.signal, cwd);
     if (!res.ok) return { ok: false, code: 'upstream-error', status: 502, message: res.message };
     const content = res.stdout.trim();
     if (content === '') return { ok: false, code: 'upstream-error', status: 502, message: 'native CLI returned an empty reply' };

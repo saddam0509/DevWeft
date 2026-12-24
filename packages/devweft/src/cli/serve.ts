@@ -6828,6 +6828,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     signals: loadSignals(routerSnapshot),
   });
   const routerPort = (): number => {
+    // Under `node --test` (inherited by spawned serves) take a free port, so
+    // the suite never holds the user's real router port.
+    if (process.env.NODE_TEST_CONTEXT !== undefined) return 0;
     const value = activeHandler.getConfig().get('routerPort');
     return typeof value === 'number' ? value : 42107;
   };

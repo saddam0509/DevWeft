@@ -315,3 +315,25 @@ test('mission-progress: without a packs dir the seam still binds (404 for every 
     await stopServe(b);
   }
 });
+
+// free-model-router 5.3 (ADR-045): serve starts the loopback router with its
+// own token (an ephemeral port under node --test) and reports it on the API.
+test('router: serve starts the free router, admits only its own token and reports it on /v1/router/endpoint', async () => {
+  const b = await bootServe({ project: false });
+  try {
+    const ep = await fetch(`http://127.0.0.1:${b.port}/v1/router/endpoint`, { headers: { authorization: `Bearer ${b.token}` } });
+    assert.equal(ep.status, 200);
+    const body = (await ep.json()) as { running: boolean; port: number; baseUrl: string; tokenMasked: string };
+    assert.equal(body.running, true);
+    assert.notEqual(body.port, 42107, 'tests never hold the real router port');
+    const routerToken = readFileSync(join(b.roots.config, 'router-token'), 'utf8').trim();
+    assert.notEqual(routerToken, b.token);
+    assert.ok(body.tokenMasked.endsWith(routerToken.slice(-4)) && !JSON.stringify(body).includes(routerToken));
+    assert.equal((await fetch(`${body.baseUrl}/models`, { headers: { authorization: `Bearer ${b.token}` } })).status, 401, 'controller token refused by the router');
+    const models = await fetch(`${body.baseUrl}/models`, { headers: { authorization: `Bearer ${routerToken}` } });
+    assert.equal(models.status, 200);
+    assert.ok(((await models.json()) as { data: Array<{ id: string }> }).data.some((m) => m.id === 'devweft/auto'));
+  } finally {
+    await stopServe(b);
+  }
+});

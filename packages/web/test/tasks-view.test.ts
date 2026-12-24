@@ -195,7 +195,7 @@ test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; o
   assert.deepEqual(heads, ['ID', 'Title', 'Change', 'State', 'Owner', 'Attempt', 'Updated']);
   assert.doesNotMatch(html, />Model</);
   assert.doesNotMatch(html, />Role</);
-  assert.match(html, /data-label="ID" class="task-id"><button[^>]*>t-1</);
+  assert.match(html, /data-label="ID" class="task-id"><button[^>]*><span class="task-id-text">t-1</);
   assert.match(html, /<td data-label="Owner"[^>]*>Worker 01</);
   // Title: ellipsis cell with the full text in a title attribute; objective is the fallback.
   assert.match(html, /class="task-title" title="Wire the CLI"/);
@@ -210,7 +210,7 @@ test('tasks table shows the OpenSpec link and the standalone warning (R-U03b)', 
     { id: 't-2', projectId: 'alpha', status: 'draft', title: 'Legacy row' },
   ];
   const html = await render({ tasks: linked, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
-  assert.match(html, /<td data-label="Change"[^>]*>task-openspec-sync · tasks\.md#1\.2<\/td>/);
+  assert.match(html, /<td data-label="Change"[^>]*><span class="task-change-text">task-openspec-sync · tasks\.md#1\.2<\/span><\/td>/);
   assert.match(html, /<td data-label="Change"[^>]*><span class="change-warning"[^>]*>standalone<\/span>/);
   assert.match(html, /aria-label="Belongs to no OpenSpec change — run `devweft spec link` to migrate it\."/);
 });

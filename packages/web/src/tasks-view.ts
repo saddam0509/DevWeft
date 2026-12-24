@@ -173,9 +173,10 @@ export function TasksView({
             type: 'button',
             className: btnClass('ghost'),
             'aria-label': `Open task ${task.id}`,
+            title: task.id,
             onClick: (e: React.MouseEvent) => { e.stopPropagation(); onOpenTask(task); },
           },
-          task.id,
+          h('span', { className: 'task-id-text' }, task.id),
         ),
       ),
       h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task)),
@@ -183,9 +184,9 @@ export function TasksView({
       // rows carry the warning instead of a link.
       h(
         'td',
-        { 'data-label': 'Change' },
+        { 'data-label': 'Change', title: taskChangeLabel(task) || undefined },
         taskChangeLabel(task)
-          ? taskChangeLabel(task)
+          ? h('span', { className: 'task-change-text' }, taskChangeLabel(task))
           : h('span', { className: 'change-warning', title: STANDALONE_WARNING, 'aria-label': STANDALONE_WARNING }, 'standalone'),
       ),
       h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status, blockedReason: task.blockedReason ?? null })),

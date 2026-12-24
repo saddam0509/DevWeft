@@ -1,0 +1,30 @@
+◆ DevWeft    Project existing-app · ai/integration ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed ● connected 02:09 AM
+ 1 Overview [2 Tasks 0] 3 Agents 4  4 Providers 4  5 Review 5  6 Specs 0  7 Files
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│4               │5                │6               │2               │0               │10/12           │—              │
+│workers 4       │oldest 7d        │6 waiting       │3 retries queued│▲ 0 vs yesterday│last 12 reviews │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+created add-hello-endpoint-193409 against hello-api
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      existing-app│Tasks                                                                                  │
+│▾ existing-app                │No tasks                                                                               │
+│  ▸ Architect · standby       │(no tasks)                                                                             │
+│▾ ◐ Workers (0)               │Start here — open a repo: press : then choose "Open project"                           │
+│▸ ○ Waiting (0)               │Or discuss an idea: press : then choose "Idea & Spec chat"                             │
+│▸ ● Archived (0)              │Or connect an AI provider in the Web UI Setup wizard, then press n for a task          │
+│├────────────────────────────┤│                                                                                       │
+│OPENSPEC CHANGES        0 open│                                                                                       │
+│(no open changes)             │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+│                              │                                                                                       │
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 352 · truecolor · reduced-motion off · 120×30

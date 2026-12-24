@@ -1,0 +1,45 @@
+ D E V W E F T   ›  demo  ›  Chat & spec                                                                                ● live  free-only · Ollama local  05:55
+╭─ Chats 0 ───────────────────────╮ ╭─ New chat   Ollama local · qwen3:4b-instruct-2507-q4_K_M · free  ─────────────────╮ ╭─ Spec ─────────────────────────────╮
+│ No chats yet — n starts one;    │ │ Describe what you want to build. DevWeft asks questions, then turns the chat into │ │ start a chat first                 │
+│ type your idea and press Enter. │ │ requirements (BRS), an OpenSpec change and small tasks for free agents.           │ │ ○ BRS  b · /brs                    │
+│                                 │ │                                                                                   │ │   save requirements                │
+│                                 │ │                                                                                   │ │ ↓                                  │
+│                                 │ │                                                                                   │ │ ○ OpenSpec  s · /spec              │
+│                                 │ │                                                                                   │ │   draft + validate the change      │
+│                                 │ │                                                                                   │ │ ↓                                  │
+│                                 │ │                                                                                   │ │ ○ Tasks  t · /tasks                │
+│                                 │ │                                                                                   │ │   create tasks from it             │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │                                                                                   │ │                                    │
+│                                 │ │───────────────────────────────────────────────────────────────────────────────────│ │                                    │
+│                                 │ │ ❯ Message a new chat…  (Enter send · Shift+Enter new l…  /brs /spec /tasks /model │ │                                    │
+╰─────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────╯
+  Chat & spec   F1 agents   F2 command center   n new chat   ⏎ open   m model   ? help

@@ -1,0 +1,62 @@
+# TUI-KEY-05 — diff tab
+ D E V W E F T   v0.1.0   demo-alpha ⎇ main           3 agents  ◐ 0 working  ! 2 waiting  ◆ 1 review  free route  15:27
+╭─ demo-alpha !2 ◆1 ─────────────╮ ╭─ alpha-13   auto   task #alpha-13 ────────────────────────────────────────────────╮
+│  ! alpha-13  FOCUS  waiting · …│ │ branch task/alpha-13-alpha-13                                      ! waiting · 8d │
+│  ❯ Offline queue investigation │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review │
+│  ↳ · alpha-13 operator-note    │ │───────────────────────────────────────────────────────────────────────────────────│
+│                                │ │ No diff recorded for alpha-13.                                                    │
+│  ! alpha-09 waiting · auto · 8d│ │                                                                                   │
+│  ❯ Cache warm-up job           │ │                                                                                   │
+│  ↳ ! alpha-09 not scheduled · …│ │                                                                                   │
+│                                │ │                                                                                   │
+│  ◆ alpha-05 review · auto · 8d │ │                                                                                   │
+│  ❯ Search relevance tuning     │ │                                                                                   │
+│  ↳ · alpha-05 review-queued    │ │                                                                                   │
+│                                │ │                                                                                   │
+│────────────────────────────────│ │                                                                                   │
+│ › demo-beta ◐1 ◆2              │ │                                                                                   │
+│ › demo-gamma ◐1 ◆2             │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+╰────────────────────────────────╯ │ ◆ Ponytail   off  lite  [ full ]  ultra   full — small… │  review   audit   debt  │
+╭─ computer ─────────────────────╮ │───────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━ 15%            │ │ task            tokens          agent time      tests           cost              │
+│ mem  ━━━━━━━━━━ 58% 18/31G     │ │ #alpha-13 bloc… —               203h 25m        —               free              │
+│ disk ━━━━━━━━━━ 42% 9G free    │ │───────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 7.8KB/s  ↑ 17.6KB/s     │ │ ❯ Message alpha-13…  (Enter send · Shift+Enter new lin…  /brs /spec /tasks /model │
+╰────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec
+--- n pressed in diff: opens New task
+ D E V W E F T   v0.1.0   demo-alpha ⎇ main           3 agents  ◐ 0 working  ! 2 waiting  ◆ 1 review  free route  15:27
+╭─ demo-alpha !2 ◆1 ─────────────╮ ╭─ alpha-13   auto   task #alpha-13 ────────────────────────────────────────────────╮
+│  ! alpha-13  FOCUS  waiting · …│ │ branch task/alpha-13-alpha-13                                      ! waiting · 8d │
+│  ❯ Offline queue investigation │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review │
+│  ↳ · alpha-13 operator-note    │ │───────────────────────────────────────────────────────────────────────────────────│
+│                                │ │ No diff recorded for alpha-13.                                                    │
+│  ! alpha-09 waiting · ╭─ New task ──────────────────────────────────────────────────────── × ╮                       │
+│  ❯ Cache warm-up job  │ Title                                                                │                       │
+│  ↳ ! alpha-09 not sche│  ▏                                                                   │                       │
+│                       │ Objective — what done looks like                                     │                       │
+│  ◆ alpha-05 review · a│                                                                      │                       │
+│  ❯ Search relevance tu│ Acceptance — how to check it                                         │                       │
+│  ↳ · alpha-05 review-q│                                                                      │                       │
+│                       │ Spec change — OpenSpec change name; blank = from the title           │                       │
+│───────────────────────│                                                                      │                       │
+│ › demo-beta ◐1 ◆2     │ Project        ‹ demo-alpha ›                       ←/→ 3 options    │                       │
+│ › demo-gamma ◐1 ◆2    │ Agent CLI      ‹ auto (free route) ›                                 │                       │
+│                       │ Model          ‹ default ›                                           │                       │
+│                       │ [x] Start now (mark ready after creating)                            │                       │
+│                       │                                                                      │                       │
+│                       │                                                                      │                       │
+│                       │ Tab next · ⏎ next/submit · ^S submit · Esc    [ Cancel ]  [ Create ] │───────────────────────│
+╰───────────────────────╰──────────────────────────────────────────────────────────────────────╯review   audit   debt  │
+╭─ computer ─────────────────────╮ │───────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━ 15%            │ │ task            tokens          agent time      tests           cost              │
+│ mem  ━━━━━━━━━━ 58% 18/31G     │ │ #alpha-13 bloc… —               203h 25m        —               free              │
+│ disk ━━━━━━━━━━ 42% 9G free    │ │───────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 7.8KB/s  ↑ 17.6KB/s     │ │ ❯ Message alpha-13…  (Enter send · Shift+Enter new lin…  /brs /spec /tasks /model │
+╰────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

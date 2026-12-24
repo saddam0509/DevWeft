@@ -1,0 +1,50 @@
+◆ DevWeft / Mission Control                                                                 Project all projects · ai/integration ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed ○ connecting 02:11 AM
+[1 Overview] 2 Tasks 0  3 Agents 0  4 Providers 0  5 Review 0  6 Specs  7 Files                                                                                   /  search tasks, specs, files, agents…
+┌───────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬───────────────────────────┬──────────────────────────┐
+│RUNNING                    │IN REVIEW                   │WAITING                     │FAILED                      │INTEGRATED TODAY            │FIRST-PASS RATE            │FREE QUOTA                │
+│—                          │—                           │—                           │—                           │—                           │—                          │—                         │
+│no data                    │no data                     │no data                     │no data                     │no data                     │no data                    │—                         │
+└───────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴───────────────────────────┴──────────────────────────┘
+┌───────────────────────────────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬─────────────────────────────────────┐
+│PROJECT TREE           all projects│Start here                                                                                                                  │PROVIDERS                   free-only│
+│▾ all projects                     │1. Open an existing repo: press : then choose "Open project" (or run: devweft start)                                        │-- no reading yet                    │
+│  ▸ Architect · standby            │2. Start from an idea: press : then choose "Idea & Spec" (Web UI: Idea & Spec)                                              │├───────────────────────────────────┤│
+│▾ ◐ Workers (0)                    │3. Connect a free or paid AI provider in the Web UI Setup wizard, then press n for a task                                   │RESOURCES                            │
+│▸ ○ Waiting (0)                    │                                                                                                                            │cpu   —————————— —                   │
+│▸ ● Archived (0)                   │                                                                                                                            │mem   —————————— —                   │
+│├─────────────────────────────────┤│                                                                                                                            │workers                              │
+│OPENSPEC CHANGES                   │                                                                                                                            │disk  —————————— —                   │
+│changes unavailable                │                                                                                                                            │events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁               │
+│├─────────────────────────────────┤│                                                                                                                            │Temp --  launch policy: ok           │
+│VIEWS                              │                                                                                                                            │├───────────────────────────────────┤│
+│[1 Overview]  2 Tasks  3 Agents    │                                                                                                                            │RUNS                                 │
+│4 Providers  5 Review  6 Specs     │                                                                                                                            │free —                               │
+│7 Files                            │                                                                                                                            │paid —                               │
+│                                   │                                                                                                                            │agent time —                         │
+│                                   │                                                                                                                            │├───────────────────────────────────┤│
+│                                   │                                                                                                                            │SANDBOX / LEASE                      │
+│                                   │                                                                                                                            │Lease holder —                       │
+│                                   │                                                                                                                            │sandbox --                           │
+│                                   │                                                                                                                            │├───────────────────────────────────┤│
+│                                   │                                                                                                                            │LAST UPDATE                          │
+│                                   │                                                                                                                            │—                                    │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+└───────────────────────────────────┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴─────────────────────────────────────┘
+› Enter a command, or focus a session…                                                                                                                                        :new-task  :approve  :spec
+Tab panes · 1–7 views · / search · : palette · n new task · r review · Enter focus/steer · ? help · R retry · p pause · a approve · q quit        · received 0 · truecolor · reduced-motion off · 200×50

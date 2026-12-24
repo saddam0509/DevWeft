@@ -1,0 +1,31 @@
+# TUI-ACT-15 — after kill + revive: earlier 'ping' turn gone from the chat
+ D E V W E F T   v0.1.0   alpha ⎇ main          2 agents  ◐ 1 working  ◆ 0 review  ● 1 done  free route  cpu 31%  15:32
+╭─ alpha ◐1 ●1 ──────────────────╮ ╭─ wt-two   opencode  ──────────────────────────────────────────────────────────────╮
+│▎ ◐ wt-two  FOCUS  working · op…│ │ branch dw/wt-two   dir ../alpha-worktrees/wt-two                   ◐ working · 7h │
+│▎ ↳ STANDIN READY --continue    │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+│  ● wt-one done · opencode · 7h │ │                                                                                   │
+│  ↳ no output yet               │ │ ◆ DevWeft agent · opencode · turn 1                                               │
+│                                │ │   STANDIN READY --continue▌                                                       │
+│────────────────────────────────│ │                                                                                   │
+│ › beta ◆3                      │ │                                                                                   │
+│ › gamma ◐1 ◆1                  │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+╰────────────────────────────────╯ │ ◆ Ponytail   off  lite  [ full ]  ultra   full — small… │  review   audit   debt  │
+╭─ computer ─────────────────────╮ │───────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━ 31%            │ │ task            tokens          agent time      tests           cost              │
+│ mem  ━━━━━━━━━━ 57% 18/31G     │ │ —               —               7h 41m          —               free              │
+│ disk ━━━━━━━━━━ 42% 9G free    │ │───────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 16.1KB/s  ↑ 17.4KB/s    │ │ ❯ Message wt-two…  (Enter send · Shift+Enter new line)   /brs /spec /tasks /model │
+╰────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

@@ -1,0 +1,25 @@
+# TUI-SCR-10 — 80x24 F1: no input line or Ponytail bar
+ D E V W E F T   v0.1.0   demo-alpha ⎇ main     ◐ 0 working  ! 2 waiting  15:27
+╭─ demo-alpha !2 ◆1 ───────────────────────────────────────────────────────────╮
+│▎ ! alpha-13  FOCUS  waiting · auto · 8d                                      │
+│▎ ❯ Offline queue investigation                                               │
+│▎ ↳ · alpha-13 operator-note                                                  │
+│                                                                              │
+│  ! alpha-09 waiting · auto · 8d                                              │
+│  ❯ Cache warm-up job                                                         │
+│  ↳ ! alpha-09 not scheduled · Clear the recorded blocker (owner-hold: Waitin…│
+│                                                                              │
+│  ◆ alpha-05 review · auto · 8d                                               │
+│  ❯ Search relevance tuning                                                   │
+│  ↳ · alpha-05 review-queued                                                  │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│ › demo-beta ◐1 ◆2                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ computer ───────────────────────────────────────────────────────────────────╮
+│ cpu  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 19%            │
+│ mem  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 59% 18/31G     │
+│ disk ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 42% 9G free    │
+│ net  ↓ 74.4KB/s  ↑ 121KB/s                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI

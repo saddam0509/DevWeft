@@ -1,0 +1,31 @@
+# TUI-KEY-14 — F2 after Tab: focus does not cycle panels
+ D E V W E F T   ›  demo-alpha  ›  Command Center                                  ● live  free-only · Stand one  15:27
+╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮
+│ RUNNING      │ │ IN REVIEW    │ │ READY        │ │ NEEDS INPUT  │ │ DONE TODAY   │ │ FIRST-PASS   │ │ FREE QUOTA   │
+│ 0            │ │ 1            │ │ 2            │ │ 1            │ │ 0            │ │ 4/5          │ │ —            │
+│ of 1 worker… │ │ waiting on … │ │ queued next  │ │ drafts miss… │ │ same as yes… │ │ last 5 revi… │ │ quota not r… │
+╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯
+╭─ Tasks 14 ───────────────────────────────────────────────────────╮ ╭─ Needs you 4 ───────────────────────────────────╮
+│   title                                 status     agent   age   │ │ ◆ Review “Search relevance tuning”    a approve │
+│ ◆ Search relevance tuning               review     auto    8d    │ │ ✓ Integrate “Audit trail for export…  ↑↓ select │
+│ ● Audit trail for exports               reviewed   auto    8d    │ │ ! 1 draft needs an objective          ⏎ fill in │
+│ ! Offline queue investigation           blocked    auto    8d    │ │ ⇅ ai/integration is 2 ahead of main     M merge │
+│ ! Cache warm-up job                     blocked    auto    8d    │ ╰─────────────────────────────────────────────────╯
+│ ○ Accessibility pass on lists           ready      auto    8d    │ ╭─ Activity ──────────────────────────────────────╮
+│ ○ Beta-flagged feature                  ready      auto    8d    │ │ 15:25 ✖ listing-failed                          │
+│ ! Notifications digest                  draft      —       9d    │ │ 15:22 ◆ remote.pairing-issued                   │
+│ ✖ Bulk import validation                failed     auto    8d    │ │ 15:22 ◆ config-reloaded                         │
+│ ✖ Widget detail page                    rejected   auto    8d    │ │ 15:22 ✖ listing-failed                          │
+│ ○ Spike: streaming search               cancelled  auto    8d    │ │ 15:00 ◆ agent-deleted                           │
+│ ○ Legacy sync adapter                   cancelled  auto    8d    │ │ 15:00 ◆ agent-enabled                           │
+│ ● CSV export from widget list           integrated auto    8d    │ │ 15:00 ◆ agent-disabled                          │
+│ ● Widget API list endpoint              integrated auto    8d    │ │ 15:00 ◆ agent-created                           │
+│ ● Scaffold search index module          merged     auto    8d    │ │ 07:59 ✖ listing-failed                          │
+│                                                                  │ │ 07:59 ✖ listing-failed                          │
+╰──────────────────────────────────────────────────────────────────╯ │ 07:59 ✖ listing-failed                          │
+╭─ Providers ───────────────────╮ ╭─ Specs ────────────────────────╮ ╰─────────────────────────────────────────────────╯
+│ ● Stand one · custom          │ │ audit-trail           ▰▱▱  1/3 │ ╭─ Quality stack ─────────────────────────────────╮
+│                               │ │ export-ui             ▰▱▱  1/3 │ │ ✓ OpenSpec 4 change(s)   ✖ Graphify no graph    │
+│                               │ │ search-index          ▰▱▱  1/3 │ │ ◆ Ponytail  full                                │
+╰───────────────────────────────╯ ╰────────────────────────────────╯ ╰─────────────────────────────────────────────────╯
+  Command Center   F1 agents   ⏎ open in Agents   a approve   r redo on latest   M merge into main   n new task

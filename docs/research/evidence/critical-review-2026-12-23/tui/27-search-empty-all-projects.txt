@@ -1,0 +1,50 @@
+◆ DevWeft / Mission Control                                                                 Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:12 AM
+[1 Overview] 2 Tasks 43  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files                                                                                                              / ledger
+┌───────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬───────────────────────────┬──────────────────────────┐
+│RUNNING                    │IN REVIEW                   │WAITING                     │FAILED                      │INTEGRATED TODAY            │FIRST-PASS RATE            │FREE QUOTA                │
+│4                          │5                           │6                           │2                           │0                           │10/12                      │—                         │
+│workers 4                  │oldest 7d                   │oldest alpha-11             │3 retries queued            │▲ 0 vs yesterday            │last 12 reviews            │—                         │
+└───────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴───────────────────────────┴──────────────────────────┘
+search: ledger
+tasks:
+specs:
+files:
+agents:
+providers:
+┌───────────────────────────────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬─────────────────────────────────────┐
+│PROJECT TREE           all projects│ARCHITECT SESSION · TASK ALPHA-01                                                                attached · steer with Enter│PROVIDERS                   free-only│
+│▾ all projects                     │conversation unavailable                                                                                                    │○ demo-disabled unknown              │
+│  ▸ Architect · standby            │02:09  add-hello-endpoint-193409 task command                                                                               │● demo-free signed in                │
+│◆ needs you (11)                   │02:09  add-hello-endpoint-193409 queue blocker                                                                              │● demo-quota signed in               │
+│  ◆ beta-04  review              7d│02:09  queue reconciled                                                                                                     │● demo-standby signed in             │
+│  ◆ beta-05  review              7d│02:10  add-hello-endpoint-193409 operator note                                                                              │├───────────────────────────────────┤│
+│  ✖ beta-10  failed              7d│├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤│RESOURCES                            │
+│  ↳ attempt 3 · (no events yet)    │WORKER STATE HISTORY                                                                                    00:00 — 02:12 · live│cpu   ██░░░░░░░░ 23% · load 1.9      │
+│  ! beta-13  blocked             7d│Worker · beta-07  ██████████████████████████████████████████████████████████████████████████████████████████████ running    │mem   █████░░░░░ 54% · 16.3G / 30.5G │
+│  ↳ attempt 0 · queue-reconciled   │Worker · beta-08  ██████████████████████████████████████████████████████████████████████████████████████████████ running    │workers                              │
+│  ◆ gamma-04  review             7d│Worker · gamma-13 ██████████████████████████████████████████████████████████████████████████████████████████████ running    │disk  █████░░░░░ 51% · 7.5G free     │
+│▾ ◐ Workers (4)                    │Worker · gamma-14 ██████████████████████████████████████████████████████████████████████████████████████████████ running    │events ▁▁▁█▁▁▁▁▁▁▁▁▂▁▁               │
+│  demo-beta · demo-gamma           │                  00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00                                             │Temp --  launch policy: ok           │
+│  ◐ beta-07  running             7d│█ Running  █ Review  █ Waiting  █ Verified  █ Failed  ░ Idle / unknown                                                      │├───────────────────────────────────┤│
+│  ◐ beta-08  running             7d│├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤│RUNS                                 │
+│  ◐ gamma-13  running            7d│NEXT ACTION                                                                                                                 │free 0                               │
+│  ◐ gamma-14  running            7d│▸ Open 5 ready reviews                                                                                                      │paid 0                               │
+│▸ ○ Waiting (32)                   │├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤│agent time —                         │
+│  demo-beta · demo-gamma · existi… │NEEDS ATTENTION                                                                                                           11│├───────────────────────────────────┤│
+│▸ ● Archived (7)                   │◆ review  beta-04   Ledger reconciliation  7d                                                                               │SANDBOX / LEASE                      │
+│  demo-beta · demo-gamma · demo-a… │◆ review  beta-05   Credit note flow  7d                                                                                    │Lease holder —                       │
+│├─────────────────────────────────┤│✖ failed  beta-10   Year-end close checklist  7d                                                                            │sandbox --                           │
+│OPENSPEC CHANGES             4 open│! blocked  beta-13   Payment gateway sandbox  7d                                                                            │├───────────────────────────────────┤│
+│▰▰▱▱▱ audit-trail 1/3              │◆ review  gamma-04  Theme token bridge  7d                                                                                  │LAST UPDATE                          │
+│▰▰▱▱▱ export-ui 1/3                │◆ review  gamma-05  Vector export  7d                                                                                       │just now · event #353                │
+│▰▰▱▱▱ search-index 1/3             │! blocked  gamma-12  Telemetry opt-out copy  7d                                                                             │                                     │
+│▰▰▱▱▱ widget-api 1/3               │◆ review  alpha-05  Search relevance tuning  7d                                                                             │                                     │
+│├─────────────────────────────────┤│✖ failed  alpha-07  Bulk import validation  7d                                                                              │                                     │
+│VIEWS                              │! blocked  alpha-09  Cache warm-up job  7d                                                                                  │                                     │
+│[1 Overview]  2 Tasks  3 Agents    │! blocked  alpha-13  Offline queue investigation  7d                                                                        │                                     │
+│4 Providers  5 Review  6 Specs     │                                                                                                                            │                                     │
+│7 Files                            │                                                                                                                            │                                     │
+│                                   │                                                                                                                            │                                     │
+└───────────────────────────────────┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴─────────────────────────────────────┘
+› Enter a command, or focus a session…                                                                                                                                        :new-task  :approve  :spec
+type to search · ↑↓ select · Enter open · Esc close

@@ -1,0 +1,40 @@
+◆ DevWeft / Mission Control     Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:06 AM
+[1 Overview] 2 Tasks 42  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files                    /  search tasks, specs, files, agents…
+┌───────────────────┬───────────────────┬───────────────────┬───────────────────┬───────────────────┬───────────────────┬──────────────────┐
+│RUNNING            │IN REVIEW          │WAITING            │FAILED             │INTEGRATED TODAY   │FIRST-PASS RATE    │FREE QUOTA        │
+│4                  │5                  │6                  │2                  │0                  │10/12              │—                 │
+│workers 4          │oldest 7d          │oldest alpha-11    │3 retries queued   │▲ 0 vs yesterday   │last 12 reviews    │—                 │
+└───────────────────┴───────────────────┴───────────────────┴───────────────────┴───────────────────┴───────────────────┴──────────────────┘
+  agentboard/
+  ai-agent-board/  [Git OpenSpec]
+  Android/
+  Applications/
+  career-ops-data/
+  config-cleanup-backups/
+  Desktop/
+  devweft-acceptance/
+  DevWeft-local-artifacts/
+  docker/
+  Documents/
+  Downloads/
+  dsh-our-free-model/  [Git]
+  flutter/  [Git]
+  freellmapi/
+  Library/
+  Music/
+  My Projects/
+  omniroute-worker-test/
+  openlore-config-backup-20261108/
+  openlore-file-backup-20261108/
+  Pictures/
+  Projects/
+  Public/
+  Qwen3 4B Instruct/
+  Sadi/
+  snap/
+  Templates/
+  Videos/
+↑↓ move · Enter open repo or enter folder · u up · Esc back
+┌───────────────────────────────────┬──────────────────────────────────────────────────────────────────────────────────────────────────────┐
+└───────────────────────────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                                            :new-task  :approve  :spec

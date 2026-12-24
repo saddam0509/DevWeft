@@ -1,0 +1,45 @@
+ D E V W E F T   v0.1.0   demo ⎇ main                             1 agents  ◐ 0 working  ◆ 0 review  ● 1 done  ○ 0 idle  ·  free route  cpu 88%  ram 64%  05:55
+╭─ demo ●1 ─────────────────────────────────╮ ╭─ add-hello-file-two-jhgj-r1   auto   task #add-hello-file-two-jhgj-r1 ─────────────────────────────────────────╮
+│▎ ● add-hello-file-two-jhgj-r1  FOCUS  done│ │ branch task/add-hello-file-two-jhgj-r1-add-hel…                                                   ● done · 47s │
+│▎ ❯ Add hello file two                     │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                                             ⏎ focus · ctrl+r review │
+│▎ ↳   - `git status` → working tree clean,…│ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                           │ │ 1 file(s) changed  +1 −0                                                                                       │
+│                                           │ │                                                                                                                │
+│                                           │ │ ▸ HELLO.txt +1 −0                                                                                              │
+│                                           │ │ @@ -0,0 +1 @@                                                                                                  │
+│                                           │ │    1 + hello from devweft                                                                                      │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │                                                                                                                │
+│                                           │ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+╰───────────────────────────────────────────╯ │ ◆ Ponytail   off  lite  full  [ ultra ]   ultra — strictest: no new a…  ctrl+p cycle │  review   audit   debt  │
+╭─ computer ────────────────────────────────╮ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━━━━━━━━━━━━ 88%            │ │ task                  tokens                agent time            tests                 cost                   │
+│ mem  ━━━━━━━━━━━━━━━━━━━━━ 64% 19/31G     │ │ #add-hello-file-two-… —                     47s                   —                     free                   │
+│ disk ━━━━━━━━━━━━━━━━━━━━━ 86% 40G free   │ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 12.0KB/s  ↑ 37.5KB/s               │ │ ❯ Message add-hello-file-two-jhgj-r1…  (Enter send · Shift+Enter new line)            /brs /spec /tasks /model │
+╰───────────────────────────────────────────╯ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec   / filter   : commands   ? help

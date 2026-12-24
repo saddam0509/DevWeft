@@ -1,0 +1,62 @@
+# TUI-SCR-11 — empty home F2
+ D E V W E F T   ›  ›  Command Center                                                          ● live  free-only  15:27
+╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮
+│ RUNNING      │ │ IN REVIEW    │ │ READY        │ │ NEEDS INPUT  │ │ DONE TODAY   │ │ FIRST-PASS   │ │ FREE QUOTA   │
+│ 0            │ │ 0            │ │ 0            │ │ 0            │ │ 0            │ │ —            │ │ —            │
+│ of 2 worker… │ │ waiting on … │ │ queued next  │ │ drafts miss… │ │ merged today │ │ no reviews … │ │ quota not r… │
+╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯
+╭─ Tasks 0 ────────────────────────────────────────────────────────╮ ╭─ Needs you 0 ───────────────────────────────────╮
+│   title                                 status     agent   age   │ │ Nothing waiting on you.                         │
+│   No tasks yet — n creates one, F3 turns a chat into a spec and… │ ╰─────────────────────────────────────────────────╯
+│                                                                  │ ╭─ Activity ──────────────────────────────────────╮
+│                                                                  │ │ 15:01 ✖ listing-failed                          │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+│                                                                  │ │                                                 │
+╰──────────────────────────────────────────────────────────────────╯ │                                                 │
+╭─ Providers ───────────────────╮ ╭─ Specs ────────────────────────╮ ╰─────────────────────────────────────────────────╯
+│ none registered — F4 adds one │ │ no open OpenSpec change        │ ╭─ Quality stack ─────────────────────────────────╮
+│                               │ │                                │ │ ○ OpenSpec …   ○ Graphify …                     │
+│                               │ │                                │ │ ◆ Ponytail  full  (local)                       │
+╰───────────────────────────────╯ ╰────────────────────────────────╯ ╰─────────────────────────────────────────────────╯
+  Command Center   F1 agents   F3 chat & spec   L learn   ? help
+--- F4 'Nothing here yet.'
+ D E V W E F T   ›  ›  Connections                                                             ● live  free-only  15:27
+  Providers   Accounts   Agents   Models   Vault
+╭─ Providers 0 ──────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ provider          kind  state   base url                   models  │ │                                               │
+│ Nothing here yet.                                                  │ │ actions                                       │
+│                                                                    │ │ a      Add a provider (POST /v1/providers)    │
+│                                                                    │ │ e      Edit name, base URL, vault key and mo… │
+│                                                                    │ │ t      Test the connection (one minimal requ… │
+│                                                                    │ │ Space  Enable or disable the provider         │
+│                                                                    │ │ D      Remove the provider (confirm)          │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add   r reload   / filter   ? help

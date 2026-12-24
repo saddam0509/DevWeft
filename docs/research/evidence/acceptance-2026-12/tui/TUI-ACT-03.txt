@@ -1,0 +1,62 @@
+# TUI-ACT-03 — toast says draft
+ D E V W E F T   ›  gamma  ›  Command Center                                                   ● live  free-only  15:28
+╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮
+│ RUNNING      │ │ IN REVIEW    │ │ READY        │ │ NEEDS INPUT  │ │ DONE TODAY   │ │ FIRST-PASS   │ │ FREE QUOTA   │
+│ 1            │ │ 0            │ │ 0            │ │ 0            │ │ 0            │ │ —            │ │ —            │
+│ of 1 worker… │ │ waiting on … │ │ queued next  │ │ drafts miss… │ │ same as yes… │ │ no reviews … │ │ quota not r… │
+╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯
+╭─ Tasks 1 ────────────────────────────────────────────────────────╮ ╭─ Needs you 0 ───────────────────────────────────╮
+│   title                                 status     agent   age   │ │ Nothing waiting on you.                         │
+│ ◐ Gamma t                               running    auto    1s    │ ╰─────────────────────────────────────────────────╯
+│                                                                  │ ╭─ Activity ──────────────────────────────────────╮
+│                                                                  │ │ 15:29 ◆ queue reconciled                        │
+│                                                                  │ │ 15:29 ◐ ⟳ gamma-t-0msz attempt 1 launched · pi… │
+│                                                                  │ │ 15:29 ◐ gamma-t-0msz leased → running (local/o… │
+│                                                                  │ │ 15:29 ◐ gamma-t-0msz ready → leased, attempt 1… │
+│                                                                  │ │ 15:29 ! gamma-t-0msz draft → ready (scheduler)… │
+│                                                                  │ │ 15:29 ◆ gamma-t-0msz linked to spec gamma-chan… │
+│                                                                  │ │ 15:29 ◆ + gamma-t-0msz created · Gamma t        │
+│                                                                  │ │ 07:48 ◆ config-reloaded                         │
+│                                                                  │ │ 07:45 ◆ scheduler: capacity 2↔1 · free RAM (60… │
+│                                                                  │ │ 07:45 ◆ scheduler: capacity 1↔2 · free RAM (67… │
+│                                                                  │ │ 07:43 ◆ scheduler: capacity 2↔1 · free RAM (59… │
+│                                                                  │ │ 07:43 ◆ scheduler: capacity 1↔2 · free RAM (62… │
+│                                                                  │ │ 07:43 ◆ scheduler: capacity 2↔1 · free RAM (61… │
+╰──────────────────────────────────────────────────────────────────╯ │ 07:43 ◆ scheduler: capacity 1↔2 · free RAM (61… │
+╭─ Providers ───────────────────╮ ╭─ Specs ────────────────────────╮ ╰─────────────────────────────────────────────────╯
+│ none registered — F4 adds one │ │ no open OpenSpec change        │ ╭─ Quality stack ─────────────────────────────────╮
+│                               │ │                                │ │ ✖ OpenSpec not set up   ✖ Graphify no graph     │
+│                               │ │                                │ │ ◆ Ponytail  full                                │
+╰───────────────────────────────╯ ╰────────────────────────── ✔ created gamma-t-0msz as a draft — F2 then s starts it ─╯
+  Command Center   F1 agents   ⏎ open in Agents   n new task   F3 chat & spec   L learn   ? help
+--- moments later: task is ready, not draft
+ D E V W E F T   ›  gamma  ›  Command Center                                                   ● live  free-only  15:29
+╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮ ╭──────────────╮
+│ RUNNING      │ │ IN REVIEW    │ │ READY        │ │ NEEDS INPUT  │ │ DONE TODAY   │ │ FIRST-PASS   │ │ FREE QUOTA   │
+│ 0            │ │ 1            │ │ 0            │ │ 0            │ │ 0            │ │ —            │ │ —            │
+│ of 1 worker… │ │ waiting on … │ │ queued next  │ │ drafts miss… │ │ same as yes… │ │ no reviews … │ │ quota not r… │
+╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯ ╰──────────────╯
+╭─ Tasks 1 ────────────────────────────────────────────────────────╮ ╭─ Needs you 1 ───────────────────────────────────╮
+│   title                                 status     agent   age   │ │ ◆ Review “Gamma t”                    a approve │
+│ ◆ Gamma t                               review     auto    1s    │ ╰─────────────────────────────────────────────────╯
+│                                                                  │ ╭─ Activity ──────────────────────────────────────╮
+│                                                                  │ │ 15:29 ◐ ■ gamma-t-0msz attempt 1 exited · comp… │
+│                       ╭─ Redo on latest — gamma-t-0msz ─────────────────────────────────── × ╮efreshed               │
+│                       │ Note for the agent — old work is kept on a backup branch             │                       │
+│                       │  ▏                                                                   │ew-queued              │
+│                       │                                                                      │ing → awaiting-review… │
+│                       │                                                                      │                       │
+│                       │ Tab next · ⏎ next/submit · ^S submit · Esc      [ Cancel ]  [ Redo ] │tempt 1 launched · pi… │
+│                       ╰──────────────────────────────────────────────────────────────────────╯ed → running (local/o… │
+│                                                                  │ │ 15:29 ◐ gamma-t-0msz ready → leased, attempt 1… │
+│                                                                  │ │ 15:29 ! gamma-t-0msz draft → ready (scheduler)… │
+│                                                                  │ │ 15:29 ◆ gamma-t-0msz linked to spec gamma-chan… │
+│                                                                  │ │ 15:29 ◆ + gamma-t-0msz created · Gamma t        │
+│                                                                  │ │ 07:48 ◆ config-reloaded                         │
+╰──────────────────────────────────────────────────────────────────╯ │ 07:45 ◆ scheduler: capacity 2↔1 · free RAM (60… │
+╭─ Providers ───────────────────╮ ╭─ Specs ────────────────────────╮ ╰─────────────────────────────────────────────────╯
+│ none registered — F4 adds one │ │ no open OpenSpec change        │ ╭─ Quality stack ─────────────────────────────────╮
+│                               │ │                                │ │ ✖ OpenSpec not set up   ✖ Graphify no graph     │
+│                               │ │                                │ │ ◆ Ponytail  full                                │
+╰───────────────────────────────╯ ╰────────────────────────────────╯ ╰─────────────────────────────────────────────────╯
+  Command Center   F1 agents   ⏎ open in Agents   a approve   r redo on latest   n new task   F3 chat & spec   L learn

@@ -1,0 +1,56 @@
+# TUI-SCR-07 — 80x24 F4
+ D E V W E F T   ›  demo-alpha  ›  Connections                    ● live  15:27
+  Providers   Accounts   Agents   Models   Vault
+╭─ Providers 1 ────────────────────────────────────────────────────────────────╮
+│ provider            kind   state    base url                       models    │
+│ Stand one           custom enabled  http://127.0.0.1:42610/v1      1         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add   e edit   t test
+--- Vault tab: status pseudo-row counted
+ D E V W E F T   ›  demo-alpha  ›  Connections                                     ● live  free-only · Stand one  15:27
+  Providers   Accounts   Agents   Models   Vault
+╭─ Providers 1 ──────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ provider          kind  state   base url                   models  │ │ id                  stand1                    │
+│ Stand one         cust… enabled http://127.0.0.1:42610/v1  1       │ │ kind                custom                    │
+│                                                                    │ │ displayName         Stand one                 │
+│                                                                    │ │ baseUrl             http://127.0.0.1:42610/v1 │
+│                                                                    │ │ models              stand-in                  │
+│                                                                    │ │ enabled             yes                       │
+│                                                                    │ │ createdAt           1798077283359             │
+│                                                                    │ │ updatedAt           1798077295468             │
+│                                                                    │ │                                               │
+│                                                                    │ │ actions                                       │
+│                                                                    │ │ a      Add a provider (POST /v1/providers)    │
+│                                                                    │ │ e      Edit name, base URL, vault key and mo… │
+│                                                                    │ │ t      Test the connection (one minimal requ… │
+│                                                                    │ │ Space  Enable or disable the provider         │
+│                                                                    │ │ D      Remove the provider (confirm)          │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+  Connections   F1 agents   Tab next tab   a add   e edit   t test   Space enable/disable   D delete   r reload

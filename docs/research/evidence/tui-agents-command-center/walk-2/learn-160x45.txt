@@ -1,0 +1,45 @@
+ ◆ DevWeft › demo › Learn                                                                                                                    ● connected  05:55
+╭ Learn ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missions                                                                                                                                                     │
+│ ◆ A Better Place to Live (apartment-maintenance-001) — Synthetic data · Zero incremental cost · Local route, no account needed                               │
+│   · Discover the maintenance problems in a simulated group chat                                                                                              │
+│   · Plan a role-based maintenance workflow with explicit exclusions                                                                                          │
+│   · Specify, design and build a local-first maintenance app                                                                                                  │
+│   · Test roles, costs and failures, then prove a backup restore                                                                                              │
+│   Seed Swap Starter (local-projects-001)                                                                                                                     │
+│   Library Book Requests (web-foundations-001)                                                                                                                │
+│ not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)                                                                        │
+│                                                                                                                                                              │
+│ Learning paths · goal only; progress and evidence stay unchanged                                                                                             │
+│   web-foundations — Web application foundations [installed]                                                                                                  │
+│   data-and-sql — Data and SQL [partly installed]                                                                                                             │
+│   testing-and-release — Testing and release [partly installed]                                                                                               │
+│   security-foundations — Security foundations [partly installed]                                                                                             │
+│   ai-engineering — AI engineering [partly installed]                                                                                                         │
+│   paths: 5  packs: 6 (installed 2, bundled 4)  shared packs: 1                                                                                               │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ g missions  Tab learning paths  ↑↓ move  ⏎ read  i interview  m mentor  Esc back to workspace

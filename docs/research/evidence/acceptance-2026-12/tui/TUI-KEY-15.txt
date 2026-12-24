@@ -1,0 +1,31 @@
+# TUI-KEY-15 — Esc during reply: reply completed
+ D E V W E F T   ›  alpha  ›  Chat & spec                                           ● live  free-only · stand-in  15:30
+╭─ Chats 4 ──────────────╮ ╭─ nhabit tracker   stand-in · free  ─────────────────────────╮ ╭─ Spec ────────────────────╮
+│ nhabit tracker      1s │ │   Tell me which platforms matter, how reminders work, and   │ │ change: nhabit-tracker    │
+│ Mentor: R&D        15m │ │   what data must stay local.                                │ │ ● BRS  b · /brs           │
+│ Interview: Commi…  16m │ │                                                             │ │   saved docs/requirement… │
+│ Mentor: Design     16m │ │                                                      csi-A  │ │ ↓                         │
+│                        │ │                                                      csi-B  │ │ ○ OpenSpec  s · /spec     │
+│                        │ │                                                             │ │   draft + validate the c… │
+│                        │ │ ◆ DevWeft agent · stand-in · turn 6                         │ │ ↓                         │
+│                        │ │   Stand-in reply: who are the users of the habit tracker?   │ │ ○ Tasks  t · /tasks       │
+│                        │ │   Tell me which platforms matter, how reminders work, and   │ │   create tasks from it    │
+│                        │ │   what data must stay local.                                │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                       /zzz  │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │ ◆ DevWeft agent · stand-in · turn 7                         │ │                           │
+│                        │ │   Stand-in reply: who are the users of the habit tracker?   │ │                           │
+│                        │ │   Tell me which platforms matter, how reminders work, and   │ │                           │
+│                        │ │   what data must stay local.                                │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                   long one  │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │ ◆ DevWeft agent · stand-in · turn 8                         │ │                           │
+│                        │ │   Stand-in reply: who are the users of the habit tracker?   │ │                           │
+│                        │ │   Tell me which platforms matter, how reminders work, and   │ │                           │
+│                        │ │   what data must stay local.                                │ │                           │
+│                        │ │─────────────────────────────────────────────────────────────│ │                           │
+│                        │ │ ❯ Message nhabit tracker…  (Ente…  /brs /spec /tasks /model │ │                           │
+╰────────────────────────╯ ╰─────────────────────────────────────────────────────────────╯ ╰───────────────────────────╯
+  Chat & spec   F1 agents   F2 command center   n new chat   ⏎ open   b BRS   s OpenSpec   t tasks   m model   r rename

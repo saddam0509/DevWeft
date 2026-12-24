@@ -1,0 +1,31 @@
+# TUI-ACT-40 — Setup tab: no versions, no quality stack step, no graphify install
+ D E V W E F T   ›  repo1  ›  Settings                                              ● live  free-only · stand-in  15:29
+  Settings   Security   Device   Local models   Plugins   Knowledge   Recipes   Setup   About
+╭─ Setup 13 ─────────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ item                      state                                    │ │ scannedAt           2026-12-24T09:07:26.166Z  │
+│ scannedAt                 2026-12-24T09:07:26.166Z                 │ │                                               │
+│ agents · OpenCode         no                                       │ │ actions                                       │
+│ agents · Claude Code      yes                                      │ │ u      Scan this machine for CLIs, servers a… │
+│ agents · Codex            yes                                      │ │                                               │
+│ agents · Gemini CLI       no                                       │ │                                               │
+│ agents · Grok             yes                                      │ │                                               │
+│ agents · Cursor Agent     no                                       │ │                                               │
+│ agents · Antigravity      yes                                      │ │                                               │
+│ gateways · OmniRoute      reachable                                │ │                                               │
+│ gateways · Magpie         not reachable                            │ │                                               │
+│ localServers · ollama     reachable                                │ │                                               │
+│ localServers · lmstudio   not reachable                            │ │                                               │
+│ device                    cpuCores=8 · memoryGb=30.5 · gpu=— · r…  │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+  Settings   F1 agents   Tab next tab   u refresh discovery   r reload   / filter   ? help

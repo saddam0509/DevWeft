@@ -1,0 +1,30 @@
+◆ DevWeft   Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:15 AM
+[1 Overview] 2 Tasks 43  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│4               │5                │6               │2               │0               │10/12           │—              │
+│workers 4       │oldest 7d        │oldest alpha-11 │3 retries queued│▲ 0 vs yesterday│last 12 reviews │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      all projects│ARCHITECT SESSION · TASK ALPHA-01                           attached · steer with Enter│
+│▾ all projects                │conversation unavailable                                                               │
+│  ▸ Architect · standby       │02:09  add-hello-endpoint-193409 task command                                          │
+│◆ needs you (11)              │02:09  add-hello-endpoint-193409 queue blocker                                         │
+│  ◆ alpha-05  review        7d│02:09  queue reconciled                                                                │
+│  ✖ alpha-07  failed        7d│02:10  add-hello-endpoint-193409 operator note                                         │
+│  ↳ attempt 3 · (no events y… │├─────────────────────────────────────────────────────────────────────────────────────┤│
+│  ! alpha-09  blocked       7d│WORKER STATE HISTORY                                               00:00 — 02:15 · live│
+│  ↳ attempt 0 · queue-reconc… │Worker · beta-07  █████████████████████████████████████████████████████████ running    │
+│  ! alpha-13  blocked       7d│Worker · beta-08  █████████████████████████████████████████████████████████ running    │
+│  ↳ attempt 0 · queue-reconc… │Worker · gamma-13 █████████████████████████████████████████████████████████ running    │
+│  ◆ beta-04  review         7d│Worker · gamma-14 █████████████████████████████████████████████████████████ running    │
+│▾ ◐ Workers (4)               │                  00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00        │
+│  demo-beta · demo-gamma      │█ Running  █ Review  █ Waiting  █ Verified  █ Failed  ░ Idle / unknown                 │
+│  ◐ beta-07  running        7d│├─────────────────────────────────────────────────────────────────────────────────────┤│
+│  ◐ beta-08  running        7d│NEXT ACTION                                                                            │
+│  ◐ gamma-13  running       7d│▸ Open 5 ready reviews                                                                 │
+│  ◐ gamma-14  running       7d│├─────────────────────────────────────────────────────────────────────────────────────┤│
+│▸ ○ Waiting (32)              │NEEDS ATTENTION                                                                      11│
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 353 · truecolor · reduced-motion off · 120×30

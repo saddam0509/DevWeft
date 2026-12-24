@@ -1,0 +1,25 @@
+# TUI-SCR-06 — 80x24 F3: footer cut before ? help
+ D E V W E F T   ›  demo-alpha  ›  Chat & spec                    ● live  15:27
+╭─ Chats 0 ────────────────────────────────────────────────────────────────────╮
+│ No chats yet — n starts one; type your idea and press Enter.                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Chat & spec   F1 agents   F2 command center   n new chat   ⏎ open   m model

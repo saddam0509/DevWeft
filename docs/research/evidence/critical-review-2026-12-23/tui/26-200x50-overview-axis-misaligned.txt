@@ -1,0 +1,50 @@
+◆ DevWeft / Mission Control                                                                 Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:11 AM
+[1 Overview] 2 Tasks 43  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files                                                                                /  search tasks, specs, files, agents…
+┌───────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬───────────────────────────┬──────────────────────────┐
+│RUNNING                    │IN REVIEW                   │WAITING                     │FAILED                      │INTEGRATED TODAY            │FIRST-PASS RATE            │FREE QUOTA                │
+│4                          │5                           │6                           │2                           │0                           │10/12                      │—                         │
+│workers 4                  │oldest 7d                   │oldest alpha-11             │3 retries queued            │▲ 0 vs yesterday            │last 12 reviews            │—                         │
+└───────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴───────────────────────────┴──────────────────────────┘
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit (exits the UI only; workers keep running)
+Tab / Shift-Tab  cycle panes (tree · main · inspector)
+1 / 2 / 3 / 4 / 5 / 6 / 7  views: Overview · Tasks · Agents · Providers · Review · Specs · Files
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll; focused centre pane walks worker-history segments)
+H  worker-history text data-table toggle (Overview; Enter drills into a segment, Esc steps back)
+h / l  collapse / expand the selected tree group (Workers · Waiting · Archived; Waiting/Archived start collapsed — l expands the selected task’s lane)
+PageUp / PageDown  turn the server page (Tasks pane) or scroll
+Enter  focus the selected pane/item; Enter again on a focused task opens the steer composer (Esc steps back)
+T  toggle the right pane at 120–159 cols; the tree overlay below 100 cols
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · settings · learn missions · design companions)
+/  global search (tasks, specs, files, agents) — Esc closes, never quits
+f  filter the task list (inside a review confirmation: verdict fail)
+r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review
+n/p hunk · ]/[ file  move inside the Review diff
+?  this help (press ? again or Esc to close)
+t  cycle theme (dark · light · high-contrast)
+a  approve (scoped, two-step confirm)
+i  integrate into ai/integration (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause/resume
+c cancel (two-step confirm) · h hold/release hold · x request changes (note required)
+l  expand the selected tree group
+n  new task: OpenSpec change picker (R-U03); steer is Enter on a focused task
+↑↓ / j k in Files (tab 7)  move the file list · Enter previews · o opens in the editor
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+┌───────────────────────────────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬─────────────────────────────────────┐
+│PROJECT TREE           all projects│ARCHITECT SESSION · TASK ALPHA-01                                                                attached · steer with Enter│PROVIDERS                   free-only│
+│▾ all projects                     │conversation unavailable                                                                                                    │○ demo-disabled unknown              │
+│  ▸ Architect · standby            │02:09  add-hello-endpoint-193409 task command                                                                               │● demo-free signed in                │
+│◆ needs you (11)                   │02:09  add-hello-endpoint-193409 queue blocker                                                                              │● demo-quota signed in               │
+│  ◆ alpha-05  review             7d│02:09  queue reconciled                                                                                                     │● demo-standby signed in             │
+│  ✖ alpha-07  failed             7d│02:10  add-hello-endpoint-193409 operator note                                                                              │├───────────────────────────────────┤│
+│  ↳ attempt 3 · (no events yet)    │├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤│RESOURCES                            │
+│  ! alpha-09  blocked            7d│WORKER STATE HISTORY                                                                                    00:00 — 02:11 · live│cpu   ██░░░░░░░░ 23% · load 1.9      │
+│  ↳ attempt 0 · queue-reconciled   │Worker · beta-07  ██████████████████████████████████████████████████████████████████████████████████████████████ running    │mem   █████░░░░░ 54% · 16.4G / 30.5G │
+│  ! alpha-13  blocked            7d│Worker · beta-08  ██████████████████████████████████████████████████████████████████████████████████████████████ running    │workers                              │
+│  ↳ attempt 0 · queue-reconciled   │Worker · gamma-13 ██████████████████████████████████████████████████████████████████████████████████████████████ running    │disk  █████░░░░░ 51% · 7.5G free     │
+│  ◆ beta-04  review              7d│Worker · gamma-14 ██████████████████████████████████████████████████████████████████████████████████████████████ running    │events ▁▁▁█▁▁▁▁▁▁▁▁▂▁▁               │
+│▾ ◐ Workers (4)                    │                  00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00                                             │Temp --  launch policy: ok           │
+│  demo-beta · demo-gamma           │█ Running  █ Review  █ Waiting  █ Verified  █ Failed  ░ Idle / unknown                                                      │├───────────────────────────────────┤│
+│  ◐ beta-07  running             7d│├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤│RUNS                                 │

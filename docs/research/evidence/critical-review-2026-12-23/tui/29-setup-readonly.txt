@@ -1,0 +1,50 @@
+◆ DevWeft / Mission Control                                        Project all projects · task/alpha-01-alpha-01 · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:12 AM
+ 1 Overview [2 Tasks 43] 3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files                                                                                /  search tasks, specs, files, agents…
+┌───────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬────────────────────────────┬───────────────────────────┬──────────────────────────┐
+│RUNNING                    │IN REVIEW                   │WAITING                     │FAILED                      │INTEGRATED TODAY            │FIRST-PASS RATE            │FREE QUOTA                │
+│4                          │5                           │6                           │2                           │0                           │10/12                      │—                         │
+│workers 4                  │oldest 7d                   │oldest alpha-11             │3 retries queued            │▲ 0 vs yesterday            │last 12 reviews            │—                         │
+└───────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴───────────────────────────┴──────────────────────────┘
+Setup — local checks
+  Discovery: 5 agent(s) installed · 2 gateway(s) · 2 local server(s)
+  Key vault: unavailable · locked
+  Recipes: 5 recipe(s) available
+  Roles: 0 role(s) enabled
+Esc back
+┌───────────────────────────────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬─────────────────────────────────────┐
+│PROJECT TREE           all projects│Tasks                                                                                                                       │PROVIDERS                   free-only│
+│▾ all projects                     │Running 4 · Awaiting review 5 · Reviewed 3 · Queued 11 · Blocked 4 · Failed 2 · Rejected 2 · Done 0 · Archived 7 · Other 5  │○ demo-disabled unknown              │
+│  ▸ Architect · standby            │Running (4)                                                                                                                 │● demo-free signed in                │
+│◆ needs you (11)                   │ ◐ beta-07 · FX rate importer · 7d · attempt 1                                                                              │● demo-quota signed in               │
+│  ◆ alpha-05  review             7d│ ◐ beta-08 · Bank feed mapper · 7d · attempt 1                                                                              │● demo-standby signed in             │
+│  ✖ alpha-07  failed             7d│ ◐ gamma-13 · Realtime cursors v2 · 7d · attempt 0                                                                          │├───────────────────────────────────┤│
+│  ↳ attempt 3 · (no events yet)    │ ◐ gamma-14 · Legacy board importer · 7d · attempt 1                                                                        │RESOURCES                            │
+│  ! alpha-09  blocked            7d│Awaiting review (5)                                                                                                         │cpu   ██░░░░░░░░ 24% · load 1.9      │
+│  ↳ attempt 0 · queue-reconciled   │ ◆ alpha-05 · Search relevance tuning · 7d · attempt 1                                                                      │mem   █████░░░░░ 54% · 16.4G / 30.5G │
+│  ! alpha-13  blocked            7d│ ◆ beta-04 · Ledger reconciliation · 7d · attempt 1                                                                         │workers                              │
+│  ↳ attempt 0 · queue-reconciled   │ ◆ beta-05 · Credit note flow · 7d · attempt 1                                                                              │disk  █████░░░░░ 51% · 7.5G free     │
+│  ◆ beta-04  review              7d│ ◆ gamma-04 · Theme token bridge · 7d · attempt 1                                                                           │events ▁▁█▁▁▁▁▁▁▁▁▁▂▁▁               │
+│▾ ◐ Workers (4)                    │ ◆ gamma-05 · Vector export · 7d · attempt 1                                                                                │Temp --  launch policy: ok           │
+│  demo-beta · demo-gamma           │Reviewed (3)                                                                                                                │├───────────────────────────────────┤│
+│  ◐ beta-07  running             7d│ ● alpha-04 · Audit trail for exports · 7d · attempt 1                                                                      │RUNS                                 │
+│  ◐ beta-08  running             7d│ ● beta-03 · PDF invoice report · 7d · attempt 1                                                                            │free 0                               │
+│  ◐ gamma-13  running            7d│ ● gamma-03 · Collaborative cursors · 7d · attempt 1                                                                        │paid 0                               │
+│  ◐ gamma-14  running            7d│Queued (11)                                                                                                                 │agent time —                         │
+│▸ ○ Waiting (32)                   │ ○ alpha-10 · Notifications digest · 7d · attempt 0                                                                         │├───────────────────────────────────┤│
+│  demo-alpha · demo-beta · demo-g… │ ○ alpha-11 · Beta-flagged feature · 7d · attempt 0                                                                         │SANDBOX / LEASE                      │
+│▸ ● Archived (7)                   │ ○ alpha-12 · Accessibility pass on lists · 7d · attempt 0                                                                  │Lease holder —                       │
+│  demo-alpha · demo-beta · demo-g… │ ○ beta-06 · Recurring invoice scheduler · 7d · attempt 1                                                                   │sandbox configured                   │
+│├─────────────────────────────────┤│ ○ beta-11 · VAT snapshot cache · 7d · attempt 0                                                                            │├───────────────────────────────────┤│
+│OPENSPEC CHANGES             4 open│ ○ beta-12 · Dunning sequence copy · 7d · attempt 0                                                                         │LAST UPDATE                          │
+│▰▰▱▱▱ audit-trail 1/3              │ ○ gamma-06 · Undo history model · 7d · attempt 1                                                                           │just now · event #353                │
+│▰▰▱▱▱ export-ui 1/3                │ ○ gamma-09 · Plugin sandbox design · 7d · attempt 0                                                                        │                                     │
+│▰▰▱▱▱ search-index 1/3             │ ○ gamma-10 · Print layout engine · 7d · attempt 0                                                                          │                                     │
+│▰▰▱▱▱ widget-api 1/3               │ ○ gamma-11 · Onboarding tour steps · 7d · attempt 0                                                                        │                                     │
+│├─────────────────────────────────┤│ ○ add-hello-endpoint-193409 · Add hello endpoint · 2m · attempt 0                                                          │                                     │
+│VIEWS                              │Blocked (4)                                                                                                                 │                                     │
+│1 Overview  [2 Tasks]  3 Agents    │ ! alpha-09 · Cache warm-up job · 7d · attempt 0                                                                            │                                     │
+│4 Providers  5 Review  6 Specs     │ ! alpha-13 · Offline queue investigation · 7d · attempt 0                                                                  │                                     │
+│7 Files                            │ ! beta-13 · Payment gateway sandbox · 7d · attempt 0                                                                       │                                     │
+└───────────────────────────────────┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴─────────────────────────────────────┘
+› Enter a command, or focus a session…                                                                                                                                        :new-task  :approve  :spec
+Tab panes · 1–7 views · / search · : palette · n new task · r review · Enter focus/steer · ? help · R retry · p pause · a approve · q quit      · received 353 · truecolor · reduced-motion off · 200×50

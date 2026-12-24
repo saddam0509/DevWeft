@@ -1,0 +1,24 @@
+ D E V W E F T   ›  demo  ›  Command Center                       ● live  05:55
+╭─────────────────╮ ╭─────────────────╮ ╭─────────────────╮ ╭─────────────────╮
+│ RUNNING 0       │ │ IN REVIEW 0     │ │ READY 0         │ │ NEEDS INPUT 0   │
+╰─────────────────╯ ╰─────────────────╯ ╰─────────────────╯ ╰─────────────────╯
+╭─────────────────╮ ╭─────────────────╮ ╭─────────────────╮
+│ DONE TODAY 1    │ │ FIRST-PASS 1/1  │ │ FREE QUOTA —    │
+╰─────────────────╯ ╰─────────────────╯ ╰─────────────────╯
+╭─ Tasks 4 ────────────────────────────────────────────────────────────────────╮
+│   title                                           status     agent     age   │
+│ ✖ Add hello file two                              failed     opencode  17m   │
+│ ○ Add notes file                                  cancelled  opencode  28m   │
+│ ○ Add hello file                                  cancelled  agy       28m   │
+│ ● Add hello file two                              merged     auto      25s   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Needs you 0 ────────────────────────────────────────────────────────────────╮
+│ Nothing waiting on you.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Command Center   F1 agents   ⏎ open in Agents   n new task   F3 chat & spec

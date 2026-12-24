@@ -1,0 +1,24 @@
+◆ DevWeft                 Project all projects ◐4 ◆5 ●10 ✖8 ● connected 02:12 AM
+ 1 Overview  2 Tasks 43 [3 Agents 4] 4 Prov 4  5 Rev 5  6 Specs 4  7 Files
+Run 4 · Review 5 · Wait 6 · Fail 2 · Today 0 · Pass 10/12 · Quota —
+pane: tree · [session] · inspector  Tab cycles · Enter focuses
+┌──────────────────────────────────────────────────────────────────────────────┐
+│Agents                                                                        │
+│Running (3)                                                                   │
+│ ◐ beta-07 FX rate importer                                                   │
+│demo-free/demo-worker · ? · ?                                                 │
+│attempt 1 · quota ?                                                           │
+│ ◐ beta-08 Bank feed mapper                                                   │
+│demo-free/demo-worker · ? · ?                                                 │
+│attempt 1 · quota ?                                                           │
+│ ◐ gamma-14 Legacy board importer                                             │
+│demo-free/demo-worker · ? · ?                                                 │
+│attempt 1 · quota ?                                                           │
+│Standby (1)                                                                   │
+│ ◐ gamma-13 Realtime cursors v2                                               │
+│demo-free/demo-worker · ? · ?                                                 │
+│attempt 0 · quota ?                                                           │
+│Archived (1)                                                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                :new-task  :approve  :spec
+Tab panes · q quit       · received 353 · truecolor · reduced-motion off · 80×24

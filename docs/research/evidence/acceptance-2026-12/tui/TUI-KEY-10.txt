@@ -1,0 +1,31 @@
+# TUI-KEY-10 — F3 filter qqq: no 'no match' text
+ D E V W E F T   ›  demo-alpha  ›  Chat & spec                                     ● live  free-only · Stand one  15:27
+╭─ Chats 0 ──────────────╮ ╭─ New chat   Stand one · stand-in · unknown  ────────────────╮ ╭─ Spec ────────────────────╮
+│ No chats yet — n       │ │ Describe what you want to build. DevWeft asks questions, t… │ │ start a chat first        │
+│ starts one; type your  │ │ requirements (BRS), an OpenSpec change and small tasks for… │ │ ○ BRS  b · /brs           │
+│ idea and press Enter.  │ │                                                             │ │   save requirements       │
+│                        │ │                                                             │ │ ↓                         │
+│                        │ │                                                             │ │ ○ OpenSpec  s · /spec     │
+│                        │ │                                                             │ │   draft + validate the c… │
+│                        │ │                                                             │ │ ↓                         │
+│                        │ │                                                             │ │ ○ Tasks  t · /tasks       │
+│                        │ │                                                             │ │   create tasks from it    │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │                                                             │ │                           │
+│                        │ │─────────────────────────────────────────────────────────────│ │                           │
+│                        │ │ ❯ Message a new chat…  (Enter se…  /brs /spec /tasks /model │ │                           │
+╰─ /qqq▏ ────────────────╯ ╰─────────────────────────────────────────────────────────────╯ ╰───────────────────────────╯
+  Chat & spec   F1 agents   F2 command center   n new chat   ⏎ open   m model   ? help

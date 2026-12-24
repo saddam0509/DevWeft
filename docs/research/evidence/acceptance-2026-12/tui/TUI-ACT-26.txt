@@ -1,0 +1,31 @@
+# TUI-ACT-26 — Accounts actions: no pause
+ D E V W E F T   ›  demo-alpha  ›  Connections                                     ● live  free-only · Stand one  15:29
+  Providers   Accounts   Agents   Models   Vault
+╭─ Accounts 5 ───────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ account             provider      signed in availability           │ │ id                  demo-disabled             │
+│ demo-disabled       demo-disabled no        available              │ │ provider            demo-disabled             │
+│ demo-free           demo-free     yes       available              │ │ signedIn            no                        │
+│ demo-quota          demo-quota    yes       available              │ │ signedInAt          —                         │
+│ demo-standby        demo-standby  yes       available              │ │ pausedUntil         —                         │
+│ tacc                acme          no        available              │ │ resetSource         —                         │
+│                                                                    │ │ availability.state  available                 │
+│                                                                    │ │ attemptsLast24h     0                         │
+│                                                                    │ │ remaining.state     unknown                   │
+│                                                                    │ │ remaining.reason    no-reader                 │
+│                                                                    │ │                                               │
+│                                                                    │ │ actions                                       │
+│                                                                    │ │ a      Add an account (id + provider, no sec… │
+│                                                                    │ │ s      Mark the account signed in             │
+│                                                                    │ │ o      Mark the account signed out            │
+│                                                                    │ │ c      Clear a limit pause                    │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────── ✖ FOREIGN KEY constraint failed ─╯
+  Connections   F1 agents   Tab next tab   a add   s sign in   o sign out   c clear pause   r reload   / filter

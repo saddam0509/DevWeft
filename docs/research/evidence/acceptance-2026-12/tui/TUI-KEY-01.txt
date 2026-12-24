@@ -1,0 +1,62 @@
+# TUI-KEY-01 — Learn screen
+ ◆ DevWeft › all projects › Learn                                                                    ● connected  15:27
+╭ Learn ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missions                                                                                                             │
+│ ◆ A Better Place to Live (apartment-maintenance-001) — Synthetic data · Zero incremental cost · Local route, no acc… │
+│   · Discover the maintenance problems in a simulated group chat                                                      │
+│   · Plan a role-based maintenance workflow with explicit exclusions                                                  │
+│   · Specify, design and build a local-first maintenance app                                                          │
+│   · Test roles, costs and failures, then prove a backup restore                                                      │
+│ mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)                        │
+│                                                                                                                      │
+│ Learning paths · goal only; progress and evidence stay unchanged                                                     │
+│   web-foundations — Web application foundations [bundled, not installed]                                             │
+│   data-and-sql — Data and SQL [bundled, not installed]                                                               │
+│   testing-and-release — Testing and release [bundled, not installed]                                                 │
+│   security-foundations — Security foundations [bundled, not installed]                                               │
+│   ai-engineering — AI engineering [bundled, not installed]                                                           │
+│   paths: 5  packs: 6 (installed 0, bundled 6)  shared packs: 1                                                       │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ g missions  Tab learning paths  ↑↓ move  ⏎ read  i interview  m mentor  Esc back to workspace
+--- after F1 (ignored)
+ ◆ DevWeft › all projects › Learn                                                                    ● connected  15:27
+╭ Learn ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missions                                                                                                             │
+│ ◆ A Better Place to Live (apartment-maintenance-001) — Synthetic data · Zero incremental cost · Local route, no acc… │
+│   · Discover the maintenance problems in a simulated group chat                                                      │
+│   · Plan a role-based maintenance workflow with explicit exclusions                                                  │
+│   · Specify, design and build a local-first maintenance app                                                          │
+│   · Test roles, costs and failures, then prove a backup restore                                                      │
+│ mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)                        │
+│                                                                                                                      │
+│ Learning paths · goal only; progress and evidence stay unchanged                                                     │
+│   web-foundations — Web application foundations [bundled, not installed]                                             │
+│   data-and-sql — Data and SQL [bundled, not installed]                                                               │
+│   testing-and-release — Testing and release [bundled, not installed]                                                 │
+│   security-foundations — Security foundations [bundled, not installed]                                               │
+│   ai-engineering — AI engineering [bundled, not installed]                                                           │
+│   paths: 5  packs: 6 (installed 0, bundled 6)  shared packs: 1                                                       │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ g missions  Tab learning paths  ↑↓ move  ⏎ read  i interview  m mentor  Esc back to workspace

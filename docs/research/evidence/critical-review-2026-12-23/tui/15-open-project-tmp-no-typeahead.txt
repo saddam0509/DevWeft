@@ -1,0 +1,40 @@
+◆ DevWeft / Mission Control     Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:07 AM
+[1 Overview] 2 Tasks 42  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files                    /  search tasks, specs, files, agents…
+┌───────────────────┬───────────────────┬───────────────────┬───────────────────┬───────────────────┬───────────────────┬──────────────────┐
+│RUNNING            │IN REVIEW          │WAITING            │FAILED             │INTEGRATED TODAY   │FIRST-PASS RATE    │FREE QUOTA        │
+│4                  │5                  │6                  │2                  │0                  │10/12              │—                 │
+│workers 4          │oldest 7d          │oldest alpha-11    │3 retries queued   │▲ 0 vs yesterday   │last 12 reviews    │—                 │
+└───────────────────┴───────────────────┴───────────────────┴───────────────────┴───────────────────┴───────────────────┴──────────────────┘
+  devweft-apartment-pack-4o7ELb/
+  devweft-apartment-pack-4Sl95u/
+  devweft-apartment-pack-4SQv1j/
+  devweft-apartment-pack-4UqIqd/
+  devweft-apartment-pack-4ur4Zd/
+  devweft-apartment-pack-4wBl7I/
+  devweft-apartment-pack-4WjTie/
+  devweft-apartment-pack-4Xa3BE/
+  devweft-apartment-pack-4Xu0Ad/
+  devweft-apartment-pack-4ZPThW/
+  devweft-apartment-pack-4zszx1/
+  devweft-apartment-pack-4ZV8yx/
+  devweft-apartment-pack-51QA0L/
+  devweft-apartment-pack-54F9TT/
+  devweft-apartment-pack-59URmj/
+  devweft-apartment-pack-5aDAUH/
+  devweft-apartment-pack-5AiwSv/
+  devweft-apartment-pack-5bNzpZ/
+  devweft-apartment-pack-5cidFR/
+  devweft-apartment-pack-5EH8mh/
+  devweft-apartment-pack-5EXGg9/
+  devweft-apartment-pack-5gGq31/
+  devweft-apartment-pack-5J4dRn/
+  devweft-apartment-pack-5jqyqM/
+  devweft-apartment-pack-5k7MLx/
+  devweft-apartment-pack-5KO8jv/
+  devweft-apartment-pack-5LGDn4/
+  devweft-apartment-pack-5me9A8/
+  devweft-apartment-pack-5njl29/
+↑↓ move · Enter open repo or enter folder · u up · Esc back
+┌───────────────────────────────────┬──────────────────────────────────────────────────────────────────────────────────────────────────────┐
+└───────────────────────────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                                            :new-task  :approve  :spec

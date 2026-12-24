@@ -1,0 +1,5 @@
+# TUI-ACT-10 conversation API (beta-note-e43b and follow-up r1) — comment 'add a test' absent
+## beta-note-e43b
+{"rows":[{"at":1798076616091,"kind":"transition","actor":"scheduler","text":"draft -> ready (draft-complete)"},{"at":1798076706213,"kind":"transition","actor":"scheduler","text":"ready -> leased (eligible:local/opencode)"},{"at":1798076706269,"kind":"transition","actor":"local/opencode","text":"leased -> running"},{"at":1798076709475,"kind":"transition","actor":"local/opencode","text":"running -> awaiting-review"},{"at":1798076736948,"kind":"transition","actor":"cli","text":"awaiting-review -> rejected (request-changes)"}],"total":5}
+## beta-note-e43b-r1
+{"rows":[{"at":1798076736948,"kind":"transition","actor":"scheduler","text":"draft -> ready (retry-follow-up)"},{"at":1798077056290,"kind":"transition","actor":"scheduler","text":"ready -> leased (eligible:local/opencode)"},{"at":1798077056340,"kind":"transition","actor":"local/opencode","text":"leased -> running"},{"at":1798077059562,"kind":"transition","actor":"local/opencode","text":"running -> awaiting-review"}],"total":4}

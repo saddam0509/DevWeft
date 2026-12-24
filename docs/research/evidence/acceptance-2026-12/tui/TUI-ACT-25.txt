@@ -1,0 +1,31 @@
+# TUI-ACT-25 — remove custom provider with models: FOREIGN KEY constraint failed
+ D E V W E F T   ›  demo-alpha  ›  Connections                                     ● live  free-only · Stand one  15:29
+  Providers   Accounts   Agents   Models   Vault
+╭─ Providers 1 ──────────────────────────────────────────────────────╮ ╭─ Details ─────────────────────────────────────╮
+│ provider          kind  state   base url                   models  │ │ id                  stand1                    │
+│ Stand one         cust… enabled http://127.0.0.1:42610/v1  1       │ │ kind                custom                    │
+│                                                                    │ │ displayName         Stand one                 │
+│                                                                    │ │ baseUrl             http://127.0.0.1:42610/v1 │
+│                                                                    │ │ models              stand-in                  │
+│                                                                    │ │ enabled             yes                       │
+│                                                                    │ │ createdAt           1798077283359             │
+│                                                                    │ │ updatedAt           1798077295468             │
+│                                                                    │ │                                               │
+│                                                                    │ │ actions                                       │
+│                                                                    │ │ a      Add a provider (POST /v1/providers)    │
+│                                                                    │ │ e      Edit name, base URL, vault key and mo… │
+│                                                                    │ │ t      Test the connection (one minimal requ… │
+│                                                                    │ │ Space  Enable or disable the provider         │
+│                                                                    │ │ D      Remove the provider (confirm)          │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+│                                                                    │ │                                               │
+╰────────────────────────────────────────────────────────────────────╯ ╰───────────── ✖ FOREIGN KEY constraint failed ─╯
+  Connections   F1 agents   Tab next tab   a add   e edit   t test   Space enable/disable   D delete   r reload

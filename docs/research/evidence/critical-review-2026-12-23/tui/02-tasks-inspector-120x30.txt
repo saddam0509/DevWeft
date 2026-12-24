@@ -1,0 +1,30 @@
+◆ DevWeft   Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:15 AM
+ 1 Overview [2 Tasks 43] 3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│4               │5                │6               │2               │0               │10/12           │—              │
+│workers 4       │oldest 7d        │oldest alpha-11 │3 retries queued│▲ 0 vs yesterday│last 12 reviews │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+┌──────────────────────────────┬─────────────────────────────────────────────────────────┬─────────────────────────────┐
+│PROJECT TREE      all projects│Tasks                                                    │PROVIDERS           free-only│
+│▾ all projects                │Running 4 · Awaiting review 5 · Reviewed 3 · +6 more     │○ demo-disabled unknown      │
+│  ▸ Architect · standby       │Running (4)                                              │● demo-free signed in        │
+│◆ needs you (11)              │ ◐ beta-07 · FX rate importer · 7d · attempt 1           │● demo-quota signed in       │
+│  ◆ alpha-05  review        7d│ ◐ beta-08 · Bank feed mapper · 7d · attempt 1           │● demo-standby signed in     │
+│  ✖ alpha-07  failed        7d│ ◐ gamma-13 · Realtime cursors v2 · 7d · attempt 0       │├───────────────────────────┤│
+│  ↳ attempt 3 · (no events y… │ ◐ gamma-14 · Legacy board importer · 7d · attempt 1     │RESOURCES                    │
+│  ! alpha-09  blocked       7d│Awaiting review (5)                                      │cpu   ██░░░░░░ 29% · load 2.3│
+│  ↳ attempt 0 · queue-reconc… │ ◆ alpha-05 · Search relevance tuning · 7d · attempt 1   │mem   ██░ 54% · 16.6G / 30.5G│
+│  ! alpha-13  blocked       7d│ ◆ beta-04 · Ledger reconciliation · 7d · attempt 1      │workers                      │
+│  ↳ attempt 0 · queue-reconc… │ ◆ beta-05 · Credit note flow · 7d · attempt 1           │disk  ████░░░ 51% · 7.5G free│
+│  ◆ beta-04  review         7d│ ◆ gamma-04 · Theme token bridge · 7d · attempt 1        │events ▁▁▂▁▁▁▁▁              │
+│▾ ◐ Workers (4)               │ ◆ gamma-05 · Vector export · 7d · attempt 1             │Temp --  launch policy: ok   │
+│  demo-beta · demo-gamma      │Reviewed (3)                                             │├───────────────────────────┤│
+│  ◐ beta-07  running        7d│ ● alpha-04 · Audit trail for exports · 7d · attempt 1   │RUNS                         │
+│  ◐ beta-08  running        7d│ ● beta-03 · PDF invoice report · 7d · attempt 1         │free 0                       │
+│  ◐ gamma-13  running       7d│ ● gamma-03 · Collaborative cursors · 7d · attempt 1     │paid 0                       │
+│  ◐ gamma-14  running       7d│Queued (11)                                              │agent time —                 │
+│▸ ○ Waiting (32)              │ ○ alpha-10 · Notifications digest · 7d · attempt 0      │├───────────────────────────┤│
+└──────────────────────────────┴─────────────────────────────────────────────────────────┴─────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 353 · truecolor · reduced-motion off · 120×30

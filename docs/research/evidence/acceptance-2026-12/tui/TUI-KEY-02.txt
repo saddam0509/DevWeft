@@ -1,0 +1,31 @@
+# TUI-KEY-02 — F1 g then G: FOCUS badge not on the selected (project) row
+ D E V W E F T   v0.1.0   demo-alpha ⎇ main           3 agents  ◐ 0 working  ! 2 waiting  ◆ 1 review  free route  15:27
+╭─ demo-alpha !2 ◆1 ─────────────╮ ╭─ alpha-13   auto   task #alpha-13 ────────────────────────────────────────────────╮
+│  ! alpha-13  FOCUS  waiting · …│ │ branch task/alpha-13-alpha-13                                      ! waiting · 8d │
+│  ❯ Offline queue investigation │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review │
+│  ↳ · alpha-13 operator-note    │ │───────────────────────────────────────────────────────────────────────────────────│
+│                                │ │                           bcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde  │
+│  ! alpha-09 waiting · auto · 8d│ │                           fghijabcdefghijabcdefghijabcdefghij  · waiting for the  │
+│  ❯ Cache warm-up job           │ │                           agent to read it                                        │
+│  ↳ ! alpha-09 not scheduled · …│ │                                                                                   │
+│                                │ │                           klmnopqrstklmnopqrstklmnopqrstklmnopqrstklmnopqrstklmn  │
+│  ◆ alpha-05 review · auto · 8d │ │                           opqrstklmnopqrstklmnopqrstklmnopqrstklmnopqrstklmnopqr  │
+│  ❯ Search relevance tuning     │ │                           stklmnopqrstklmnopqrstklmnopqrstklmnopqrstklmnopqrstkl  │
+│  ↳ · alpha-05 review-queued    │ │                           mnopqrstklmnopqrstklmnopqrstklmnopqrstklmnopqrstklmnop  │
+│                                │ │                           qrstklmnopqrstklmnopqrstklmnopqrstabcdefghijabcdefghij  │
+│────────────────────────────────│ │                           abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd  │
+│ › demo-beta ◐1 ◆2              │ │                           efghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefgh  │
+│ › demo-gamma ◐1 ◆2             │ │                           ijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijab  │
+│                                │ │                           cdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdef  │
+│                                │ │                           ghijabcdefghij  · waiting for the agent to read it      │
+│                                │ │                                                                                   │
+│                                │ │ No agent transcript recorded for this task yet.                                   │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+╰────────────────────────────────╯ │ ◆ Ponytail   off  lite  [ full ]  ultra   full — small… │  review   audit   debt  │
+╭─ computer ─────────────────────╮ │───────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━ 12%            │ │ task            tokens          agent time      tests           cost              │
+│ mem  ━━━━━━━━━━ 58% 18/31G     │ │ #alpha-13 bloc… —               203h 25m        —               free              │
+│ disk ━━━━━━━━━━ 42% 9G free    │ │───────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 3.0KB/s  ↑ 45.8KB/s     │ │ ❯ Message alpha-13…  (Enter send · Shift+Enter new lin…  /brs /spec /tasks /model │
+╰────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

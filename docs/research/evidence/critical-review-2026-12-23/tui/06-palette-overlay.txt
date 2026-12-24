@@ -1,0 +1,30 @@
+◆ DevWeft   Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:02 AM
+ 1 Overview  2 Tasks 42  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4 [7 Files 11]
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│4               │5                │6               │2               │0               │10/12           │—              │
+│workers 4       │oldest 7d        │oldest alpha-11 │3 retries queued│▲ 0 vs yesterday│last 12 reviews │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+palette: (type to search)
+▸ Approve task (approve)
+  Integrate into ai/integration (integrate)
+  Review task (review)
+  Retry task (retry)
+  Pause task (pause)
+  Switch project (switch-project)
+  Open project (open-project)
+  Idea & Spec chat (idea)
+  Filter tasks (filter)
+  Search (global) (search)
+  Setup wizard (setup)
+  Settings (settings)
+  Learn missions (learn)
+  Design companions (companions)
+  Packs & install profiles (packs)
+  Store recovery (recovery)
+  Architect plan (architect)
+  Quit (quit)
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+›                                                                                             :new-task  :approve  :spec
+↑↓ select · Enter run · Esc close palette

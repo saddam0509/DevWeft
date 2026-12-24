@@ -1,0 +1,31 @@
+# TUI-SCR-04 — completed stand-in task, Chat tab: no objective bubble, no agent header, raw JSON
+ D E V W E F T   v0.1.0   gamma ⎇ main          2 agents  ◐ 1 working  ◆ 1 review  ● 0 done  free route  cpu 20%  15:31
+╭─ gamma ◐1 ◆1 ──────────────────╮ ╭─ gamma-t-0msz   auto   task #gamma-t-0msz ────────────────────────────────────────╮
+│  ◐ busy-9 working · auto · 18s │ │ branch task/gamma-t-0msz-gamma-t-0msz                               ◆ review · 2m │
+│  ❯ Stay busy                   │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review │
+│  ↳ ⟳ busy-9 attempt 1 launched…│ │───────────────────────────────────────────────────────────────────────────────────│
+│                                │ │   · draft -> ready (draft-complete)                                               │
+│▎ ◆ gamma-t-0msz  FOCUS  review…│ │   · ready -> leased (eligible:local/opencode)                                     │
+│▎ ❯ Gamma t                     │ │   · leased -> running                                                             │
+│▎ ↳ {"jsonrpc":"2.0","id":1,"re…│ │   · running -> awaiting-review                                                    │
+│                                │ │   · {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"task      │
+│────────────────────────────────│ │   · gamma-t-0msz queued for                                                       │
+│ › alpha ◐1 ●1                  │ │   · review"}],"isError":false,"structuredContent":{"status":"awaiting-review"}}}  │
+│ › beta ◆3                      │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+╰────────────────────────────────╯ │ ◆ Ponytail   off  lite  [ full ]  ultra   full — small… │  review   audit   debt  │
+╭─ computer ─────────────────────╮ │───────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━ 20%            │ │ task            tokens          agent time      tests           cost              │
+│ mem  ━━━━━━━━━━ 57% 18/31G     │ │ #gamma-t-0msz … —               2m              —               free              │
+│ disk ━━━━━━━━━━ 42% 9G free    │ │───────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 8.5KB/s  ↑ 41.0KB/s     │ │ ❯ Message gamma-t-0msz…  (Enter send · Shift+Enter new…  /brs /spec /tasks /model │
+╰────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

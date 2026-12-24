@@ -1,0 +1,31 @@
+# TUI-ACT-29 — Vault help: no rotate/export/import
+ D E V W E F T   ›  demo-alpha  ›  Connections                                     ● live  free-only · Stand one  15:29
+  Providers ╭─ Help — Connections ────────────────────────────────────────────────────────────────────── × ╮
+╭─ Vault 1 ─│ vault tab                                                                                    │───────────╮
+│ key       │  a                  Add a provider key (typed once, masked, never shown again)               │           │
+│ status    │  v                  Verify the key against its provider                                      │fallback:  │
+│           │  D                  Delete the key and its secret (confirm)                                  │red        │
+│           │ Every tab                                                                                    │rypted     │
+│           │  r                  Reload this tab                                                          │ved from   │
+│           │ Everywhere                                                                                   │ (weaker   │
+│           │  F1 1               Agents: every agent, its chat and terminal                               │chain;     │
+│           │  F2 2               Command Center: KPIs, tasks, needs you, activity                         │phrase     │
+│           │  F3 3               Chat & spec: requirements chats → BRS → OpenSpec → tasks                 │s)         │
+│           │  F4 4               Connections: providers, accounts, agents, models, vault                  │           │
+│           │  F5 5               Settings, security, device, local models, plugins, knowledge, recipes, … │           │
+│           │  L                  Open Learn missions                                                      │           │
+│           │  Tab ]              Next tab (also Chat / Raw CLI / Diff / Info in Agents)                   │ce, maske… │
+│           │  S-Tab [            Previous tab                                                             │rovider    │
+│           │  ↓ j                Move down / scroll                                                       │t (confir… │
+│           │  ↑ k                Move up / scroll                                                         │           │
+│           │  Home g             First row                                                                │           │
+│           │  End G              Last row                                                                 │           │
+│           │  PgDn               Page down                                                                │           │
+│           │  PgUp               Page up                                                                  │           │
+│           │  ctrl+q Esc         Back: leave the input / pane, clear the filter                           │           │
+│           │  /                  Filter the list                                                          │           │
+│           │  : ctrl+k           Command palette                                                          │           │
+│           │  ?                  This help                                                                │           │
+│           │ j/k scroll · Esc close   1-25/32                                                             │           │
+╰───────────╰──────────────────────────────────────────────────────────────────────────────────────────────╯nt failed ─╯
+  Connections   F1 agents   Tab next tab   a add key   v verify   D delete   r reload   / filter   ? help

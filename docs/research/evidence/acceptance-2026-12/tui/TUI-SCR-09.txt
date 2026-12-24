@@ -1,0 +1,31 @@
+# TUI-SCR-09 — Learn frame: no wordmark, no ? help
+ ◆ DevWeft › alpha › Learn                                                                           ● connected  15:27
+╭ Learn 1-26/30 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missions                                                                                                             │
+│ ◆ A Better Place to Live (apartment-maintenance-001) — Synthetic data · Zero incremental cost · Local route, no acc… │
+│   · Discover the maintenance problems in a simulated group chat                                                      │
+│   · Plan a role-based maintenance workflow with explicit exclusions                                                  │
+│   · Specify, design and build a local-first maintenance app                                                          │
+│   · Test roles, costs and failures, then prove a backup restore                                                      │
+│   Seed Swap Starter (local-projects-001)                                                                             │
+│   Library Book Requests (web-foundations-001)                                                                        │
+│                                                                                                                      │
+│ Chapters · 3/10 verified/completed · path local                                                                      │
+│ ▸ Problem discovery — In progress · checks: learner-confirms                                                         │
+│   evidence: problem-statement, stakeholder-map                                                                       │
+│   Enter read · v verify · b block — the server re-checks every step                                                  │
+│   R&D — Blocked · checks: learner-confirms                                                                           │
+│   Product planning — Verified · checks: file-exists                                                                  │
+│   Specification — Verified · checks: openspec-valid                                                                  │
+│   Design — Blocked · checks: file-exists                                                                             │
+│   Architecture and resources — Not started · checks: file-exists                                                     │
+│   Git and implementation — Not started · checks: git-has-commit                                                      │
+│   Test and secure — Verified · checks: tests-pass                                                                    │
+│   Run or deploy — Not started · checks: file-exists                                                                  │
+│   Operate — Not started · checks: learner-confirms                                                                   │
+│                                                                                                                      │
+│ Learning paths · goal only; progress and evidence stay unchanged                                                     │
+│   web-foundations — Web application foundations [installed]                                                          │
+│   data-and-sql — Data and SQL [partly installed]                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ g missions  Tab learning paths  ↑↓ move  ⏎ read  v verify  b block  i interview  m mentor  Esc back to workspace

@@ -1,0 +1,31 @@
+# TUI-KEY-07 — ctrl+r on a running task: refusal does not name the status
+ D E V W E F T   v0.1.0   gamma ⎇ main  2 agents  ◐ 1 working  ◆ 1 review  ● 0 done  free route  cpu 9%  ram 57%  15:31
+╭─ gamma ◐1 ◆1 ──────────────────╮ ╭─ busy-9   auto · local/opencode   task #busy-9 ───────────────────────────────────╮
+│▎ ◐ busy-9  FOCUS  working · au…│ │ branch task/busy-9-busy-9                                         ◐ working · 23s │
+│▎ ❯ Stay busy                   │ │ Chat   Raw CLI ctrl+t   Diff ctrl+d   Info                ⏎ focus · ctrl+r review │
+│▎ ↳ ⟳ busy-9 attempt 1 launched…│ │───────────────────────────────────────────────────────────────────────────────────│
+│                                │ │   · draft -> ready (draft-complete)                                               │
+│  ◆ gamma-t-0msz review · auto …│ │   · ready -> leased (eligible:local/opencode)                                     │
+│  ❯ Gamma t                     │ │   · leased -> running                                                             │
+│  ↳ {"jsonrpc":"2.0","id":1,"re…│ │                                                                                   │
+│                                │ │ No agent transcript recorded for this task yet.                                   │
+│────────────────────────────────│ │                                                                                   │
+│ › alpha ◐1 ●1                  │ │                                                                                   │
+│ › beta ◆3                      │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │───────────────────────────────────────────────────────────────────────────────────│
+╰────────────────────────────────╯ │ ◆ Ponytail   off  lite  [ full ]  ultra   full — small… │  review   audit   debt  │
+╭─ computer ─────────────────────╮ │───────────────────────────────────────────────────────────────────────────────────│
+│ cpu  ━━━━━━━━━━ 9%             │ │ task            tokens          agent time      tests           cost              │
+│ mem  ━━━━━━━━━━ 57% 18/31G     │ │ #busy-9 running —               23s             —               free              │
+│ disk ━━━━━━━━━━ 42% 9G free    │ │───────────────────────────────────────────────────────────────────────────────────│
+│ net  ↓ 3.1KB/s  ↑ 1.9KB/s      │ │ ❯ Message busy-9…  (Enter send · Shift+Enter new line)   /brs /spec /tasks /model │
+╰────────────────────────────────╯ ╰──────────────────────────────────────────────── ✖ busy-9 has no terminal session ─╯
+  Agents   ctrl+q back   ⏎ open   n new task   N new agent   ctrl+t raw CLI   F2 command center   F3 chat & spec

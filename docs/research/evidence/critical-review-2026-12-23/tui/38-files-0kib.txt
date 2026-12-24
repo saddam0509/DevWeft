@@ -1,0 +1,30 @@
+◆ DevWeft   Project all projects · ai/integration ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 02:02 AM
+ 1 Overview  2 Tasks 42  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4 [7 Files 11]
+┌────────────────┬─────────────────┬────────────────┬────────────────┬────────────────┬────────────────┬───────────────┐
+│RUNNING         │IN REVIEW        │WAITING         │FAILED          │INTEGRATED TODAY│FIRST-PASS RATE │FREE QUOTA     │
+│4               │5                │6               │2               │0               │10/12           │—              │
+│workers 4       │oldest 7d        │oldest alpha-11 │3 retries queued│▲ 0 vs yesterday│last 12 reviews │—              │
+└────────────────┴─────────────────┴────────────────┴────────────────┴────────────────┴────────────────┴───────────────┘
+┌──────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┐
+│PROJECT TREE      all projects│Files — project files                                                                  │
+│▾ all projects                │▸ README.md  0 KiB                                                                     │
+│  ▸ Architect · standby       │  docs/guide.md  0 KiB                                                                 │
+│◆ needs you (11)              │  openspec/changes/audit-trail/proposal.md  0 KiB                                      │
+│  ◆ alpha-05  review        7d│  openspec/changes/audit-trail/tasks.md  0 KiB                                         │
+│  ✖ alpha-07  failed        7d│  openspec/changes/export-ui/proposal.md  0 KiB                                        │
+│  ↳ attempt 3 · (no events y… │  openspec/changes/export-ui/tasks.md  0 KiB                                           │
+│  ! alpha-09  blocked       7d│  openspec/changes/search-index/proposal.md  0 KiB                                     │
+│  ↳ attempt 0 · queue-reconc… │  openspec/changes/search-index/tasks.md  0 KiB                                        │
+│  ! alpha-13  blocked       7d│  openspec/changes/widget-api/proposal.md  0 KiB                                       │
+│  ↳ attempt 0 · queue-reconc… │  openspec/changes/widget-api/tasks.md  0 KiB                                          │
+│  ◆ beta-04  review         7d│  src/index.ts  0 KiB                                                                  │
+│▾ ◐ Workers (4)               │Enter previews the selected file                                                       │
+│  demo-beta · demo-gamma      │                                                                                       │
+│  ◐ beta-07  running        7d│                                                                                       │
+│  ◐ beta-08  running        7d│                                                                                       │
+│  ◐ gamma-13  running       7d│                                                                                       │
+│  ◐ gamma-14  running       7d│                                                                                       │
+│▸ ○ Waiting (31)              │                                                                                       │
+└──────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                                        :new-task  :approve  :spec
+Tab panes · r review · Enter focus/steer · ? help · q quit      · received 346 · truecolor · reduced-motion off · 120×30

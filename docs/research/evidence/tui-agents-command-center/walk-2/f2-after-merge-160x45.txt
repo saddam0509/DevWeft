@@ -1,0 +1,45 @@
+ D E V W E F T   ›  demo  ›  Command Center                                                                             ● live  free-only · Ollama local  05:55
+╭────────────────────╮ ╭────────────────────╮ ╭────────────────────╮ ╭────────────────────╮ ╭────────────────────╮ ╭────────────────────╮ ╭────────────────────╮
+│ RUNNING            │ │ IN REVIEW          │ │ READY              │ │ NEEDS INPUT        │ │ DONE TODAY         │ │ FIRST-PASS         │ │ FREE QUOTA         │
+│ 0                  │ │ 0                  │ │ 0                  │ │ 0                  │ │ 1                  │ │ 1/1                │ │ —                  │
+│ of 2 worker slots  │ │ waiting on you     │ │ queued next        │ │ drafts missing de… │ │ ▲ +1 vs yesterday  │ │ last 1 reviews     │ │ quota not reported │
+╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯
+╭─ Tasks 4 ───────────────────────────────────────────────────────────────────────────────╮ ╭─ Needs you 0 ────────────────────────────────────────────────────╮
+│   title                                                    status     agent       age   │ │ Nothing waiting on you.                                          │
+│ ✖ Add hello file two                                       failed     opencode    16m   │ ╰──────────────────────────────────────────────────────────────────╯
+│ ○ Add notes file                                           cancelled  opencode    27m   │ ╭─ Activity ───────────────────────────────────────────────────────╮
+│ ○ Add hello file                                           cancelled  agy         28m   │ │ 05:55 ◆ queue reconciled                                         │
+│ ● Add hello file two                                       merged     auto        11s   │ │ 05:55 ✓ add-hello-file-two-jhgj-r1 integrated → approved-merge … │
+│                                                                                         │ │ 05:55 ✓ ai/integration merged into the target branch             │
+│                                                                                         │ │ 05:54 ◆ queue reconciled                                         │
+│                                                                                         │ │ 05:54 ◆ add-hello-file-two-jhgj-r1 spec-synced                   │
+│                                                                                         │ │ 05:54 ✓ add-hello-file-two-jhgj-r1 integrated into ai/integrati… │
+│                                                                                         │ │ 05:54 ✓ add-hello-file-two-jhgj-r1 reviewed → integrated (cli)   │
+│                                                                                         │ │ 05:54 ◆ add-hello-file-two-jhgj-r1 review-recorded               │
+│                                                                                         │ │ 05:54 ◆ add-hello-file-two-jhgj-r1 awaiting-review → reviewed (… │
+│                                                                                         │ │ 05:41 ◆ knowledge index refreshed                                │
+│                                                                                         │ │ 05:41 ◆ queue reconciled                                         │
+│                                                                                         │ │ 05:41 ◆ add-hello-file-two-jhgj-r1 completed-without-report      │
+│                                                                                         │ │ 05:41 ◆ add-hello-file-two-jhgj-r1 review-queued                 │
+│                                                                                         │ │ 05:41 ◆ add-hello-file-two-jhgj-r1 running → awaiting-review (o… │
+│                                                                                         │ │ 05:41 ◐ ■ add-hello-file-two-jhgj-r1 attempt 1 exited · complet… │
+│                                                                                         │ │ 05:39 ◆ queue reconciled                                         │
+│                                                                                         │ │ 05:39 ◐ ⟳ add-hello-file-two-jhgj-r1 attempt 1 launched · pid 2… │
+│                                                                                         │ │ 05:39 ◐ add-hello-file-two-jhgj-r1 leased → running (omniroute/… │
+│                                                                                         │ │ 05:39 ◐ add-hello-file-two-jhgj-r1 ready → leased, attempt 1 (s… │
+│                                                                                         │ │ 05:39 ◆ add-hello-file-two-jhgj task-command                     │
+│                                                                                         │ │ 05:39 ! add-hello-file-two-jhgj-r1 draft → ready (scheduler) · … │
+│                                                                                         │ │ 05:39 ◆ knowledge index refreshed                                │
+│                                                                                         │ │ 05:38 ◆ queue reconciled                                         │
+│                                                                                         │ │ 05:38 ! add-hello-file-two-jhgj supervision escalated            │
+│                                                                                         │ │ 05:38 ✖ add-hello-file-two-jhgj retryable → failed (scheduler) … │
+│                                                                                         │ │ 05:38 ◐ add-hello-file-two-jhgj running → retryable (scheduler)… │
+│                                                                                         │ │ 05:38 ◐ ■ add-hello-file-two-jhgj attempt 3 exited · completed   │
+│                                                                                         │ │ 05:34 ◆ queue reconciled                                         │
+╰─────────────────────────────────────────────────────────────────────────────────────────╯ │ 05:34 ◐ ⟳ add-hello-file-two-jhgj attempt 3 launched · pid 2615… │
+╭─ Providers ───────────────────────────────╮ ╭─ Specs ───────────────────────────────────╮ ╰──────────────────────────────────────────────────────────────────╯
+│ ● Ollama local · local                    │ │ add-hello-file                   ▱▱▱  0/1 │ ╭─ Quality stack ──────────────────────────────────────────────────╮
+│                                           │ │ add-hello-file…  ▰▰▰  1/1 · archive ready │ │ ✓ OpenSpec 4 change(s)   ✓ Graphify graph built                  │
+│                                           │ │ add-notes-file                   ▱▱▱  0/1 │ │ ◆ Ponytail  full                                                 │
+╰───────────────────────────────────────────╯ ╰───────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────────────╯
+  Command Center   F1 agents   ⏎ open in Agents   n new task   F3 chat & spec   L learn   ? help

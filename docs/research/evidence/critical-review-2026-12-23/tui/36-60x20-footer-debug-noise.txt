@@ -1,0 +1,20 @@
+◆ DevWeft ◐4 ◆5 ●10 ✖8    · Project all ● connected 02:19 AM
+ 1 Overview [2 Task 43] 3 Agt 4  4 Prov 4  5 Rev 5  6 Spec…
+Run 4 · Review 5 · Wait 6 · Fail 2 · Today 0 · Pass 10/12 …
+pane: tree · [session] · inspector  Tab cycles · Enter foc…
+┌──────────────────────────────────────────────────────────┐
+│Tasks                                                     │
+│Running 4 · Awaiting review 5 · Reviewed 3 · +6 more      │
+│Running (4)                                               │
+│ ◐ gamma-13 · Realtime cursors v2 · 7d · attempt 0        │
+│ ◐ gamma-14 · Legacy board importer · 7d · attempt 1      │
+│ ◐ beta-07 · FX rate importer · 7d · attempt 1            │
+│ ◐ beta-08 · Bank feed mapper · 7d · attempt 1            │
+│Awaiting review (5)                                       │
+│ ◆ alpha-05 · Search relevance tuning · 7d · attempt 1    │
+│ ◆ gamma-04 · Theme token bridge · 7d · attempt 1         │
+│ ◆ gamma-05 · Vector export · 7d · attempt 1              │
+│ ◆ beta-04 · Ledger reconciliation · 7d · attempt 1       │
+└──────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…
+q quit  · received 353 · truecolor · reduced-motion off · …

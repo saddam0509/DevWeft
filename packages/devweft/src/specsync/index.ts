@@ -1074,6 +1074,9 @@ export function commitSpecFiles(
       return { status: 'refused', message: `git write-tree failed: ${tail(treeRun)}` };
     }
     const treeSha = treeRun.stdout.trim();
+    // Same content again (a second /brs or draft): no empty commit (ACT-21).
+    const integTree = git(['rev-parse', '--verify', '--quiet', `${integSha}^{tree}`]);
+    if (integTree.status === 0 && integTree.stdout.trim() === treeSha) return { status: 'noop' };
     const commitRun = run(
       hardenedGitArgs([
         '-C', repo,

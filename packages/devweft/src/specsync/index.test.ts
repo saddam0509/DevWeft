@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   allocateSpecItemId,
+  commitSpecFiles,
   appendTaskLine,
   appendTaskLineAndCommit,
   countUntrackedFiles,
@@ -525,3 +526,16 @@ test('sync works from a linked git worktree (review MED 6: rev-parse --git-path)
   }
 });
 
+
+test('ACT-21 committing the same spec content twice is a noop, not an empty commit', () => {
+  const p = project();
+  try {
+    const edit = [{ relPath: 'docs/requirements/x.md', content: '# BRS\n' }];
+    assert.equal(commitSpecFiles(p.dir, edit, 'ideation: BRS x (DevWeft)').status, 'committed');
+    const before = git(p.dir, 'rev-parse', 'ai/integration');
+    assert.equal(commitSpecFiles(p.dir, edit, 'ideation: BRS x (DevWeft)').status, 'noop');
+    assert.equal(git(p.dir, 'rev-parse', 'ai/integration'), before);
+  } finally {
+    p.cleanup();
+  }
+});

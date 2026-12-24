@@ -261,7 +261,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           if (published.status === 'refused') {
             return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the BRS' }, path: out.relativePath } };
           }
-          return { status: 200, body: { path: out.relativePath, absolutePath: out.path, committed: 'ai/integration' } };
+          return { status: 200, body: { path: out.relativePath, absolutePath: out.path, ...(published.status === 'noop' ? { unchanged: true } : { committed: 'ai/integration' }) } };
         }
         return { status: 200, body: { path: out.relativePath, absolutePath: out.path } };
       } catch (err) {

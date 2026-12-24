@@ -88,3 +88,9 @@ test('ACT-26 account pause reads a duration or a future local time', async () =>
   assert.equal(pauseUntil('', now), null);
   assert.ok((pauseUntil('2027-01-01 09:00', now) ?? 0) > now);
 });
+
+test('R retry is offered exactly where the server retries: failed, rejected, cancelled — not a held (blocked) task', () => {
+  const at = (status: string) => createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], tasks: [{ id: 't1', projectId: 'demo', status, attempt: 1 }], screen: 'center' });
+  for (const ok of ['failed', 'rejected', 'cancelled']) assert.equal(canRun(at(ok), bindingById('center.retry')), null, ok);
+  for (const no of ['blocked', 'retryable', 'running']) assert.notEqual(canRun(at(no), bindingById('center.retry')), null, no);
+});

@@ -123,7 +123,7 @@ export const BINDINGS: readonly Binding[] = [
   } },
   { id: 'center.diff', keys: ['d'], label: 'diff', help: 'Show the changes in Agents › Diff', scope: 'center', check: (s) => (selectedTask(s) === null ? 'no task selected' : null) },
   { id: 'center.cancel', keys: ['c'], label: 'cancel', help: 'Cancel the task (confirm)', scope: 'center', check: taskIn('cancel', ['draft', 'ready', 'leased', 'running', 'checkpointed', 'blocked', 'retryable', 'awaiting-review', 'escalated']) },
-  { id: 'center.retry', keys: ['R'], label: 'retry', help: 'Run a failed task again (confirm)', scope: 'center', check: taskIn('retry', ['failed', 'rejected', 'retryable', 'blocked']) },
+  { id: 'center.retry', keys: ['R'], label: 'retry', help: 'Run a failed task again (confirm)', scope: 'center', check: taskIn('retry', ['failed', 'rejected', 'cancelled']) },
   { id: 'center.hold', keys: ['H'], label: 'hold', help: 'Keep the task from being scheduled (confirm)', scope: 'center', check: taskIn('hold', ['draft', 'ready', 'blocked', 'retryable']) },
   { id: 'center.release', keys: ['U'], label: 'release hold', help: 'Let a held task be scheduled again', scope: 'center', check: taskIn('release the hold on', ['draft', 'ready', 'blocked', 'retryable']) },
   { id: 'center.delete', keys: ['D'], label: 'delete', help: 'Delete the task (confirm, cannot be undone)', scope: 'center', check: taskIn('delete', ['draft', 'ready', 'cancelled', 'failed', 'rejected']) },

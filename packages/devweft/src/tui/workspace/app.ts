@@ -7,7 +7,7 @@ import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'in
 import type { Instance } from 'ink';
 import type { ChatRoute, FormState, Level, Overlay, PendingAction, ScreenId, SysInfo, TableTab, WsSession, WsState, WsTask } from './store.ts';
 import { recipePlanLines } from './tables.ts';
-import { diffSummaryLines } from './diff.ts';
+import { diffAnchors, diffSummaryLines, jumpAnchor } from './diff.ts';
 import {
   AGENT_TABS, CONN_TABS, LEVELS, SCREENS, SET_TABS, agentItems, agentRows, centerTasks, chatSession, createWsState, currentProject, isLiveSession, levelFor,
   missingDetail, needsYou, paneAgent, reduce, selectedItem, selectedTableRow, selectedTask, tableTab, visibleChats,
@@ -546,6 +546,14 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       }
       // agents
       case 'agents.raw': patch({ agentTab: s.agentTab === 'raw' ? 'chat' : 'raw', paneScroll: 0 }); return;
+      case 'diff.nextHunk': case 'diff.prevHunk': case 'diff.nextFile': case 'diff.prevFile': {
+        const files = a?.task ? s.detail[`diff|${a.task.id}`]?.files ?? [] : [];
+        const anchors = diffAnchors(files);
+        const rows = id.endsWith('Hunk') ? anchors.hunks : anchors.files;
+        if (rows.length === 0) { toast('no diff to move through', 'info'); return; }
+        patch({ paneScroll: jumpAnchor(rows, Math.min(s.paneScroll, rows[rows.length - 1]!), id.startsWith('diff.next') ? 1 : -1) });
+        return;
+      }
       case 'agents.diff': patch({ agentTab: s.agentTab === 'diff' ? 'chat' : 'diff', paneScroll: 0 }); return;
       case 'agents.info': patch({ agentTab: s.agentTab === 'info' ? 'chat' : 'info', paneScroll: 0 }); return;
       case 'agents.ponytail': { const cur = levelFor(s, a?.projectId ?? currentProject(s)).level; void setLevel(LEVELS[(LEVELS.indexOf(cur) + 1) % LEVELS.length]!); return; }

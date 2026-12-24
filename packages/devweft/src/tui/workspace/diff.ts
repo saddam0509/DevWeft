@@ -64,5 +64,27 @@ export function diffSummaryLines(files: readonly DiffFile[], max = 6): string[] 
   const del = files.reduce((n, f) => n + f.removed, 0);
   const shown = files.slice(0, max).map((f) => `  ${f.change} ${f.path}  +${f.added} −${f.removed}`);
   const more = files.length > max ? [`  … ${files.length - max} more`] : [];
-  return [`${files.length} file${files.length === 1 ? '' : 's'} changed · +${add} −${del}`, ...shown, ...more, 'full diff: n to close, then d'];
+  return [`${files.length} file${files.length === 1 ? '' : 's'} changed · +${add} −${del}`, ...shown, ...more, 'full diff: n to close, then d (ctrl+d in Agents)'];
+}
+
+/** Rows of the rendered Diff tab where each file header and each hunk header sit (same order as render.ts draws them). */
+export function diffAnchors(files: readonly DiffFile[]): { files: number[]; hunks: number[] } {
+  const out = { files: [] as number[], hunks: [] as number[] };
+  let row = 1; // the summary line
+  for (const f of files) {
+    row += 1; // blank line
+    out.files.push(row); row += 1;
+    for (const l of f.lines) {
+      if (l.kind === 'meta') continue;
+      if (l.kind === 'hunk') out.hunks.push(row);
+      row += 1;
+    }
+  }
+  return out;
+}
+
+/** Next (dir 1) or previous (dir -1) anchor row from the current top row; stays put at either end. */
+export function jumpAnchor(rows: readonly number[], top: number, dir: 1 | -1): number {
+  if (dir === 1) return rows.find((r) => r > top) ?? top;
+  return [...rows].reverse().find((r) => r < top) ?? top;
 }

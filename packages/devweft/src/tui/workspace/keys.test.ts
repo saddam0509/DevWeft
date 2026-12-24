@@ -14,7 +14,7 @@ import { installFnKeyFilter, streamChatFor } from '../../cli/tui-workspace.ts';
 import { EventEmitter } from 'node:events';
 
 const allStates = (): WsState[] => [
-  busyState({}), busyState({ agentFocus: 'pane' }), busyState({ screen: 'center' }), busyState({ screen: 'chat' }), busyState({ screen: 'chat', chatFocus: 'input' }),
+  busyState({}), busyState({ agentTab: 'diff' }), busyState({ agentFocus: 'pane' }), busyState({ screen: 'center' }), busyState({ screen: 'chat' }), busyState({ screen: 'chat', chatFocus: 'input' }),
   ...CONN_TABS.map((t) => busyState({ screen: 'conn', connTab: t })), ...SET_TABS.map((t) => busyState({ screen: 'settings', setTab: t })),
 ];
 
@@ -164,7 +164,7 @@ test('approve dialog summary lists what changed before the verdict', async () =>
   const lines = diffSummaryLines([f('a.py', 3, 1), f('b.py', 2, 0), f('c.py', 1, 1)], 2);
   assert.equal(lines[0], '3 files changed · +6 −2');
   assert.deepEqual(lines.slice(1, 4), ['  M a.py  +3 −1', '  M b.py  +2 −0', '  … 1 more']);
-  assert.equal(lines.at(-1), 'full diff: n to close, then d');
+  assert.equal(lines.at(-1), 'full diff: n to close, then d (ctrl+d in Agents)');
   assert.deepEqual(diffSummaryLines([]), ['No changes found for this task.']);
 });
 
@@ -178,4 +178,23 @@ test('KEY-16 a mistyped chat command is caught; known commands and paths are not
   assert.equal(unknownChatCommand('/brs'), null);
   assert.equal(unknownChatCommand('/usr/bin is a path'), null);
   assert.equal(unknownChatCommand('hello'), null);
+});
+
+test('KEY-05 the Diff tab owns n/N hunk and ]/[ file jumps; elsewhere n is still new task', async () => {
+  const { diffAnchors, jumpAnchor, parseUnifiedDiff } = await import('./diff.ts');
+  const files = parseUnifiedDiff([
+    'diff --git a/a.py b/a.py', '--- a/a.py', '+++ b/a.py', '@@ -1,2 +1,2 @@', ' x', '-y', '+z', '@@ -9,1 +9,1 @@', '-p', '+q',
+    'diff --git a/b.py b/b.py', '--- a/b.py', '+++ b/b.py', '@@ -1 +1 @@', '-m', '+n',
+  ].join('\n'));
+  const a = diffAnchors(files);
+  // summary 0, blank 1, a.py 2, @@ 3, x 4, -y 5, +z 6, @@ 7, -p 8, +q 9, blank 10, b.py 11, @@ 12
+  assert.deepEqual(a.files, [2, 11]);
+  assert.deepEqual(a.hunks, [3, 7, 12]);
+  assert.equal(jumpAnchor(a.hunks, 3, 1), 7);
+  assert.equal(jumpAnchor(a.hunks, 7, -1), 3);
+  assert.equal(jumpAnchor(a.hunks, 12, 1), 12);
+  const s = busyState({ agentFocus: 'list', agentTab: 'diff' });
+  assert.equal(resolveKey(s, 'n')?.id, 'diff.nextHunk');
+  assert.equal(resolveKey(s, ']')?.id, 'diff.nextFile');
+  assert.equal(resolveKey(busyState({ agentFocus: 'list', agentTab: 'chat' }), 'n')?.id, 'agents.newTask');
 });

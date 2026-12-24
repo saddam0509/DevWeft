@@ -5,7 +5,7 @@ import type { WsState, WsTask } from './store.ts';
 import { centerTasks, isLiveSession, paneAgent, selectedItem, selectedTableRow, selectedTask, tableTab } from './store.ts';
 
 export type Scope =
-  | 'global' | 'agents' | 'agents.list' | 'agents.pane' | 'center' | 'chat' | 'chat.list' | 'chat.input' | 'table'
+  | 'global' | 'agents' | 'agents.list' | 'agents.pane' | 'agents.diff' | 'center' | 'chat' | 'chat.list' | 'chat.input' | 'table'
   | `conn.${'providers' | 'accounts' | 'agents' | 'models' | 'vault'}`
   | `set.${'settings' | 'security' | 'device' | 'local-models' | 'plugins' | 'knowledge' | 'recipes' | 'setup' | 'about'}`;
 export interface Binding {
@@ -79,6 +79,11 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'pt.audit', keys: [], label: 'Ponytail audit', help: 'Ask the agent for a whole-repo bloat audit', scope: 'agents', check: liveSession },
   { id: 'pt.debt', keys: [], label: 'Ponytail debt', help: 'Ask the agent to list shortcut and TODO debt', scope: 'agents', check: liveSession },
   { id: 'agents.info', keys: ['ctrl-o'], label: 'info', help: 'Info: task and session details', scope: 'agents' },
+  // Diff tab (list focus): file and hunk jumps; outranks n new task and N new agent while the diff shows.
+  { id: 'diff.nextHunk', keys: ['n'], label: 'next hunk', help: 'Diff: jump to the next hunk', scope: 'agents.diff' },
+  { id: 'diff.prevHunk', keys: ['N'], label: 'prev hunk', help: 'Diff: jump to the previous hunk', scope: 'agents.diff' },
+  { id: 'diff.nextFile', keys: [']'], label: 'next file', help: 'Diff: jump to the next file', scope: 'agents.diff' },
+  { id: 'diff.prevFile', keys: ['['], label: 'prev file', help: 'Diff: jump to the previous file', scope: 'agents.diff' },
   // agents list
   { id: 'agents.open', keys: ['enter'], label: 'open', help: 'Focus the agent (type to it); on a project: expand or collapse', scope: 'agents.list', check: (s) => (selectedItem(s) === null ? 'no agent yet — n new task, N new agent' : null) },
   { id: 'agents.newTask', keys: ['n'], label: 'new task', help: 'Create a task (title, objective, agent, model)', scope: 'agents.list', check: needProject },
@@ -191,7 +196,7 @@ export function textMode(s: WsState): boolean {
 /** Scopes active now, most specific first. */
 export function activeScopes(s: WsState): Scope[] {
   switch (s.screen) {
-    case 'agents': return [s.agentFocus === 'pane' ? 'agents.pane' : 'agents.list', 'agents', 'global'];
+    case 'agents': return s.agentFocus === 'pane' ? ['agents.pane', 'agents', 'global'] : [...(s.agentTab === 'diff' ? ['agents.diff' as const] : []), 'agents.list', 'agents', 'global'];
     case 'center': return ['center', 'global'];
     case 'chat': return [s.chatFocus === 'input' ? 'chat.input' : 'chat.list', 'chat', 'global'];
     default: return [`${s.screen === 'conn' ? 'conn' : 'set'}.${tableTab(s)}` as Scope, 'table', 'global'];
@@ -199,7 +204,7 @@ export function activeScopes(s: WsState): Scope[] {
 }
 /** Every scope of the current screen (help and palette list them all). */
 export function screenScopes(s: WsState): Scope[] {
-  if (s.screen === 'agents') return ['agents.list', 'agents.pane', 'agents', 'global'];
+  if (s.screen === 'agents') return [...(s.agentTab === 'diff' ? ['agents.diff' as const] : []), 'agents.list', 'agents.pane', 'agents', 'global'];
   if (s.screen === 'chat') return ['chat.list', 'chat.input', 'chat', 'global'];
   return activeScopes(s);
 }
@@ -224,6 +229,7 @@ export const keyLabel = (k: string): string => KEY_NAMES[k] ?? (k.startsWith('ct
 /** The footer per screen, in the prototype's order. */
 const FOOTERS: Record<string, string[]> = {
   agents: ['back', 'agents.open', 'agents.newTask', 'agents.newAgent', 'agents.raw', 'screen.center', 'screen.chat', 'filter', 'palette', 'help'],
+  'agents.diff': ['back', 'diff.nextHunk', 'diff.prevHunk', 'diff.nextFile', 'diff.prevFile', 'agents.diff', 'screen.center', 'palette', 'help'],
   'agents.pane': ['back', 'agents.send', 'agents.raw', 'agents.diff', 'agents.ponytail', 'screen.center', 'screen.chat', 'palette', 'help'],
   center: ['screen.agents', 'center.open', 'center.approve', 'center.integrate', 'center.redo', 'center.merge', 'center.newTask', 'screen.chat', 'learn', 'help'],
   chat: ['screen.agents', 'screen.center', 'chat.new', 'chat.open', 'chat.brs', 'chat.spec', 'chat.tasks', 'chat.model', 'chat.rename', 'chat.delete', 'help'],
@@ -232,7 +238,7 @@ const FOOTERS: Record<string, string[]> = {
 export const SCREEN_BADGE: Record<string, string> = { agents: 'Agents', 'agents.pane': 'Focused', center: 'Command Center', chat: 'Chat & spec', 'chat.input': 'Chat & spec', conn: 'Connections', settings: 'Settings' };
 
 export function footerKey(s: WsState): string {
-  if (s.screen === 'agents') return s.agentFocus === 'pane' ? 'agents.pane' : 'agents';
+  if (s.screen === 'agents') return s.agentFocus === 'pane' ? 'agents.pane' : s.agentTab === 'diff' ? 'agents.diff' : 'agents';
   if (s.screen === 'chat') return s.chatFocus === 'input' ? 'chat.input' : 'chat';
   return s.screen;
 }

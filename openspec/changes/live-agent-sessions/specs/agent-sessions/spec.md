@@ -108,6 +108,25 @@ The system SHALL create a session worktree at `<repo>-worktrees/<slug>` on branc
 - **WHEN** both branches changed `a.txt`
 - **THEN** merge fails with `409 conflict` naming `a.txt`, and no ref moves
 
+### Requirement: Antigravity trust for session worktrees
+
+When DevWeft creates a session worktree for an `agy` session, it SHALL add the worktree path to Antigravity's `trustedWorkspaces` only if the project's main folder is already on it, keeping other keys and never creating the file. The user-only key `agyTrustSessionWorktrees` (default `true`) turns this off. A failure SHALL NOT stop the session. (Owner decision 2026-12-24; ADR-044)
+
+#### Scenario: Project already trusted
+
+- **WHEN** `/repos/app` is in `trustedWorkspaces` and an `agy` session is created with worktree `fix`
+- **THEN** `/repos/app-worktrees/fix` is appended once, before the CLI starts, and no other key changes
+
+#### Scenario: Project not trusted
+
+- **WHEN** only a parent folder of the project is in `trustedWorkspaces`
+- **THEN** the file is not changed and Antigravity asks for trust itself
+
+#### Scenario: Unreadable settings
+
+- **WHEN** the settings file is missing or is not valid JSON
+- **THEN** nothing is created or rewritten and the session still starts
+
 ### Requirement: Session CLI and doctor
 
 The system SHALL provide `devweft session list|new|attach|send|kill|revive` as a loopback client. `attach` SHALL hand the terminal to `tmux attach` for that exact session on the private socket. `devweft doctor` SHALL report a `sessions-tmux` row, `ok` with the tmux version or `warn` when tmux is missing. (ADR-044, ADR-020; PRD DW-003)

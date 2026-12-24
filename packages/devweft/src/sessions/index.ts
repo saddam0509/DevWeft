@@ -11,6 +11,8 @@ import { classifyWorkerOutput } from '../workers/index.ts';
 import { NAMED_KEY_RE, SESSION_ID_RE, SessionHostError, createTmuxSessionHost, type SessionHost } from './host.ts';
 import { createCliProbe, whichCommand } from './clis.ts';
 import { readTaskTranscript } from './transcript.ts';
+import { agySettingsPath, trustAgyWorktree } from './agy-trust.ts';
+import { homedir } from 'node:os';
 import { WorktreeError, createSessionWorktree, insideProject, mergeSessionBranch } from './worktree.ts';
 
 export * from './host.ts';
@@ -55,6 +57,8 @@ export interface SessionServiceOptions {
   now?: () => number;
   randomId?: () => string;
   env?: Readonly<Record<string, string | undefined>>;
+  /** Called after DevWeft creates a session worktree, before the CLI starts (Antigravity folder trust). */
+  onWorktreeCreated?: (agentId: string, projectRoot: string, worktree: string) => void;
 }
 
 export class SessionError extends Error {
@@ -312,6 +316,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         try {
           const wt = createSessionWorktree(root, input.worktree);
           cwd = wt.path; branch = wt.branch; worktree = wt.path;
+          try { options.onWorktreeCreated?.(input.agentId, root, wt.path); } catch { /* the CLI then asks for trust itself */ }
         } catch (err) {
           if (err instanceof WorktreeError) throw new SessionError(err.code === 'bad-request' ? 400 : 409, err.code, err.message);
           throw err;
@@ -472,6 +477,8 @@ export function createSessionsSeam(options: {
   host?: SessionHost;
   /** Poll interval for the background watcher (ms). */
   watcherInterval?: number;
+  /** Config `agyTrustSessionWorktrees` (default on): trust new session worktrees in Antigravity. */
+  agyTrustWorktrees?: () => boolean;
 }): { service: SessionService; listClis: () => Promise<unknown>; transcript: (taskId: string, o: { attempt?: number | undefined; maxBytes?: number | undefined }) => unknown } {
   const probe = createCliProbe();
   const service = createSessionService({
@@ -480,6 +487,9 @@ export function createSessionsSeam(options: {
     projectRoot: options.projectRoot,
     resolveCommand: whichCommand,
     watcherInterval: options.watcherInterval ?? 2000,
+    onWorktreeCreated: (agentId, root, wt) => {
+      if (agentId === 'agy' && (options.agyTrustWorktrees?.() ?? true)) trustAgyWorktree(agySettingsPath(homedir()), root, wt);
+    },
   });
   return {
     service,

@@ -34,7 +34,8 @@ export type ConfigKey =
   | 'discoveryLmstudioPort'
   | 'roles'
   | 'editor.command'
-  | 'untrackedFilesThreshold';
+  | 'untrackedFilesThreshold'
+  | 'agyTrustSessionWorktrees';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -110,6 +111,9 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // user-only: it is spawned with shell:false, so a repository file must
   // never be able to aim it (same direction as gatewayBaseUrl).
   { key: 'editor.command', kind: 'string', default: '', trust: { kind: 'user-only' } },
+  // Owner 2026-12-24: add DevWeft-created session worktrees to Antigravity's trusted list
+  // when the project folder is already trusted there. A project file may not turn it on.
+  { key: 'agyTrustSessionWorktrees', kind: 'boolean', default: true, trust: { kind: 'user-only' } },
   // R-U03b (DW-015; ADR-036): untracked-files threshold for the
   // planning-start prompt. Default 20; informational only (planning
   // proceeds regardless), so any trust direction is fine — a repository

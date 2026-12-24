@@ -43,6 +43,11 @@
 
 ## Results
 
+## Antigravity trust for session worktrees (owner 2026-12-24)
+
+- [x] A.1 `sessions/agy-trust.ts`: add a new session worktree to Antigravity's `trustedWorkspaces` when the project folder is trusted; tests in `agy-trust.test.ts` and `sessions.test.ts`
+- [x] A.2 Config key `agyTrustSessionWorktrees` (user-only, default true), read by serve
+
 Worker run on 2026-12-23, Linux, tmux 3.6, Node 24.21:
 
 - `node --test --test-concurrency=1 "packages/devweft/src/**/*.test.ts"`: 4049 tests, 4021 pass, 27 skipped, 1 fail. The failure is `D02` in `cli/acceptance/task-lifecycle-e2e.test.ts`, a timing flake: it passed in the previous full run and passes 4/4 when run alone. `journey-e2e` is also flaky on the unchanged baseline (1 of 3 baseline runs failed).

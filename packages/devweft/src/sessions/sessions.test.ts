@@ -413,3 +413,18 @@ test('create: a custom CLI from the agent registry runs its own command and gets
     await assert.rejects(svc.create({ projectId: 'p', agentId: 'off-cli' }), (e: unknown) => e instanceof SessionError && e.status === 400);
   } finally { f.cleanup(); }
 });
+
+test('a new session worktree is reported before the CLI starts; the project folder itself is not', async () => {
+  const f = fixture();
+  try {
+    const seen: string[][] = [];
+    const svc = service(f, { onWorktreeCreated: (agentId, root, wt) => { seen.push([agentId, root, wt]); } });
+    await svc.create({ projectId: 'p', agentId: 'agy' });
+    assert.deepEqual(seen, []);
+    const row = await svc.create({ projectId: 'p', agentId: 'agy', worktree: 'trust-me' });
+    assert.deepEqual(seen, [['agy', f.repo, row.worktree]]);
+    // A failing hook never blocks the session: the CLI asks for trust itself.
+    const failing = service(f, { onWorktreeCreated: () => { throw new Error('boom'); } });
+    assert.equal((await failing.create({ projectId: 'p', agentId: 'agy', worktree: 'still-starts' })).status, 'running');
+  } finally { f.cleanup(); }
+});

@@ -6803,6 +6803,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     tasksRoot: join(roots.logs, 'tasks'),
     projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? undefined,
     watcherInterval: 2000,
+    agyTrustWorktrees: () => activeHandler.getConfig().get('agyTrustSessionWorktrees') !== false,
   });
   // Ideation chat + BRS/OpenSpec pipeline (ai-requirements-chat-and-spec-pipeline).
   const ideationSeam = createIdeationSeam({

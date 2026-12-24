@@ -53,3 +53,13 @@ test('the chat draft result says whether the change was drafted from the convers
   assert.equal(draftSourceText({ drafted: 'template', draftReason: 'policy: refused' }), 'template draft — policy: refused');
   assert.equal(draftSourceText({ change: 'x' }), '');
 });
+
+test('F2 the cursor follows its task when a refreshed list re-sorts (approve, then i integrates the same task)', async () => {
+  const { reduce, selectedTask } = await import('./store.ts');
+  const t = (id: string, status: string, updatedAt: number) => ({ id, projectId: 'p', title: id, status, updatedAt } as unknown as import('./store.ts').WsTask);
+  let s = createWsState({ cols: 120, rows: 40, theme: 'dark', depth: 'truecolor', ascii: false, scope: 'p', clock: '' });
+  s = { ...s, screen: 'center', tasks: [t('a', 'awaiting-review', 3), t('b', 'awaiting-review', 2)], centerSel: 0 };
+  assert.equal(selectedTask(s)?.id, 'a');
+  s = reduce(s, { type: 'patch', patch: { tasks: [t('a', 'reviewed', 4), t('b', 'awaiting-review', 2)] } });
+  assert.equal(selectedTask(s)?.id, 'a');
+});

@@ -422,7 +422,16 @@ function moveAgents(s: WsState, delta: number | 'top' | 'bottom'): WsState {
 export function reduce(s: WsState, a: WsAction): WsState {
   switch (a.type) {
     case 'resize': return { ...s, cols: a.cols, rows: a.rows };
-    case 'patch': return { ...s, ...a.patch };
+    case 'patch': {
+      const next = { ...s, ...a.patch };
+      // A refreshed task list re-sorts (an approved task moves down): keep the cursor on the same task, so i integrates it.
+      if (a.patch.tasks !== undefined && a.patch.centerSel === undefined) {
+        const id = selectedTask(s)?.id;
+        const at = id === undefined ? -1 : centerTasks(next).findIndex((t) => t.id === id);
+        if (at >= 0) next.centerSel = at;
+      }
+      return next;
+    }
     case 'screen': return a.screen === s.screen ? s : { ...s, screen: a.screen, filter: '', filtering: false };
     case 'selectAgent': return pick(s, a.key);
     case 'move': {

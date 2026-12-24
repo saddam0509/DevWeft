@@ -257,6 +257,8 @@ export interface DependencyBranch {
   id: string;
   /** Its task branch, `task/<id>-<slug>`. */
   branch: string;
+  /** Merge commit message; defaults to the reviewed-dependency wording. */
+  message?: string;
   /** Its per-task checkout, which holds the reviewed work commit (R-N15 B1). */
   checkoutPath: string;
 }
@@ -287,7 +289,7 @@ export function mergeDependencyBranches(
     if (problem !== null) { skipped.push({ dependency: dep.id, reason: problem }); continue; }
     const fetched = git(['fetch', '--no-tags', dep.checkoutPath, `refs/heads/${dep.branch}`]);
     if (fetched.status !== 0) { skipped.push({ dependency: dep.id, reason: `fetch failed: ${tail(fetched)}` }); continue; }
-    const mergeRun = git(['merge', '--no-ff', '--no-edit', '-m', `Merge reviewed dependency ${dep.id} (${dep.branch})`, 'FETCH_HEAD']);
+    const mergeRun = git(['merge', '--no-ff', '--no-edit', '-m', dep.message ?? `Merge reviewed dependency ${dep.id} (${dep.branch})`, 'FETCH_HEAD']);
     if (mergeRun.status !== 0) {
       git(['merge', '--abort']);
       skipped.push({ dependency: dep.id, reason: `merge conflict: ${tail(mergeRun)}` });

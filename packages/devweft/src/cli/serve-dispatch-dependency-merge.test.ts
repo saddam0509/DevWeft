@@ -149,6 +149,7 @@ test('a request-changes follow-up starts with the rejected attempt\'s work merge
     const fPath = join(checkoutsRoot, 'p1', followUp.id);
     git(fPath, 'merge-base', '--is-ancestor', tips.t!, 'HEAD');
     assert.equal(readFileSync(join(fPath, 't.txt'), 'utf8'), 'work\n');
+    assert.match(git(fPath, 'log', '-1', '--format=%s', 'HEAD'), /^Carry over the work of t, sent back for changes$/);
     assert.equal(store.listEvents({ taskId: followUp.id }).filter((e) => e.kind === 'previous-work-merged').length, 1);
     const rPath = join(checkoutsRoot, 'p1', retry.id);
     assert.equal(existsSync(join(rPath, 'u.txt')), false, 'a retry starts fresh');

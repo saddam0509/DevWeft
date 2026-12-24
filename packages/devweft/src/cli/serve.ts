@@ -1000,7 +1000,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         return e.kind === 'task-command' && p?.command === 'request-changes' && p?.followUpId === taskId;
       });
       if (orig !== null && askedChanges) {
-        const prev = { id: orig.id, branch: orig.branch ?? `task/${orig.id}-${slugFor(orig.id, orig.branch)}`, checkoutPath: join(options.checkoutsRoot, orig.projectId, orig.id) };
+        const prev = { id: orig.id, branch: orig.branch ?? `task/${orig.id}-${slugFor(orig.id, orig.branch)}`, checkoutPath: join(options.checkoutsRoot, orig.projectId, orig.id), message: `Carry over the work of ${orig.id}, sent back for changes` };
         const { merged, skipped } = mergeDependencyBranches(checkout.path, [prev]);
         store.appendEvent({ projectId: row.projectId, taskId, kind: merged.length > 0 ? 'previous-work-merged' : 'previous-work-merge-skipped', actor: 'scheduler', payload: merged.length > 0 ? { from: orig.id } : skipped[0] ?? { dependency: orig.id } });
       }

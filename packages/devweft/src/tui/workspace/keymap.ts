@@ -335,3 +335,10 @@ export function splitFnKeys(chunk: string): { keys: string[]; rest: string } {
   }
   return { keys, rest };
 }
+
+/** Pasted text for an input: CRLF/CR become newlines (spaces when single-line), tabs spaces, other control characters dropped. */
+export function pasteClean(text: string, singleLine: boolean): string {
+  // eslint-disable-next-line no-control-regex
+  const out = text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '');
+  return singleLine ? out.replace(/\n+/g, ' ').trim() : out;
+}

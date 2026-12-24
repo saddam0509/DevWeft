@@ -697,12 +697,13 @@ function chatScreen(ctx: Ctx): void {
       lines.push([{ text: cur ? 'No messages yet.' : 'Describe what you want to build. DevWeft asks questions, then turns the chat into', fg: p.muted }]);
       if (!cur) lines.push([{ text: 'requirements (BRS), an OpenSpec change and small tasks for free agents.', fg: p.muted }]);
     }
-    const viewH = r.h - 4;
+    const ih = Math.min(3, s.chatInput.split('\n').length); // a multi-line message shows up to 3 lines, like the agent input
+    const viewH = r.h - 3 - ih;
     const maxTop = Math.max(0, lines.length - viewH);
     const start = maxTop - Math.min(s.chatScroll, maxTop);
     for (let i = 0; i < viewH && start + i < lines.length; i += 1) put(ctx, r.x + 2, r.y + 1 + i, lines[start + i]!, r.x + r.w - 2);
-    rule(ctx, r.x + 1, r.y + r.h - 3, r.w - 2);
-    inputRow(ctx, r, r.y + r.h - 2, 1, s.chatInput, cur?.title ?? 'a new chat', s.chatFocus === 'input', '/brs /spec /tasks /model');
+    rule(ctx, r.x + 1, r.y + r.h - 2 - ih, r.w - 2);
+    inputRow(ctx, r, r.y + r.h - 1 - ih, ih, s.chatInput, cur?.title ?? 'a new chat', s.chatFocus === 'input', '/brs /spec /tasks /model');
   }
   if (g.rail) {
     const r = g.rail;

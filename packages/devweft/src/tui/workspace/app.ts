@@ -14,7 +14,7 @@ import {
 } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
-import { LIVE, approveTarget, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
+import { LIVE, approveTarget, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, pasteClean, splitKeys, textMode } from './keymap.ts';
 import { agentsGeo, hitTest, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace, slugOf } from './render.ts';
@@ -69,6 +69,12 @@ export const PONYTAIL_PROMPTS: Record<'pt.review' | 'pt.audit' | 'pt.debt', stri
 };
 
 /** Chat routes from the provider and agent registries (as the web's chat-routes.ts). */
+/** A chat message that looks like a mistyped command (`/zzz`), which must not reach the model. */
+export function unknownChatCommand(text: string): string | null {
+  const cmd = text.trim().split(/\s+/)[0]!.toLowerCase();
+  return /^\/[a-z][\w-]*$/.test(cmd) && !['/brs', '/spec', '/tasks', '/model'].includes(cmd) ? cmd : null;
+}
+
 export function chatRoutes(providers: Record<string, unknown>[], agents: Record<string, unknown>[], localServers: Record<string, unknown>[] = []): ChatRoute[] {
   const out: ChatRoute[] = [];
   const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -477,7 +483,11 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
 
   const slash = (text: string, where: 'agents' | 'chat'): boolean => {
     const cmd = text.split(/\s+/)[0]!.toLowerCase();
-    if (!['/brs', '/spec', '/tasks', '/model'].includes(cmd)) return false;
+    if (!['/brs', '/spec', '/tasks', '/model'].includes(cmd)) {
+      // Chat goes to the model, so a mistyped command would be sent as a question; agent CLIs keep their own commands.
+      if (where === 'chat' && unknownChatCommand(text) !== null) { patch({ chatInput: text }); toast(`unknown command ${cmd}: use /brs /spec /tasks /model`, 'err'); return true; }
+      return false;
+    }
     if (where === 'chat') {
       if (cmd === '/model') run('chat.model');
       else void specStep(cmd === '/brs' ? 'chat.brs' : cmd === '/spec' ? 'chat.spec' : 'chat.tasks');
@@ -929,7 +939,12 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     const s = ref.current;
     const o = s.overlay;
     if (o?.kind === 'form') setForm(formKey(o.form, 'paste', text, formEnv).form);
-    else if (o === null && textMode(s)) typeText(text, text, {});
+    else if (o === null && textMode(s)) {
+      // A multi-line paste keeps its lines (one line in the filter); other control characters are dropped.
+      const field: 'filter' | 'input' | 'chatInput' = s.filtering ? 'filter' : s.screen === 'agents' ? 'input' : 'chatInput';
+      const clean = pasteClean(text, field === 'filter');
+      if (clean !== '') patch({ [field]: s[field] + clean, ...(field === 'filter' ? { agentSel: null, centerSel: 0, tableSel: {} } : {}) });
+    }
   });
   const fnRef = useRef((k: string) => processKey(k, '', {}));
   fnRef.current = (k: string) => processKey(k, '', {});

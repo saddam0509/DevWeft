@@ -1,7 +1,7 @@
 // tui-agents-command-center: keymap reachability, F-keys, store selectors, client additions, parsers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BINDINGS, keyToken, paletteCommands, resolveKey, splitFnKeys, textMode } from './keymap.ts';
+import { BINDINGS, keyToken, paletteCommands, pasteClean, resolveKey, splitFnKeys, textMode } from './keymap.ts';
 import type { Scope } from './keymap.ts';
 import { CONN_TABS, SET_TABS, agentItems, agentRows, counts, levelFor, needsYou, reduce } from './store.ts';
 import type { WsState } from './store.ts';
@@ -9,7 +9,7 @@ import { busyState } from './fixture.test-helper.ts';
 import { createWorkspaceClient } from './client.ts';
 import { flatten, setupRows, vaultRows } from './tables.ts';
 import { parseCpu, parseMem, parseNet } from './sysinfo.ts';
-import { PONYTAIL_PROMPTS, chatRoutes } from './app.ts';
+import { PONYTAIL_PROMPTS, chatRoutes, unknownChatCommand } from './app.ts';
 import { installFnKeyFilter, streamChatFor } from '../../cli/tui-workspace.ts';
 import { EventEmitter } from 'node:events';
 
@@ -166,4 +166,16 @@ test('approve dialog summary lists what changed before the verdict', async () =>
   assert.deepEqual(lines.slice(1, 4), ['  M a.py  +3 −1', '  M b.py  +2 −0', '  … 1 more']);
   assert.equal(lines.at(-1), 'full diff: n to close, then d');
   assert.deepEqual(diffSummaryLines([]), ['No changes found for this task.']);
+});
+
+test('KEY-20 a multi-line paste keeps its lines; the filter gets one line; control bytes drop', () => {
+  assert.equal(pasteClean('first line\r\nsecond\tline\x07', false), 'first line\nsecond line');
+  assert.equal(pasteClean('a\nb\n', true), 'a b');
+});
+
+test('KEY-16 a mistyped chat command is caught; known commands and paths are not', () => {
+  assert.equal(unknownChatCommand('/zzz'), '/zzz');
+  assert.equal(unknownChatCommand('/brs'), null);
+  assert.equal(unknownChatCommand('/usr/bin is a path'), null);
+  assert.equal(unknownChatCommand('hello'), null);
 });

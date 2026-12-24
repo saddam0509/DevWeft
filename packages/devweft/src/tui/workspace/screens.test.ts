@@ -119,3 +119,8 @@ test('F2 Activity hides background housekeeping so task events stay visible', ()
   assert.ok(t.includes('t1 integrated into ai/integration'));
   assert.ok(!t.includes('knowledge index refreshed') && !t.includes('queue reconciled'));
 });
+
+test('F3 a multi-line chat message shows all its lines (up to 3), not only the last', () => {
+  const t = text(busyState({ screen: 'chat', cols: 160, rows: 40, chatFocus: 'input', chatInput: 'line one\nline two' }));
+  assert.ok(t.includes('line one') && t.includes('line two'));
+});

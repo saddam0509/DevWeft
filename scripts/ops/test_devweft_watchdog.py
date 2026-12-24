@@ -194,6 +194,23 @@ class Supervision(unittest.TestCase):
         r, _ = assess(s, [LEASE, task("R1", "arch", title="REVIEW R1"), task("R2", "arch", title="REVIEW R2")])
         self.assertNotIn("multi-claim", kinds(r))
 
+    def test_wrong_model_alerts_after_settle_for_any_worker(self):
+        s = [sess("arch", tool="claude"), sess("w1"), sess("w2"), sess("g", tool="grok")]
+        labels = {"w1": "qwen3:4b-instruct-2507-q4_K_M (unavailable) ollama", "w2": "Coding Free Fallback", "g": "x"}
+        r, st = assess(s, [LEASE], now=1000, footer=labels.get)
+        self.assertNotIn("worker-wrong-model", kinds(r))  # spawn labels get a settle window
+        r, st = assess(s, [LEASE], st, now=1000 + w.WRONG_MODEL_SETTLE_S, footer=labels.get)
+        wm = [f for f in r["findings"] if f["kind"] == "worker-wrong-model"]
+        self.assertEqual([f["session"] for f in wm], ["w1"])  # free route and non-opencode tools pass
+        self.assertIn("omniroute/coding-free-fallback", wm[0]["text"])
+
+    def test_wrong_model_ignores_free_fallbacks_and_unknown(self):
+        s = [sess("arch", tool="claude"), sess("w1"), sess("w2"), sess("w3")]
+        labels = {"w1": "Kilo Auto (Free)", "w2": next(iter(w.DISPATCH_FALLBACK_LABELS)), "w3": None}
+        r, st = assess(s, [LEASE], now=0, footer=labels.get)
+        r, _ = assess(s, [LEASE], st, now=10_000, footer=labels.get)
+        self.assertNotIn("worker-wrong-model", kinds(r))
+
     def test_provider_wait_suppresses_worker_failed(self):
         s = [sess("arch", tool="claude"), sess("w1", "errored")]
         st = {"provider_wait": {"w1": {"since": 900.0, "last_nudge": 900.0, "nudges": 1}}}

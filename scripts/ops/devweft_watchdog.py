@@ -170,6 +170,8 @@ DISPATCH_FALLBACK_LABELS = frozenset({
 # Any footer label OpenCode marks "(Free)" (DSH, OpenCode's own free models) is an
 # approved runtime fallback too (owner 2026-12-22); local Ollama labels never carry it.
 FREE_LABEL_RE = re.compile(r"\(Free\)\s*$")
+# A worker footer showing a non-free model this long raises worker-wrong-model (spawn labels settle first).
+WRONG_MODEL_SETTLE_S = 90
 # Provider capacity errors on an errored worker (owner 2026-12-22): transient, so the
 # watchdog nudges the worker to continue instead of spending a recovery attempt.
 PROVIDER_ERROR_RE = re.compile(r"\[(?:413|429)\]|HTTP (?:413|429)|Request too large|All models failed|"
@@ -2236,7 +2238,7 @@ def ready_kind(t: dict) -> str:
 def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float,
            avail_gib: float, stdio: list[dict], tree_cpu=lambda sid: None, digest=lambda sid: None,
            agent_alive=lambda sid, tool: None, lease=None, completion_evidence=None,
-           roadmap_evidence=None) -> dict:
+           roadmap_evidence=None, footer=lambda sid: None) -> dict:
     """Pure decision step. Returns findings (keyed for de-duplication), lease and cleanup proposals.
 
     The architect is the holder of the lease file (ADR-040); the queue task `LEASE architect`
@@ -2358,6 +2360,23 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
             elif now - prog["since"] >= cfg["stall_s"]:
                 findings.append({"key": f"worker-stalled:{owner}:{prog['since']}", "kind": "worker-stalled", "task": t["id"], "session": owner,
                                  "text": f"worker {name} shows 'working' but its screen and CPU time have not changed for {int((now - prog['since']) / 60)} min. Investigate; this is not proof of failure."})
+
+    # -- every live OpenCode worker must run on the free route (owner 2026-12-25). Covers
+    # sessions the architect starts directly, which the dispatch model check never sees.
+    # Alert only: the architect decides whether to relaunch.
+    for sid, s in sessions.items():
+        if sid == architect or s.get("archived") or not s.get("running") or s.get("tool") != "opencode" \
+                or not relevant(s, cfg):
+            continue
+        label = footer(sid)
+        if label is None or label == DISPATCH_MODEL_LABEL or label in DISPATCH_FALLBACK_LABELS \
+                or FREE_LABEL_RE.search(label):
+            continue
+        # spawn labels ("No provider selected", "… (unavailable)") may settle; alert if they persist
+        if persist(f"model:{sid}:{label}") >= WRONG_MODEL_SETTLE_S:
+            findings.append({"key": f"worker-wrong-model:{sid}:{label}", "kind": "worker-wrong-model", "session": sid,
+                             "text": f"session {s.get('name')} ({sid}) runs on '{label}', not {DISPATCH_MODEL} "
+                                     f"(free fallback). Kill and relaunch it with --model {DISPATCH_MODEL}."})
 
     # -- relevant sessions without a claim: startup failures and stalls
     for sid, s in sessions.items():
@@ -4355,6 +4374,7 @@ def check(dry_run: bool = False) -> dict:
     provider_waits = provider_error_waits(snapshot.get("sessions") or [], tasks, state, now, send=_pw_send)
     result = assess(snapshot, tasks, state, cfg, now, mem_available_gib(), stdio,
                     tree_cpu=tree_cpu_fn(procs, panes), digest=am_screen_digest,
+                    footer=lambda sid: extract_footer_model_label(am_read_screen(sid)),
                     agent_alive=alive_fn, lease=lease,
                     completion_evidence=load_completion_evidence(),
                     roadmap_evidence=load_roadmap_evidence())

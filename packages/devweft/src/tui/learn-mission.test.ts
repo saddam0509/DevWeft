@@ -563,3 +563,13 @@ test('picker lists every installed mission; choosing the second shows its chapte
   assert.match(plain, /A Better Place to Live/);
   assert.doesNotMatch(plain, /Problem discovery — Not started/, 'progress rows belong to the enrolled mission only');
 });
+
+test('ACT-32 a progress refresh keeps the chapter in view instead of jumping to the next one', () => {
+  const first = openState(ENROLLED);
+  const nextIdx = first.learnMissionIndex;
+  const other = nextIdx === 0 ? 1 : 0;
+  const moved = { ...first, learnMissionIndex: other };
+  const refreshed = setLearnMissionReading(moved, ENROLLED);
+  assert.equal(refreshed.learnMissionIndex, other, 'the chapter the learner was on stays selected');
+  assert.equal(openState(ENROLLED).learnMissionIndex, nextIdx, 'a first load still opens on the next chapter');
+});

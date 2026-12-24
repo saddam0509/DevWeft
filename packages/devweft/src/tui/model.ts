@@ -3215,8 +3215,14 @@ export function setLearnMissionReading(state: TuiModelState, reading: TuiLearnMi
       : sanitize(String(reading.snapshot.nextChapterId)).slice(0, 120),
   };
   const nextIdx = snapshot.nextChapterId !== null ? chapters.findIndex((c) => c.chapterId === snapshot.nextChapterId) : -1;
-  const keepVerify = state.learnMissionVerify !== null && state.learnMissionVerify.chapterId === snapshot.nextChapterId;
-  return { ...state, learnMissionReading: { kind: 'enrolled', snapshot }, learnMissionIndex: nextIdx >= 0 ? nextIdx : 0, learnMissionVerify: keepVerify ? state.learnMissionVerify : null, learnMissionFailure: null };
+  // A refresh of the same mission (after verify, complete, reopen) keeps the chapter in view with its check result (ACT-32);
+  // a first load opens on the next chapter.
+  const prev = state.learnMissionReading?.kind === 'enrolled' && state.learnMissionReading.snapshot.enrolment.missionId === snapshot.enrolment.missionId
+    ? state.learnMissionReading.snapshot.chapters[state.learnMissionIndex]?.chapterId : undefined;
+  const keptIdx = prev === undefined ? -1 : chapters.findIndex((c) => c.chapterId === prev);
+  const idx = keptIdx >= 0 ? keptIdx : nextIdx >= 0 ? nextIdx : 0;
+  const keepVerify = state.learnMissionVerify !== null && state.learnMissionVerify.chapterId === chapters[idx]?.chapterId;
+  return { ...state, learnMissionReading: { kind: 'enrolled', snapshot }, learnMissionIndex: idx, learnMissionVerify: keepVerify ? state.learnMissionVerify : null, learnMissionFailure: null };
 }
 
 /** Open the Learn mission overlay (task 5.2); unlike the pickers it

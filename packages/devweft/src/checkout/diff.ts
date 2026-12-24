@@ -56,8 +56,12 @@ export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: 
   } catch {
     return '';
   }
-  const remote = await git(dir, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${targetBranch}`]);
-  const base = remote.ok ? `origin/${targetBranch}` : targetBranch;
+  // task-base-integration: a task branch starts at ai/integration, so the task's own change is measured from there.
+  let base = '';
+  for (const ref of ['origin/ai/integration', 'ai/integration', `origin/${targetBranch}`, targetBranch]) {
+    if ((await git(dir, ['rev-parse', '--verify', '--quiet', ref])).ok) { base = ref; break; }
+  }
+  if (base === '') return '';
   const out = await git(dir, ['diff', '--no-color', `${base}...HEAD`]);
   if (!out.ok) return '';
   return capped(out.stdout);

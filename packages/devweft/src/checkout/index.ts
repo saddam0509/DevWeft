@@ -361,7 +361,9 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
     // an already-recorded base).
     let baseSha: string;
     if (!refExists(repositoryPath, branchRef)) {
-      const startPoint = input.baseRef ?? gitOk(['-C', repositoryPath, 'rev-parse', 'HEAD']).trim();
+      // task-base-integration: the drafted spec and earlier integrated work live on ai/integration.
+      const startPoint = input.baseRef
+        ?? (refExists(repositoryPath, 'refs/heads/ai/integration') ? 'refs/heads/ai/integration' : gitOk(['-C', repositoryPath, 'rev-parse', 'HEAD']).trim());
       baseSha = resolveCommitSha(repositoryPath, startPoint);
       gitOk(['-C', repositoryPath, 'update-ref', branchRef, baseSha]);
     } else {

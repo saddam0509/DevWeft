@@ -127,6 +127,26 @@ test('create: task branch is created in main at the current HEAD by default, at 
   }
 });
 
+test('create: a new task branch starts at ai/integration when it exists, so the committed spec is visible (task-base-integration)', async () => {
+  const fx = makeFixture();
+  try {
+    git(fx.main, 'checkout', '-q', '-b', 'ai/integration');
+    writeFileSync(join(fx.main, 'spec.md'), 'drafted spec\n');
+    git(fx.main, 'add', '.');
+    git(fx.main, 'commit', '-q', '-m', 'spec');
+    const integrationSha = git(fx.main, 'rev-parse', 'ai/integration');
+    git(fx.main, 'checkout', '-q', 'main');
+    const provider = createCheckoutProvider();
+    const c = await provider.create({ repositoryPath: fx.main, checkoutsRoot: fx.checkoutsRoot, projectId: 'p', taskId: 't-int', slug: 'int' });
+    assert.equal(c.baseSha, integrationSha);
+    assert.ok(existsSync(join(c.path, 'spec.md')), 'the worker sees the spec committed to ai/integration');
+    const explicit = await provider.create({ repositoryPath: fx.main, checkoutsRoot: fx.checkoutsRoot, projectId: 'p', taskId: 't-ex', slug: 'ex', baseRef: fx.mainSha });
+    assert.equal(explicit.baseSha, fx.mainSha, 'an explicit base still wins');
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
 test('create: resolved base SHA is returned for the leak scan (R-M04 correction)', async () => {
   const fx = makeFixture();
   try {

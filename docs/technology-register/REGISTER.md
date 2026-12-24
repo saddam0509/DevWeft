@@ -164,6 +164,13 @@ Detection and launch guidance (task 1.5, from the OA-28 PoC at v0.27.4):
 
 Hosted free/paid: Google Gemini API, OpenRouter, Cloudflare Workers AI, DSH community integration and other eligible providers; subscriptions/API: OpenAI, Anthropic, Cursor, Google, xAI, DeepSeek, Mistral and others. Local: Ollama, LM Studio, llama.cpp and compatible engines. Distinguish model, provider, gateway, harness, account and shared quota group. This is not a current free-tier guarantee; discover current official terms, pricing, regional availability, student programmes and supported authentication.
 
+## Owner-approved 2026-12-25 (from the ERP registry review)
+
+| Resource | Category | Licence | Use |
+|---|---|---|---|
+| [zizmor](https://github.com/zizmorcore/zizmor) | CI security audit | MIT (LICENSE verified 2026-12-25) | `workflow-audit` CI job, pinned 1.33.1 via `pipx run` (OA-49); CI only |
+| [dnd-kit](https://github.com/clauderic/dnd-kit) | Web drag and drop | MIT (LICENSE verified 2026-12-25) | Drag-to-reorder in the web UI, starting with Free router "My order" (OA-50) |
+
 ## Adoption rule
 
 Use one execution foundation and one controller. Prefer minimal defaults, optional adapters and on-demand skills; do not install competing gateways, indexes or workflows indiscriminately. AGPL components require copyleft review; Task Master Commons Clause, Dyad FSL portions, ODS Portal and GSAP custom terms require separate analysis. See [evaluation methodology](../research/EVALUATION.md).

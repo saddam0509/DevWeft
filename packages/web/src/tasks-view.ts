@@ -42,7 +42,7 @@ import { relativeTime, absoluteTime } from './time.ts';
 import { LearningPanel } from './learning-view.ts';
 import { failedCheckIdFromEvents, type LearningAidsView, type LearningExplanationView } from './learning.ts';
 import { ActivityTimeline } from './activity-timeline.ts';
-import { btnClass } from './primitives-view.ts';
+import { RowMenu, btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -65,6 +65,8 @@ export interface TasksViewProps {
   scopes?: readonly string[];
   openMenuTaskId?: string | null;
   onToggleMenu?: (task: TaskSummary) => void;
+  /** Close whichever row menu is open (Esc, outside click, scroll, or after an item ran). */
+  onCloseMenu?: () => void;
   onTaskCommand?: (task: TaskSummary, action: LifecycleActionName) => void;
   onEditTask?: (task: TaskSummary) => void;
   /**
@@ -90,7 +92,7 @@ export interface TasksViewProps {
 
 export function TasksView({
   tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters, onNewTask,
-  scopes, openMenuTaskId, onToggleMenu, onTaskCommand, onEditTask,
+  scopes, openMenuTaskId, onToggleMenu, onCloseMenu, onTaskCommand, onEditTask,
   total, page, pageSize, onPageChange, onPageSizeChange, pagerBusy, serverFiltered,
 }: TasksViewProps): ReactElement {
   const facets = serverFiltered === true ? [] : stateFacets(tasks);
@@ -138,62 +140,23 @@ export function TasksView({
   const menuCell = (task: TaskSummary): ReactNode => {
     const actions = taskActions(task.status, scopes ?? [], task.attempt === undefined ? {} : { attempt: task.attempt });
     const open = openMenuTaskId === task.id;
-    const items = actions.map((a) =>
-      h(
-        'button',
-        {
-          key: a.action,
-          type: 'button',
-          role: 'menuitem',
-          className: a.destructive ? 'lc-menu-item lc-destructive' : 'lc-menu-item',
-          disabled: a.disabled === true,
-          title: a.disabledReason,
-          onClick: (e: React.MouseEvent) => {
-            e.stopPropagation();
-            if (a.action === 'edit') onEditTask?.(task);
-            else onTaskCommand?.(task, a.action);
-          },
-        },
-        a.disabled ? `${a.label} — ${a.disabledReason}` : a.label,
-      ),
-    );
+    // The shared RowMenu floats (fixed) over the table: an in-cell menu was clipped by the table's scroll box.
     return h(
       'td',
       { 'data-label': 'Actions', className: 'lc-menu-cell' },
-      h(
-        'div',
-        { className: 'lc-menu-wrap' },
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'lc-menu-button',
-            'aria-haspopup': 'menu',
-            'aria-expanded': open ? 'true' : 'false',
-            'aria-label': `More actions for ${task.id}`,
-            'data-lc-menu-for': task.id,
-            onClick: (e: React.MouseEvent) => { e.stopPropagation(); onToggleMenu?.(task); },
-          },
-          '⋯',
-        ),
-        open
-          ? h(
-              'div',
-              {
-                className: 'lc-menu',
-                role: 'menu',
-                'aria-label': `Actions for ${task.id}`,
-                onKeyDown: (e: React.KeyboardEvent) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation();
-                    onToggleMenu?.(task);
-                  }
-                },
-              },
-              items,
-            )
-          : null,
-      ),
+      h(RowMenu, {
+        label: `More actions for ${task.id}`,
+        open,
+        items: actions.map((a) => ({
+          label: a.label,
+          disabled: a.disabled === true,
+          ...(a.disabledReason === undefined ? {} : { reason: a.disabledReason }),
+          destructive: a.destructive === true,
+          onSelect: () => { if (a.action === 'edit') onEditTask?.(task); else onTaskCommand?.(task, a.action); },
+        })),
+        onToggle: () => onToggleMenu?.(task),
+        onClose: () => onCloseMenu?.(),
+      }),
     );
   };
 

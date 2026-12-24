@@ -178,13 +178,19 @@ test('rendered tasks: row menu button + items, cancelled chip, on-hold label', {
   assert.doesNotMatch(html, /! On hold/, 'the chip symbol is the only "!"');
 });
 
-test('rendered menu items follow taskActions and Esc wiring exists at source level', { skip: available ? false : SKIP_MSG }, async () => {
-  const view = src('tasks-view.ts');
-  assert.match(view, /'aria-haspopup': 'menu'/);
-  assert.match(view, /role: 'menu'/);
-  assert.match(view, /role: 'menuitem'/);
-  assert.match(view, /Escape/);
-  assert.match(view, /onTaskCommand/);
+test('an open row menu renders the shared floating RowMenu with taskActions items (not clipped in the cell)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const html = renderToStaticMarkup(React.createElement(mod.TasksView, {
+    tasks: [{ id: 't1', projectId: 'p1', status: 'draft', title: 'Draft one', attempt: 0 }], filter: 'all', query: '', scopes: ['local'],
+    openMenuTaskId: 't1', onOpenTask: () => undefined, onToggleMenu: () => undefined, onTaskCommand: () => undefined, onEditTask: () => undefined,
+  }));
+  assert.match(html, /class="lc-menu menu-popover"[^>]*role="menu"/, 'fixed-position popover class, so table overflow cannot clip it');
+  assert.match(html, /role="menuitem"/);
+  assert.match(html, /aria-expanded="true"/);
+  // Esc / outside click / scroll handling lives in the shared RowMenu.
+  assert.match(src('primitives-view.ts'), /e\.key === 'Escape'/);
 });
 
 test('approvals: request-changes confirm names follow-up and requires a note', () => {

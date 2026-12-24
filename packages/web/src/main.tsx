@@ -2181,6 +2181,7 @@ function TasksView({
         scopes={scopes}
         openMenuTaskId={openMenuTaskId}
         onToggleMenu={toggleMenu}
+        onCloseMenu={() => setOpenMenuTaskId(null)}
         onTaskCommand={handleRowCommand}
         onEditTask={openSheetEdit}
         total={taskTotal}

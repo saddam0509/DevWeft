@@ -90,7 +90,12 @@ test('https-only: plain http to a public host is refused before any connection',
   const { connect, calls } = fakeConnect({ status: 200, body: { data: [] } });
   const probe = createOutboundProbe({ resolve: async () => ['8.8.8.8'], connect });
   const res = await probe.getJson('http://api.example.com/v1/models', { timeoutMs: 1000 });
-  assert.equal(res, null);
+  assert.equal(res?.status, 0);
+  assert.match((res as { detail: string }).detail, /must use https/);
+  assert.equal(calls.length, 0);
+  // A loopback http URL names the fix instead of reading as "could not reach".
+  const local = await probe.getJson('http://127.0.0.1:11434/v1/models', { timeoutMs: 1000 });
+  assert.match((local as { detail: string }).detail, /this machine; register it with kind "Local server"/);
   assert.equal(calls.length, 0);
 });
 
@@ -189,7 +194,8 @@ test('kind=local permits the loopback http probe only for loopback URLs (scenari
   assert.equal(calls.length, 0); // went through the loopback probe, never the outbound path
   // The same URL as a custom kind is refused outright.
   const custom = await probe.getJson('http://127.0.0.1:11434/v1/models', { timeoutMs: 1000, kind: 'custom' });
-  assert.equal(custom, null);
+  assert.equal(custom?.status, 0); // refused, with a reason that names the "Local server" kind
+  assert.match((custom as { detail: string }).detail, /Local server/);
 });
 
 // --- custom-declared models become unpriced listing evidence ---

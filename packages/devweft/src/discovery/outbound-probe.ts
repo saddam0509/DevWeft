@@ -325,7 +325,17 @@ export function createOutboundProbe(options: OutboundProbeOptions = {}): Outboun
       if (opts.kind === 'local') {
         return loopbackProbe.getJson(url, { timeoutMs: opts.timeoutMs, headers: opts.headers ?? {} });
       }
-      if (parsed.protocol !== 'https:') return null;
+      if (parsed.protocol !== 'https:') {
+        // A named refusal, not null: null reads as "could not reach" and hides the real reason.
+        const local = /^(localhost|127\.[0-9.]+|\[::1\])$/i.test(parsed.hostname);
+        return {
+          status: 0,
+          body: null,
+          detail: local
+            ? `refused: ${parsed.hostname} is this machine; register it with kind "Local server" (custom and known endpoints must use https)`
+            : 'refused: custom and known endpoints must use https',
+        };
+      }
       // URL hostnames keep IPv6 brackets (`[::1]`); strip them so IP
       // literals and DNS lookups see the bare address, and so a public
       // IPv6 literal works as a base URL.

@@ -329,12 +329,14 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const runHttp = async (a: PendingAction): Promise<boolean> => {
     const body = JSON.parse(a.args.body ?? 'null') as unknown;
     const r = await client.send(a.args.method as 'POST' | 'PUT' | 'DELETE', a.args.path as string, body === null ? undefined : body);
-    if (r.ok) {
+    // Some routes answer 200 with { ok: false, detail } (plugin install with no agent CLI on PATH): that is a failure (ACT-39).
+    const refused = r.ok && r.value.ok === false;
+    if (r.ok && !refused) {
       const extra = typeof r.value.warning === 'string' ? ` — ${r.value.warning}` : '';
       toast(`${a.args.ok}${extra}`, 'ok');
-    } else toast(r.message, 'err');
+    } else toast(r.ok ? (typeof r.value.detail === 'string' ? r.value.detail : 'refused') : r.message, 'err');
     if (a.args.reload) { void loadTable(a.args.reload as TableTab, true); if (a.args.reload === 'providers' || a.args.reload === 'agents') void loadRoutes(); }
-    return r.ok;
+    return r.ok && !refused;
   };
 
   const perform = async (a: PendingAction): Promise<void> => {

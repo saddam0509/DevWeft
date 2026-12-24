@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dependencyAvailable } from './deps.ts';
 import { defaultProgress, type DiscoveryReport } from '../src/setup-model.ts';
+import type { RouterSourcesApi } from '../src/router-model.ts';
 
 const available = dependencyAvailable('react-dom');
 const SKIP_MSG = 'SKIP: react-dom not installed (run npm install at the workspace root to install web dependencies)';
@@ -289,6 +290,78 @@ test('recipe plan shows the chosen runner with its free source (free-recipe-runn
     },
   });
   assert.match(html, /Runner<\/span>: <code>opencode\/hy4-flash-free<\/code> \(free — https:\/\/opencode\.ai\/docs\/zen\/\)/);
+});
+
+const FREE_API: RouterSourcesApi = {
+  mode: 'auto',
+  sources: [
+    {
+      id: 'kilo',
+      label: 'Kilo',
+      tier: 'builtin',
+      auth: 'none',
+      enabled: true,
+      connected: true,
+      status: 'needs-consent',
+      consentNeeded: true,
+      consented: false,
+      consentReasons: ['may train on prompts', 'region limit'],
+      terms: 'https://kilo.ai/terms',
+      warning: null,
+      limitsNote: 'keyless, rate-limited',
+      verifiedOn: '2026-12-01',
+      limits: { rpd: 50, tpd: null },
+      usageToday: { requests: 2, tokens: 100 },
+      priority: null,
+      coolingUntil: null,
+      lockReason: null,
+      modelCount: 3,
+      signupUrl: null,
+      keyUrl: null,
+      docsUrl: 'https://kilo.ai/docs',
+    },
+    { id: 's1', label: 'Source one', tier: 'builtin', auth: 'none', enabled: true, connected: true, status: 'ready', consentNeeded: false, consented: false, consentReasons: [], terms: '', warning: null, limitsNote: '100 req/day', verifiedOn: '2026-12-01', limits: { rpd: 100, tpd: null }, usageToday: { requests: 1, tokens: 50 }, priority: null, coolingUntil: null, lockReason: null, modelCount: 2, signupUrl: null, keyUrl: null, docsUrl: 'https://s1.example.com/docs' },
+    { id: 's2', label: 'Source two', tier: 'builtin', auth: 'none', enabled: true, connected: true, status: 'ready', consentNeeded: false, consented: false, consentReasons: [], terms: '', warning: null, limitsNote: '200 req/day', verifiedOn: '2026-12-01', limits: { rpd: 200, tpd: null }, usageToday: { requests: 3, tokens: 200 }, priority: null, coolingUntil: null, lockReason: null, modelCount: 2, signupUrl: null, keyUrl: null, docsUrl: 'https://s2.example.com/docs' },
+    { id: 's3', label: 'Source three', tier: 'builtin', auth: 'none', enabled: true, connected: true, status: 'ready', consentNeeded: false, consented: false, consentReasons: [], terms: '', warning: null, limitsNote: '300 req/day', verifiedOn: '2026-12-01', limits: { rpd: 300, tpd: null }, usageToday: { requests: 4, tokens: 300 }, priority: null, coolingUntil: null, lockReason: null, modelCount: 2, signupUrl: null, keyUrl: null, docsUrl: 'https://s3.example.com/docs' },
+    { id: 's4', label: 'Source four', tier: 'builtin', auth: 'none', enabled: true, connected: true, status: 'ready', consentNeeded: false, consented: false, consentReasons: [], terms: '', warning: null, limitsNote: '400 req/day', verifiedOn: '2026-12-01', limits: { rpd: 400, tpd: null }, usageToday: { requests: 5, tokens: 400 }, priority: null, coolingUntil: null, lockReason: null, modelCount: 2, signupUrl: null, keyUrl: null, docsUrl: 'https://s4.example.com/docs' },
+    { id: 's5', label: 'Source five', tier: 'builtin', auth: 'none', enabled: true, connected: true, status: 'ready', consentNeeded: false, consented: false, consentReasons: [], terms: '', warning: null, limitsNote: '500 req/day', verifiedOn: '2026-12-01', limits: { rpd: 500, tpd: null }, usageToday: { requests: 6, tokens: 500 }, priority: null, coolingUntil: null, lockReason: null, modelCount: 2, signupUrl: null, keyUrl: null, docsUrl: 'https://s5.example.com/docs' },
+  ],
+  snapshotDate: '2026-12-01',
+};
+
+test('free step shows heading, Review terms, capped rows, summary and Open Free router', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderWizard({
+    step: 'free',
+    freeRouter: FREE_API,
+    now: 1000,
+    onFreeRouterAction: () => undefined,
+    onOpenFreeRouter: () => undefined,
+  });
+  assert.match(html, /Free models/);
+  assert.match(html, /Review terms/);
+  assert.match(html, /Kilo/);
+  assert.match(html, /may train on prompts/);
+  // top capped at 4 with Kilo excluded.
+  assert.match(html, /Source one/);
+  assert.match(html, /Source two/);
+  assert.match(html, /Source three/);
+  assert.match(html, /Source four/);
+  assert.doesNotMatch(html, /Source five/);
+  assert.match(html, /5 sources ready/);
+  assert.match(html, /Open Free router/);
+  assert.match(html, /aria-label="Free sources"/);
+});
+
+test('free step shows unavailable note when freeRouter is null', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderWizard({
+    step: 'free',
+    freeRouter: null,
+    now: 1000,
+    onFreeRouterAction: () => undefined,
+    onOpenFreeRouter: () => undefined,
+  });
+  assert.match(html, /The free router is not running/);
+  assert.doesNotMatch(html, /Review terms/);
 });
 
 test('WUX-30: the step footer puts Start over first (left) and Continue last', { skip: available ? false : SKIP_MSG }, async () => {

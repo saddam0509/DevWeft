@@ -8,6 +8,7 @@ import {
   defaultProgress,
   firstRunBannerVisible,
   formatPlanValue,
+  freeModelsStep,
   gatewaysNeedingKey,
   hasUsableProvider,
   isCurrentSelection,
@@ -145,7 +146,7 @@ test('progress round-trips and never contains a secret (scenario: Wizard progres
 test('parseProgress tolerates corrupt or partial storage (scenario: Wizard progress resumes without secrets)', () => {
   assert.deepEqual(parseProgress('not json'), defaultProgress());
   assert.deepEqual(parseProgress(null), defaultProgress());
-  assert.equal(parseProgress('{"stepIndex":99}').stepIndex, 6);
+  assert.equal(parseProgress('{"stepIndex":99}').stepIndex, 7);
   assert.equal(parseProgress('{"stepIndex":-1}').stepIndex, 0);
   assert.deepEqual(parseProgress('{"testedProviders":["a",42,null]}').testedProviders, ['a']);
 });
@@ -156,17 +157,18 @@ test('setupStepStates marks done, skipped, current and todo (scenario: Keyboard-
   assert.equal(states[1]?.state, 'done');
   assert.equal(states[2]?.state, 'done');
   assert.equal(states[3]?.state, 'current');
-  assert.equal(states[4]?.state, 'todo');
-  const doneStates = setupStepStates(5, new Set(['key']), true);
+  assert.equal(states[4]?.state, 'skipped');
+  assert.equal(states[5]?.state, 'todo');
+  const doneStates = setupStepStates(6, new Set(['key']), true);
   assert.ok(doneStates.every((s) => s.state === 'done' || s.state === 'skipped'));
   assert.equal(doneStates.find((s) => s.id === 'key')?.state, 'skipped');
 });
 
 test('steps are never trapped and next clamps (scenario: Wizard progress resumes without secrets)', () => {
-  assert.deepEqual([...wizardSteps()], ['detect', 'profile', 'recipe', 'key', 'plugins', 'quality', 'done']);
+  assert.deepEqual([...wizardSteps()], ['detect', 'profile', 'free', 'recipe', 'key', 'plugins', 'quality', 'done']);
   assert.equal(canLeaveStep(0), true);
   assert.equal(nextStepIndex(0), 1);
-  assert.equal(nextStepIndex(6), 6);
+  assert.equal(nextStepIndex(7), 7);
 });
 
 test('recordTested dedupes tested providers', () => {
@@ -190,7 +192,7 @@ test('resolveProgress keeps current <= furthest and clamps both (correction: rev
   // parse defaults current to it (pinned in the parse test below).
   // Out-of-range values clamp into the step order.
   const wild = resolveProgress({ ...defaultProgress(), stepIndex: 99, currentStepIndex: -3 });
-  assert.equal(wild.stepIndex, 6);
+  assert.equal(wild.stepIndex, 7);
   assert.equal(wild.currentStepIndex, 0);
 });
 
@@ -210,11 +212,11 @@ test('parseProgress preserves furthest + current and defaults current from stepI
 });
 
 test('viewProgressAtStep opens the plugins step without wiping durable progress (M12-01)', () => {
-  // Durable progress mid-wizard: furthest = key (2), viewed = key.
+  // Durable progress mid-wizard: furthest = key (4), viewed = key.
   const stored = resolveProgress({
     ...defaultProgress(),
-    stepIndex: 2,
-    currentStepIndex: 2,
+    stepIndex: 4,
+    currentStepIndex: 4,
     recipeId: 'free-student',
     appliedRecipeId: 'free-student',
     keyProvider: 'omniroute',
@@ -223,10 +225,10 @@ test('viewProgressAtStep opens the plugins step without wiping durable progress 
     collapsedSections: ['agents'],
   });
   const viewed = viewProgressAtStep(stored, 'plugins');
-  // The viewed step becomes plugins (index 4) and the furthest step
+  // The viewed step becomes plugins (index 5) and the furthest step
   // grows to reach it so `resolveProgress` does not clamp it back.
-  assert.equal(viewed.currentStepIndex, 4);
-  assert.equal(viewed.stepIndex, 4);
+  assert.equal(viewed.currentStepIndex, 5);
+  assert.equal(viewed.stepIndex, 5);
   // Every durable answer survives the deep-link jump.
   assert.equal(viewed.recipeId, 'free-student');
   assert.equal(viewed.appliedRecipeId, 'free-student');
@@ -237,14 +239,14 @@ test('viewProgressAtStep opens the plugins step without wiping durable progress 
   assert.equal(viewed.done, false);
   // Serializes through the existing shape (no new fields, no secrets).
   const roundTripped = parseProgress(serializeProgress(viewed));
-  assert.equal(roundTripped.currentStepIndex, 4);
+  assert.equal(roundTripped.currentStepIndex, 5);
   assert.equal(roundTripped.recipeId, 'free-student');
 });
 
 test('viewProgressAtStep from a fresh start and backwards preserves answers (M12-01)', () => {
   const fresh = viewProgressAtStep(defaultProgress(), 'plugins');
-  assert.equal(fresh.currentStepIndex, 4);
-  assert.equal(fresh.stepIndex, 4);
+  assert.equal(fresh.currentStepIndex, 5);
+  assert.equal(fresh.stepIndex, 5);
   assert.equal(fresh.recipeId, null);
   // Jumping back to an earlier step never rewinds the furthest step.
   const ahead = resolveProgress({ ...defaultProgress(), stepIndex: 5, currentStepIndex: 5, recipeId: 'r1' });
@@ -269,4 +271,82 @@ test('verdictText does not repeat a verdict the detail already opens with', () =
   assert.equal(verdictText('Connected', 'Connected to ollama; 1 model listed.'), 'Connected to ollama; 1 model listed.');
   assert.equal(verdictText('Connected (12 ms)', 'Connected to ollama.'), 'Connected to ollama. (12 ms)');
   assert.equal(verdictText('Rejected', 'HTTP 401'), 'Rejected: HTTP 401');
+});
+
+function apiRow(overrides: Partial<import('../src/router-model.ts').RouterSourceApi> = {}): import('../src/router-model.ts').RouterSourceApi {
+  return {
+    id: 'src-1',
+    label: 'Source one',
+    tier: 'builtin',
+    auth: 'none',
+    enabled: true,
+    connected: true,
+    status: 'ready',
+    consentNeeded: false,
+    consented: false,
+    consentReasons: [],
+    terms: '',
+    warning: null,
+    limitsNote: '50 requests/day',
+    verifiedOn: null,
+    limits: { rpd: 50, tpd: null },
+    usageToday: { requests: 2, tokens: 100 },
+    priority: null,
+    coolingUntil: null,
+    lockReason: null,
+    modelCount: 3,
+    signupUrl: null,
+    keyUrl: null,
+    docsUrl: 'https://example.com/docs',
+    ...overrides,
+  };
+}
+
+function apiWithSources(sources: import('../src/router-model.ts').RouterSourceApi[]): import('../src/router-model.ts').RouterSourcesApi {
+  return { mode: 'auto', sources, snapshotDate: '2026-12-01' };
+}
+
+test('freeModelsStep is unavailable when api is null', () => {
+  const r = freeModelsStep(null, 1000);
+  assert.equal(r.available, false);
+  assert.equal(r.kilo, null);
+  assert.deepEqual(r.top, []);
+  assert.equal(r.readyCount, 0);
+});
+
+test('freeModelsStep kilo: only when action is consent', () => {
+  const kiloConsent = apiRow({ id: 'kilo', label: 'Kilo', status: 'needs-consent', consentReasons: ['may train on prompts'] });
+  const kiloOk = apiRow({ id: 'kilo', label: 'Kilo', status: 'ready' });
+  const api = apiWithSources([kiloConsent, apiRow({ id: 'other', label: 'Other', status: 'ready' })]);
+  const r1 = freeModelsStep(api, 1000);
+  assert.equal(r1.kilo?.id, 'kilo');
+  assert.deepEqual(r1.kilo?.consentReasons, ['may train on prompts']);
+
+  const api2 = apiWithSources([kiloOk, apiRow({ id: 'other', label: 'Other', status: 'ready' })]);
+  const r2 = freeModelsStep(api2, 1000);
+  assert.equal(r2.kilo, null);
+});
+
+test('freeModelsStep top capped at 4, ok first, keeps routerRows order', () => {
+  const rows = [
+    apiRow({ id: 'b', label: 'B', status: 'off' }),
+    apiRow({ id: 'c', label: 'C', status: 'ready' }),
+    apiRow({ id: 'd', label: 'D', status: 'off' }),
+    apiRow({ id: 'e', label: 'E', status: 'ready' }),
+    apiRow({ id: 'f', label: 'F', status: 'off' }),
+    apiRow({ id: 'g', label: 'G', status: 'ready' }),
+  ];
+  const api = apiWithSources(rows);
+  const r = freeModelsStep(api, 1000);
+  assert.equal(r.top.length, 4);
+  // ok rows first (c, e, g), then off rows in api order (b, d).
+  assert.deepEqual(r.top.map((x) => x.id), ['c', 'e', 'g', 'b']);
+  assert.equal(r.readyCount, 3);
+});
+
+test('freeModelsStep excludes kilo from top', () => {
+  const kilo = apiRow({ id: 'kilo', label: 'Kilo', status: 'needs-consent', consentReasons: ['reasons'] });
+  const api = apiWithSources([kilo, apiRow({ id: 'a', label: 'A', status: 'ready' })]);
+  const r = freeModelsStep(api, 1000);
+  assert.deepEqual(r.top.map((x) => x.id), ['a']);
 });

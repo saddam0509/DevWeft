@@ -10,6 +10,7 @@ import { tildePath } from './settings.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
+import type { RouterSourceRow, RouterSourcesApi } from './router-model.ts';
 import {
   SETUP_STEP_LABELS,
   failureHeading,
@@ -31,7 +32,8 @@ import {
   type SetupStepId,
   type SetupProfileSummary,
 } from './setup-model.ts';
-import { wizardSteps, SETUP_PROFILES, verdictText } from './setup-model.ts';
+import { freeModelsStep, wizardSteps, SETUP_PROFILES, verdictText } from './setup-model.ts';
+import { StatusBadge } from './state-chip.ts';
 import { btnClass } from './primitives-view.ts';
 import { QualityStack } from './quality-stack.ts';
 import { formatBytes } from './packs-view.ts';
@@ -71,6 +73,12 @@ export interface SetupWizardViewProps {
   preview: RolesPreview | null;
   previewFailure: FailureState | null;
   previewLoading: boolean;
+  /** Free router (free-model-router 7.4): null when the router is off. */
+  freeRouter?: RouterSourcesApi | null;
+  /** `now` clock for free-router step status. */
+  now?: number;
+  onFreeRouterAction?: (id: string, action: NonNullable<RouterSourceRow['action']>) => void;
+  onOpenFreeRouter?: () => void;
   /** Profile step (R-Q05): list of five profiles; Essential is the default. */
   profiles?: ReadonlyArray<SetupProfileSummary> | null;
   selectedProfileId?: string | null;
@@ -946,6 +954,95 @@ function qualityStep(props: SetupWizardViewProps): ReactElement {
     stepFooter(props, []));
 }
 
+/** Free models setup step (free-model-router 7.4). */
+function freeStep(props: SetupWizardViewProps): ReactElement {
+  const { available, kilo, top, readyCount } = freeModelsStep(props.freeRouter ?? null, props.now ?? Date.now());
+  const children: ReactNode[] = [
+    h('h2', { id: 'setup-heading' }, 'Free models'),
+    h('p', null, 'DevWeft routes chat and workers through free AI sources first. Pick the ones you want; you can change this any time in Connections › Free router.'),
+  ];
+  if (!available) {
+    children.push(
+      h('p', { key: 'off', className: 'ov-note setup-note' }, 'The free router is not running. Start DevWeft again, or skip this step.'),
+    );
+    return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+  }
+  if (kilo) {
+    children.push(
+      h('div', { key: 'kilo', className: 'setup-card setup-kilo-card' },
+        h('h3', { className: 'setup-card-title' }, kilo.label),
+        h('ul', { key: 'reasons', className: 'fr-reasons', 'aria-label': `${kilo.label} consent reasons` },
+          kilo.consentReasons.map((r, i) => h('li', { key: i }, r))),
+        h(
+          'button',
+          {
+            key: 'review',
+            type: 'button',
+            className: btnClass('secondary'),
+            onClick: () => props.onFreeRouterAction?.('kilo', 'consent'),
+          },
+          'Review terms',
+        )),
+    );
+  }
+  if (top.length > 0) {
+    children.push(
+      h(
+        'ul',
+        { key: 'list', className: 'fr-sources', 'aria-label': 'Free sources' },
+        top.map((row) => {
+          const cells: ReactNode[] = [
+            h('div', { key: 'head', className: 'fr-source-head' },
+              h('strong', { className: 'fr-source-label' }, row.label),
+              h('span', { className: 'fr-source-tier' }, row.tierLabel),
+              h(StatusBadge, { state: row.statusTone, label: row.statusLabel }),
+            ),
+          ];
+          if (row.limitsNote || row.verifiedText) {
+            cells.push(
+              h('p', { key: 'limits', className: 'fr-source-limits' },
+                row.limitsNote ? h('span', { className: 'fr-source-limits-note' }, row.limitsNote) : null,
+                row.limitsNote && row.verifiedText ? h('span', { className: 'fr-source-sep' }, ' · ') : null,
+                row.verifiedText ? h('span', { className: 'fr-source-verified' }, row.verifiedText) : null,
+              ),
+            );
+          }
+          if (row.action !== null && row.actionLabel !== null) {
+            cells.push(
+              h('button', {
+                key: 'action',
+                type: 'button',
+                className: btnClass('primary'),
+                onClick: () => props.onFreeRouterAction?.(row.id, row.action as NonNullable<RouterSourceRow['action']>),
+              }, row.actionLabel),
+            );
+          }
+          return h('li', { key: row.id, className: 'fr-source setup-free-row', role: 'listitem' }, ...cells);
+        }),
+      ),
+    );
+  } else {
+    children.push(
+      h('p', { key: 'none', className: 'ov-note setup-note', role: 'status' }, 'No free sources to show yet.'),
+    );
+  }
+  children.push(
+    h('p', { key: 'summary', className: 'setup-note' },
+      readyCount === 0
+        ? 'No source is ready yet.'
+        : readyCount === 1
+          ? '1 source ready'
+          : `${readyCount} sources ready`,
+    ),
+    h(
+      'button',
+      { key: 'open', type: 'button', className: btnClass('primary'), onClick: props.onOpenFreeRouter ?? (() => undefined) },
+      'Open Free router',
+    ),
+  );
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
 /** The full wizard view: sticky step nav + the current step body. */
 export function SetupWizardView(props: SetupWizardViewProps): ReactElement {
   const body = (() => {
@@ -953,6 +1050,7 @@ export function SetupWizardView(props: SetupWizardViewProps): ReactElement {
       case 'detect': return detectStep(props);
       case 'profile':
       case 'profiles': return profileStep(props);
+      case 'free': return freeStep(props);
       case 'recipe': return recipeStep(props);
       case 'key': return keyStep(props);
       case 'plugins': return pluginStep(props);

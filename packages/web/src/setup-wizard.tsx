@@ -11,6 +11,7 @@ import {
   addVaultKey,
   applyRecipe,
   getDiscovery,
+  getJsonShared,
   getRecipe,
   getRolesPreview,
   installAgentPlugin,
@@ -28,6 +29,7 @@ import {
 } from './api.ts';
 import type { Recipe, RecipeSummary, RolesPreview } from './setup-model.ts';
 import { SetupWizardView } from './setup-view.ts';
+import type { RouterSourcesApi } from './router-model.ts';
 import {
   SETUP_STEP_ORDER,
   defaultProgress,
@@ -177,6 +179,14 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
   }, []);
 
   useEffect(() => { void loadDiscovery(); }, [loadDiscovery]);
+
+  // Free models step (free-model-router 7.4): read-only here; the Free router page owns the dialogs.
+  const [freeRouter, setFreeRouter] = useState<RouterSourcesApi | null>(null);
+  useEffect(() => {
+    if (step !== 'free') return;
+    void getJsonShared('/v1/router/sources').then((r) => setFreeRouter(r.ok ? (r.value as RouterSourcesApi) : null));
+  }, [step]);
+  const openFreeRouter = (): void => { window.location.hash = '#/connections/free-router'; };
 
   const loadSetupProfiles = useCallback(async () => {
     try {
@@ -549,6 +559,9 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
         preview={preview}
         previewFailure={previewFailure}
         previewLoading={previewLoading}
+        freeRouter={freeRouter}
+        onFreeRouterAction={openFreeRouter}
+        onOpenFreeRouter={openFreeRouter}
         confirmingApply={confirmingApply}
         confirmOverlay={confirmOverlay}
         applyFailure={applyFailure}

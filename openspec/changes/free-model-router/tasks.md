@@ -70,7 +70,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
   - Worker fmr-w9; architect restructured each row (status left, controls right, details below), made the endpoint card compact with collapsed per-tool snippets, guarded a missing endpoint, dropped the duplicate enable button
 - [x] 7.3 [A] `router-page.tsx` container + `api.ts` calls + `sections.ts` tab; live check in Chrome
   - Live-checked in Chrome on a disposable controller: router on, snippets, consent dialog (closed with Not now), My order + move, turning a keyless source on shows Needs a key + connect dialog; no console errors. The OAuth label waits on 6.3 and opens the key dialog until then
-- [ ] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test
+- [x] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test
+  - Worker fmr-w13 (pure model + view, tests); architect review restored the `profiles` alias, merged imports, wired `setup-wizard.tsx` (reads `/v1/router/sources` on the step; every action opens the Free router page, which owns consent/connect dialogs) and kept buttons content-width. Live-checked on a disposable controller 2026-12-25. Progress is index-based, so a half-finished Setup resumes one step earlier (harmless)
 - [x] 7.5 [A] Chat model picker lists `devweft/auto` first; live check
   - `routerChatRoute` puts "DevWeft free router · auto" first, only while the router runs and a source is ready; the token never reaches the browser
 - [x] 7.6 [A] Web "My order": drag-to-reorder with dnd-kit (OA-50; pointer + keyboard sensors, one save on drop), Move up/down kept; proof render test + live check

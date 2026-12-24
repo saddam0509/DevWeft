@@ -7,6 +7,8 @@
 // (setup-wizard.tsx) import from here; tests pin every behaviour.
 
 import type { FailureState } from './failure.ts';
+import type { RouterSourceRow, RouterSourcesApi } from './router-model.ts';
+import { routerRows } from './router-model.ts';
 
 /** One detected agent plugin row in the discovery report (ADR-042). */
 export interface DiscoveryPluginView {
@@ -296,14 +298,15 @@ export function pluginInstallBody(agent: string): { agent: string; confirm: true
 
 // --- Wizard progress (localStorage; no secret member by construction) ----
 
-export type SetupStepId = 'detect' | 'profile' | 'profiles' | 'recipe' | 'key' | 'plugins' | 'quality' | 'done';
+export type SetupStepId = 'detect' | 'profile' | 'profiles' | 'free' | 'recipe' | 'key' | 'plugins' | 'quality' | 'done';
 
-export const SETUP_STEP_ORDER: readonly SetupStepId[] = ['detect', 'profile', 'recipe', 'key', 'plugins', 'quality', 'done'];
+export const SETUP_STEP_ORDER: readonly SetupStepId[] = ['detect', 'profile', 'free', 'recipe', 'key', 'plugins', 'quality', 'done'];
 
 export const SETUP_STEP_LABELS: Record<SetupStepId, string> = {
   detect: 'Detect',
   profile: 'Profile',
   profiles: 'Profile',
+  free: 'Free models',
   recipe: 'Recipe',
   key: 'Add a key',
   plugins: 'Agent plugins',
@@ -533,4 +536,26 @@ export const DEFAULT_PROFILE_ID = 'essential';
 export function verdictText(label: string, detail: string): string {
   const word = label.split(' ')[0]!;
   return detail.startsWith(`${word} `) ? `${detail}${label.slice(word.length)}` : `${label}: ${detail}`;
+}
+
+// --- Free models setup step (free-model-router 7.4) -----------------------
+
+/** The free router's status and top sources for the Setup "Free models" step. */
+export interface FreeModelsStepResult {
+  available: boolean;
+  kilo: RouterSourceRow | null;
+  top: RouterSourceRow[];
+  readyCount: number;
+}
+
+export function freeModelsStep(api: RouterSourcesApi | null, now: number): FreeModelsStepResult {
+  if (api === null) return { available: false, kilo: null, top: [], readyCount: 0 };
+  const rows = routerRows(api, now);
+  const kiloRow = rows.find((r) => r.id === 'kilo');
+  const kilo = kiloRow !== undefined && kiloRow.action === 'consent' ? kiloRow : null;
+  const nonKilo = rows.filter((r) => r.id !== 'kilo');
+  const okFirst = [...nonKilo].sort((a, b) => (b.statusTone === 'ok' ? 1 : 0) - (a.statusTone === 'ok' ? 1 : 0));
+  const top = okFirst.slice(0, 4);
+  const readyCount = rows.filter((r) => r.statusTone === 'ok').length;
+  return { available: true, kilo, top, readyCount };
 }

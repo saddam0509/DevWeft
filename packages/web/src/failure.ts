@@ -43,3 +43,8 @@ export function classifyFailure(input: FailureInput): FailureState {
       return { kind: 'error', message: input.message, retryable: false };
   }
 }
+
+/** A lazy chunk from an older build is gone after an update: only a reload helps. */
+export function isStaleChunkError(error: Error): boolean {
+  return /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message);
+}

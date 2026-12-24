@@ -3,6 +3,7 @@
 // component failure must not blank the whole app. Renders a fallback
 // with a retry action and reports the error to the console.
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { isStaleChunkError } from './failure.ts';
 
 interface Props {
   /** Label shown in the fallback heading, e.g. "Tasks view". */
@@ -37,6 +38,15 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state;
     if (error === null) return this.props.children;
+    if (isStaleChunkError(error)) {
+      return (
+        <section className="panel" role="alert" aria-labelledby="error-boundary-heading">
+          <h2 id="error-boundary-heading">DevWeft was updated</h2>
+          <p className="ov-muted">This page is from the previous version. Reload to get the new one. Your data is unchanged.</p>
+          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload page</button>
+        </section>
+      );
+    }
     return (
       <section className="panel" role="alert" aria-labelledby="error-boundary-heading">
         <h2 id="error-boundary-heading">{this.props.label ?? 'This view'} could not be shown</h2>

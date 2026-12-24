@@ -2074,7 +2074,8 @@ function TasksView({
     setLifecycleInFlight((prev) => { const next = new Set(prev); next.delete(key); return next; });
     if (result.ok) {
       const followUpId = result.value.followUp?.id ?? (result.value.retryOf ? result.value.task?.id : undefined);
-      setLifecycleToast(followUpId && action.action !== 'request-changes'
+      // The shared notice stack auto-closes; the local one is only for embeds without it.
+      (onNotice ?? setLifecycleToast)(followUpId && action.action !== 'request-changes'
         ? `${action.label} sent for ${task.id}; new task ${followUpId}.`
         : `${action.label} sent for ${task.id}.`);
       void reload();

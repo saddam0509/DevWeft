@@ -104,7 +104,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const { exit } = useApp();
   const { columns, rows } = useWindowSize();
   const [state, dispatchState] = useReducer(reduce, undefined, () => props.initialState
-    ? { ...props.initialState, overlay: null, toast: null, cols: columns, rows }
+    ? { ...props.initialState, overlay: props.initialState.overlay?.kind === 'help' || props.initialState.overlay?.kind === 'palette' ? props.initialState.overlay : null, toast: null, cols: columns, rows }
     : createWsState({ cols: columns, rows, theme: props.theme ?? 'dark', depth: props.depth ?? 'truecolor', ascii: props.ascii === true, scope: props.project ?? null, clock: clockNow() }));
   const ref = useRef(state);
   ref.current = state;

@@ -466,6 +466,8 @@ export interface TuiAppProps {
   learn?: TuiLearnSource | undefined;
   /** Open the Learn overlay on mount (`devweft tui --classic --learn`). */
   startLearn?: boolean | undefined;
+  /** Learn opened from the workspace: where to go after it closes (`?` help, `:` palette); q and Esc go back. */
+  onLearnIntent?: ((intent: 'help' | 'palette') => void) | undefined;
   /** R-Q05 packs seam: pack storage + profiles over the loopback client.
    * Absent ⇒ the overlay reads its honest unwired line. */
   packs?: TuiPacksSource | undefined;
@@ -1387,6 +1389,11 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       else if (input === 'i') learnChat(current, 'interview');
       else if (input === 'm') learnChat(current, 'mentor');
       return;
+    }
+    // Opened from the workspace: its global keys leave Learn instead of doing nothing (KEY-01/11/12/19).
+    if (current.learnMissionOpen && current.learnOnly) {
+      if (input === 'q') { quit(); return; }
+      if (input === '?' || input === ':' || (key.ctrl === true && input === 'k')) { props.onLearnIntent?.(input === '?' ? 'help' : 'palette'); quit(); return; }
     }
     if (current.learnMissionOpen && input === 'g') {
       setState((s) => toggleLearnMissionPicker(s));

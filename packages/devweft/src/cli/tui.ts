@@ -32,6 +32,7 @@ import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
 import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnCatalogueFrom, learnMissionPlainLines, recoveryLines, architectureLines, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
 import type { TuiMouseEvent } from '../tui/pure.ts';
+import { LEARN_EXIT, installFnKeyFilter } from './tui-workspace.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -1239,16 +1240,27 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
   const refreshes = createRefreshCoalescer(TASK_REFRESH_COALESCE_MS, () => signal.aborted);
   const disableMouseOnExit = (): void => { mouseMode.disable(); };
   if (mouseMode.active) process.once('exit', disableMouseOnExit);
+  let removeLearnKeys = (): void => {};
   try {
     // Lazy Ink load: the degraded path (and every other command) must not
     // pay for — or fail on — the Ink/React import graph. A missing or
     // broken Ink install degrades to plain lines below.
     const ink = await import('../tui/index.ts').catch(() => null);
     if (ink === null) throw new Error('ink is not installed');
+    // Learn opened from the workspace: F1–F5 and ctrl+c leave it, and the exit code tells the workspace where to go.
+    let learnExit = 0;
+    let learnUnmount = (): void => {};
+    if (values.learn === true) {
+      removeLearnKeys = installFnKeyFilter(process.stdin, (k) => { learnExit = LEARN_EXIT[k as 'f1']; learnUnmount(); });
+      const onData = (d: Buffer | string): void => { if (String(d).includes('\x03')) learnExit = LEARN_EXIT.quit; };
+      process.stdin.prependListener('data', onData);
+      const prev = removeLearnKeys;
+      removeLearnKeys = () => { prev(); process.stdin.removeListener('data', onData); };
+    }
     const instance = ink.renderTui({
       ...(project ? { project } : {}),
       version: VERSION,
-      ...(values.learn === true ? { startLearn: true } : {}),
+      ...(values.learn === true ? { startLearn: true, onLearnIntent: (i: 'help' | 'palette') => { learnExit = LEARN_EXIT[i]; } } : {}),
       // CORRECTION 1 + tui-mission-control-v2 (D3/D4): colour depth and
       // reduced motion from the environment (the model also consults the
       // config `tui.reducedMotion` flag via the doctor route — see the
@@ -1489,8 +1501,9 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // by it and the controller's admit() stays authoritative.
       scopes: ['local'],
     }, {});
+    learnUnmount = () => instance.unmount();
     await instance.waitUntilExit();
-    return EXIT_OK;
+    return values.learn === true ? learnExit : EXIT_OK;
   } catch (err) {
     // Ink failed to initialise: degrade to plain lines rather than dying
     // with a half-drawn screen (living spec: "the same degradation applies
@@ -1501,6 +1514,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
     controller.abort();
     refreshes.cancel();
     removeMouseInput();
+    removeLearnKeys();
     mouseMode.disable();
     process.removeListener('exit', disableMouseOnExit);
   }

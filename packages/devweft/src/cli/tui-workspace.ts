@@ -66,6 +66,10 @@ export interface WorkspaceRunOptions {
   signal: AbortSignal;
 }
 
+/** How the Learn child (`tui --classic --learn`) ended, as its exit code: 0 back, then quit, F1–F5, help, palette. */
+export const LEARN_EXIT = { quit: 40, f1: 41, f2: 42, f3: 43, f4: 44, f5: 45, help: 46, palette: 47 } as const;
+const LEARN_SCREENS = ['agents', 'center', 'chat', 'conn', 'settings'] as const;
+
 /** Take F1–F5 out of stdin data before Ink sees it. */
 export function installFnKeyFilter(stdin: NodeJS.ReadStream, onKey: (key: string) => void): () => void {
   const original = stdin.emit.bind(stdin);
@@ -189,7 +193,11 @@ export async function runWorkspace(opts: WorkspaceRunOptions): Promise<void> {
         // Learn lives in the classic view: run it as a child on the same terminal; quitting it returns here.
         const project = state?.scope ?? opts.project;
         const argv = [...process.execArgv, process.argv[1] ?? '', 'tui', '--classic', '--learn', ...(project ? ['--project', project] : []), ...(opts.noColor ? ['--no-color'] : []), ...(opts.noMouse ? ['--no-mouse'] : [])];
-        spawnSync(process.execPath, argv, { stdio: 'inherit', env: process.env });
+        const code = spawnSync(process.execPath, argv, { stdio: 'inherit', env: process.env }).status;
+        if (code === LEARN_EXIT.quit) return;
+        if (state && code !== null && code >= LEARN_EXIT.f1 && code <= LEARN_EXIT.f5) state = { ...state, screen: LEARN_SCREENS[code - LEARN_EXIT.f1]! };
+        if (state && code === LEARN_EXIT.help) state = { ...state, overlay: { kind: 'help', scroll: 0 } };
+        if (state && code === LEARN_EXIT.palette) state = { ...state, overlay: { kind: 'palette', text: '', idx: 0 } };
         continue;
       }
       if (attach === null) return;

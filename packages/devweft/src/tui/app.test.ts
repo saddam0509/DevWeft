@@ -1160,3 +1160,27 @@ test('dashboard source sends the project id; an unknown project throws instead o
   assert.equal(await source.getDashboard(), null);
   assert.deepEqual(calls, ['/v1/dashboard?projectId=p1', '/v1/dashboard']);
 });
+
+test('Learn opened from the workspace: ? leaves with the help intent, q leaves (KEY-11/12/19)', { skip: inkMissing }, async () => {
+  for (const [key, want] of [['?', 'help'], ['q', null]] as const) {
+    const h = makeHarness();
+    let exited = false;
+    let intent: string | null = null;
+    const inst = renderTui({
+      events: fakeSource(),
+      tasks: { listTasks: async () => [] },
+      approver: { approve: async () => ({ ok: true }) },
+      scopes: ['local'],
+      startLearn: true,
+      onLearnIntent: (i) => { intent = i; },
+      onExit: () => { exited = true; },
+    }, { stdout: h.stdout, stdin: h.stdin });
+    await waitForOutput(h.output, /Learn/, 'learn frame');
+    h.write(key);
+    const deadline = performance.now() + 10_000;
+    while (!exited && performance.now() < deadline) await tick(10);
+    assert.equal(exited, true, `${key} leaves Learn`);
+    assert.equal(intent, want);
+    inst.unmount();
+  }
+});

@@ -137,6 +137,13 @@ export function TasksView({
   // R-N01: row ⋯ menu (one open at a time, owned by main.tsx). Esc
   // closes it and refocuses the button — wired here via onKeyDown on
   // the menu container; main.tsx restores focus on close.
+  // The change name is the same on most rows; truncate it and keep the distinguishing `tasks.md#<line>` visible.
+  const changeCell = (label: string): ReactNode => {
+    const at = label.lastIndexOf(' · ');
+    if (at < 0) return h('span', { className: 'task-change-text' }, label);
+    return h('span', { className: 'task-change-split' }, h('span', { className: 'task-change-text' }, label.slice(0, at)), label.slice(at));
+  };
+
   const menuCell = (task: TaskSummary): ReactNode => {
     const actions = taskActions(task.status, scopes ?? [], task.attempt === undefined ? {} : { attempt: task.attempt });
     const open = openMenuTaskId === task.id;
@@ -186,7 +193,7 @@ export function TasksView({
         'td',
         { 'data-label': 'Change', title: taskChangeLabel(task) || undefined },
         taskChangeLabel(task)
-          ? h('span', { className: 'task-change-text' }, taskChangeLabel(task))
+          ? changeCell(taskChangeLabel(task) as string)
           : h('span', { className: 'change-warning', title: STANDALONE_WARNING, 'aria-label': STANDALONE_WARNING }, 'standalone'),
       ),
       h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status, blockedReason: task.blockedReason ?? null })),

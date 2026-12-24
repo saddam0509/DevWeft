@@ -210,7 +210,7 @@ test('tasks table shows the OpenSpec link and the standalone warning (R-U03b)', 
     { id: 't-2', projectId: 'alpha', status: 'draft', title: 'Legacy row' },
   ];
   const html = await render({ tasks: linked, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
-  assert.match(html, /<td data-label="Change"[^>]*><span class="task-change-text">task-openspec-sync · tasks\.md#1\.2<\/span><\/td>/);
+  assert.match(html, /<td data-label="Change"[^>]*><span class="task-change-split"><span class="task-change-text">task-openspec-sync<\/span> · tasks\.md#1\.2<\/span><\/td>/);
   assert.match(html, /<td data-label="Change"[^>]*><span class="change-warning"[^>]*>standalone<\/span>/);
   assert.match(html, /aria-label="Belongs to no OpenSpec change — run `devweft spec link` to migrate it\."/);
 });

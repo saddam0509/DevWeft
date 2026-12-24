@@ -835,6 +835,7 @@
 .tasks-table .task-attempt { font-variant-numeric: tabular-nums; text-align: right; }
 /* Long generated ids and change names must not push State and the ⋯ menu off-screen; the full text is in the title. */
 .tasks-table .task-id-text, .tasks-table .task-change-text { display: inline-block; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.tasks-table .task-change-split .task-change-text { max-width: 16ch; vertical-align: bottom; }
 @media (max-width: 720px) {
   .tasks-table td { white-space: normal; }
   .tasks-table .task-id-text, .tasks-table .task-change-text { max-width: none; overflow: visible; }

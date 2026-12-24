@@ -193,7 +193,9 @@ function toast(ctx: Ctx): void {
   if (s.toast === null || s.toast.until < now) return;
   const glyph = s.toast.tone === 'ok' ? '✔' : s.toast.tone === 'err' ? '✖' : 'ℹ';
   const fg = s.toast.tone === 'ok' ? p.done : s.toast.tone === 'err' ? p.failed : p.accent;
-  const lines = wrap(`${glyph} ${s.toast.text}`, Math.min(90, s.cols - 6)).slice(0, 3);
+  const all = wrap(`${glyph} ${s.toast.text}`, Math.min(90, s.cols - 6));
+  // Up to five lines; a longer message says it was cut rather than ending mid-thought.
+  const lines = all.length > 5 ? [...all.slice(0, 4), `${(all[4] ?? '').slice(0, Math.min(90, s.cols - 6) - 1)}…`] : all;
   const w = Math.max(...lines.map((l) => displayWidth(l))) + 2;
   const x = s.cols - w - 2;
   lines.forEach((l, i) => {

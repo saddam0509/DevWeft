@@ -87,11 +87,11 @@ export function installFnKeyFilter(stdin: NodeJS.ReadStream, onKey: (key: string
 }
 
 /** Streamed ideation reply over the loopback API (`?stream=1`, SSE delta/done/error); null when the client is not loopback. */
-export function streamChatFor(client: unknown): ((id: string, content: string, onDelta: (t: string) => void) => Promise<{ ok: true } | { ok: false; message: string }>) | undefined {
+export function streamChatFor(client: unknown): ((id: string, content: string, onDelta: (t: string) => void, signal?: AbortSignal) => Promise<{ ok: true } | { ok: false; message: string }>) | undefined {
   const lb = client as { host?: unknown; port?: unknown; token?: unknown };
   if (typeof lb.host !== 'string' || typeof lb.port !== 'number' || typeof lb.token !== 'string') return undefined;
   const { host, port, token } = lb as { host: string; port: number; token: string };
-  return (id, content, onDelta) => new Promise((resolveP) => {
+  return (id, content, onDelta, signal) => new Promise((resolveP) => {
     const payload = JSON.stringify({ content });
     const req = http.request({
       host, port, method: 'POST', path: `/v1/ideation/sessions/${encodeURIComponent(id)}/messages?stream=1`,
@@ -130,6 +130,8 @@ export function streamChatFor(client: unknown): ((id: string, content: string, o
       res.on('error', (e) => resolveP({ ok: false, message: e.message }));
     });
     req.on('error', (e) => resolveP({ ok: false, message: e.message }));
+    // Esc: dropping the request makes the server abort the provider call (streamIdeationMessage).
+    signal?.addEventListener('abort', () => { resolveP({ ok: false, message: 'reply stopped' }); req.destroy(); }, { once: true });
     req.end(payload);
   });
 }

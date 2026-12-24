@@ -43,7 +43,7 @@ export interface WorkspaceProps {
   /** F1–F5 read off stdin before Ink (Ink reports them with no flag). */
   fnKeys?: { subscribe(cb: (key: string) => void): () => void } | undefined;
   /** Streamed ideation reply (`?stream=1`); absent ⇒ the plain JSON route. */
-  streamChat?: ((id: string, content: string, onDelta: (text: string) => void) => Promise<{ ok: true } | { ok: false; message: string }>) | undefined;
+  streamChat?: ((id: string, content: string, onDelta: (text: string) => void, signal?: AbortSignal) => Promise<{ ok: true } | { ok: false; message: string }>) | undefined;
   /** Computer gauges; tests inject a fixed reading. */
   sys?: (() => SysInfo) | undefined;
   completePath?: ((prefix: string) => string[]) | undefined;
@@ -452,6 +452,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     if (sync) { step(cur.id, 'chat.spec', 'done', `change ${r.value.change}`); void loadProjectsAndTasks(); }
     toast(text, r.value.valid === false ? 'err' : 'ok');
   };
+  const replyAbort = useRef<AbortController | null>(null);
   const sendChat = async (text: string): Promise<void> => {
     const s = ref.current;
     if (s.chatBusy) return;
@@ -473,10 +474,15 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     const id = cur.id;
     patch({ chatBusy: true, chatMsgs: { ...ref.current.chatMsgs, [id]: [...(ref.current.chatMsgs[id] ?? []), { id: -1, role: 'user', content: text, createdAt: Date.now() }] }, streaming: props.streamChat ? '' : null, chatScroll: 0 });
     let res: { ok: true } | { ok: false; message: string };
-    if (props.streamChat) res = await props.streamChat(id, text, (d) => patch({ streaming: (ref.current.streaming ?? '') + d }));
+    if (props.streamChat) {
+      const ac = new AbortController();
+      replyAbort.current = ac;
+      res = await props.streamChat(id, text, (d) => { if (!ac.signal.aborted) patch({ streaming: (ref.current.streaming ?? '') + d }); }, ac.signal);
+      replyAbort.current = null;
+    }
     else { const r = await client.sendChat(id, text); res = r.ok ? { ok: true } : r; }
     patch({ chatBusy: false, streaming: null });
-    if (!res.ok) toast(res.message, 'err');
+    if (!res.ok && res.message !== 'reply stopped') toast(res.message, 'err');
     await loadChat(id);
     void loadChats();
   };
@@ -933,6 +939,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       else if (input === 'n' || input === 'N' || token === 'esc' || input === 'q' || token === 'ctrl-q') setOverlay(null);
       return;
     }
+    // Esc while a reply streams stops it (KEY-15); the next Esc leaves the input as before.
+    if (token === 'esc' && replyAbort.current !== null) { replyAbort.current.abort(); toast('reply stopped', 'info'); return; }
     if (textMode(s) && typeText(token, input, key)) return;
     const b = resolveKey(s, token);
     if (b) run(b.id);

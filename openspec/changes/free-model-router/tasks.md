@@ -98,4 +98,5 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 - [x] 9.2 [W] User guide `docs/user/FREE-ROUTER.md` (connect each source, consent meaning, ordering, client snippets); proof doc check
   - Worker fmr-w10; architect corrected `devweft/coding` (same as auto today), the two 503 messages and the router-off advice
 - [ ] 9.3 [A] Live acceptance on the fresh install: Kilo after consent answers through OpenCode worker and chat; a forced 429 fails over; web/TUI/CLI agree
+  - 2026-12-25 progress: Kilo answers via chat (pinned and devweft/auto); OpenCode worker on devweft/auto finished a task via Ollama. Live fixes: free audio/image-only models dropped by stated modalities; tool-only/audio-only 400s classed model-unavailable (fail over, model dropped); a gateway's shared-key daily limit on 403 is quota, not auth. Remaining: Kilo through a worker, a forced 429 failover live, web/TUI/CLI agreement
 - [ ] 9.4 [A] `openspec validate free-model-router --strict`; full suite; `graphify update .`; PROJECT-STATUS.md and SESSION-HANDOVER.md

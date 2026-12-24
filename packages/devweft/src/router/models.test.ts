@@ -221,3 +221,14 @@ test('architect review: kilo list wrapped as { data } and decimal zero prices ar
   ] }).map((m) => m.id);
   assert.deepEqual(or, ['a/decimal-zero']);
 });
+
+test('free audio or image-only models are dropped where the list states modalities (9.3 live finding)', () => {
+  const free = { prompt: '0', completion: '0' };
+  const out = normaliseModels(openrouterSource, { data: [
+    { id: 'google/lyria-3-clip-preview', pricing: free, architecture: { input_modalities: ['text'], output_modalities: ['text', 'audio'] } },
+    { id: 'img/only:free', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
+    { id: 'vision/chat:free', architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
+    { id: 'plain/chat:free' },
+  ] });
+  assert.deepEqual(out.map((m) => m.id), ['vision/chat:free', 'plain/chat:free']);
+});

@@ -2,7 +2,7 @@
 // no I/O, no clock, no fetch.
 import type { Outcome, RateLimitInfo } from './types.ts';
 
-const QUOTA_BODY = /insufficient_quota|quota exceeded|out of credits|credits? (balance )?(is )?too low|daily limit|FreeUsageLimit/i;
+const QUOTA_BODY = /insufficient_quota|quota exceeded|out of credits|credits? (balance )?(is )?too low|daily limit|key limit exceeded|FreeUsageLimit/i;
 
 // Broad region signal: applies to any status.
 const REGION_ANY = /unsupported (country|region)|region.?(blocked|restricted)/i;
@@ -11,7 +11,8 @@ const REGION_ANY = /unsupported (country|region)|region.?(blocked|restricted)/i;
 const REGION_403 = /region|country|location|not available in your/i;
 
 const MODEL_UNAVAILABLE_BODY =
-  /model (is )?(unavailable|not found|does not exist|unsupported)|no endpoints found/i;
+  // The last two: the model itself cannot serve a plain chat (tool-only, audio-only), seen live 2026-12-25; another model can.
+  /model (is )?(unavailable|not found|does not exist|unsupported)|no endpoints found|model requires a non-empty|can only respond with a tool|requires \\?"?modalities/i;
 
 export function classifyUpstream(
   status: number,
@@ -43,6 +44,8 @@ export function classifyUpstream(
 
   // 403 → auth, unless the body names a region → region.
   if (status === 403) {
+    // A gateway's shared upstream key out of quota (Kilo, 2026-12-25) is not our key: fail over, do not lock.
+    if (QUOTA_BODY.test(bodyText)) return 'quota-exhausted';
     return REGION_403.test(bodyText) ? 'region' : 'auth';
   }
 

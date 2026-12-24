@@ -15,6 +15,7 @@ interface RawModelEntry {
   pricing?: unknown;
   supported_parameters?: unknown;
   supportedParameters?: unknown;
+  architecture?: unknown;
 }
 
 /** Normalise any source's model list into free `RouterModel[]`. Never throws. */
@@ -45,7 +46,7 @@ export function normaliseModels(source: RouterSource, body: unknown): RouterMode
     const id = entry.id;
     if (typeof id !== 'string' || id.length === 0) continue; // malformed entry
     if (seen.has(id)) continue; // dedupe by id, keep first occurrence order
-    if (!isIncluded(source, id, entry)) continue;
+    if (!isTextChat(entry) || !isIncluded(source, id, entry)) continue;
     seen.add(id);
     out.push({
       source: source.id,
@@ -68,6 +69,15 @@ function collectEntries(body: unknown): RawModelEntry[] {
 }
 
 /** Free filter per source rule (dedicated rules for openrouter/kilo). */
+/** Where a list states modalities (OpenRouter, Kilo), keep text-in/text-out chat models; audio or image-only models fail every chat request. */
+function isTextChat(entry: RawModelEntry): boolean {
+  const arch = entry.architecture;
+  if (typeof arch !== 'object' || arch === null) return true;
+  const { input_modalities: input, output_modalities: output } = arch as { input_modalities?: unknown; output_modalities?: unknown };
+  const has = (list: unknown): boolean => !Array.isArray(list) || list.includes('text');
+  return has(input) && has(output) && !(Array.isArray(output) && output.some((m) => m !== 'text'));
+}
+
 function isIncluded(source: RouterSource, id: string, entry: RawModelEntry): boolean {
   if (source.id === 'openrouter') {
     return openrouterIsFree(id, entry);

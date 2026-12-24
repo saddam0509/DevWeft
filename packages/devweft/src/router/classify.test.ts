@@ -95,3 +95,14 @@ test('architect review: Groq 413 over the tokens-per-minute limit fails over; ot
   assert.equal(classifyUpstream(413, '{"error":{"message":"Request too large: tokens per minute (TPM) limit","code":"rate_limit_exceeded"}}'), 'rate-limited');
   assert.equal(classifyUpstream(413, 'payload too large'), 'bad-request');
 });
+
+test('a gateway upstream key limit on 403 is quota, not auth (9.3 live finding)', () => {
+  assert.equal(classifyUpstream(403, '{"error":{"message":"Provider message: Key limit exceeded (daily limit)."}}'), 'quota-exhausted');
+  assert.equal(classifyUpstream(403, '{"error":"forbidden"}'), 'auth');
+});
+
+test('a model that cannot serve a plain chat is model-unavailable, so the router tries another (9.3 live finding)', () => {
+  assert.equal(classifyUpstream(400, `{"error":{"message":"The toolcall model requires a non-empty 'tools' array; it can only respond with a tool choice"}}`), 'model-unavailable');
+  assert.equal(classifyUpstream(400, '{"error":{"message":"google/lyria-3-clip-preview requires \\"modalities\\" to include \\"audio\\"."}}'), 'model-unavailable');
+  assert.equal(classifyUpstream(400, '{"error":{"message":"messages: field required"}}'), 'bad-request');
+});

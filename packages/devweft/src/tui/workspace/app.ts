@@ -154,7 +154,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   }, [client]);
   const loadChats = useCallback(async () => {
     const r = await client.chats();
-    if (r.ok) { if (!same(r.value, ref.current.chats)) patch({ chats: r.value, ...(ref.current.chatSel === null && r.value.length > 0 && ref.current.chats === null ? { chatSel: [...r.value].sort((a, b) => b.updatedAt - a.updatedAt)[0]!.id } : {}) }); }
+    if (r.ok) { if (!same(r.value, ref.current.chats)) patch({ chats: r.value, ...(ref.current.chatSel === null && ref.current.chats === null && visibleChats({ ...ref.current, chats: r.value }).length > 0 ? { chatSel: visibleChats({ ...ref.current, chats: r.value })[0]!.id } : {}) }); }
     else { if (ref.current.chats === null) patch({ chats: [] }); toast(`chats: ${r.message}`, 'err'); }
   }, [client]);
   const loadChat = useCallback(async (id: string) => {

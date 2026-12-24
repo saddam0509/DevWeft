@@ -378,9 +378,10 @@ export function selectedTableRow(s: WsState): TableRow | null {
 
 // ---- F3 Chat & spec
 export function visibleChats(s: WsState): ChatSession[] {
-  return [...(s.chats ?? [])].filter((c) => matches(s.filter, c.title, c.model)).sort((a, b) => b.updatedAt - a.updatedAt);
+  // Chats belong to a project, as in the web: another project's chats never show here.
+  return [...(s.chats ?? [])].filter((c) => c.projectId === currentProject(s) && matches(s.filter, c.title, c.model)).sort((a, b) => b.updatedAt - a.updatedAt);
 }
-export const chatSession = (s: WsState): ChatSession | null => (s.chats ?? []).find((c) => c.id === s.chatSel) ?? null;
+export const chatSession = (s: WsState): ChatSession | null => (s.chats ?? []).find((c) => c.id === s.chatSel && c.projectId === currentProject(s)) ?? null;
 
 // ---- reducer
 export type WsAction =

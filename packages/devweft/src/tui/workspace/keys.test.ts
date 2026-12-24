@@ -147,3 +147,13 @@ test('client: dashboard asks for the current project, or the workspace without o
   await client.dashboard(null);
   assert.deepEqual(paths, ['/v1/dashboard?projectId=p1', '/v1/dashboard']);
 });
+
+test('chats are scoped to the current project, as in the web', async () => {
+  const { visibleChats, chatSession, currentProject } = await import('./store.ts');
+  const s = busyState({});
+  const pid = currentProject(s)!;
+  const mk = (id: string, projectId: string | null) => ({ id, projectId, title: id, adapter: 'native-cli', model: 'm', costClass: 'free', policy: 'free-only', updatedAt: 1 });
+  const st = reduce(s, { type: 'patch', patch: { chats: [mk('mine', pid), mk('other', 'elsewhere'), mk('none', null)], chatSel: 'other' } });
+  assert.deepEqual(visibleChats(st).map((c) => c.id), ['mine']);
+  assert.equal(chatSession(st), null, 'a selection from another project is not shown');
+});

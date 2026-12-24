@@ -10,7 +10,15 @@
   - Merged into main: habit-streaks, tip-split and temp-convert.
   - pantry-planner: 1-1 is integrated. 1-2-r1-r1-r1 is running from base c4eeb77; review its tests: `python3 -m unittest` must find them. 1-3 is cancelled (it was the openspec task).
   - TUI N session on opencode: verified live (the reply arrived).
-- **Next:**
+- **Later the same night:**
+  - Request-changes follow-ups now merge in the rejected attempt's work, with the commit "Carry over the work of …" (b59e47d4, a7d425f0); a plain retry still starts fresh.
+  - The worker prompt names the latest reviewer request as the change still to make (4bf43f8b). A worker had checked only the oldest request and finished with no change.
+  - pantry-planner: started on the web, request-changes sent from both the TUI and the web, then integrated, and merged into main from the TUI (de0593b). That gives five journey projects merged into main.
+  - Learn ACT-32 and ACT-34 verified live in the TUI; the web API shows the same progress.
+  - Checks: full suite 4227/0/27 skip; test:e2e 27/0; openspec 75/0; web 900/0.
+  - Archived tui-agents-command-center and orchestration-hardening.
+  - In progress: a subagent is re-checking the 53 WEB-UX-REVIEW items against the live app, into `WEB-UX-RECHECK-2026-12-24.md`. Then fix what is still open (web-premium-shell 1.3, 1.4 and 4.2–5.1 remain).
+- **Next (earlier list; pantry is done):**
   - Review pantry 1-2-r1-r1-r1 and merge pantry into main.
   - Read the full suite result (`scratchpad/full.tap`).
   - Run `test:e2e` and `openspec validate --all --strict`, then `graphify update .`.

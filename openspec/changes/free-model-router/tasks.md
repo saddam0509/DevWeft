@@ -68,7 +68,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 ## 8. TUI and clients
 
 - [ ] 8.1 [W] TUI router view (list, enable `space`, order `J/K`, consent `a`) in `tui/workspace/*` following the providers view; proof TUI test
-- [ ] 8.2 [W] Snippet builders `router/snippets.ts` (OpenCode `opencode.json` provider block, generic OpenAI env, OpenDesign); proof `router/snippets.test.ts`
+- [x] 8.2 [W] Snippet builders `router/snippets.ts` (OpenCode `opencode.json` provider block, generic OpenAI env, OpenDesign); proof `router/snippets.test.ts`
+  - Worker fmr-w8 (OpenCode, free route): snippets.ts, 16 tests; architect review: accepted unchanged (worker ran `npx oxlint` against the brief; local pinned binary, nothing downloaded)
 - [ ] 8.3 [A] Ideation chat route `devweft/auto` through the router
 - [ ] 8.4 [A] Worker adapter: role route `devweft/*` passes the router via `OPENCODE_CONFIG_CONTENT` for that task only; proof execution test
 

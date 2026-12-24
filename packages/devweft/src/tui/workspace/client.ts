@@ -84,7 +84,11 @@ const lineCount = (v: unknown): number => (typeof v === 'string' && v !== '' ? v
 export function toolLine(t: Record<string, unknown>): ChatLine {
   const name = str(t.tool) ?? 'tool';
   const a = obj(t.args);
-  const main = str(a.file_path) ?? str(a.filePath) ?? str(a.path) ?? str(a.command) ?? str(a.pattern) ?? str(a.query) ?? str(a.url) ?? str(a.description);
+  // A code-mode call reads as the DevWeft tool it invokes ("devweft task complete"), not its JSON.
+  const code = str(a.code);
+  const devweftCall = code ? /tools\.devweft\.([a-z_]+)/i.exec(code)?.[1] : undefined;
+  const main = str(a.file_path) ?? str(a.filePath) ?? str(a.path) ?? str(a.command) ?? str(a.pattern) ?? str(a.query) ?? str(a.url) ?? str(a.description)
+    ?? (devweftCall ? `devweft ${devweftCall.replace(/_/g, ' ')}` : code?.split('\n')[0]);
   const arg = (main ?? (t.args === undefined ? '' : typeof t.args === 'string' ? t.args : JSON.stringify(t.args))).slice(0, 200);
   const added = lineCount(a.new_string ?? a.newString ?? (/write|create/i.test(name) ? a.content : undefined));
   const removed = lineCount(a.old_string ?? a.oldString);

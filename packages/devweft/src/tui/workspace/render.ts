@@ -289,7 +289,10 @@ function shortDir(s: WsState, a: AgentRow): string {
 function paneChat(s: WsState, a: AgentRow): ChatLine[] | null {
   if (a.task !== null) {
     const d = s.detail[`chat|${a.task.id}`];
-    return d?.status === 'ready' ? d.lines ?? [] : null;
+    if (d?.status !== 'ready') return null;
+    // The task's brief opens the conversation, as the prototype's first bubble (SCR-04).
+    const brief = a.task.objective ? [{ who: 'you', tone: 'you' as const, text: `${a.task.title ?? a.task.id}\n${a.task.objective}` }] : [];
+    return (d.lines ?? []).length === 0 ? [] : [...brief, ...(d.lines ?? [])];
   }
   const lines: ChatLine[] = [];
   const sent = s.sent[a.key];

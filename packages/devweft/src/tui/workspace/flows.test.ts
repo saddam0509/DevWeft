@@ -63,3 +63,9 @@ test('F2 the cursor follows its task when a refreshed list re-sorts (approve, th
   s = reduce(s, { type: 'patch', patch: { tasks: [t('a', 'reviewed', 4), t('b', 'awaiting-review', 2)] } });
   assert.equal(selectedTask(s)?.id, 'a');
 });
+
+test('SCR-04 a code-mode DevWeft call reads as its tool, not raw JSON', async () => {
+  const { toolLine } = await import('./client.ts');
+  assert.equal(toolLine({ tool: 'execute', args: { code: 'await tools.devweft.task_complete({})' } }).arg, 'devweft task complete');
+  assert.equal(toolLine({ tool: 'bash', args: { command: 'ls' } }).arg, 'ls');
+});

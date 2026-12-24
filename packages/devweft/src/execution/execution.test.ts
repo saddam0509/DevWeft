@@ -581,7 +581,8 @@ test('ORC-14: start registers the devweft MCP server through OPENCODE_CONFIG_CON
 });
 
 test('free-model-router 8.4: a devweft/* OpenCode worker gets the router provider for that run only', { skip: linuxOnly, timeout: 30000 }, async () => {
-  const provider = { devweft: { npm: '@ai-sdk/openai-compatible', options: { baseURL: 'http://127.0.0.1:42107/v1', apiKey: 'router-token-test' }, models: { auto: {}, coding: {} } } };
+  const fixtureKey = '<router-token>';
+  const provider = { devweft: { npm: '@ai-sdk/openai-compatible', options: { baseURL: 'http://127.0.0.1:42107/v1', apiKey: fixtureKey }, models: { auto: {}, coding: {} } } };
   const w = makeWorld({ opencodeProviders: () => provider });
   try {
     const serverPath = join(w.dir, 'devweft-mcp');

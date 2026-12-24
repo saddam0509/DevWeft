@@ -63,7 +63,7 @@ export interface IdeationSeamDeps {
   /** Existing specSync contract (`controller.syncSpecs`). */
   syncSpecs(projectId: string, changeName: string, actor: string): SyncResult;
   /** Controller task create; absent in pure seam tests. */
-  createTask?: (input: IdeationTaskLink & { projectId: string; objective?: string; acceptanceCriteria?: string }) => unknown;
+  createTask?: (input: IdeationTaskLink & { projectId: string; objective?: string; acceptanceCriteria?: string; dependencies?: string[] }) => unknown;
   requestReply?: typeof requestIdeationReply;
   validateOpenSpec?: (projectRoot: string, slug: string) => Promise<OpenSpecValidationResult>;
   ideationDeps?: IdeationDeps;
@@ -338,9 +338,13 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         const createdTasks: Array<{ id: string; specItemId: string; title: string }> = [];
         const updatedTasks: Array<{ id: string; specItemId: string; title: string }> = [];
         const tasks = [...deps.store.listTasks(projectId)];
+        // sequential-drafted-tasks: a model draft lists tasks in build order,
+        // so each created task depends on the task for the previous item.
+        let previousTaskId: string | undefined;
         for (const item of taskItems) {
           const linked = tasks.find((t) => t.changeName === slug && t.specItemId === item.id);
           if (linked) {
+            previousTaskId = linked.id;
             if ((linked.title ?? '') !== item.title) {
               deps.store.updateTaskFields(linked.id, { title: item.title });
               linked.title = item.title;
@@ -355,6 +359,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
             unlinked.title = item.title;
             unlinked.changeName = slug;
             unlinked.specItemId = item.id;
+            previousTaskId = unlinked.id;
             updatedTasks.push({ id: unlinked.id, specItemId: item.id, title: item.title });
             continue;
           }
@@ -369,7 +374,9 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
             id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id,
             objective: drafted ? `${plainDraftText(drafted.objective)} (OpenSpec change ${slug}, tasks.md item ${item.id}.)` : `${item.title} (OpenSpec change ${slug}, tasks.md item ${item.id}; read openspec/changes/${slug}/ first).`,
             acceptanceCriteria: drafted ? plainDraftText(drafted.acceptance) : `Item ${item.id} is done as the specs in openspec/changes/${slug}/ describe, and its tasks.md checkbox is ticked.`,
+            ...(info.drafted === 'model' && previousTaskId ? { dependencies: [previousTaskId] } : {}),
           });
+          previousTaskId = taskId;
           tasks.push({ id: taskId, title: item.title, changeName: slug, specItemId: item.id, status: 'draft' });
           createdTasks.push({ id: taskId, specItemId: item.id, title: item.title });
         }

@@ -251,3 +251,49 @@ export function integrateTaskBranch(
   }
   return { status: 'merged', mergeSha, created };
 }
+
+export interface DependencyBranch {
+  /** Dependency task id (named in the skipped report). */
+  id: string;
+  /** Its task branch, `task/<id>-<slug>`. */
+  branch: string;
+  /** Its per-task checkout, which holds the reviewed work commit (R-N15 B1). */
+  checkoutPath: string;
+}
+
+/**
+ * sequential-drafted-tasks: merge each reviewed, not yet integrated
+ * dependency's task branch into a NEW task clone, in order, before the
+ * worker starts. The tip is fetched from the dependency's checkout into
+ * FETCH_HEAD only (its source ref stays at the base). A failed fetch or
+ * a conflicting merge is aborted and reported, leaving the clone at its
+ * previous clean HEAD.
+ */
+export function mergeDependencyBranches(
+  clonePath: string,
+  dependencies: readonly DependencyBranch[],
+  options: { gitPath?: string; gitRunner?: GitRunner } = {},
+): { merged: string[]; skipped: Array<{ dependency: string; reason: string }> } {
+  const run: GitRunner = options.gitRunner ?? defaultRunner(options.gitPath ?? 'git');
+  const git = (args: string[]): { status: number; stdout: string; stderr: string } =>
+    run(hardenedGitArgs(['-C', clonePath, '-c', `user.name=${COMMITTER_NAME}`, '-c', 'user.email=devweft@localhost.invalid', ...args]));
+  const tail = (r: { stdout: string; stderr: string }): string =>
+    (r.stderr || r.stdout).trim().split('\n').slice(-2).join(' | ').slice(0, 200);
+  const merged: string[] = [];
+  const skipped: Array<{ dependency: string; reason: string }> = [];
+  for (const dep of dependencies) {
+    if (!validBranch(dep.branch)) { skipped.push({ dependency: dep.id, reason: `invalid branch name: ${JSON.stringify(dep.branch)}` }); continue; }
+    const problem = checkoutPathProblem(dep.checkoutPath);
+    if (problem !== null) { skipped.push({ dependency: dep.id, reason: problem }); continue; }
+    const fetched = git(['fetch', '--no-tags', dep.checkoutPath, `refs/heads/${dep.branch}`]);
+    if (fetched.status !== 0) { skipped.push({ dependency: dep.id, reason: `fetch failed: ${tail(fetched)}` }); continue; }
+    const mergeRun = git(['merge', '--no-ff', '--no-edit', '-m', `Merge reviewed dependency ${dep.id} (${dep.branch})`, 'FETCH_HEAD']);
+    if (mergeRun.status !== 0) {
+      git(['merge', '--abort']);
+      skipped.push({ dependency: dep.id, reason: `merge conflict: ${tail(mergeRun)}` });
+      continue;
+    }
+    merged.push(dep.id);
+  }
+  return { merged, skipped };
+}

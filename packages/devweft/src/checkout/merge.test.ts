@@ -269,3 +269,50 @@ test('invalid checkoutPath values refuse before any fetch or ref write', () => {
     rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+// sequential-drafted-tasks: a dependant's NEW clone gets each reviewed
+// dependency's checkout tip merged in; a conflict is aborted and reported.
+test('mergeDependencyBranches merges a reviewed dependency and aborts a conflicting one, leaving a clean clone', async () => {
+  const { createCheckoutProvider, mergeDependencyBranches } = await import('./index.ts');
+  const root = mkdtempSync(join(tmpdir(), 'dw-depmerge-test-'));
+  try {
+    const repo = join(root, 'repo');
+    mkdirSync(repo, { recursive: true });
+    git(repo, 'init', '-q', '-b', 'main');
+    commitFile(repo, 'f.txt', 'l1\nl2\nl3\n', 'base');
+    git(repo, 'branch', 'ai/integration');
+    const checkoutsRoot = join(root, 'checkouts');
+    const provider = createCheckoutProvider();
+    const a = await provider.create({ repositoryPath: repo, checkoutsRoot, projectId: 'p', taskId: 'a', slug: 'a' });
+    commitFile(a.path, 'a.txt', 'from A\n', 'A work');
+    const aTip = git(a.path, 'rev-parse', 'HEAD');
+    const c = await provider.create({ repositoryPath: repo, checkoutsRoot, projectId: 'p', taskId: 'c', slug: 'c' });
+    commitFile(c.path, 'f.txt', 'l1\nC\nl3\n', 'C work');
+    // D conflicts with C on f.txt: merging C after D must abort.
+    const d = await provider.create({ repositoryPath: repo, checkoutsRoot, projectId: 'p', taskId: 'd', slug: 'd' });
+    commitFile(d.path, 'f.txt', 'l1\nD\nl3\n', 'D work');
+
+    const b = await provider.create({ repositoryPath: repo, checkoutsRoot, projectId: 'p', taskId: 'b', slug: 'b' });
+    assert.ok(b.baseSha, 'a new branch reports its base');
+    const out = mergeDependencyBranches(b.path, [
+      { id: 'a', branch: 'task/a-a', checkoutPath: a.path },
+      { id: 'd', branch: 'task/d-d', checkoutPath: d.path },
+      { id: 'c', branch: 'task/c-c', checkoutPath: c.path },
+      { id: 'gone', branch: 'task/gone-x', checkoutPath: join(checkoutsRoot, 'p', 'gone') },
+    ]);
+    assert.deepEqual(out.merged, ['a', 'd']);
+    assert.deepEqual(out.skipped.map((s) => s.dependency), ['c', 'gone']);
+    assert.match(out.skipped[0]!.reason, /^merge conflict: /);
+    // B holds A's commit, its tree is clean (no half merge), and f.txt is D's.
+    git(b.path, 'merge-base', '--is-ancestor', aTip, 'HEAD');
+    assert.equal(readFileSync(join(b.path, 'a.txt'), 'utf8'), 'from A\n');
+    assert.equal(readFileSync(join(b.path, 'f.txt'), 'utf8'), 'l1\nD\nl3\n');
+    assert.equal(git(b.path, 'status', '--porcelain'), '');
+    assert.equal(existsSync(join(b.path, '.git', 'MERGE_HEAD')), false);
+    // The source repo's refs are untouched: only the clone moved.
+    assert.equal(git(repo, 'rev-parse', 'task/b-b'), b.baseSha);
+    assert.equal(git(b.path, 'log', '-1', '--format=%an', 'HEAD'), 'DevWeft');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -111,6 +111,11 @@ test('create:true makes the folder, a first commit on the target branch, and reg
     assert.equal(git(path, 'rev-parse', '--abbrev-ref', 'HEAD'), 'trunk');
     assert.equal(git(path, 'rev-list', '--count', 'HEAD'), '1');
     assert.equal(f.store.getProject('fresh')?.targetBranch, 'trunk');
+    // sequential-drafted-tasks: the first commit holds a starter .gitignore.
+    const ignore = git(path, 'show', 'HEAD:.gitignore');
+    assert.match(ignore, /^__pycache__\/$/m);
+    assert.match(ignore, /^node_modules\/$/m);
+    assert.equal(git(path, 'status', '--porcelain'), '');
   } finally { await teardown(f); }
 });
 
@@ -127,6 +132,19 @@ test('create:true on an existing non-git folder keeps its files and adds only th
   } finally { await teardown(f); }
 });
 
+test('create:true keeps a folder\'s own .gitignore unchanged and unstaged', async () => {
+  const f = await setup();
+  try {
+    const path = join(f.home, 'own-ignore');
+    mkdirSync(path);
+    writeFileSync(join(path, '.gitignore'), 'mine\n');
+    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'own', repositoryPath: path, create: true } });
+    assert.equal(res.status, 201, res.body);
+    assert.equal(readFileSync(join(path, '.gitignore'), 'utf8'), 'mine\n');
+    assert.equal(git(path, 'status', '--porcelain'), '?? .gitignore');
+  } finally { await teardown(f); }
+});
+
 test('create:true on an existing repository does not add a commit', async () => {
   const f = await setup();
   try {
@@ -138,6 +156,7 @@ test('create:true on an existing repository does not add a commit', async () => 
     assert.equal(res.status, 201, res.body);
     assert.equal(git(path, 'rev-list', '--count', 'HEAD'), '1');
     assert.equal(git(path, 'log', '-1', '--format=%s'), 'mine');
+    assert.equal(existsSync(join(path, '.gitignore')), false, 'an existing repository gets no .gitignore');
   } finally { await teardown(f); }
 });
 

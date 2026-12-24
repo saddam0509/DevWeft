@@ -39,7 +39,7 @@ import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
-import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, pruneCheckouts } from '../checkout/index.ts';
+import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
@@ -974,6 +974,23 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         store.recordTaskBaseRef(taskId, checkout.baseSha);
       } catch {
         // Recording is best-effort here; the scan falls back to merge-base.
+      }
+    }
+
+    // sequential-drafted-tasks: a NEW branch (baseSha set; undefined on
+    // resume) gets each reviewed, not yet integrated dependency merged in,
+    // so the dependant builds on that work. A failure is recorded and the
+    // task starts from its clean base.
+    if (checkout.baseSha !== undefined) {
+      const reviewedDeps = (Array.isArray(row.dependencies) ? (row.dependencies as string[]) : [])
+        .map((id) => controller.getTask(id))
+        .filter((dep): dep is NonNullable<typeof dep> => dep !== null && dep.status === 'reviewed')
+        .map((dep) => ({ id: dep.id, branch: dep.branch ?? `task/${dep.id}-${slugFor(dep.id, dep.branch)}`, checkoutPath: join(options.checkoutsRoot, dep.projectId, dep.id) }));
+      if (reviewedDeps.length > 0) {
+        const { skipped } = mergeDependencyBranches(checkout.path, reviewedDeps);
+        for (const s of skipped) {
+          store.appendEvent({ projectId: row.projectId, taskId, kind: 'dependency-merge-skipped', actor: 'scheduler', payload: s });
+        }
       }
     }
 
@@ -5983,7 +6000,7 @@ export class ServeHandler implements TaskCommandHandler {
    * DW-009/DW-015): create a missing folder (its parent must exist), run
    * `git init` in a folder that is not yet a work tree, and give a
    * repository with no commit one empty first commit on the target branch
-   * so task worktrees can branch.
+   * so task worktrees can branch (with a starter .gitignore when this call ran `git init`).
    * Existing files are never added, moved or changed; a folder that is
    * already a work tree is left alone. Argv-array git, no shell. Returns a
    * refusal envelope, or `null` when the path is ready. A folder this call
@@ -6017,6 +6034,12 @@ export class ServeHandler implements TaskCommandHandler {
       let hasCommit = true;
       try { git(['rev-parse', '--verify', '-q', 'HEAD']); } catch { hasCommit = false; }
       if (!hasCommit) {
+        // sequential-drafted-tasks: a repository this call started gets a
+        // starter .gitignore; an existing one, or a registered repo, is untouched.
+        if (!isTree && !existsSync(join(path, '.gitignore'))) {
+          writeFileSync(join(path, '.gitignore'), '__pycache__/\n*.pyc\n.venv/\nnode_modules/\ndist/\nbuild/\n.DS_Store\n');
+          git(['add', '--', '.gitignore']);
+        }
         git(['-c', 'user.name=DevWeft', '-c', 'user.email=devweft@localhost.invalid', 'commit', '--allow-empty', '-q', '-m', 'Start project']);
       }
     } catch (err) {

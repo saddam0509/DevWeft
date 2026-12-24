@@ -256,3 +256,20 @@ test('architect review: a cooling tools model does not exclude unknown-tools can
   assert.deepEqual(result.ordered.map((c) => c.model), ['kilo/unknown']);
   assert.deepEqual(result.excluded.map((c) => c.reason), ['cooling']);
 });
+
+test('automatic order puts local servers after every cloud source; your own order still wins (offline-model-integration 1)', () => {
+  const ollama = model({ source: 'ollama', id: 'qwen-local', context: 32768, tools: true });
+  const input: RankInput = {
+    ...baseInput,
+    candidates: [...baseInput.candidates, ollama],
+    // The local model would score highest: perfect health, unlimited headroom.
+    health: (c) => c.source === 'ollama' ? { successRate: 1, latencyMs: 50, coolingUntil: null, locked: null } : baseInput.health(c),
+    headroom: (s) => s === 'ollama' ? 1 : baseInput.headroom(s),
+    signals: (id) => id === 'qwen-local' ? { accuracy: 1, popularity: 1 } : baseInput.signals(id),
+    catalogueOrder: [...baseInput.catalogueOrder, 'ollama'],
+    localSources: new Set(['ollama']),
+  };
+  assert.equal(orderCandidates(input).ordered.at(-1)?.source, 'ollama');
+  assert.equal(orderCandidates({ ...input, localSources: new Set() }).ordered[0]?.source, 'ollama', 'without the rule it would lead');
+  assert.equal(orderCandidates({ ...input, manualOrder: ['ollama'] }).ordered[0]?.source, 'ollama', 'a manual order is kept');
+});

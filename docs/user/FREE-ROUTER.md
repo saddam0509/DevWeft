@@ -81,7 +81,7 @@ Each change is recorded in the activity log.
 
 The router decides which source to try first in one of two ways.
 
-**Automatic** (the default). The router scores each eligible source and tries the highest-scoring one first. The score looks at, in plain words:
+**Automatic** (the default). The router scores each eligible source and tries the highest-scoring one first. Local servers (Ollama, LM Studio) always come after the cloud sources, so they answer when you are offline or every cloud source fails. The score looks at, in plain words:
 
 - availability — how often the source has answered recently
 - headroom — how much of its daily quota is left

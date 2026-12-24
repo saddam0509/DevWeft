@@ -118,6 +118,8 @@ export interface RankInput {
   now: number;
   /** Catalogue order of source ids, used to break ties deterministically. */
   catalogueOrder: string[];
+  /** Local servers: in automatic order they come after every cloud source (the offline fallback). */
+  localSources?: ReadonlySet<string>;
 }
 
 export interface RankPart {

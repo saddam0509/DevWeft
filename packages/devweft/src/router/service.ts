@@ -216,6 +216,7 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
       need,
       now: deps.now(),
       catalogueOrder: sources.map((s) => s.id),
+      localSources: new Set(sources.filter((s) => s.tier === 'local').map((s) => s.id)),
     });
     return { result, byId };
   }

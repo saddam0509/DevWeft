@@ -37,6 +37,7 @@ function clamp01(value: number): number {
 
 export function orderCandidates(input: RankInput): RankResult {
   const { candidates, manualOrder, health, headroom, signals, need, now, catalogueOrder } = input;
+  const local = input.localSources ?? new Set<string>();
   const needTools = need.tools;
   const minContext = need.minContext;
 
@@ -114,6 +115,8 @@ export function orderCandidates(input: RankInput): RankResult {
       const bi = manualIndex.get(b.source) ?? Infinity;
       if (ai !== bi) return ai - bi;
     }
+    // offline-model-integration 1: free cloud first; a local model is the fallback (slow on student machines).
+    if (!aManual && local.has(a.source) !== local.has(b.source)) return local.has(a.source) ? 1 : -1;
     if (b.score !== a.score) return b.score - a.score;
     const ac = catalogueIndex.get(a.source) ?? Infinity;
     const bc = catalogueIndex.get(b.source) ?? Infinity;

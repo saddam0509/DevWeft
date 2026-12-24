@@ -1842,3 +1842,8 @@ test('lifecycle events with no detail read as words, unknown kinds stay as their
   assert.equal(humanEventText({ id: 2, kind: 'checkout-pruned', taskId: 'add-license', payload: {} }), '· add-license task checkout cleaned up');
   assert.equal(humanEventText({ id: 3, kind: 'brand-new-kind', payload: {} }), '· brand-new-kind');
 });
+
+test('ACT-10 a request-changes command shows the reviewer comment in Activity', () => {
+  const text = humanEventText({ kind: 'task-command', taskId: 't1', payload: { command: 'request-changes', reason: 'ignore future dates' } });
+  assert.equal(text, '◆ t1 changes requested: ignore future dates');
+});

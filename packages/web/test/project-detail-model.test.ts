@@ -172,6 +172,8 @@ test('activityTextFor maps known kinds to human labels (R-N03 review)', () => {
     { label: 'Onboarding: skip', detail: '', mono: false });
   assert.deepEqual(activityTextFor(ev('operator-note', { text: 'hi' })),
     { label: 'Note added', detail: '', mono: false });
+  assert.deepEqual(activityTextFor(ev('task-command', { command: 'request-changes', reason: 'ignore future dates' }, 't1')),
+    { label: 'Changes requested', detail: 't1 · ignore future dates', mono: false });
   assert.deepEqual(activityTextFor(ev('transition', { from: 'ready', to: 'running' }, 't1')),
     { label: 't1 ready → running', detail: '', mono: false });
   assert.deepEqual(activityTextFor(ev('review-recorded', { verdict: 'approve' }, 't1')),

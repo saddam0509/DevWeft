@@ -1281,6 +1281,13 @@ export function humanEventText(event: Record<string, unknown>): string {
   const num = (key: string): number | null => (typeof payload[key] === 'number' ? (payload[key] as number) : null);
   const who = taskId ? ` ${sanitize(taskId)}` : '';
   switch (kind) {
+    case 'task-command': {
+      // The reviewer's comment travels in `reason`: show it, so a sent-back task says why (ACT-10).
+      const command = str('command');
+      const reason = str('reason');
+      const verb = command === 'request-changes' ? 'changes requested' : command.replace(/-/g, ' ') || 'command';
+      return `${'◆'}${who} ${verb}${reason && reason !== command ? `: ${reason}` : ''}`;
+    }
     case 'transition': {
       const from = str('from') || '?';
       const to = str('to') || '?';
@@ -1382,7 +1389,6 @@ const PLAIN_EVENT_WORDS: Readonly<Record<string, string>> = {
   'project-registered': 'project registered',
   'operator-note-delivered': 'note delivered to the agent',
   'completed-without-report': 'agent finished without a report',
-  'task-command': 'task command received',
   'worker-needs-input': 'agent needs your input',
   'provider-created': 'provider added',
   'provider-enabled': 'provider enabled',

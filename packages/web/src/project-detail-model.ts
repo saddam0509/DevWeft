@@ -321,6 +321,12 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
       return { label: 'Linked to spec', detail: [strField(p, 'changeName') ?? '', strField(p, 'specItemId') ?? ''].filter((s) => s !== '').join(' · '), mono: false };
     case 'operator-note':
       return { label: 'Note added', detail: '', mono: false };
+    case 'task-command': {
+      const command = strField(p, 'command') ?? '';
+      const reason = strField(p, 'reason') ?? '';
+      const label = command === 'request-changes' ? 'Changes requested' : command !== '' ? `Command: ${command.replace(/-/g, ' ')}` : 'Task command';
+      return { label, detail: [eventTaskId(event, p), reason !== command ? reason : ''].filter((s) => s !== '').join(' · '), mono: false };
+    }
     case 'transition': {
       const from = strField(p, 'from') ?? '';
       const to = strField(p, 'to') ?? '';
@@ -362,7 +368,6 @@ const PLAIN_EVENT_LABELS: Readonly<Record<string, string>> = {
   'project-registered': 'Project registered',
   'operator-note-delivered': 'Note delivered to the agent',
   'completed-without-report': 'Agent finished without a report',
-  'task-command': 'Task command received',
   'worker-needs-input': 'Agent needs your input',
   'provider-created': 'Provider added',
   'provider-enabled': 'Provider enabled',

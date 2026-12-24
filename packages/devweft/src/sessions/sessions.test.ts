@@ -400,3 +400,16 @@ test('idle shell: a shell someone is watching is kept', async () => {
     svc.close();
   } finally { f.cleanup(); }
 });
+
+test('create: a custom CLI from the agent registry runs its own command and gets the prompt typed in; a disabled one is unknown', async () => {
+  const f = fixture();
+  try {
+    f.store.insertAgent({ id: 'my-cli', kind: 'custom-cli', displayName: 'My CLI', command: ['mycli', '--chat'] });
+    const svc = service(f);
+    const row = await svc.create({ projectId: 'p', agentId: 'my-cli', prompt: 'hello' });
+    assert.deepEqual(f.host.sessions.get(row.id)?.input.argv, ['/opt/bin/mycli', '--chat']);
+    assert.deepEqual(f.host.sessions.get(row.id)?.sent, ['text:hello', 'keys:Enter']);
+    f.store.insertAgent({ id: 'off-cli', kind: 'custom-cli', command: ['offcli'], enabled: false });
+    await assert.rejects(svc.create({ projectId: 'p', agentId: 'off-cli' }), (e: unknown) => e instanceof SessionError && e.status === 400);
+  } finally { f.cleanup(); }
+});

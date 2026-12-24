@@ -163,6 +163,11 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     }
   };
 
+  function customCli(agentId: string): { id: string; displayName: string | null; command: string[] } | undefined {
+    const r = store.listAgents({ enabled: true }).find((x) => x.id === agentId && x.kind === 'custom-cli' && (x.command?.length ?? 0) > 0);
+    return r === undefined ? undefined : { id: r.id, displayName: r.displayName, command: r.command as string[] };
+  }
+
   function argvFor(agentId: string, o: ArgvOptions): string[] {
     const injected = options.resolveArgv?.(agentId, o);
     if (injected !== undefined && injected !== null) return injected;
@@ -171,7 +176,14 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       return [shell];
     }
     const adapter = cliAdapter(agentId);
-    if (adapter === undefined) throw new SessionError(400, 'bad-request', `unknown agent ${JSON.stringify(agentId)}; known: shell, ${CLI_ADAPTERS.map((a) => a.id).join(', ')}`);
+    if (adapter === undefined) {
+      // A custom CLI registered under Connections › Agents runs its own command; it takes no model or resume flags.
+      const custom = customCli(agentId);
+      if (custom === undefined) throw new SessionError(400, 'bad-request', `unknown agent ${JSON.stringify(agentId)}; known: shell, ${CLI_ADAPTERS.map((a) => a.id).join(', ')}`);
+      const command = options.resolveCommand(custom.command[0] as string);
+      if (command === null) throw new SessionError(409, 'agent-not-installed', `${custom.displayName ?? custom.id} (${custom.command[0] as string}) is not installed on this host`);
+      return [command, ...custom.command.slice(1)];
+    }
     const command = options.resolveCommand(adapter.binary);
     if (command === null) throw new SessionError(409, 'agent-not-installed', `${adapter.label} (${adapter.binary}) is not installed on this host`);
     const rest = o.resume ? (adapter.resume({ model: o.model }) ?? adapter.interactive({ model: o.model, effort: o.effort })) : adapter.interactive(o);
@@ -314,6 +326,11 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       const cols = clamp(input.cols, 20, 500, 120);
       const rows = clamp(input.rows, 5, 200, 32);
       await hostCall(() => host.create({ name: id, cwd, argv, cols, rows, env: { DEVWEFT_SESSION_ID: id } }));
+      // A custom CLI has no prompt flag: type the opening message into it instead of dropping it.
+      if (input.prompt && cliAdapter(input.agentId) === undefined && customCli(input.agentId) !== undefined) {
+        await hostCall(() => host.sendText(id, input.prompt as string));
+        await hostCall(() => host.sendKeys(id, ['Enter']));
+      }
       const row = store.insertAgentSession({
         id, projectId: input.projectId, taskId: input.taskId ?? null, agentId: input.agentId, model: input.model ?? null,
         name: input.name ?? (worktree !== null ? (input.worktree as string) : input.agentId), cwd, branch, worktree, argv,
@@ -456,6 +473,7 @@ export function createSessionsSeam(options: {
   /** Poll interval for the background watcher (ms). */
   watcherInterval?: number;
 }): { service: SessionService; listClis: () => Promise<unknown>; transcript: (taskId: string, o: { attempt?: number | undefined; maxBytes?: number | undefined }) => unknown } {
+  const probe = createCliProbe();
   const service = createSessionService({
     store: options.store,
     host: options.host ?? createTmuxSessionHost({ home: options.home }),
@@ -465,7 +483,15 @@ export function createSessionsSeam(options: {
   });
   return {
     service,
-    listClis: createCliProbe(),
+    listClis: async () => {
+      const built = await probe();
+      const custom = options.store.listAgents({ enabled: true }).filter((r) => r.kind === 'custom-cli' && (r.command?.length ?? 0) > 0 && !built.some((b) => b.id === r.id))
+        .map((r) => {
+          const path = whichCommand((r.command as string[])[0] as string);
+          return { id: r.id, label: r.displayName ?? r.id, binary: (r.command as string[])[0] as string, installed: path !== null, path, version: null, models: [], modelsSource: 'none' as const, efforts: [], paid: false, supportsResume: false, custom: true };
+        });
+      return [...built, ...custom];
+    },
     transcript: (taskId, o) => readTaskTranscript(options.tasksRoot, taskId, o),
   };
 }

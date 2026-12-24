@@ -128,14 +128,16 @@ function isDashboard(value: unknown): value is Dashboard {
  * the controller cannot be reached (M10-05). A 200 with a
  * well-formed body is live. Anything else is an explicit failure.
  */
-export async function loadDashboard(): Promise<DashboardLoadResult> {
+export async function loadDashboard(projectId = ''): Promise<DashboardLoadResult> {
   let res: Response;
   try {
-    res = await fetch('/v1/dashboard', { headers: { accept: 'application/json' } });
+    const query = projectId === '' ? '' : `?projectId=${encodeURIComponent(projectId)}`;
+    res = await fetch(`/v1/dashboard${query}`, { headers: { accept: 'application/json' } });
   } catch {
     return { ok: false, failure: classifyFailure({ kind: 'network' }) };
   }
-  if (res.status === 404 || res.status === 501) {
+  // With a projectId, 404 means an unknown project: an error, never fixtures.
+  if ((res.status === 404 && projectId === '') || res.status === 501) {
     return { ok: true, source: 'fixture', data: DASHBOARD_FIXTURE };
   }
   let body: unknown = null;

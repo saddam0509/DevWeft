@@ -129,9 +129,11 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     else if (ref.current.sessionsNote !== r.message || ref.current.sessions === null) patch({ sessions: [], sessionsNote: r.message });
   }, [client]);
   const loadDash = useCallback(async () => {
-    const [d, a] = await Promise.all([client.dashboard(), client.agents()]);
+    const pid = currentProject(ref.current);
+    const [d, a] = await Promise.all([client.dashboard(pid), client.agents()]);
     const next: Partial<WsState> = {};
-    if (d.ok && !same(d.value, ref.current.dash)) next.dash = d.value;
+    // A reply for a project we have since left is dropped.
+    if (d.ok && pid === currentProject(ref.current) && !same(d.value, ref.current.dash)) next.dash = d.value;
     if (a.ok && !same(a.value, ref.current.agents)) next.agents = a.value;
     if (Object.keys(next).length > 0) patch(next);
   }, [client]);
@@ -168,7 +170,6 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   useEffect(() => {
     void loadProjectsAndTasks().then(() => loadProjectExtras());
     void loadSessions();
-    void loadDash();
     void client.version().then((v) => patch({ version: v }));
     void client.config().then((r) => { if (r.ok) patch({ config: r.value }); });
     void client.clis().then((r) => patch({ clis: r.ok ? r.value : [] }));
@@ -182,6 +183,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     return () => { for (const t of [t1, t2, t3, t4, t5]) clearInterval(t); };
   }, [client]);
   useEffect(() => { void loadProjectExtras(); }, [state.scope]);
+  useEffect(() => { void loadDash(); }, [currentProject(state)]);
 
   // Computer gauges.
   useEffect(() => {

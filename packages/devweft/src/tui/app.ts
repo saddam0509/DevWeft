@@ -232,7 +232,7 @@ export interface TuiSearchSource {
 
 /** Dashboard source seam (M9-06): read-only aggregate; cli/tui.ts wires it. */
 export interface TuiDashboardSource {
-  getDashboard(): Promise<unknown>;
+  getDashboard(projectId?: string): Promise<unknown>;
 }
 
 /**
@@ -814,6 +814,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     refreshTasks.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The overview is per project: re-read it when the shown project changes.
+  const overviewProject = useRef(state.projectId);
+  useEffect(() => {
+    if (overviewProject.current === state.projectId) return;
+    overviewProject.current = state.projectId;
+    refreshTasks.current();
+  }, [state.projectId]);
   // Keep the stored layout in step with the terminal width so Tab/1–7
   // resolve against the current breakpoint (CORRECTION 1 item 7).
   useEffect(() => {
@@ -931,8 +938,12 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       void props.tasks.listTasks().then(settle, () => settle([]));
     }
     if (props.dashboard) {
-      void props.dashboard.getDashboard().then(
+      const shownProject = (): string | undefined => stateRef.current.projectId ?? props.project;
+      const asked = shownProject();
+      void props.dashboard.getDashboard(asked).then(
         (value) => {
+          // A reply for a project we have since left is dropped.
+          if (asked !== shownProject()) return;
           if (value === null) {
             // 404: older controller; keep the task-derived fixtures.
             dashboard404.current = true;

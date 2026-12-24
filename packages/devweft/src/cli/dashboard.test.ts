@@ -279,3 +279,30 @@ test('overview honest absence: no data => null KPIs, never fabricated zeros', as
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('overview scoped to one project shows only that project; absent stays workspace-wide', async () => {
+  const { home, store, handler } = freshHome();
+  try {
+    seedOverview(store);
+    store.addProject({ id: 'beta', repositoryPath: '/tmp/beta', targetBranch: 'main' });
+
+    const b = (await handler.dashboardView('beta')).overview;
+    assert.equal(b?.projectId, 'beta');
+    assert.equal(b?.firstPassRate, null);
+    assert.equal(b?.reviewQueue, null);
+    assert.equal(b?.workerUtilisation?.active, 0);
+    assert.equal(b?.integrations?.today, 0);
+
+    for (const [id, expected] of [['alpha', 'alpha'], [undefined, null]] as const) {
+      const ov = (await handler.dashboardView(id)).overview;
+      assert.equal(ov?.projectId, expected);
+      assert.deepEqual(ov?.firstPassRate, { passed: 2, decided: 3 });
+      assert.equal(ov?.reviewQueue?.count, 1);
+      assert.equal(ov?.workerUtilisation?.active, 3);
+      assert.equal(ov?.integrations?.today, 1);
+    }
+  } finally {
+    store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

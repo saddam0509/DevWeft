@@ -161,8 +161,8 @@ export function createWorkspaceClient(req: Req) {
     setConfig(key: string, value: unknown): Promise<Result<unknown>> {
       return call(req, 'PUT', `/v1/config/${enc(key)}`, { value }, (v) => v);
     },
-    dashboard(): Promise<Result<Dash>> {
-      return call(req, 'GET', '/v1/dashboard', undefined, toDash);
+    dashboard(projectId: string | null = null): Promise<Result<Dash>> {
+      return call(req, 'GET', `/v1/dashboard${projectId === null ? '' : `?projectId=${enc(projectId)}`}`, undefined, toDash);
     },
     readiness(projectId: string): Promise<Result<Readiness>> {
       return call(req, 'GET', `/v1/projects/${enc(projectId)}/readiness`, undefined, (v) => {

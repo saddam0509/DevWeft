@@ -558,7 +558,8 @@ export interface ProjectFilesSeam {
 }
 
 export interface DashboardSeam {
-  dashboard(): Promise<{
+  /** `projectId` scopes `overview` to one registered project; absent = workspace. */
+  dashboard(projectId?: string): Promise<{
     agents: Array<{ taskId: string; title: string; model: string; role: string | null; state: string; startedAt: string | null; attempt: number }>;
     taskCounts: Record<string, number>;
     providers: Array<{ id: string; healthy: boolean | null; quotaUsedPct: number | null }>;
@@ -3718,8 +3719,20 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
               return;
             }
+            const projectId = url.searchParams.get('projectId') ?? undefined;
+            if (projectId !== undefined) {
+              // The project id rule of serve.ts registration (single segment).
+              if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(projectId) || projectId.includes('..') || projectId.endsWith('.')) {
+                writeEnvelope(res, 400, 'bad-request', 'invalid projectId', redactor);
+                return;
+              }
+              if (internals.store.getProject(projectId) === null) {
+                writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+                return;
+              }
+            }
             try {
-              const dashboard = await internals.dashboard.dashboard();
+              const dashboard = await internals.dashboard.dashboard(projectId);
               writeJson(res, 200, dashboard, redactor);
             } catch {
               writeEnvelope(res, 503, 'dashboard-unavailable', 'dashboard unavailable', redactor);

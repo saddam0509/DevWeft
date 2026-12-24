@@ -230,17 +230,18 @@ export function createTaskFrom(
  * Dashboard seam over the loopback client (R-I03): `GET /v1/dashboard`.
  * A 404 envelope ("not found", an older controller) resolves `null` so the
  * app keeps its task-derived fixtures; any other failure throws so the
- * app keeps the last-known values.
+ * app keeps the last-known values. With a `projectId` the overview is that
+ * project's, and a 404 is an unknown project (throws, never fixtures).
  */
 export function dashboardSourceFrom(
   request: (method: string, path: string) => Promise<{ ok: true; value: unknown } | { ok: false; message: string }>,
-): { getDashboard(): Promise<unknown> } {
+): { getDashboard(projectId?: string): Promise<unknown> } {
   return {
-    getDashboard: async () => {
-      const res = await request('GET', '/v1/dashboard');
+    getDashboard: async (projectId) => {
+      const res = await request('GET', `/v1/dashboard${projectId === undefined ? '' : `?projectId=${encodeURIComponent(projectId)}`}`);
       if (res.ok) return withRegisteredProviders(res.value, await request('GET', '/v1/providers?limit=100').catch(() => null));
       // The API's canonical 404 text (api.ts errorMessageFor('not-found')).
-      if (res.message === 'not found') return null;
+      if (res.message === 'not found' && projectId === undefined) return null;
       throw new Error(res.message);
     },
   };

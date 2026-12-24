@@ -1151,3 +1151,12 @@ test('T08: registered providers join the dashboard reading; view 4 and its tab c
   // A failed registry read leaves the dashboard reading untouched.
   assert.equal((withRegisteredProviders({ providers: [] }, { ok: false, message: "down" }) as { providers: unknown[] }).providers.length, 0);
 });
+
+test('dashboard source sends the project id; an unknown project throws instead of fixtures', async () => {
+  const { dashboardSourceFrom } = await import('./dashboard.ts');
+  const calls: string[] = [];
+  const source = dashboardSourceFrom(async (_method, path) => { calls.push(path); return { ok: false as const, message: 'not found' }; });
+  await assert.rejects(source.getDashboard('p1'));
+  assert.equal(await source.getDashboard(), null);
+  assert.deepEqual(calls, ['/v1/dashboard?projectId=p1', '/v1/dashboard']);
+});

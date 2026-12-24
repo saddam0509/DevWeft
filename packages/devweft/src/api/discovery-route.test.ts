@@ -197,3 +197,20 @@ test('provider test delegates with model/keyId and validates the body', async ()
     await fx.cleanup();
   }
 });
+
+test('dashboard projectId: known passes through, unknown is 404, malformed is 400', async () => {
+  const fx = await setup({ dashboard: true, seed: (store) => { store.addProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'main' }); } });
+  try {
+    const known = await request(fx.port, 'GET', '/v1/dashboard?projectId=alpha', fx.token);
+    assert.equal(known.status, 200, known.raw);
+    const unknown = await request(fx.port, 'GET', '/v1/dashboard?projectId=missing', fx.token);
+    assert.equal(unknown.status, 404, unknown.raw);
+    assert.match(unknown.raw, /not-found/);
+    for (const bad of ['', '..%2Fx', 'a%20b', 'a..b', 'a.']) {
+      const res = await request(fx.port, 'GET', `/v1/dashboard?projectId=${bad}`, fx.token);
+      assert.equal(res.status, 400, `${bad}: ${res.raw}`);
+    }
+  } finally {
+    await fx.cleanup();
+  }
+});

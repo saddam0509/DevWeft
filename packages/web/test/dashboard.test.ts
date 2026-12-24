@@ -418,3 +418,21 @@ test('loadDashboard passes overview through verbatim when the server sends it', 
     if (result.ok) assert.deepEqual(result.data.overview, overview);
   });
 });
+
+test('loadDashboard sends the project id; an unknown project is a failure, not fixtures', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const urls: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: unknown) => {
+    urls.push(String(url));
+    return new Response(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }), { status: 404 });
+  }) as typeof fetch;
+  try {
+    const scoped = await mod.loadDashboard('my project');
+    assert.equal(scoped.ok, false);
+    await mod.loadDashboard();
+    assert.deepEqual(urls, ['/v1/dashboard?projectId=my%20project', '/v1/dashboard']);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

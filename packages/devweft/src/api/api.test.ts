@@ -473,6 +473,11 @@ test('ORC-17: a fresh SSE connection replays only a recent window; since= and La
     assert.deepEqual((await readEvents(port, auth, 600, `/v1/events?since=${ids[246]}`)).ids, ids.slice(-3));
     assert.equal((await readEvents(port, { ...auth, 'last-event-id': '0' })).ids.length, 250, 'explicit resume from 0 keeps the full history');
     assert.equal((await readEvents(port, auth, 600, '/v1/events?tail=-1')).status, 400);
+    // taskId narrows replay and the live tail to one task, beyond the global window.
+    const old = store.appendEvent({ projectId: 'p1', taskId: 'T-old', kind: 'attempt-launched', actor: 't', payload: { owner: 'm' } });
+    for (let i = 0; i < 210; i += 1) store.appendEvent({ projectId: 'p1', taskId: 'T-other', kind: 'x', actor: 't' });
+    assert.ok(!(await readEvents(port, auth)).ids.includes(old), 'the global tail no longer reaches it');
+    assert.deepEqual((await readEvents(port, auth, 600, '/v1/events?tail=200&taskId=T-old')).ids, [old]);
   } finally {
     await server.close();
     store.close();

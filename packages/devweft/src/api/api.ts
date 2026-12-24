@@ -2313,9 +2313,13 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     // that id; a fresh connection replays only the newest `?tail=<n>` events
     // (default SSE_DEFAULT_TAIL) instead of the whole history every time.
     let tail: number | null = null;
+    // `?taskId=` narrows the stream to one task, so a task page sees its whole history, not the global tail.
+    let taskFilter: string | undefined;
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       const since = url.searchParams.get('since');
+      const taskParam = url.searchParams.get('taskId');
+      if (taskParam !== null && taskParam !== '') taskFilter = taskParam;
       const tailParam = url.searchParams.get('tail');
       if (req.headers['last-event-id'] !== undefined) {
         afterId = parseLastEventId(req.headers['last-event-id']);
@@ -2341,9 +2345,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     let lastSent = afterId;
     let replay: StoredEvent[];
     if (tail === null) {
-      replay = internals.store.listEvents({ afterId });
+      replay = internals.store.listEvents({ afterId, ...(taskFilter === undefined ? {} : { taskId: taskFilter }) });
     } else {
-      const newest = internals.store.listEvents({ newestFirst: true, limit: Math.max(tail, 1) });
+      const newest = internals.store.listEvents({ newestFirst: true, limit: Math.max(tail, 1), ...(taskFilter === undefined ? {} : { taskId: taskFilter }) });
       // The resume point is the newest id even when tail=0 (live only).
       lastSent = newest[0]?.id ?? 0;
       replay = tail === 0 ? [] : newest.reverse();
@@ -2362,6 +2366,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     // connection, also when nothing replayed (`lastId` = the resume id).
     res.write(`event: replay-complete\ndata: {"lastId":${lastSent}}\n\n`);
     const send = (event: StoredEvent): void => {
+      if (taskFilter !== undefined && event.taskId !== taskFilter) return;
       if (event.id > lastSent) {
         res.write(sseFrame(event, redactor));
         lastSent = event.id;
@@ -2370,7 +2375,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     internals.subscribers.add(send);
     const poll = setInterval(() => {
       try {
-        for (const event of internals.store.listEvents({ afterId: lastSent })) {
+        for (const event of internals.store.listEvents({ afterId: lastSent, ...(taskFilter === undefined ? {} : { taskId: taskFilter }) })) {
           send(event);
         }
       } catch {

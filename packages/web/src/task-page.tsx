@@ -204,7 +204,8 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
 
   // Live events for this task; a status change refetches the detail.
   useEffect(() => {
-    const source = new EventSource('/v1/events?tail=200');
+    // Task-scoped: the global tail is mostly other tasks' events, which hid this task's model and history.
+    const source = new EventSource(`/v1/events?tail=200&taskId=${encodeURIComponent(taskId)}`);
     source.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data) as StoredEventView;

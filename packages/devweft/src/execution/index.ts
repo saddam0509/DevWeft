@@ -1080,6 +1080,9 @@ export function resolveAgentLaunchPaths(
     // always .../src/mcp/main.ts, so the root is dirname(dirname(entry)).
     programPath = realOrResolve(join(dirname(entrypoint), '..'));
     if (existsSync(programPath) && underHome(programPath, home)) push(programPath);
+    // A source install under /tmp: the mask would hide the MCP entrypoint, so bind exactly DevWeft's own
+    // src tree read-only after it (its imports are node: built-ins and relative files only), never its parents.
+    else if (existsSync(programPath) && (programPath === '/tmp' ? false : programPath.startsWith('/tmp/'))) readOnlyLaunchFiles.push(programPath);
   }
 
   return { command, executableDir, runtimeDir, programPath, readOnlyPaths, readOnlyLaunchFiles };

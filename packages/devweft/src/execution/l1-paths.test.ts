@@ -1806,3 +1806,26 @@ test('F7 real sandbox: npm --version and npm test work inside L1', { skip: linux
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('resolveAgentLaunchPaths: a source install under /tmp binds exactly its src tree after the mask, so the MCP entrypoint exists in the sandbox', () => {
+  const home = scratchHome();
+  const scratch = mkdtempSync(join(tmpdir(), 'dw-src-tmp-'));
+  try {
+    const src = join(scratch, 'DevWeft', 'packages', 'devweft', 'src');
+    mkdirSync(join(src, 'mcp'), { recursive: true });
+    writeFileSync(join(src, 'mcp', 'main.ts'), '');
+    const res = resolveAgentLaunchPaths(opencodeDefinition(), {
+      home,
+      pathEnv: '/usr/bin:/bin',
+      mcpServerPath: [process.execPath, join(src, 'mcp', 'main.ts')],
+      isSea: false,
+      execPath: process.execPath,
+    });
+    assert.ok(res.readOnlyLaunchFiles.includes(src), 'src tree bound read-only after the /tmp mask');
+    assert.ok(!res.readOnlyLaunchFiles.includes(join(scratch, 'DevWeft')), 'never the install root');
+    assert.ok(!res.readOnlyPaths.includes(scratch), 'never the scratch parent');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});

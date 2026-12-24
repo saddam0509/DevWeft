@@ -13,12 +13,6 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-latest
-    env:
-      # Tests create throwaway git repos and commit; runners have no git identity.
-      GIT_AUTHOR_NAME: devweft-ci
-      GIT_AUTHOR_EMAIL: ci@devweft.invalid
-      GIT_COMMITTER_NAME: devweft-ci
-      GIT_COMMITTER_EMAIL: ci@devweft.invalid
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -28,6 +22,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      # Tests commit in throwaway repos and runners have no git identity. Global
+      # config (not env), so the product's own `-c user.name=DevWeft` still wins.
+      - name: Git identity for tests
+        run: git config --global user.name devweft-ci && git config --global user.email ci@devweft.invalid
       - run: npm run check
       - name: Lint
         run: npm run lint

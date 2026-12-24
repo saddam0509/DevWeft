@@ -573,7 +573,8 @@ export function scaffoldOpenSpecChange(input: OpenSpecDraftInput): { dir: string
   const files: Record<string, string> = input.draft ? renderDraftFiles(slug, title, input.draft) : {
     'proposal.md': `# Proposal: ${slug}\n\n## Problem\n${summary}\n\n## Traceability\n- **PRD:** drafted from the Idea & Spec chat; confirm PRD ids during review.\n- **ADRs:** ADR-036\n- **GitHub issue:** none yet\n- **EXECUTION.md scenarios:** drafted from requirements\n\n## Out of scope\n- Anything not listed in the summary above.\n\n## Owner approval required\n- None (drafted by the Ideation pipeline; review before implementation).\n`,
     'design.md': `# Design: ${slug}\n\n## Architecture\n${summary}\n\n## Platform notes\n- Windows/macOS/Linux: same behaviour everywhere.\n`,
-    'tasks.md': `# Tasks: ${slug}\n\n- [ ] 1.1 Review the drafted requirements and confirm scope.\n- [ ] 1.2 Implement the change with targeted tests.\n- [ ] 1.3 Run \`openspec validate ${slug} --strict\` and update status.\n`,
+    // DevWeft validates the change itself (validateOpenSpecDefault); a worker's sandbox has no openspec CLI, so no task asks it to.
+    'tasks.md': `# Tasks: ${slug}\n\n- [ ] 1.1 Review the drafted requirements and confirm scope.\n- [ ] 1.2 Implement the change with targeted tests.\n`,
     'specs/requirements/spec.md': `## ADDED Requirements\n\n### Requirement: ${title} (drafted)\nThe system SHALL implement the requirements agreed in the Idea & Spec chat for this change.\n\n#### Scenario: Drafted requirement is implemented and verified\n- **WHEN** the drafted change is implemented\n- **THEN** the behaviour matches the agreed requirements and its tests pass\n`,
   };
   for (const [rel, content] of Object.entries(files)) {

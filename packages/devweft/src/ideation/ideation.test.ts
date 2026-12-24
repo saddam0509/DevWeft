@@ -264,9 +264,9 @@ test('task sync links created tasks to tasks.md and updates both sides instead o
       tasks: { created: Array<{ id: string; specItemId: string }> };
     };
     assert.equal(firstBody.sync.status, 'linked');
-    assert.match(firstBody.sync.message ?? '', /linked 3 created and 0 updated task\(s\)/);
+    assert.match(firstBody.sync.message ?? '', /linked 2 created and 0 updated task\(s\)/);
     const created = firstBody.tasks.created;
-    assert.deepEqual(created.map((t) => t.specItemId), ['1.1', '1.2', '1.3']);
+    assert.deepEqual(created.map((t) => t.specItemId), ['1.1', '1.2'], 'no task asks a sandboxed worker to run openspec');
     const linked = h.store.getTask('idea-change-1-1');
     assert.equal(linked?.changeName, 'idea-change');
     assert.equal(linked?.specItemId, '1.1');

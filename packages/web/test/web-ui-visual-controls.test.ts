@@ -592,3 +592,12 @@ test('follow-up rounds tell same-titled retry rows apart (NEW-4)', async () => {
   assert.equal(followUpRound('pantry-planner-1-2-r1-r1-r1-r1-r1-r1'), 6);
   assert.equal(followUpRound('r2d2-cli-1-1'), 0);
 });
+
+test('reviewer requests render as review history, never as ticked acceptance criteria (NEW-6)', async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { acceptanceBlock } = await import('../src/tasks-view.ts');
+  const html = renderToStaticMarkup(React.createElement(React.Fragment, null, acceptanceBlock(['Item 1.2 is done.', 'Reviewer requested: add a .gitignore', 'Reviewer requested: reject qty 0'], true)));
+  assert.match(html, /class="contract-checklist is-met"[^>]*><li>Item 1.2 is done.<\/li><\/ul>/);
+  assert.match(html, /Review requests \(2, newest last\)<\/h5><ol><li>add a .gitignore<\/li><li>reject qty 0<\/li><\/ol>/);
+});

@@ -233,8 +233,10 @@ export function LeadershipView(props: LeadershipViewProps): ReactElement {
     }, 'Choose architects'));
   }
   if (props.editing) head.push(editor(props));
-  head.push(h('h4', { key: 'hh', className: 'acc-history-heading' }, 'Leadership history'));
-  head.push(h('div', { key: 'hist' }, historyTable(vm.history, props.now)));
+  if (vm.history.length > 0) {
+    head.push(h('h4', { key: 'hh', className: 'acc-history-heading' }, 'Leadership history'));
+    head.push(h('div', { key: 'hist' }, historyTable(vm.history, props.now)));
+  }
   const historyTotal = props.data.historyTotal ?? vm.history.length;
   if (historyTotal > vm.history.length && props.onHistoryPageChange && props.onHistoryPageSizeChange) {
     head.push(h('div', { key: 'hist-pager' },

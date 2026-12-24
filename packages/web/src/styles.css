@@ -3988,3 +3988,9 @@ pre code, .diff-code code { color: inherit; background: none; }
 
 /* WUX-16: a link-style button that is a cell's first content starts on the header's text edge */
 .tasks-table td > .btn-ghost:first-child, .projects-table td > .btn-ghost:first-child { padding-left: 0; }
+
+/* NEW-6: reviewer requests are review history under the checklist, not ticked criteria */
+.contract-requests { margin-top: 8px; }
+.contract-requests h5 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.contract-requests ol { margin: 0; padding-left: 16px; color: var(--text-secondary); }
+.contract-requests li + li { margin-top: 4px; }

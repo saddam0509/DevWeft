@@ -11,7 +11,7 @@
 //
 // "No boxes inside boxes": ids and titles are plain text links; chips
 // exist only for state, model and role.
-import { createElement, type ReactElement, type ReactNode } from 'react';
+import { Fragment, createElement, type ReactElement, type ReactNode } from 'react';
 import { Ban, CheckSquare, FlaskConical, Search, Target, Waypoints, X, type LucideIcon } from 'lucide-react';
 
 const CONTRACT_ICONS: Record<string, LucideIcon> = { objective: Target, acceptance: CheckSquare, scopeIn: Waypoints, scopeOut: Ban, tests: FlaskConical };
@@ -88,6 +88,19 @@ export interface TasksViewProps {
    * unfiltered loads.
    */
   serverFiltered?: boolean;
+}
+
+const REVIEW_PREFIX = /^Reviewer requested:\s*/;
+
+/** Acceptance checklist plus the reviewer's requests as their own list: a request is review history, not a criterion to tick (NEW-6). */
+export function acceptanceBlock(lines: readonly string[], verified: boolean): ReactNode {
+  const criteria = lines.filter((l) => !REVIEW_PREFIX.test(l));
+  const requests = lines.filter((l) => REVIEW_PREFIX.test(l)).map((l) => l.replace(REVIEW_PREFIX, ''));
+  return h(Fragment, null,
+    criteria.length > 0 ? h('ul', { className: verified ? 'contract-checklist is-met' : 'contract-checklist', 'aria-label': verified ? 'Acceptance criteria (verified)' : 'Acceptance criteria (not yet verified)' }, criteria.map((l, i) => h('li', { key: i }, l))) : null,
+    requests.length > 0 ? h('div', { className: 'contract-requests' },
+      h('h5', null, requests.length === 1 ? 'Review request' : `Review requests (${requests.length}, newest last)`),
+      h('ol', null, requests.map((l, i) => h('li', { key: i }, l)))) : null);
 }
 
 /** How many request-changes or retry rounds an id carries (`-r<N>` steps). */
@@ -446,7 +459,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, children, lear
               h('div', { key: c.key, className: `contract-field contract-${c.key}` },
                 h('h4', null, h(CONTRACT_ICONS[c.key] as never, { size: 14, 'aria-hidden': 'true', className: 'contract-icon' }), c.label),
                 c.key === 'acceptance'
-                  ? h('ul', { className: verified ? 'contract-checklist is-met' : 'contract-checklist', 'aria-label': verified ? 'Acceptance criteria (verified)' : 'Acceptance criteria (not yet verified)' }, c.lines.map((l, i) => h('li', { key: i }, l)))
+                  ? acceptanceBlock(c.lines, verified)
                   : c.lines.length === 1
                     ? h('p', null, c.lines[0])
                     : h('ul', null, c.lines.map((l, i) => h('li', { key: i }, l))))),

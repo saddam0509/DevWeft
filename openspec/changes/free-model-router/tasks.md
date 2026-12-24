@@ -34,7 +34,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 - [x] 3.6 [W] `router/rank.ts` `orderCandidates(RankInput)` + `explain`: weights and neutral-unknown rule from design, manual order first, tools filter, deterministic ties; proof `router/rank.test.ts` (manual wins, healthier first, tools filter, stable ties)
 - [x] 3.7 [W] `router/consent.ts` `consentNeeded(source)`, `termsDigest(source)`, `consentValid(record, source)`; proof `router/consent.test.ts` (terms change invalidates)
   - Worker fmr-w5 (OpenCode, free route): rank.ts, consent.ts, 35 tests; architect fix: only usable candidates count for the unknown-tools rule
-- [ ] 3.8 [W] `router/sse.ts` `relayStream(upstreamBody, clientWrite)` reporting `firstByteSent`, passing chunks unchanged, ensuring a final `data: [DONE]` on clean end and an error event on abort after first byte; proof `router/sse.test.ts` with Node streams
+- [x] 3.8 [W] `router/sse.ts` `relayStream(upstreamBody, clientWrite)` reporting `firstByteSent`, passing chunks unchanged, ensuring a final `data: [DONE]` on clean end and an error event on abort after first byte; proof `router/sse.test.ts` with Node streams
+  - Two worker sessions (fmr-w6) stalled without writing a file; recovery limit reached, the architect implemented sse.ts (8 tests)
 - [x] 3.9 [W] `router/signals.ts` loads `router/signals.snapshot.json` (shape: `{ date, sources[], models: { [normalisedName]: { accuracy?, popularity? } } }`) and `normaliseModelName(id)` (strip provider prefix, `:free`, date suffixes); ship a small placeholder snapshot with `date` and empty models; proof `router/signals.test.ts`
   - Worker fmr-w4 (OpenCode, free route): models.ts, signals.ts, fixtures, 15 tests; architect fixes: bare-array or `{data}` lists for every source, decimal zero prices
 
@@ -45,8 +46,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 ## 5. Router service and server [A]
 
-- [ ] 5.1 [A] `router/service.ts` candidate build (enabled, connected, consent, cooldown, limits, free, need) and the try-in-order loop with honest headers; fake upstream servers in tests; proof `router/service.test.ts` covering every free-router scenario
-- [ ] 5.2 [A] `router/server.ts` loopback listener, router-token file (0600 / Windows ACL helper), 8 MiB body limit, 401 shape, port-in-use handling; proof `router/server.test.ts`
+- [x] 5.1 [A] `router/service.ts` candidate build (enabled, connected, consent, cooldown, limits, free, need) and the try-in-order loop with honest headers; fake upstream servers in tests; proof `router/service.test.ts` covering every free-router scenario
+- [x] 5.2 [A] `router/server.ts` loopback listener, router-token file (0600 / Windows ACL helper), 8 MiB body limit, 401 shape, port-in-use handling; proof `router/server.test.ts`
 - [ ] 5.3 [A] Wire into `cli/serve.ts` start/stop; status in `/v1/health`
 - [ ] 5.4 [A] Security review of 5.1–5.3 (token scope, SSRF: only catalogue/registered URLs, no key in logs/errors) by an opus review subagent; fix findings
 

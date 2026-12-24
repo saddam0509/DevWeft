@@ -36,7 +36,7 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 ## 4. Store and configuration [A]
 
 - [ ] 4.1 [A] Migration: `router_sources`, `router_usage`; Store port methods (get/list/upsert source state, add usage, read usage by day); proof `store/router.test.ts`
-- [ ] 4.2 [A] Config keys `routerEnabled`, `routerPort`, `routerSignalsRefresh` (user-only) in `config/schema.ts`; proof config tests
+- [x] 4.2 [A] Config keys `routerEnabled`, `routerPort`, `routerSignalsRefresh` (user-only) in `config/schema.ts`; proof config tests
 
 ## 5. Router service and server [A]
 

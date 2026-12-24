@@ -35,7 +35,10 @@ export type ConfigKey =
   | 'roles'
   | 'editor.command'
   | 'untrackedFilesThreshold'
-  | 'agyTrustSessionWorktrees';
+  | 'agyTrustSessionWorktrees'
+  | 'routerEnabled'
+  | 'routerPort'
+  | 'routerSignalsRefresh';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -114,6 +117,10 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // Owner 2026-12-24: add DevWeft-created session worktrees to Antigravity's trusted list
   // when the project folder is already trusted there. A project file may not turn it on.
   { key: 'agyTrustSessionWorktrees', kind: 'boolean', default: true, trust: { kind: 'user-only' } },
+  // Free-model router (ADR-045): a project file must never move or widen it.
+  { key: 'routerEnabled', kind: 'boolean', default: true, trust: { kind: 'user-only' } },
+  { key: 'routerPort', kind: 'number', minimum: 1024, default: 42107, trust: { kind: 'user-only' } },
+  { key: 'routerSignalsRefresh', kind: 'boolean', default: false, trust: { kind: 'user-only' } },
   // R-U03b (DW-015; ADR-036): untracked-files threshold for the
   // planning-start prompt. Default 20; informational only (planning
   // proceeds regardless), so any trust direction is fine — a repository

@@ -67,6 +67,9 @@ function valueIssue(file: string, spec: KeySpec, value: unknown): ConfigIssue | 
     ) {
       return bad(spec.key, 'must be an integer TCP port between 1 and 65535');
     }
+    if (spec.key === 'routerPort' && (!Number.isInteger(value) || value < 1024 || value > 65535)) {
+      return bad(spec.key, 'must be an integer TCP port between 1024 and 65535');
+    }
     return undefined;
   }
   if (spec.kind === 'string-enum') {

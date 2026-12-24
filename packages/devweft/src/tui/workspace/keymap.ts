@@ -38,6 +38,11 @@ export const conflictTarget = (s: WsState): WsTask | null => {
   const conflicted = (x: WsTask | null): boolean => x !== null && x.status === 'reviewed' && !!x.lastIntegrationConflict;
   return conflicted(t) ? t : (centerTasks(s).find(conflicted) ?? null);
 };
+/** redo-with-note: the selected reviewable task without a conflict (redo needs a note). */
+export const redoNoteTarget = (s: WsState): WsTask | null => {
+  const t = selectedTask(s);
+  return t !== null && (t.status === 'awaiting-review' || t.status === 'reviewed') && !t.lastIntegrationConflict ? t : null;
+};
 const rowNeeded = (s: WsState): string | null => (selectedTableRow(s) === null ? 'select a row first' : null);
 const rowKind = (prefix: string, what: string) => (s: WsState): string | null => (selectedTableRow(s)?.key.startsWith(prefix) ? null : `select ${what} first`);
 const chatNeeded = (s: WsState): string | null => (s.chatSel === null ? 'select a chat first' : null);
@@ -81,7 +86,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'center.open', keys: ['enter'], label: 'open in Agents', help: 'Open the task in Agents; a draft missing detail opens “fill in”', scope: 'center', check: (s) => (selectedTask(s) === null ? 'no task selected' : null) },
   { id: 'center.approve', keys: ['a'], label: 'approve', help: 'Approve the review (selected, else the first waiting) (confirm)', scope: 'center', check: (s) => (centerTasks(s).some((t) => t.status === 'awaiting-review') ? null : 'nothing is waiting for review') },
   { id: 'center.integrate', keys: ['i'], label: 'integrate', help: 'Merge a reviewed task into ai/integration (confirm)', scope: 'center', check: taskIn('integrate', ['reviewed']) },
-  { id: 'center.redo', keys: ['r'], label: 'redo on latest', help: 'Keep a conflicted task\'s work on a backup branch and run it again from ai/integration (confirm)', scope: 'center', check: (s) => (conflictTarget(s) ? null : 'no task has an integration conflict') },
+  { id: 'center.redo', keys: ['r'], label: 'redo on latest', help: 'Keep a task\'s work on a backup branch and run it again from ai/integration (conflict: confirm; review: add a note)', scope: 'center', check: (s) => (redoNoteTarget(s) ?? conflictTarget(s) ? null : 'select a task in review, or one with an integration conflict') },
   { id: 'center.merge', keys: ['M'], label: 'merge into main', help: 'Merge ai/integration into the target branch, approve merged tasks (confirm)', scope: 'center', check: (s) => (centerTasks(s).some((t) => t.status === 'integrated') ? null : 'nothing integrated to merge') },
   { id: 'center.newTask', keys: ['n'], label: 'new task', help: 'Create a task', scope: 'center', check: needProject },
   { id: 'center.edit', keys: ['e'], label: 'fill in', help: 'Edit title, objective and acceptance of the task', scope: 'center', check: taskIn('edit', ['draft', 'ready', 'blocked', 'retryable']) },

@@ -5017,7 +5017,10 @@ export class ServeHandler implements TaskCommandHandler {
               return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
             }
             const conflict = integrationConflicts(this.store.listEvents({ taskId })).get(taskId);
-            if (!conflict || (task.status !== 'reviewed' && task.status !== 'awaiting-review')) {
+            // redo-with-note: a reviewer note redoes a task that never conflicted.
+            const note = command === 'redo-on-latest' && typeof body.note === 'string' ? body.note.trim() : '';
+            if (note.length > 2000) return envelope(400, 'invalid-note', 'note must be at most 2000 characters');
+            if ((!conflict && !note) || (task.status !== 'reviewed' && task.status !== 'awaiting-review')) {
               return envelope(409, 'no-integration-conflict', `task ${taskId} is ${task.status} with no refused integration to redo`);
             }
             if (command === 'conflict-reject') {
@@ -5035,7 +5038,10 @@ export class ServeHandler implements TaskCommandHandler {
             rmSync(checkoutPath, { recursive: true, force: true });
             this.store.recordTaskBaseRef(taskId, redone.baseSha, { replace: true });
             const moved = this.controller.transition(taskId, 'ready', { actor: this.actor, reason: 'redo-on-latest' });
-            const paths = conflict.paths.join(', ');
+            const why = [
+              ...(conflict ? [`Redo on latest: the last integration conflicted with ai/integration at ${conflict.paths.join(', ')}.`] : []),
+              ...(note ? [`Redo on latest (reviewer): ${note}${/[.!?]$/.test(note) ? '' : '.'}`] : []),
+            ].join(' ');
             this.store.appendEvent({
               projectId: task.projectId,
               taskId,
@@ -5043,7 +5049,7 @@ export class ServeHandler implements TaskCommandHandler {
               actor: this.actor,
               payload: {
                 noteId: randomBytes(8).toString('hex'),
-                text: `Redo on latest: the last integration conflicted with ai/integration at ${paths}. The earlier work is kept on branch ${redone.backupBranch}. This branch now starts from the current ai/integration; rebuild the change on top of it.`,
+                text: `${why} The earlier work is kept on branch ${redone.backupBranch}. This branch now starts from the current ai/integration; rebuild the change on top of it.`,
               },
             });
             return { status: 200, body: { task: serializeTask(moved, this.store), backupBranch: redone.backupBranch } };

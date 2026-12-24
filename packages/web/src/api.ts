@@ -571,7 +571,8 @@ export type TaskCommandBody =
   | { command: 'review'; verdict: TaskReviewVerdict }
   | { command: 'integrate' }
   // integration-conflict-redo: recovery for a conflicted reviewed task.
-  | { command: 'redo-on-latest' }
+  // redo-with-note: a note redoes a task that never conflicted.
+  | { command: 'redo-on-latest'; note?: string }
   | { command: 'conflict-reject' }
   // R-N01 owner lifecycle commands (design.md §5).
   | { command: 'cancel'; reason?: string }

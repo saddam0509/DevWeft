@@ -51,6 +51,8 @@ function shell(opts: {
   onSubmit: () => void;
   submitLabel: string;
   busyLabel: string;
+  /** Deletes take the destructive style. */
+  destructive?: boolean;
   body: ReactNode[];
   error?: string | null | undefined;
 }): ReactElement {
@@ -67,7 +69,7 @@ function shell(opts: {
       { key: 'actions', className: 'modal-actions' },
       h(
         'button',
-        { key: 'save', type: 'submit', className: btnClass('primary'), disabled: opts.submitting },
+        { key: 'save', type: 'submit', className: btnClass(opts.destructive ? 'destructive' : 'primary'), disabled: opts.submitting },
         opts.submitting ? opts.busyLabel : opts.submitLabel,
       ),
       h(
@@ -482,6 +484,7 @@ export function DeleteDialog(props: DeleteDialogProps): ReactElement {
     onSubmit: props.onConfirm,
     submitLabel: confirmLabel,
     busyLabel: 'Deleting…',
+    destructive: true,
     body,
     error: props.error,
   });

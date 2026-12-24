@@ -153,6 +153,7 @@ test('delete dialog names the record and offers reassignment only on the in-use 
   };
   const plain = await render('../src/provider-agent-dialogs-view.ts', 'DeleteDialog', { ...base, detail: null });
   assert.match(plain, /Delete provider acme/);
+  assert.match(plain, /class="btn btn-destructive"[^>]*>Delete provider</, "a delete confirms with the destructive style");
   assert.doesNotMatch(plain, /Move routing references to/);
   const inUse = await render('../src/provider-agent-dialogs-view.ts', 'DeleteDialog', {
     ...base,

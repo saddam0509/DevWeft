@@ -62,6 +62,7 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
     });
   }, []);
 
+  const registeredIdsRef = useRef<string[]>([]);
   const reloadRegistry = useCallback(async () => {
     const [providersResult, keysResult] = await Promise.all([listProviders(), listVaultKeys()]);
     if (!providersResult.ok) {
@@ -69,6 +70,11 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
       setRegisteredProviders(null);
       return;
     }
+    // A deleted record's last test result must not resurface under a new record with the same id.
+    const now = new Set(providersResult.value.map((p) => p.id));
+    const gone = registeredIdsRef.current.filter((id) => !now.has(id));
+    registeredIdsRef.current = [...now];
+    if (gone.length > 0) setTestResults((r) => Object.fromEntries(Object.entries(r).filter(([id]) => !gone.includes(id))));
     setRegisteredProviders(providersResult.value);
     setRegistryFailure(null);
     if (keysResult.ok) {

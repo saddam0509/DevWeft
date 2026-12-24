@@ -531,6 +531,10 @@ test('draftOpenSpec drafts from the conversation and synced tasks carry the draf
     assert.equal(task?.title, 'Compute the streak');
     assert.match(task?.objective ?? '', /^Count consecutive days from the stored dates\./);
     assert.equal(task?.acceptanceCriteria, 'Unit tests cover 0, 1 and 2-day streaks and a gap.');
+    // sequential-drafted-tasks: model-drafted tasks run in build order.
+    assert.deepEqual(j.store.getTask('streaks-1-1')?.dependencies ?? [], []);
+    assert.deepEqual(task?.dependencies, ['streaks-1-1']);
+    assert.deepEqual(j.store.getTask('streaks-1-3')?.dependencies, ['streaks-1-2']);
   } finally {
     j.cleanup();
   }
@@ -550,6 +554,8 @@ test('draftOpenSpec falls back to the template with a reason: garbage reply, fai
       assert.match(body.draftReason, reason);
       assert.match(j.committedTasks, /^- \[ \] 1\.1 Review the drafted requirements and confirm scope\.$/m);
       assert.match(j.store.getTask('streaks-1-1')?.objective ?? '', /tasks.md item 1.1/);
+      // A template draft keeps independent tasks.
+      assert.deepEqual(j.store.getTask('streaks-1-2')?.dependencies ?? [], []);
     } finally {
       j.cleanup();
     }

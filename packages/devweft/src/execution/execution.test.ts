@@ -102,6 +102,7 @@ function makeWorld(opts: {
   loggerFs?: Partial<Parameters<typeof createLogger>[0]['fs']>;
   fakeVersion?: string;
   extraEnv?: Record<string, string>;
+  opencodeProviders?: () => Record<string, unknown> | null;
 } = {}): World {
   const dir = mkdtempSync(join(tmpdir(), 'dw-m110-'));
   const store = openStore(join(dir, 'store.db'));
@@ -158,6 +159,7 @@ function makeWorld(opts: {
     secretEnv: opts.secretEnv ?? { 'acct-a': { DW_ACCT_SECRET: SECRET_A } },
     parentEnv: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8', DW_FOREIGN: 'must-not-leak', ...opts.extraEnv },
     ...(opts.fakeVersion !== undefined ? { fakeVersion: opts.fakeVersion } : {}),
+    ...(opts.opencodeProviders !== undefined ? { opencodeProviders: opts.opencodeProviders } : {}),
   });
   return {
     dir, store, controller, checkout, logger, backend, fakeCli, logsRoot,
@@ -576,6 +578,38 @@ test('ORC-14: start registers the devweft MCP server through OPENCODE_CONFIG_CON
     const before = existsSync(globalCfg) ? readFileSync(globalCfg, 'utf8') : null;
     assert.ok(before === null || !before.includes('DEVWEFT_FENCING_TOKEN'), 'global opencode config was modified');
   } finally { closeWorld(w); }
+});
+
+test('free-model-router 8.4: a devweft/* OpenCode worker gets the router provider for that run only', { skip: linuxOnly, timeout: 30000 }, async () => {
+  const provider = { devweft: { npm: '@ai-sdk/openai-compatible', options: { baseURL: 'http://127.0.0.1:42107/v1', apiKey: 'router-token-test' }, models: { auto: {}, coding: {} } } };
+  const w = makeWorld({ opencodeProviders: () => provider });
+  try {
+    const serverPath = join(w.dir, 'devweft-mcp');
+    const handle = await leasedStart(w, { mcpServerPath: [serverPath], candidate: freeCandidate({ provider: 'devweft', model: 'auto', overlay: { access: 'free-tier', trainsOnPrompts: false } }) });
+    await handle.exit;
+    const cfg = JSON.parse(readFileSync(join(w.checkout.path, '..', 'occfg.json'), 'utf8')) as { mcp?: Record<string, unknown>; provider?: unknown };
+    assert.deepEqual(cfg.provider, provider);
+    assert.ok(cfg.mcp?.devweft, 'the MCP server is still registered beside the provider');
+    assert.equal(existsSync(join(w.checkout.path, 'opencode.json')), false, 'no opencode.json written');
+  } finally { closeWorld(w); }
+});
+
+test('free-model-router 8.4: a non-router candidate gets no provider block; a stopped router refuses before start', { skip: linuxOnly, timeout: 30000 }, async () => {
+  const w = makeWorld({ opencodeProviders: () => ({ devweft: {} }) });
+  try {
+    const handle = await leasedStart(w, { mcpServerPath: [join(w.dir, 'devweft-mcp')] });
+    await handle.exit;
+    const cfg = JSON.parse(readFileSync(join(w.checkout.path, '..', 'occfg.json'), 'utf8')) as { provider?: unknown };
+    assert.equal(cfg.provider, undefined);
+  } finally { closeWorld(w); }
+  const off = makeWorld({ opencodeProviders: () => null });
+  try {
+    await assert.rejects(
+      leasedStart(off, { candidate: freeCandidate({ provider: 'devweft', model: 'auto', overlay: { access: 'free-tier', trainsOnPrompts: false } }) }),
+      /router-off/,
+    );
+    assert.ok(off.store.currentLease('t1'), 'the lease is untouched by the refusal');
+  } finally { closeWorld(off); }
 });
 
 test('cpu-limit kill maps to limit exit reason', { skip: linuxOnly, timeout: 40000 }, async () => {

@@ -30,6 +30,8 @@ export interface RouterApiDeps {
   now: () => number;
   /** OpenRouter PKCE sign-in (6.3); absent ⇒ start answers 501. */
   oauth?: OpenRouterOAuth;
+  /** Called after a source change (8.4: worker candidates follow usable sources). */
+  onSourcesChanged?: () => void;
 }
 
 export interface RouterApiRequest {
@@ -132,6 +134,7 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
     deps.store.upsertRouterSource(id, patch);
     // A new key or account may fix an auth lock; let the next request try again.
     if ('keyId' in patch || 'accountId' in patch) deps.service.health.unlock(id);
+    deps.onSourcesChanged?.();
     return { status: 200, body: { ok: true } };
   }
 

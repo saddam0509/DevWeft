@@ -84,7 +84,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
   - Worker fmr-w8 (OpenCode, free route): snippets.ts, 16 tests; architect review: accepted unchanged (worker ran `npx oxlint` against the brief; local pinned binary, nothing downloaded)
 - [x] 8.3 [A] Ideation chat route `devweft/auto` through the router
   - serve's ideation `resolveApiKey` returns the router token only for the router's own base URL. Live: a chat on `devweft/auto` was answered through the router by local Ollama and usage was recorded
-- [ ] 8.4 [A] Worker adapter: role route `devweft/*` passes the router via `OPENCODE_CONFIG_CONTENT` for that task only; proof execution test
+- [x] 8.4 [A] Worker adapter: role route `devweft/*` passes the router via `OPENCODE_CONFIG_CONTENT` for that task only; proof execution test
+  - `router/worker.ts`: built-in reviewed evidence for `devweft/auto|coding` only while the router runs with a ready/cooling source (free, tool-capable; `trainsOnPrompts` true if a usable source may train or logs, so project training consent still applies); never stored. Candidates rebuild on router start, source changes and OpenRouter sign-in. OpenCode gets `provider.devweft` (models `auto`, `coding`) merged with the MCP block in OPENCODE_CONFIG_CONTENT; no opencode.json written. A stopped router refuses the start before any state change (`router-off`). Proof: `router/worker.test.ts` (4), `execution.test.ts` 8.4 (2), `candidates.test.ts`. Live worker run on the router is part of 9.3
   - Not started: candidate eligibility and role routes must accept `devweft/*` before the adapter path can be reached; do that together with the adapter change
 
 ## 9. Signals, docs, acceptance

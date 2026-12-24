@@ -579,3 +579,16 @@ test('Overlay entry not in allowedRunners → gateway throws → candidate not l
   const verdict = eligible(candidate, ctx);
   assert.ok(verdict.reasons.includes('not-listed'));
 });
+
+// free-model-router 8.4: the router's built-in evidence lists `devweft/*` for
+// workers while it runs with a usable source; without it they stay unlisted.
+test('devweft/* worker candidates follow the router evidence', async () => {
+  const { routerReviewedEntries } = await import('../router/index.ts');
+  const wctx: EligibilityContext = { ...ctx, minContext: 0 };
+  const store = freshStore();
+  const on = routerReviewedEntries({ running: true, usable: true, mayTrain: false, today: '2026-12-25' });
+  const built = await buildCandidates(store, makeConfig(['devweft/auto']), listingOf([]), undefined, { ctx: wctx, now: () => NOW, reviewOverlayEntries: on });
+  assert.equal(eligible(built.candidates[0] as never, wctx).eligible, true, JSON.stringify(eligible(built.candidates[0] as never, wctx).reasons));
+  const off = await buildCandidates(store, makeConfig(['devweft/auto']), listingOf([]), undefined, { ctx: wctx, now: () => NOW, reviewOverlayEntries: routerReviewedEntries({ running: false, usable: true, mayTrain: false, today: '2026-12-25' }) });
+  assert.ok(eligible(off.candidates[0] as never, wctx).reasons.includes('not-listed'));
+});

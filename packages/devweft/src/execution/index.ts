@@ -20,6 +20,7 @@ import type { Controller } from '../controller/index.ts';
 import { Platform } from '../platform/index.ts';
 import { buildQualityStack, type QualityStackInput } from './quality-stack.ts';
 import { expandHome } from './cli-adapters.ts';
+import { isRouterCandidate } from '../router/index.ts';
 export { CLI_ADAPTERS, adapterDefinition, cliAdapter, expandHome } from './cli-adapters.ts';
 export type { CliAdapter, CliLaunchOptions } from './cli-adapters.ts';
 export { buildQualityStack, qualityStackForProject, QUALITY_STACK_MAX_CHARS } from './quality-stack.ts';
@@ -1259,6 +1260,12 @@ export interface ProcessBackendOptions {
    */
   isAgentDisabled?: (definitionId: string, candidate: Candidate) => boolean;
   /**
+   * free-model-router 8.4: OpenCode `provider` entries for a `devweft/*`
+   * candidate (the DevWeft free router), merged into OPENCODE_CONFIG_CONTENT
+   * for that run only. Null while the router is off.
+   */
+  opencodeProviders?: () => Record<string, unknown> | null;
+  /**
    * R-U02b live registry definitions: consulted on every `start` (and
    * `versionCheck`) so a custom-cli/discovered agent registered or
    * edited while serve runs is launchable without a restart. When
@@ -1486,6 +1493,15 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       );
     }
 
+    // (1b) free-model-router 8.4: a `devweft/*` OpenCode worker needs the
+    // running router; refuse before any state change when it is off.
+    const routerProviders = def.id === 'opencode' && isRouterCandidate(input.candidate.provider)
+      ? (options.opencodeProviders?.() ?? null)
+      : undefined;
+    if (routerProviders === null) {
+      throw new StartRefusedError('router-off: the DevWeft free router is not running, so a devweft/* worker cannot start');
+    }
+
     // (2) Version gate: an out-of-range CLI refuses before any state change.
     const check = await versionCheck(def.id);
     if (!check.inRange) {
@@ -1551,21 +1567,24 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     // OpenCode (ORC-14): OPENCODE_CONFIG_CONTENT merges over the project's own
     // opencode.json, so the work tree is never written and a tracked
     // opencode.json is never overwritten. Never the global config.
+    const opencodeCfg: Record<string, unknown> = {};
     if (input.mcpServerPath && def.mcpArgs === undefined) {
-      const cfg = {
-        mcp: {
-          devweft: {
-            type: 'local',
-            // The launch argv (execPath first) — a real agent CLI spawns
-            // command[0] with the rest as arguments, no shell.
-            command: [...input.mcpServerPath],
-            enabled: true,
-            environment: mcpEnvironment,
-          },
+      opencodeCfg.mcp = {
+        devweft: {
+          type: 'local',
+          // The launch argv (execPath first) — a real agent CLI spawns
+          // command[0] with the rest as arguments, no shell.
+          command: [...input.mcpServerPath],
+          enabled: true,
+          environment: mcpEnvironment,
         },
       };
-      env.OPENCODE_CONFIG_CONTENT = JSON.stringify(cfg);
     }
+    // free-model-router 8.4: a `devweft/*` OpenCode worker reaches the free
+    // router through a per-run provider block (the router token stays in
+    // this child's environment; no opencode.json is written).
+    if (routerProviders !== undefined) opencodeCfg.provider = routerProviders;
+    if (Object.keys(opencodeCfg).length > 0) env.OPENCODE_CONFIG_CONTENT = JSON.stringify(opencodeCfg);
 
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;
     const args = def.buildArgs({ model, title: input.taskId, prompt });

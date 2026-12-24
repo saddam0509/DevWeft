@@ -46,7 +46,7 @@ import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buil
 import { createSessionsSeam } from '../sessions/index.ts';
 import { VERSION } from '../index.ts';
 import { createRouterApi, type RouterEndpointState } from '../api/index.ts';
-import { createOpenRouterOAuth, createRouterService, loadSignals, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
+import { createOpenRouterOAuth, createRouterService, loadSignals, opencodeRouterProvider, routerReviewedEntries, routerWorkerState, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -347,6 +347,8 @@ export interface ServeDispatcherOptions {
    * the resolved definition id before every start. Absent ⇒ today's
    * static definitions, untouched.
    */
+  /** free-model-router 8.4: OpenCode provider block for `devweft/*` workers; null while the router is off. */
+  opencodeProviders?: () => Record<string, unknown> | null;
   resolveAgents?: {
     definitions: () => readonly AgentCliDefinition[];
     isDisabled: (definitionId: string) => boolean;
@@ -656,6 +658,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         logger,
         ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
         ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
+        ...(options.opencodeProviders !== undefined ? { opencodeProviders: options.opencodeProviders } : {}),
         ...(options.resolveAgents !== undefined
           ? {
               definitionsProvider: options.resolveAgents.definitions,
@@ -2274,6 +2277,8 @@ export class ServeHandler implements TaskCommandHandler {
    * next scheduling pass uses the new evidence without a restart.
    */
   private reviewOverlayEntries: ReviewedOverlayEntry[];
+  /** free-model-router 8.4: built-in evidence for `devweft/*` while the router runs (never stored). */
+  private routerEvidence: () => Promise<ReviewedOverlayEntry[]> = async () => [];
   /** M9-05: injectable clock (epoch ms) for review stamps and plan expiry. */
   private readonly nowFn: () => number;
   /**
@@ -2531,13 +2536,18 @@ export class ServeHandler implements TaskCommandHandler {
    * (correction 4); it never propagates to command handlers. Candidates
    * pinned via `withCandidates` (tests) are left untouched.
    */
+  /** free-model-router 8.4: serve hands in the router's evidence once the router service exists. */
+  setRouterEvidence(source: () => Promise<ReviewedOverlayEntry[]>): void {
+    this.routerEvidence = source;
+  }
+
   async rebuildCandidates(): Promise<BuiltCandidate[]> {
     if (this.fixedCandidates !== undefined || !this.listing) {
       const current = this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config);
       return [...current] as BuiltCandidate[];
     }
     try {
-      const built = await rebuildServeCandidates(this.store, this.config, this.listing, this.gateway, this.reviewOverlayEntries);
+      const built = await rebuildServeCandidates(this.store, this.config, this.listing, this.gateway, [...this.reviewOverlayEntries, ...(await this.routerEvidence())]);
       this.rebuiltCandidates = built.ranked;
       this.controller = this.buildController();
       return [...this.rebuiltCandidates];
@@ -6787,6 +6797,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       ...(injected.reconcile !== undefined ? { reconcile: injected.reconcile } : {}),
       // [m2-07] Execution substrate from config (default 'process').
       executionBackend: (config.get('executionBackend') as 'process' | 'agent-manager') ?? 'process',
+      // free-model-router 8.4: read lazily; the router starts after the dispatcher.
+      opencodeProviders: () => routerWorkerProviders(),
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
       // M7-04: one plugin host per controller (revocation reaches specialists).
@@ -6853,9 +6865,20 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       const saved = activeHandler.getVaultService().addKey({ provider: 'openrouter', label: 'OpenRouter (signed in)', secret: key });
       store.upsertRouterSource('openrouter', { keyId: saved.id, enabled: true });
       routerService.health.unlock('openrouter');
+      void activeHandler.rebuildCandidates().catch(() => undefined);
     },
   });
-  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now(), oauth: routerOAuth });
+  // free-model-router 8.4: `devweft/*` workers (OpenCode) through the router.
+  const routerWorkerProviders = (): Record<string, unknown> | null => {
+    const token = routerHandle?.token() ?? null;
+    return routerHandle === null || token === null ? null : opencodeRouterProvider({ baseUrl: `http://${ROUTER_HOST}:${routerHandle.port}/v1`, token });
+  };
+  activeHandler.setRouterEvidence(async () => {
+    if (routerHandle === null) return [];
+    const state = routerWorkerState(await routerService.describeSources());
+    return routerReviewedEntries({ running: true, ...state, today: new Date().toISOString().slice(0, 10) });
+  });
+  const routerApi = createRouterApi({ service: routerService, store, endpoint: routerEndpoint, snapshotDate: routerSnapshot.date, now: () => Date.now(), oauth: routerOAuth, onSourcesChanged: () => { void activeHandler.rebuildCandidates().catch(() => undefined); } });
 
   // Live agent sessions (ADR-044): one seam, so shutdown can stop its status watcher.
   const sessionsSeam = createSessionsSeam({
@@ -7380,6 +7403,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     const started = await startRouterServer({ service: routerService, tokenFile: join(roots.config, 'router-token'), port: routerPort() });
     if (started.ok) {
       routerHandle = started.handle;
+      // A running router makes `devweft/*` worker candidates eligible (8.4).
+      // Fire and forget: a shutdown may close the store first.
+      void activeHandler.rebuildCandidates().catch(() => undefined);
       routerReason = null;
       io.stdout(`devweft serve: free router on ${started.handle.baseUrl}\n`);
     } else {

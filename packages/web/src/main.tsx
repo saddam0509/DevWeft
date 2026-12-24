@@ -2509,7 +2509,7 @@ function TaskSheetActions({
           type="button"
           disabled={a.disabled === true || inFlight}
           title={a.disabledReason}
-          className={a.destructive ? 'btn btn-secondary btn-danger-outline' : undefined}
+          className={a.destructive ? 'btn btn-danger-outline' : 'btn btn-secondary'}
           onClick={() => {
             setRefusal(null);
             if (a.action === 'edit') {

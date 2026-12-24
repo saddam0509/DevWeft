@@ -2630,7 +2630,7 @@ button.connection-pill:hover { background: var(--bg-hover); color: var(--text-pr
 .btn-destructive, .btn-danger { background: var(--danger-fill); color: var(--on-accent); }
 .btn-destructive:hover:not(:disabled), .btn-danger:hover:not(:disabled) { filter: brightness(1.08); }
 .btn-danger-text { color: var(--danger); }
-.btn-danger-outline { color: var(--danger); border-color: var(--danger); }
+.btn-danger-outline { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
 .btn-danger-outline:hover:not(:disabled) { background: var(--danger-subtle); border-color: var(--danger); }
 .btn-danger-text:hover:not(:disabled) { background: var(--danger-subtle); color: var(--danger); }
 .btn-sm { height: 28px; padding: 0 var(--space-2); font-size: var(--text-xs); gap: var(--space-1); }

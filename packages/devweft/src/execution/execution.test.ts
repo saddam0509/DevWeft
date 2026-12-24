@@ -644,3 +644,9 @@ test('task prompt tells code-mode agents (OpenCode 2.6 execute tool) how to call
   assert.match(prompt, /not shell commands/);
   assert.match(prompt, /await tools\.devweft\.task_complete\(\{\}\)/);
 });
+
+test('buildTaskPrompt names the latest reviewer request as the change still to make', () => {
+  const p = buildTaskPrompt({ id: 't9-r1-r1', objective: 'Do X', acceptanceCriteria: 'X works\nReviewer requested: remove pyc\nReviewer requested: reject qty 0' });
+  assert.match(p, /Latest reviewer request[^\n]*NOT done yet[^\n]*\nreject qty 0/);
+  assert.doesNotMatch(buildTaskPrompt({ id: 't1', objective: 'Do X', acceptanceCriteria: 'X works' }), /Latest reviewer request/);
+});

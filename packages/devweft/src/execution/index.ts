@@ -1132,6 +1132,11 @@ export function buildTaskPrompt(
   for (const [label, value] of sections) {
     if (value !== undefined && value !== null && value.trim() !== '') lines.push('', `${label}:`, value.trim());
   }
+  // A follow-up carries every earlier review line; a worker once checked only the oldest (already done) and finished with no change.
+  const requests = (task.acceptanceCriteria ?? '').split('\n').filter((l) => l.trim().startsWith('Reviewer requested:'));
+  if (requests.length > 0) {
+    lines.push('', 'Latest reviewer request (the previous attempt was sent back for this; it is NOT done yet — make this change and commit it; earlier requests are already handled):', requests[requests.length - 1]!.trim().replace(/^Reviewer requested:\s*/, ''));
+  }
   if (ownerNotes.length > 0) {
     lines.push('', 'Owner notes (instructions from the project owner for this task; follow them unless they conflict with the contract above or safety rules):');
     // Cap: keep the newest notes within the budget (R-H14).

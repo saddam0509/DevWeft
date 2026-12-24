@@ -745,14 +745,15 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'new-task': {
         const body = taskBody(f, Date.now().toString(36).slice(-4));
         const { id, projectId, title } = body;
-        const r = await client.createTask(body);
+        // Unticked Start now: held in the same request (as the web's Save as draft), or the scheduler promotes a complete draft (ACT-03).
+        const r = await client.createTask(value(f, 'start') === 'true' ? body : { ...body, draftHeld: true });
         if (!r.ok) { fail(r.message); return; }
         setOverlay(null);
         dispatch({ type: 'upsertTask', task: r.value ?? { id, projectId, status: 'draft', title, attempt: 0, createdAt: Date.now(), updatedAt: Date.now() } });
         if (value(f, 'start') === 'true') {
           const m = await client.command(id, { command: 'mark-ready' });
           toast(m.ok ? `created ${id} and marked it ready — an agent picks it up` : `created ${id} (draft); start failed: ${m.message}`, m.ok ? 'ok' : 'err');
-        } else toast(`created ${id} as a draft — F2 then s starts it`, 'ok');
+        } else toast(`created ${id} as a held draft — it waits until you press s on F2`, 'ok');
         void loadProjectsAndTasks();
         return;
       }

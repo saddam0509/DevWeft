@@ -1,9 +1,10 @@
 // Interactive local directory browser used inside the Open / Register project modal
 // (project-open-and-workspace-resume). Lets users click into folders, spot Git/OpenSpec
 // repos immediately, and populate id + path + branch in one click.
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { browseDirectories, type BrowseEntryView, type BrowseResultView } from './api.ts';
 import type { ProjectRegistrationInput } from './projects.ts';
+import { breadcrumbSegments, folderChoice } from './project-browse-model.ts';
 
 export function ProjectFolderPicker({
   disabled,
@@ -15,6 +16,8 @@ export function ProjectFolderPicker({
   const [data, setData] = useState<BrowseResultView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The entry the user arrived by clicking; cleared on breadcrumb/root/Up navigation.
+  const [selectedEntry, setSelectedEntry] = useState<BrowseEntryView | null>(null);
 
   const load = useCallback(async (dir?: string | null) => {
     setLoading(true);
@@ -30,27 +33,41 @@ export function ProjectFolderPicker({
 
   useEffect(() => {
     void load(null);
+    setSelectedEntry(null);
   }, [load]);
 
-  const choose = (entry: BrowseEntryView) => {
+  const chooseEntry = (entry: BrowseEntryView) => {
+    setSelectedEntry(entry);
+    void load(entry.path);
+  };
+
+  const choice = data?.path ? folderChoice(data.path, selectedEntry) : null;
+
+  const submit = () => {
+    if (!choice) return;
     onSelectRepo({
-      id: entry.suggestedId ?? entry.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, ''),
-      repositoryPath: entry.path,
-      targetBranch: entry.defaultBranch ?? 'main',
+      id: choice.id,
+      repositoryPath: choice.repositoryPath,
+      targetBranch: choice.targetBranch,
     });
   };
 
+  const breadcrumbs = data?.path ? breadcrumbSegments(data.path) : [];
+
   return (
-    <div className="panel" aria-label="Browse local folders" style={{ marginBottom: 'var(--space-3)', padding: 'var(--space-3)' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
-        <strong style={{ fontSize: 'var(--text-sm)' }}>Browse folders</strong>
+    <div className="panel wp-panel" aria-label="Browse local folders">
+      <div className="wp-header">
+        <strong className="wp-title">Browse folders</strong>
         {data?.roots.map((r) => (
           <button
             key={r.path}
             type="button"
             className="btn btn-secondary"
             disabled={loading || disabled}
-            onClick={() => void load(r.path)}
+            onClick={() => {
+              setSelectedEntry(null);
+              void load(r.path);
+            }}
           >
             {r.label}
           </button>
@@ -60,16 +77,46 @@ export function ProjectFolderPicker({
             type="button"
             className="btn btn-secondary"
             disabled={loading || disabled}
-            onClick={() => void load(data.parent)}
+            onClick={() => {
+              setSelectedEntry(null);
+              void load(data.parent);
+            }}
           >
             ↑ Up
           </button>
         ) : null}
       </div>
       {data?.path ? (
-        <p className="note" style={{ margin: '0 0 var(--space-2)', wordBreak: 'break-all' }}>
-          {data.path}
-        </p>
+        <nav aria-label="Folder path" className="wp-breadcrumb">
+          {breadcrumbs.map((seg, i) => {
+            const last = i === breadcrumbs.length - 1;
+            if (last) {
+              return (
+                <span key={seg.path} className="wp-breadcrumb-current" aria-current="location">
+                  {seg.label}
+                </span>
+              );
+            }
+            return (
+              <Fragment key={seg.path}>
+                <button
+                  type="button"
+                  className="wp-breadcrumb-item"
+                  disabled={loading || disabled}
+                  onClick={() => {
+                    setSelectedEntry(null);
+                    void load(seg.path);
+                  }}
+                >
+                  {seg.label}
+                </button>
+                <span className="wp-breadcrumb-sep" aria-hidden="true">
+                  ›
+                </span>
+              </Fragment>
+            );
+          })}
+        </nav>
       ) : null}
       {error ? (
         <p role="alert" className="note">{error}</p>
@@ -78,44 +125,34 @@ export function ProjectFolderPicker({
       ) : data && data.entries.length === 0 ? (
         <p className="note">No subfolders here.</p>
       ) : data ? (
-        <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'grid', gap: '4px' }}>
+        <div className="wp-entries">
           {data.entries.map((entry) => (
-            <div
-              key={entry.path}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 'var(--space-2)',
-                padding: '6px 8px',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
+            <div key={entry.path} className="wp-entry">
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-ghost wp-entry-name"
                 disabled={loading || disabled}
-                onClick={() => void load(entry.path)}
-                style={{ textAlign: 'left', flex: 1, justifyContent: 'flex-start' }}
+                onClick={() => chooseEntry(entry)}
               >
                 {entry.name}/
-                {entry.hasGit ? <span className="chip" style={{ marginLeft: '6px' }}>Git</span> : null}
-                {entry.hasOpenSpec ? <span className="chip" style={{ marginLeft: '4px' }}>OpenSpec</span> : null}
-                {entry.alreadyRegistered ? <span className="chip" style={{ marginLeft: '4px' }}>Opened</span> : null}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={disabled}
-                onClick={() => choose(entry)}
-              >
-                Use
+                {entry.hasGit ? <span className="chip">Git</span> : null}
+                {entry.hasOpenSpec ? <span className="chip">OpenSpec</span> : null}
+                {entry.alreadyRegistered ? <span className="chip">Opened</span> : null}
               </button>
             </div>
           ))}
           {data.truncated ? <p className="note">Showing first 200 folders.</p> : null}
         </div>
+      ) : null}
+      {data?.path ? (
+        <button
+          type="button"
+          className="btn btn-primary wp-use"
+          disabled={disabled || !data.path}
+          onClick={submit}
+        >
+          Use this folder
+        </button>
       ) : null}
     </div>
   );

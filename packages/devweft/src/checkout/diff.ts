@@ -62,7 +62,11 @@ export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: 
     if ((await git(dir, ['rev-parse', '--verify', '--quiet', ref])).ok) { base = ref; break; }
   }
   if (base === '') return '';
-  const out = await git(dir, ['diff', '--no-color', `${base}...HEAD`]);
+  // sequential-drafted-tasks merges reviewed dependencies into the branch before the worker starts; measure from the
+  // newest such merge so a dependency's lines are not shown (and reviewed) as this task's work.
+  const log = await git(dir, ['log', '--first-parent', '--format=%H %s', `${base}..HEAD`]);
+  const depMerge = log.ok ? log.stdout.split('\n').find((l) => / Merge reviewed dependency /.test(l))?.split(' ')[0] : undefined;
+  const out = await git(dir, ['diff', '--no-color', depMerge !== undefined && /^[0-9a-f]{40}$/.test(depMerge) ? `${depMerge}..HEAD` : `${base}...HEAD`]);
   if (!out.ok) return '';
   return capped(out.stdout);
 }

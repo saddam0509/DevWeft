@@ -84,5 +84,7 @@ Method limits: resizing to 390x844 had no effect (innerWidth stayed 1536), frami
 | WUX-20 | Providers, Accounts and registered providers/agents use the shared status badge | 8174f677, 6547c795 |
 | WUX-32 | Architect slot never held reads as one sentence; names no longer repeat an identical id | fd57abee, a240aab7 |
 | NEW-6 | Reviewer requests are numbered review history under the checklist, not ticked criteria | a240aab7 |
+| WUX-11 | Connections lists "Coding CLIs on this machine" (install, version, cost, worker state, link to Agents). Found and fixed on the way: Antigravity was never registered as a worker (discovery id `antigravity` vs adapter `agy`), and a Grok-backed `cursor-agent` showed as installed | d967dbda, 300d3c14 |
+| NEW-5 | Overview task titles end in "…"; no stray mark after the state badge | d967dbda |
 
-Still open after this pass: WUX-11 (connect detected CLIs from Connections), WUX-14, 17, 19, 22, 23, 24, 26, 27, 30, 31, 33, 34, 35, 36 and the S3 items. NEW-5 (stray "…" on Overview) also remains.
+Still open after this pass: WUX-14, 17, 19, 22, 23, 24, 26, 27, 30, 31, 33, 34, 35, 36 and the S3 items.

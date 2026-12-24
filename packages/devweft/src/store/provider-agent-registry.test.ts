@@ -326,3 +326,19 @@ test('agent enable/disable/update/delete port semantics', () => {
     cleanup(dir);
   }
 });
+
+test('ACT-25 deleteProvider also removes its declared models (no FOREIGN KEY failure)', () => {
+  const dir = tmpDir();
+  try {
+    const store = openStore(join(dir, 'devweft.db'));
+    store.insertProvider({ id: 'custom1', kind: 'custom', baseUrl: 'http://127.0.0.1:42610/v1' });
+    store.setCustomModels('custom1', ['stand-in']);
+    assert.equal(store.deleteProvider('custom1'), true);
+    assert.equal(store.getProvider('custom1'), null);
+    store.insertProvider({ id: 'custom1', kind: 'custom', baseUrl: 'http://127.0.0.1:42610/v1' });
+    assert.deepEqual(store.setCustomModels('custom1', []), []);
+    store.close();
+  } finally {
+    cleanup(dir);
+  }
+});

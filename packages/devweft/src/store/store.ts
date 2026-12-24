@@ -3963,6 +3963,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     deleteProvider(id: string): boolean {
       assertOpen();
       const apply = (): boolean => {
+        // Declared models belong to the provider; without this the FK refuses the delete (ACT-25).
+        db.prepare('DELETE FROM provider_custom_models WHERE provider_id = ?').run(id);
         const info = db.prepare('DELETE FROM providers WHERE id = ?').run(id);
         return info.changes > 0;
       };

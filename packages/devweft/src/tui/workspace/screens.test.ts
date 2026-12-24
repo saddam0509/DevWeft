@@ -107,3 +107,15 @@ test('hitTest: pane tabs, Ponytail levels and buttons, footer chips and table ta
   const t = busyState({ screen: 'settings', cols: 120, rows: 30 });
   for (const tab of tableGeo(t).tabs) assert.deepEqual(hitTest(t, tab.x + 1, 1), { kind: 'table-tab', tab: tab.tab });
 });
+
+test('F2 Activity hides background housekeeping so task events stay visible', () => {
+  const s = busyState({ screen: 'center', cols: 200, rows: 50 });
+  const now = Date.now();
+  s.events = [
+    { id: 901, projectId: null, taskId: 't1', kind: 'transition', text: '✓ t1 integrated into ai/integration', at: now - 2000 },
+    ...Array.from({ length: 30 }, (_, i) => ({ id: 902 + i, projectId: null, taskId: null, kind: i % 2 ? 'knowledge.synced' : 'queue-reconciled', text: i % 2 ? '· knowledge index refreshed' : '· queue reconciled', at: now - 1000 + i })),
+  ];
+  const t = text(s);
+  assert.ok(t.includes('t1 integrated into ai/integration'));
+  assert.ok(!t.includes('knowledge index refreshed') && !t.includes('queue reconciled'));
+});

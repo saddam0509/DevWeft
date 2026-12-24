@@ -21,6 +21,8 @@ import { wrap } from './wrap.ts';
 export { wrap };
 import { displayWidth } from '../model.ts';
 
+const QUIET_KINDS = new Set(['knowledge.synced', 'queue-reconciled']);
+
 export function age(now: number, at: number | null | undefined): string {
   if (at === undefined || at === null || at <= 0) return '';
   const s = Math.max(0, Math.floor((now - at) / 1000));
@@ -632,7 +634,8 @@ function centerScreen(ctx: Ctx): void {
   // Activity
   if (g.activity) {
     panel(ctx, g.activity, [{ text: 'Activity', fg: p.accent, bold: true }]);
-    const ev = scopedEvents(s).slice(-(g.activity.h - 2)).reverse();
+    // Background housekeeping (index refresh every few minutes, queue reconcile) buried task events here.
+    const ev = scopedEvents(s).filter((e) => e.kind === undefined || !QUIET_KINDS.has(e.kind)).slice(-(g.activity.h - 2)).reverse();
     if (ev.length === 0) c.text(g.activity.x + 2, g.activity.y + 1, 'No activity yet.', { fg: p.muted });
     ev.forEach((e, i) => {
       const [gl, role] = eventGlyph(e.kind, e.text);

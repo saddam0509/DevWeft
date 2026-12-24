@@ -4,6 +4,7 @@
 // prompt, so they spend no quota. Cached briefly.
 import { execFile, execFileSync } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { CLI_ADAPTERS } from '../execution/index.ts';
 
 export interface InstalledCli {
@@ -51,6 +52,11 @@ export function createCliProbe(options: { which?: (b: string) => string | null; 
       if (path === null) return { ...base, installed: false, path: null, version: null, models: [], modelsSource: 'none' };
       const versionOut = await run(path, ['--version'], 5000);
       const version = versionOut === null ? null : (/\d+\.\d+(?:\.\d+)?/.exec(versionOut)?.[0] ?? null);
+      let real = path;
+      try { real = realpathSync(path); } catch { /* keep the PATH entry */ }
+      if (a.impostor !== undefined && (a.impostor.test(real) || (versionOut !== null && a.impostor.test(versionOut)))) {
+        return { ...base, installed: false, path: null, version: null, models: [], modelsSource: 'none' };
+      }
       let models: string[] = [];
       let modelsSource: InstalledCli['modelsSource'] = 'none';
       if (a.listModelsArgs !== undefined) {

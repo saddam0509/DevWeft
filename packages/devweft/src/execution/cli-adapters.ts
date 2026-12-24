@@ -19,6 +19,10 @@ export interface CliAdapter {
   id: string;
   /** Executable name looked up on PATH. */
   binary: string;
+  /** Other ids the same CLI has elsewhere (discovery names agy `antigravity`). */
+  aliases?: readonly string[];
+  /** A binary of this name that is really another CLI (its real path or `--version` matches): not installed. */
+  impostor?: RegExp;
   label: string;
   /** Paid subscription CLI (ADR-021: runs only when the person picks it). */
   paid: boolean;
@@ -96,6 +100,8 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     // The real Cursor CLI takes `-p` as a flag and the prompt positionally;
     // the prompt directly after `-p` also satisfies CLIs where `-p` takes a value.
     id: 'cursor-agent', binary: 'cursor-agent', label: 'Cursor Agent', paid: true,
+    // Same rule as discovery: some installs ship `cursor-agent` as a Grok launcher.
+    impostor: /grok|agent-host/i,
     efforts: [],
     knownModels: ['auto'],
     interactive(o) { return [...opt('--model', o.model), ...(o.prompt ? [o.prompt] : [])]; },
@@ -104,7 +110,7 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
     homeFolders: [home('.cursor'), home('.grok')],
   },
   {
-    id: 'agy', binary: 'agy', label: 'Antigravity', paid: true,
+    id: 'agy', binary: 'agy', label: 'Antigravity', paid: true, aliases: ['antigravity'],
     efforts: AGY_EFFORTS,
     knownModels: [],
     listModelsArgs: ['models'],
@@ -150,7 +156,7 @@ export const CLI_ADAPTERS: readonly CliAdapter[] = [
 
 /** Accepts the registry id or the binary name (`claude` → `claude-code`). */
 export function cliAdapter(idOrBinary: string): CliAdapter | undefined {
-  return CLI_ADAPTERS.find((a) => a.id === idOrBinary || a.binary === idOrBinary);
+  return CLI_ADAPTERS.find((a) => a.id === idOrBinary || a.binary === idOrBinary || (a.aliases?.includes(idOrBinary) ?? false));
 }
 
 /** Expand a leading `~` (both separators). Paths without one are returned unchanged. */

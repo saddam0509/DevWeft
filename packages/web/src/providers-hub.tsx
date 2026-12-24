@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getDiscovery,
+  getJsonShared,
+  listAgents,
   listOverlay,
   listProviders,
   listVaultKeys,
@@ -17,7 +19,7 @@ import {
   type ConnectionTestResult,
   type ProviderRecordView,
 } from './api.ts';
-import { ProvidersHubView } from './providers-view.ts';
+import { CliConnectionsView, ProvidersHubView, type CliConnectionRow } from './providers-view.ts';
 import { ProvidersRegistrySection } from './provider-agent-registry-view.ts';
 import { RegistryDialogs, type RegistryDialog } from './provider-agent-dialogs.tsx';
 import { registryActionPolicy } from './provider-agent-model.ts';
@@ -29,9 +31,10 @@ import type { FailureState } from './failure.ts';
 export interface ProvidersHubProps {
   onOpenVault: () => void;
   onNotice: (text: string) => void;
+  onOpenAgents?: () => void;
 }
 
-export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
+export function ProvidersHub({ onOpenVault, onNotice, onOpenAgents }: ProvidersHubProps) {
   const [rows, setRows] = useState<ProviderRow[] | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [canWrite, setCanWrite] = useState(false);
@@ -50,6 +53,20 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
   const [dialog, setDialog] = useState<RegistryDialog>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [hubMenuId, setHubMenuId] = useState<string | null>(null);
+  const [clis, setClis] = useState<CliConnectionRow[] | null>(null);
+
+  // WUX-11: the coding CLIs on this machine, joined with their registered worker record.
+  useEffect(() => {
+    void Promise.all([getJsonShared('/v1/agents/clis'), listAgents()]).then(([c, a]) => {
+      const list = c.ok ? ((c.value as { clis?: Array<Omit<CliConnectionRow, 'worker' | 'models'> & { models?: unknown[] }> }).clis ?? []) : [];
+      const agents = a.ok ? a.value : [];
+      setClis(list.map((x) => {
+        const rec = agents.find((r) => r.id === x.id);
+        return { id: x.id, label: x.label, binary: x.binary, installed: x.installed, version: x.version ?? null, paid: x.paid,
+          models: Array.isArray(x.models) ? x.models.length : 0, worker: rec === undefined ? 'none' : rec.enabled ? 'enabled' : 'disabled' };
+      }));
+    });
+  }, []);
 
   const say = useCallback((text: string) => {
     setNotice(text);
@@ -157,6 +174,7 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
         openMenuId={hubMenuId}
         onToggleMenu={setHubMenuId}
       />
+      <CliConnectionsView rows={clis} onOpenAgents={() => onOpenAgents?.()} />
       <ProvidersRegistrySection
         providers={registeredProviders}
         failure={registryFailure}

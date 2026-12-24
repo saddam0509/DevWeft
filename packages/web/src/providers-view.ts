@@ -128,3 +128,54 @@ export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
   )));
   return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
 }
+
+/** One coding CLI from `GET /v1/agents/clis`, joined with its registered worker record (WUX-11). */
+export interface CliConnectionRow {
+  id: string;
+  label: string;
+  binary: string;
+  installed: boolean;
+  version: string | null;
+  paid: boolean;
+  models: number;
+  /** Registered worker state: enabled, disabled, or not registered on this controller. */
+  worker: 'enabled' | 'disabled' | 'none';
+}
+
+const WORKER_BADGE: Record<CliConnectionRow['worker'], [string, string]> = {
+  enabled: ['done', 'Worker enabled'],
+  disabled: ['cancelled', 'Worker disabled'],
+  none: ['cancelled', 'Not a worker'],
+};
+
+/** Coding CLIs on this machine: they sign in themselves, so there is nothing to connect, only to see and use. */
+export function CliConnectionsView({ rows, onOpenAgents }: { rows: CliConnectionRow[] | null; onOpenAgents: () => void }): ReactElement {
+  const head: ReactNode[] = [
+    h('h3', { key: 'h', id: 'clis-heading' }, 'Coding CLIs on this machine'),
+    h('p', { key: 'sub', className: 'gp-sub' },
+      'Each CLI signs in on its own. Installed ones become workers automatically; enable, disable or add a custom CLI on ',
+      h('button', { type: 'button', className: btnClass('ghost'), onClick: onOpenAgents }, 'Agents'), '.'),
+  ];
+  if (rows === null) {
+    head.push(h('div', { key: 'load', 'aria-hidden': 'true', className: 'setup-skeleton' }, h('div', { className: 'skeleton skeleton-row' }),
+      h('span', { className: 'sr-only', role: 'status' }, 'Loading CLIs…')));
+  } else if (rows.length === 0) {
+    head.push(h(EmptyStateView, { key: 'empty', message: 'No coding CLIs found.', hint: 'Install OpenCode for free models, then reload.' }));
+  } else {
+    head.push(h('div', { key: 'rows', className: 'gp-wrap', role: 'region', 'aria-label': 'Coding CLIs table', tabIndex: 0 }, h('table', { className: 'gp-table gp-clis' },
+      h('thead', null, h('tr', null, h('th', null, 'CLI'), h('th', null, 'Installed'), h('th', null, 'Cost'), h('th', null, 'Models'), h('th', null, 'Worker'))),
+      h('tbody', null, rows.map((r) => {
+        const [state, label] = WORKER_BADGE[r.worker];
+        return h('tr', { key: r.id },
+          h('td', { className: 'gp-ellipsis' }, h('span', { className: 'ov-strong' }, r.label), h('span', { className: 'gp-muted gp-mono' }, ` ${r.binary}`)),
+          h('td', null, r.installed
+            ? h(StatusBadge, { state: 'done', label: r.version !== null ? `v${r.version.replace(/^v/, '')}` : 'Installed' })
+            : h(StatusBadge, { state: 'cancelled', label: 'Not installed' })),
+          h('td', null, r.paid ? 'Your subscription' : 'Free'),
+          h('td', null, r.models > 0 ? String(r.models) : h('span', { className: 'gp-muted' }, '—')),
+          h('td', null, r.installed ? h(StatusBadge, { state, label }) : h('span', { className: 'gp-muted' }, '—')));
+      })),
+    )));
+  }
+  return h('section', { className: 'panel clis-connections', 'aria-labelledby': 'clis-heading' }, head);
+}

@@ -6609,7 +6609,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       .flatMap((a): Array<{ id: string; kind: 'discovered'; command: string[]; sandboxLevel: string }> => {
         if (a.id === 'opencode') return [{ id: 'opencode', kind: 'discovered', command: [opencodePath], sandboxLevel: discoveredLevel }];
         // Discovery DISPLAYS `~/…`; the registry stores the absolute path (PARITY show-stopper 1).
-        if (a.path !== null && cliAdapter(a.id) !== undefined) return [{ id: a.id, kind: 'discovered', command: [expandHome(a.path)], sandboxLevel: discoveredLevel }];
+        // Registered under the adapter id, so dispatch and sessions find it (discovery `antigravity` is adapter `agy`).
+        const adapter = cliAdapter(a.id);
+        if (a.path !== null && adapter !== undefined) return [{ id: adapter.id, kind: 'discovered', command: [expandHome(a.path)], sandboxLevel: discoveredLevel }];
         return [];
       });
     if (discovered.length > 0) {

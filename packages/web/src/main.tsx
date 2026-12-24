@@ -3085,6 +3085,7 @@ function App() {
         <ProvidersHub
           key={`providers-${reloadNonce}`}
           onOpenVault={() => go({ section: 'vault' })}
+          onOpenAgents={() => go({ section: 'agents' })}
           onNotice={stableNotice}
         />
       );

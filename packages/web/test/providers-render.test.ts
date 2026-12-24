@@ -87,3 +87,24 @@ test('every hub row shows "quota — unknown", never a percentage (scenario: Unk
   assert.match(html, /aria-label="quota — unknown"[^>]*>unknown</);
   assert.doesNotMatch(html, /quota used \d+%|quota: \d+%/);
 });
+
+test('WUX-11: Connections lists the coding CLIs with install, cost and worker state', { skip: available ? false : SKIP_MSG }, async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createElement } = await import('react');
+  const { CliConnectionsView } = await import('../src/providers-view.ts');
+  const html = renderToStaticMarkup(createElement(CliConnectionsView, { onOpenAgents: () => {}, rows: [
+    { id: 'opencode', label: 'OpenCode', binary: 'opencode', installed: true, version: '2.6.6', paid: false, models: 33, worker: 'enabled' },
+    { id: 'agy', label: 'Antigravity', binary: 'agy', installed: true, version: '1.6.4', paid: true, models: 8, worker: 'none' },
+    { id: 'gemini-cli', label: 'Gemini CLI', binary: 'gemini', installed: false, version: null, paid: false, models: 0, worker: 'none' },
+  ] }));
+  assert.match(html, /Coding CLIs on this machine/);
+  assert.match(html, /OpenCode<\/span><span[^>]*> opencode/);
+  assert.match(html, /v2\.6\.6/);
+  assert.match(html, /Worker enabled/);
+  assert.match(html, /Your subscription/);
+  assert.match(html, /Not a worker/);
+  assert.match(html, /Not installed/);
+  assert.equal((html.match(/Worker enabled|Worker disabled|Not a worker/g) ?? []).length, 2, 'no worker badge for a CLI that is not installed');
+  const loading = renderToStaticMarkup(createElement(CliConnectionsView, { rows: null, onOpenAgents: () => {} }));
+  assert.match(loading, /Loading CLIs/);
+});

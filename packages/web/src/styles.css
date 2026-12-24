@@ -2050,6 +2050,12 @@
 .history-panel, .ov-entry {
   min-width: 0;
 }
+/* NEW-5: a flex link cannot ellipsize its text, and the cell's own ellipsis drew a stray "…" after the badge. */
+.ov-table .ov-task-link { display: block; line-height: 24px; padding-block: 8px; }
+.ov-table td:nth-child(2) { text-overflow: clip; }
+.ov-table td:nth-child(2) .badge { max-width: 100%; }
+.ov-table td:nth-child(2) .badge > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .kn-input,
 .kn-select {
   min-height: 40px;

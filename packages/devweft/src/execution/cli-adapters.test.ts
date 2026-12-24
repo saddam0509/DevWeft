@@ -15,6 +15,8 @@ test('adapter table covers every CLI the owner runs, by id and by binary', () =>
   assert.equal(cliAdapter('claude')?.id, 'claude-code');
   assert.equal(cliAdapter('gemini')?.id, 'gemini-cli');
   assert.equal(cliAdapter('nope'), undefined);
+  // Discovery calls Antigravity `antigravity`; it must resolve to the `agy` adapter so it is registered as a worker.
+  assert.equal(cliAdapter('antigravity')?.id, 'agy');
 });
 
 test('claude: interactive model/effort/prompt, headless print stream-json acceptEdits, resume continue', () => {

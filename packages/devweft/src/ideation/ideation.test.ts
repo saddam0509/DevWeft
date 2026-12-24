@@ -589,3 +589,10 @@ test('drafted requirements get no invented PRD id, and task fields are stored as
   assert.equal(plainDraftText(parsed.draft.tasks[0]!.objective), 'Use <b> and - dash');
   assert.equal(plainDraftText(parsed.draft.tasks[0]!.acceptance), '# done');
 });
+
+test('draft text: a leading inline-code backtick is kept; a ``` fence is still escaped', async () => {
+  const { draftText } = await import('./index.ts');
+  assert.equal(draftText('`habit add NAME` succeeds', 200, true), '`habit add NAME` succeeds');
+  assert.equal(draftText('```js', 200, true), '\\```js');
+  assert.equal(draftText('~~~', 200, true), '\\~~~');
+});

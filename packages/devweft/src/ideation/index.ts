@@ -454,13 +454,13 @@ export function draftText(v: unknown, max: number, oneLine: boolean): string {
   let t = str(v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ');
   t = oneLine ? t.replace(/\s+/g, ' ').trim() : t.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   t = t.slice(0, max).trim();
-  return t.split('\n').map((line) => line.trim().replace(/</g, '\\<').replace(/^([#>*+|=`~-]|\d+[.)])/, '\\$1')).join('\n');
+  return t.split('\n').map((line) => line.trim().replace(/</g, '\\<').replace(/^(`{3,}|~{3,}|[#>*+|=-]|\d+[.)])/, '\\$1')).join('\n');
 }
 
 /** Parse and bound a model draft. Returns the reason on failure. */
 /** Escaped Markdown text back to plain words, for task fields stored outside Markdown. */
 export function plainDraftText(t: string): string {
-  return t.replace(/\\</g, '<').replace(/^\\([#>*+|=`~-]|\d+[.)])/gm, '$1');
+  return t.replace(/\\</g, '<').replace(/^\\(`{3,}|~{3,}|[#>*+|=-]|\d+[.)])/gm, '$1');
 }
 
 export function parseConversationDraft(reply: string): { ok: true; draft: ConversationDraft } | { ok: false; reason: string } {

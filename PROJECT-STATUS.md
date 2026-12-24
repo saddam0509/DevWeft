@@ -1,6 +1,21 @@
 # DevWeft — project status
 
-**Latest (2026-12-25 — free router live):** DevWeft's own free-model router (ADR-045, `free-model-router`) is running in acceptance. Kilo, OpenRouter and Ollama are connected. OpenCode workers on `devweft/auto` complete real tasks. Workers whose project has no training consent stay on no-training sources. Local servers get a 5-minute header timeout. Each source uses its own vault key. Only text-chat models are routed. LMArena signals are bundled (CC-BY-4.0). Setup has a "Free models" step and an "Allow for workers" action. Remaining: 9.3 live checks and 9.4 (suite, archive). In parallel, workers are on WUX-49/17 and WUX-24. Low-spec machine guide added. CI on d636ec23 was fully green. See SESSION-HANDOVER 2026-12-25.
+**Latest (2026-12-25 — free router complete and archived):** `free-model-router` and `offline-model-integration` are archived; living specs `free-router` and `offline-models` were added. Live acceptance:
+- A consenting project's OpenCode worker finished a task through Kilo. A project without consent stayed on no-training sources.
+- Web, TUI and CLI agree on the router's 17 sources.
+
+New today:
+- Per-project training consent (migration 34; `devweft project training`; a web checkbox).
+- Automatic order tries cloud first, local servers last.
+- Local servers get a 5-minute header timeout.
+- The no-training header for workers.
+
+UI fixes:
+- Empty Owner columns are hidden (WUX-49).
+- The Projects path and a task state bar (WUX-17).
+- The Overview counts the router's ready sources.
+
+Checks: devweft 4501/0 (27 skip), web 966/0, site 93/0, e2e 27/0, openspec 76/76.
 
 **Previous (2026-12-24 — one-click merge, chat workspace, UI consistency):** owner approved one-click "Merge into main" (ADR-028 amended 2026-12-23; web button + TUI `M`, local human only, refuses conflicts/dirty target, then approves merged tasks). Chat & spec is a ChatGPT-style workspace (chat list with rename/delete, model picker in the composer, safe markdown with code blocks, Spec side panel, chat id in the URL, DevWeft logo). Task Overview banner and contract cards, Activity timeline, Settings cards, Setup inside the shell with working step tabs; one gradient page-title style and consistent headers/buttons/cards on every page. Verified in Chrome (dark and light) and in the visible TUI. Full suite 4104/0 before the consistency merge; web 875/0. Archived: one-click-merge, web-only-journey, web-chat-manage, web-visual-polish, web-ui-consistency, web-session-terminal.
 

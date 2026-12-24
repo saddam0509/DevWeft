@@ -22,7 +22,8 @@
 ## 4. Findings
 
 - [x] 4.1 WUX-01 task search/filter refetch + URL query (`main.tsx` `useTasks`). Check: test.
-- [ ] 4.2 WUX-02 Add account (`accounts-view.ts`); WUX-03/04 row menus (`tasks-view.ts`, `providers-view.ts`, `approvals-view.ts`). Check: tests.
+- [x] 4.2 WUX-02 Add account (`accounts-view.ts`); WUX-03/04 row menus (`tasks-view.ts`, `providers-view.ts`, `approvals-view.ts`). Check: tests.
+  - Done: WUX-02 and WUX-03 fixed in 0a433041 (Add account opens its form; Providers gateway and Projects rows open their ⋯ menu); WUX-04 FIXED in the 2026-12-24 re-check (rows with no actions have no kebab)
 - [x] 4.3 WUX-06/07 overview scope labels and `status-meta.ts`. Check: tests.
   - Done without a new `status-meta.ts`: one label map already serves every view (`statusLabel`/`STATE_LABELS`, used by StatusBadge, Tasks and Overview); Overview titles "All projects" when no project is chosen; WUX-07 rejected history no longer counts as blocked (0a433041). Verified 2026-12-25
 - [ ] 4.4 WUX-13…36 per the review (opaque menus, single error, tables, phone rows, dialog, empty states, keys locked, activity, setup route + first-run, learn sections, companions to Settings › Integrations). Check: render tests + screenshots.

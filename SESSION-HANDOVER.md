@@ -13,7 +13,12 @@
   - Worktrees are under `/home/sadi/Projects/DevWeft-worktrees/`.
   - docs-w3 was integrated (91c022c1) and its session archived.
   - Review each worker's diff and rerun the checks before integrating.
-- **Next:** 9.3 remaining (Kilo through a worker on a consenting project; web/TUI/CLI router agreement), then 9.4. After that: web-premium-shell 1.3/1.4/4.2/5.1, agent-progress-board 1.4, offline-model-integration 1–2, the website, and a clean Ubuntu install E2E.
+- **Later 2026-12-25:**
+  - free-model-router and offline-model-integration archived. Since then: 3681fd57 training consent, f464bc15 local-last, 987744b2 WUX-49/17, cfe087d2 rail.
+  - Owner keys are still needed: Gemini, Groq, NVIDIA, Cloudflare (+ account id), Z.ai, Cohere, Mistral, LLM7, Pollinations and SambaNova (all bearer-key).
+  - Workers in flight: ux-w2-newtask (WUX-24), ux-w3-folderpicker (WUX-34), ux-w4-phone (WUX-22/23), ux-w5-palette (WUX-35). Several append to styles.css: merge by hand.
+  - Mine next: WUX-19 dialog footers (primary is first in accounts ×2, models, vault, main.tsx:2609, shell.tsx:222; swap the DOM order), WUX-14 page-level error, WUX-26/36.
+- **Next (older):** After the router work: web-premium-shell 1.3/1.4/4.2/5.1, agent-progress-board 1.4, offline-model-integration 1–2, the website, and a clean Ubuntu install E2E.
 
 ## 2026-12-24 (night) handover: TUI acceptance fixes, worker safety (read first)
 

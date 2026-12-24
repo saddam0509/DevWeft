@@ -56,7 +56,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 ## 6. Management API and CLI
 
 - [x] 6.1 [A] `/v1/router/*` routes in `api/api.ts` + handlers `api/router.ts`; proof API tests (read scope hides token and key ids; human principal for key attach)
-- [ ] 6.2 [W] `cli/router.ts` `devweft router status|sources|enable|disable|order|consent|test|explain|token [--rotate]` over the API client; proof `cli/router.test.ts`
+- [x] 6.2 [W] `cli/router.ts` `devweft router status|sources|enable|disable|order|consent|test|explain|token [--rotate]` over the API client; proof `cli/router.test.ts`
+  - Worker fmr-w11; architect wired `devweft router` into cli/index.ts and help, made an off router explain itself on `token`, listed sources in your order in manual mode, fixed singular wording; live-checked against a disposable controller
 - [ ] 6.3 [A] OpenRouter OAuth PKCE: loopback callback route, code exchange, key into vault as human action; proof test with a fake token endpoint
 
 ## 7. Web (packages/web)

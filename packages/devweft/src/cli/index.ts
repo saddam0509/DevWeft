@@ -52,6 +52,7 @@ import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
 import { runStopCommand } from './stop.ts';
 import { runTemplatesCommand, TEMPLATES_USAGE } from './templates.ts';
 import { runAgentsCommand, AGENTS_USAGE } from './agents.ts';
+import { runRouterCommand, ROUTER_USAGE } from './router.ts';
 import { runSessionCommand, SESSION_USAGE } from './session.ts';
 import { runMcpStdio } from '../mcp/index.ts';
 
@@ -158,6 +159,7 @@ Commands:
   providers list|add|remove|enable|disable|test <args> registered providers + one-call connection test (M9-03, R-U02b)
   agents list|add|remove|enable|disable <args>        registered agents (R-U02b)
   session list|new|attach|send|kill|revive <args>     live agent sessions on tmux (ADR-044)
+  router status|sources|enable|disable|order|consent|connect|test|explain|token  the free-model router (ADR-045)
   templates list|show|add|update|remove <args>        task templates: bundled and your own
   version
   stop
@@ -227,6 +229,7 @@ const COMMAND_USAGE: Record<string, string> = {
   templates: TEMPLATES_USAGE.trimEnd(),
   agents: AGENTS_USAGE.trimEnd(),
   session: SESSION_USAGE.trimEnd(),
+  router: ROUTER_USAGE.trimEnd(),
 };
 
 /** Print one command's usage plus the exit table; unknown ⇒ global help. */
@@ -804,6 +807,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017/018; R-U02b): the same registry
       // routes the hub/TUI consume; never a direct store read.
       const code = await runAgentsCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'router': {
+      // Loopback client of /v1/router/* (ADR-045); the controller owns every rule.
+      const code = await runRouterCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'session': {

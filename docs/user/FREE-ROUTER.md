@@ -18,7 +18,20 @@ DevWeft's free router is a local service that lets you use free AI models from y
    - Token: the router token kept in `<config>/router-token` (32 random bytes, readable only by you).
 4. Add the router as a provider in OpenCode (see "Use it from your tools") or use any OpenAI client with the address and token.
 
-`devweft router` commands are coming; use the web page for now.
+From a terminal, `devweft router` does the same:
+
+```
+devweft router                         # on or off, address, masked token, order
+devweft router sources                 # every source and its status
+devweft router consent kilo            # read Kilo's terms; add --accept to agree
+devweft router connect groq --key <vault-key-id>
+devweft router enable groq
+devweft router order groq kilo         # your order; `order auto` switches back
+devweft router test groq
+devweft router explain                 # why sources are tried in this order
+devweft router token                   # prints only the token, e.g. for $(devweft router token)
+devweft router token --rotate          # new token; old clients stop working
+```
 
 ## Connect more sources
 

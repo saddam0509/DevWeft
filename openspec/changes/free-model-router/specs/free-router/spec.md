@@ -71,6 +71,11 @@ The system SHALL ship a reviewed source catalogue: base URL, auth kind, sign-up 
 - **WHEN** a person saves a Groq key from the router page
 - **THEN** the key lands in the vault, the source links to it by key id, and the key value is never returned by any route
 
+#### Scenario: A key saved for another provider is refused
+
+- **WHEN** a person links the OpenRouter key to Groq, or pastes an API token into Cloudflare's account id
+- **THEN** the change is refused with a plain reason, nothing is stored, and the connect dialog offers only keys saved for that provider plus a field to paste a new one into the vault
+
 #### Scenario: Agent principal cannot connect
 
 - **WHEN** an agent-scoped token tries to attach a key to a router source

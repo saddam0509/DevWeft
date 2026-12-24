@@ -23,7 +23,7 @@ export interface RouterApiDeps {
     listRouterSources(): RouterSourceRow[];
     upsertRouterSource(id: string, patch: RouterSourcePatch): RouterSourceRow;
     listRouterUsage(day: string): RouterUsageRow[];
-    getVaultKey(id: string): unknown;
+    getVaultKey(id: string): { provider: string } | null;
   };
   endpoint(): RouterEndpointState;
   snapshotDate: string;
@@ -122,7 +122,14 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
       const value = body[field];
       if (value !== null && (typeof value !== 'string' || value.trim() === '' || value.length > 200)) return bad(`${field} must be a non-empty string or null`);
       if (field === 'accountId' && typeof value === 'string' && !/^[A-Za-z0-9_-]{1,64}$/.test(value)) return bad('accountId may use only letters, digits, - and _');
-      if (field === 'keyId' && typeof value === 'string' && deps.store.getVaultKey(value) === null) return bad(`No key "${value}" in the vault. Add it first.`);
+      if (field === 'keyId' && typeof value === 'string') {
+        const key = deps.store.getVaultKey(value);
+        if (key === null) return bad(`No key "${value}" in the vault. Add it first.`);
+        // A key saved for another provider can never work here (owner linked the OpenRouter key to every source, 2026-12-25).
+        if (key.provider !== id) return bad(`That key was saved for ${key.provider}. Add a ${id} key instead.`);
+      }
+      // Cloudflare's account id is 32 hex characters; anything else (often the API token) must not be stored as plain text.
+      if (field === 'accountId' && id === 'cloudflare' && typeof value === 'string' && !/^[0-9a-f]{32}$/i.test(value)) return bad('Cloudflare account id is the 32-character id on your dashboard, not the API token.');
       patch[field] = value as string | null;
     }
     if ('consent' in body) {

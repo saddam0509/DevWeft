@@ -31,7 +31,7 @@ function fixture(running = true): { api: RouterApiSeam; store: Store; rotated: s
   });
   const api = createRouterApi({
     service, endpoint, snapshotDate: '2026-12-24', now: () => NOW,
-    store: { listRouterSources: () => store.listRouterSources(), upsertRouterSource: (id, p) => store.upsertRouterSource(id, p), listRouterUsage: (d) => store.listRouterUsage(d), getVaultKey: (id) => (id === 'groq-key' ? { id } : null) },
+    store: { listRouterSources: () => store.listRouterSources(), upsertRouterSource: (id, p) => store.upsertRouterSource(id, p), listRouterUsage: (d) => store.listRouterUsage(d), getVaultKey: (id) => (id === 'groq-key' ? { provider: 'groq' } : id === 'or-key' ? { provider: 'openrouter' } : null) },
   });
   return { api, store, rotated, cleanup: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
@@ -75,6 +75,12 @@ test('consent and key attach need a human; consent ties to the terms digest', as
     assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'groq-key' }, principal: human })).status, 200);
     assert.equal(f.store.getRouterSource('groq')?.keyId, 'groq-key');
     assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'cloudflare'], body: { accountId: '..' }, principal: human })).status, 400, 'no path tricks in the account id');
+    const foreign = await f.api.handle({ method: 'PUT', segments: ['sources', 'groq'], body: { keyId: 'or-key' }, principal: human });
+    assert.equal(foreign.status, 400, 'a key saved for another provider is refused');
+    assert.match(JSON.stringify(foreign.body), /saved for openrouter/);
+    assert.equal(f.store.getRouterSource('groq')?.keyId, 'groq-key');
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'cloudflare'], body: { accountId: 'cfk_notAnAccountIdButAToken' }, principal: human })).status, 400, 'a token in the account id field is refused');
+    assert.equal((await f.api.handle({ method: 'PUT', segments: ['sources', 'cloudflare'], body: { accountId: '0123456789abcdef0123456789abcdef' }, principal: human })).status, 200);
   } finally {
     f.cleanup();
   }

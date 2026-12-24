@@ -76,6 +76,7 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
   - `routerChatRoute` puts "DevWeft free router · auto" first, only while the router runs and a source is ready; the token never reaches the browser
 - [x] 7.6 [A] Web "My order": drag-to-reorder with dnd-kit (OA-50; pointer + keyboard sensors, one save on drop), Move up/down kept; proof render test + live check
   - `router-sortable.ts` (dnd-kit 6.3.1/10.0.0/3.2.2, exact pins): drag handle per row, pointer + keyboard sensors, one PUT per drop, dropped order held until reload; Move up/down kept. THIRD-PARTY-NOTICES regenerated (release check ok, 147 components; tslib not bundled). Live: mouse drag and keyboard (Space, ArrowDown, Space) both saved; CLI shows the same order; no console errors
+- [x] 7.8 [A] Connect dialog: paste the key in place (into the vault), list only this provider's saved keys; API refuses a foreign-provider key and a non-id Cloudflare account id. Found in 9.3: every source was linked to the OpenRouter key and a Cloudflare token sat in the account id field; proof `api/router.test.ts`, live dialog check
 - [x] 7.7 [W] Workers on the router need an explicit allow: Setup Free models "Allow for workers" adds `devweft/auto`/`devweft/coding` to `allowedRunners` (keeps entries); doctor/start/blocker hints name it first; proof setup-model + setup-render tests. Found in 9.3: a fresh install left the task at ready with an OmniRoute-only hint
 
 ## 8. TUI and clients

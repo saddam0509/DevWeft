@@ -5,7 +5,7 @@
 // authoritative: a refusal is shown as the notice, never hidden.
 import { useCallback, useEffect, useState } from 'react';
 import { failureHeading } from './setup-model.ts';
-import { getJsonShared, listVaultKeys, postJson, putJson, sendJson, type VaultKeyView } from './api.ts';
+import { getJsonShared, addVaultKey, listVaultKeys, postJson, putJson, sendJson, type VaultKeyView } from './api.ts';
 import { manualOrderFrom, moveSource, routerRows, type RouterSourceApi, type RouterSourceRow, type RouterSourcesApi } from './router-model.ts';
 import { RouterPage, type RouterPageProps } from './router-view.ts';
 import { Field, ModalDialog, btnClass } from './primitives-view.ts';
@@ -157,7 +157,11 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }:
   const [keys, setKeys] = useState<VaultKeyView[] | null>(null);
   const [keyId, setKeyId] = useState('');
   const [accountId, setAccountId] = useState('');
+  const [pasted, setPasted] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const needsAccount = source.auth === 'account-and-token';
+  // Cloudflare's id is 32 hex characters; the API token pasted here by mistake must be refused before it is stored.
+  const accountOk = source.id === 'cloudflare' ? /^[0-9a-f]{32}$/i.test(accountId) : /^[A-Za-z0-9_-]{1,64}$/.test(accountId);
   const oauth = source.auth === 'oauth-pkce';
   // The sign-in URL is fetched up front so the click is a plain link (no popup blocker).
   const [authUrl, setAuthUrl] = useState<string | null>(null);
@@ -176,18 +180,29 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }:
   }, [oauth]);
   useEffect(() => {
     void listVaultKeys().then((r) => {
-      const rows = r.ok ? r.value.rows : [];
+      // Only keys saved for this provider can work here.
+      const rows = (r.ok ? r.value.rows : []).filter((k) => k.provider === source.id);
       setKeys(rows);
       setKeyId(rows[0]?.id ?? '');
     });
-  }, []);
-  const canSave = keyId !== '' && (!needsAccount || /^[A-Za-z0-9_-]{1,64}$/.test(accountId));
+  }, [source.id]);
+  const canSave = (keyId !== '' || pasted.trim() !== '') && (!needsAccount || accountOk);
+  const submit = async (): Promise<void> => {
+    setSaveError(null);
+    let id = keyId;
+    if (pasted.trim() !== '') {
+      const added = await addVaultKey({ provider: source.id, label: `${source.label} key`, secret: pasted.trim() });
+      if (!added.ok) { setSaveError(added.failure.message); return; }
+      id = added.value.id;
+    }
+    onSave(id, needsAccount ? accountId : null);
+  };
   return (
     <ModalDialog
       labelledBy="fr-connect-title"
       title={`Connect ${source.label}`}
       onClose={onClose}
-      onSubmit={(e) => { e.preventDefault(); if (canSave) onSave(keyId, needsAccount ? accountId : null); }}
+      onSubmit={(e) => { e.preventDefault(); if (canSave) void submit(); }}
     >
       {oauth ? (
         <div className="fr-oauth">
@@ -203,17 +218,26 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }:
           <p className="fr-oauth-or">Or use a key you saved yourself:</p>
         </div>
       ) : null}
-      {source.keyUrl ? <p>Get a free key at <a href={source.keyUrl} target="_blank" rel="noopener noreferrer">{source.keyUrl}</a>, add it under Keys, then choose it here.</p> : null}
-      {keys === null ? <p role="status">Loading your keys…</p> : keys.length === 0 ? (
-        <p>No keys saved yet. <button type="button" className={btnClass('secondary')} onClick={onOpenVault}>Add a key</button></p>
-      ) : (
+      {source.keyUrl ? <p>Get a free key at <a href={source.keyUrl} target="_blank" rel="noopener noreferrer">{source.keyUrl}</a>, then paste it here.</p> : null}
+      <Field
+        id="fr-paste"
+        label={`${source.label} key`}
+        type="password"
+        value={pasted}
+        autoComplete="off"
+        hint="Saved in your vault, never shown again."
+        onChange={(v) => { setPasted(v); if (v !== '') setKeyId(''); }}
+      />
+      {keys !== null && keys.length > 0 ? (
         <div className="field">
-          <label className="field-label" htmlFor="fr-key">Key</label>
-          <select id="fr-key" value={keyId} onChange={(e) => setKeyId(e.target.value)}>
-            {keys.map((k) => <option key={k.id} value={k.id}>{k.label} ({k.provider}, …{k.fingerprint.slice(-4)})</option>)}
+          <label className="field-label" htmlFor="fr-key">Or a {source.label} key you saved before</label>
+          <select id="fr-key" value={keyId} onChange={(e) => { setKeyId(e.target.value); if (e.target.value !== '') setPasted(''); }}>
+            <option value="">Choose…</option>
+            {keys.map((k) => <option key={k.id} value={k.id}>{k.label} (…{k.fingerprint.slice(-4)})</option>)}
           </select>
         </div>
-      )}
+      ) : null}
+      {saveError !== null ? <p role="alert">{saveError}</p> : null}
       {needsAccount ? (
         <Field
           id="fr-account"
@@ -221,8 +245,8 @@ function ConnectDialog({ source, onClose, onSave, onOpenVault, onSignInOpened }:
           value={accountId}
           required
           autoComplete="off"
-          hint="Shown on your provider's dashboard. Letters, digits, - and _ only."
-          error={accountId !== '' && !/^[A-Za-z0-9_-]{1,64}$/.test(accountId) ? 'Use only letters, digits, - and _.' : undefined}
+          hint={source.id === 'cloudflare' ? 'The 32-character Account ID on your Cloudflare dashboard (not the API token).' : "Shown on your provider's dashboard. Letters, digits, - and _ only."}
+          error={accountId !== '' && !accountOk ? (source.id === 'cloudflare' ? 'This is not a Cloudflare Account ID. Paste the token in the key field above.' : 'Use only letters, digits, - and _.') : undefined}
           onChange={(v) => setAccountId(v.trim())}
         />
       ) : null}

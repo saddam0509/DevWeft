@@ -992,6 +992,18 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           store.appendEvent({ projectId: row.projectId, taskId, kind: 'dependency-merge-skipped', actor: 'scheduler', payload: s });
         }
       }
+      // A request-changes follow-up keeps the reviewed work: the rejected original's branch is merged in,
+      // so the worker fixes only what the reviewer asked instead of rebuilding from scratch.
+      const orig = typeof row.retryOf === 'string' ? controller.getTask(row.retryOf) : null;
+      const askedChanges = orig !== null && orig.status === 'rejected' && store.listEvents({ taskId: orig.id, newestFirst: true, limit: 50 }).some((e) => {
+        const p = e.payload as { command?: unknown; followUpId?: unknown } | null;
+        return e.kind === 'task-command' && p?.command === 'request-changes' && p?.followUpId === taskId;
+      });
+      if (orig !== null && askedChanges) {
+        const prev = { id: orig.id, branch: orig.branch ?? `task/${orig.id}-${slugFor(orig.id, orig.branch)}`, checkoutPath: join(options.checkoutsRoot, orig.projectId, orig.id) };
+        const { merged, skipped } = mergeDependencyBranches(checkout.path, [prev]);
+        store.appendEvent({ projectId: row.projectId, taskId, kind: merged.length > 0 ? 'previous-work-merged' : 'previous-work-merge-skipped', actor: 'scheduler', payload: merged.length > 0 ? { from: orig.id } : skipped[0] ?? { dependency: orig.id } });
+      }
     }
 
     // Dispatch-time skill activation (M3-08, ADR-024; design decisions 1–3):

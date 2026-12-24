@@ -1377,6 +1377,9 @@ export function humanEventText(event: Record<string, unknown>): string {
 const PLAIN_EVENT_WORDS: Readonly<Record<string, string>> = {
   'knowledge.synced': 'knowledge index refreshed',
   'listing-failed': 'could not list the worker CLI\'s models',
+  'previous-work-merged': 'started from the previous attempt\'s work',
+  'previous-work-merge-skipped': 'could not carry the previous attempt\'s work; started fresh',
+  'dependency-merge-skipped': 'could not merge a reviewed dependency; started without it',
   'session-created': 'agent session started',
   'session-killed': 'agent session stopped',
   'session-revived': 'agent session revived',

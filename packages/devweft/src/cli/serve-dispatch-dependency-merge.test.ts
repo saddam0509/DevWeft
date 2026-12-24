@@ -94,3 +94,66 @@ test('a dependant checkout holds the reviewed dependency commit; a conflicting d
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a request-changes follow-up starts with the rejected attempt\'s work merged in; a plain retry does not', { skip: process.platform !== 'linux', timeout: 60000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-prev-work-'));
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    const controller = createController(store, { candidates: [freeCandidate()], projects: [{ id: 'p1', trainingConsent: true }] });
+    const repo = join(dir, 'repo');
+    mkdirSync(repo, { recursive: true });
+    const env = { ...process.env, HOME: dir, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+    const git = (cwd: string, ...args: string[]): string => {
+      const r = spawnSync('git', args, { cwd, encoding: 'utf8', env });
+      assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+      return r.stdout.trim();
+    };
+    git(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'f.txt'), 'base\n');
+    git(repo, 'add', 'f.txt');
+    git(repo, 'commit', '-qm', 'base');
+    git(repo, 'branch', 'ai/integration');
+    const checkoutsRoot = join(dir, 'checkouts');
+    const provider = createCheckoutProvider();
+    for (const id of ['t', 'u']) controller.createTask({ id, projectId: 'p1', objective: 'x', acceptanceCriteria: 'y' });
+    const tips: Record<string, string> = {};
+    for (const id of ['t', 'u']) {
+      const co = await provider.create({ repositoryPath: repo, checkoutsRoot, projectId: 'p1', taskId: id, slug: id });
+      writeFileSync(join(co.path, `${id}.txt`), 'work\n');
+      git(co.path, 'add', `${id}.txt`);
+      git(co.path, 'commit', '-qm', `work ${id}`);
+      tips[id] = git(co.path, 'rev-parse', 'HEAD');
+      store.updateTaskStatus(id, 'awaiting-review');
+    }
+    const { followUp } = controller.requestChanges('t', 'reviewer', 'Reject qty 0.');
+    store.updateTaskStatus('u', 'failed');
+    const retry = controller.retryTask('u', 'reviewer').task;
+
+    const cli = join(dir, 'opencode-fake');
+    writeFileSync(cli, `#!${process.execPath}\nif (process.argv[2] === '--version') { console.log('1.0.0'); }\nprocess.exit(0);\n`, 'utf8');
+    chmodSync(cli, 0o755);
+    const defs: AgentCliDefinition[] = [{ ...opencodeDefinition(), command: cli, testedRange: '>=0.0.0' }];
+    const dispatcher = createServeDispatcher({
+      store, controller,
+      logger: createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') }),
+      checkoutsRoot, runtimeRoot: join(dir, 'runtime'),
+      candidates: [freeCandidate()], repositories: { p1: repo },
+      definitions: defs, defaultDefinitionId: 'opencode',
+      resolveAgents: { definitions: () => defs, isDisabled: () => false, selectedDefinitionId: () => undefined },
+      level: 'L0', sandbox: createSandboxBackend(), checkoutProvider: provider,
+      parentEnv: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      mcpServerPath: ['/usr/bin/node', '/x/devweft.ts', 'mcp'],
+    });
+    for (let i = 0; i < 2; i++) { controller.tick(); await dispatcher.dispatchLeased(); }
+
+    const fPath = join(checkoutsRoot, 'p1', followUp.id);
+    git(fPath, 'merge-base', '--is-ancestor', tips.t!, 'HEAD');
+    assert.equal(readFileSync(join(fPath, 't.txt'), 'utf8'), 'work\n');
+    assert.equal(store.listEvents({ taskId: followUp.id }).filter((e) => e.kind === 'previous-work-merged').length, 1);
+    const rPath = join(checkoutsRoot, 'p1', retry.id);
+    assert.equal(existsSync(join(rPath, 'u.txt')), false, 'a retry starts fresh');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

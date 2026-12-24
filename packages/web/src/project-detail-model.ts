@@ -358,6 +358,9 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
 const PLAIN_EVENT_LABELS: Readonly<Record<string, string>> = {
   'knowledge.synced': 'Knowledge index refreshed',
   'listing-failed': 'Could not list the worker CLI\'s models',
+  'previous-work-merged': 'Started from the previous attempt\'s work',
+  'previous-work-merge-skipped': 'Could not carry the previous attempt\'s work; started fresh',
+  'dependency-merge-skipped': 'Could not merge a reviewed dependency; started without it',
   'session-created': 'Agent session started',
   'session-killed': 'Agent session stopped',
   'session-revived': 'Agent session revived',

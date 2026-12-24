@@ -1,0 +1,74 @@
+# Tasks
+
+Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed files, never commits); **[A]** = lead architect (integration, security, review). Every [W] task is reviewed by the architect against its proof before it is ticked. All paths are under `packages/devweft/src/` unless stated.
+
+## 1. Decisions and contracts [A]
+
+- [ ] 1.1 [A] ADR-045 "DevWeft owns a local free-model router": own router, Kilo built in after consent, OpenCode Zen never a source, DSH opt-in upstream, no impersonation, one account per provider, no telemetry; `docs/decisions/ADR-045-FREE-MODEL-ROUTER.md`, decision log entry
+- [ ] 1.2 [A] `router/types.ts` shared contracts exactly as design.md; proof `npm run typecheck`
+- [ ] 1.3 [A] `router/README.md` module map and worker rules (pure modules, injected clock/fetch, no new dependency)
+
+## 2. Source catalogue (`router/sources.ts`) [W]
+
+- [ ] 2.1 [W] `ROUTER_SOURCES` entries for local servers (ollama, lmstudio) and upstreams (omniroute, freellmapi, dsh — dsh `defaultEnabled: false` with warning note); proof `router/sources.test.ts` (ids unique, URLs https except loopback upstreams/local, `defaultEnabled` true only for kilo/ollama/lmstudio)
+- [ ] 2.2 [W] Kilo entry (keyless, `may-train`, default enabled) — base URL from design; proof same test
+- [ ] 2.3 [W] OpenRouter entry (`oauth-pkce`, `:free` filter note, 20 rpm / 50 rpd); proof same test
+- [ ] 2.4 [W] Google AI Studio entry (`may-train`, `adult-only`, `no-eea-uk-ch`); proof same test
+- [ ] 2.5 [W] Groq entry (`no-training`, small TPM note); proof same test
+- [ ] 2.6 [W] NVIDIA NIM entry (`logged`, `evaluation-only`); proof same test
+- [ ] 2.7 [W] Cloudflare Workers AI entry (`account-and-token`, `{account_id}` in base URL, 10k neurons/day); proof same test
+- [ ] 2.8 [W] Z.ai entry (flash model allow-list in `staticModels`, path `/chat/completions` under `/api/paas/v4`); proof same test
+- [ ] 2.9 [W] SambaNova and Cohere entries (Cohere `non-commercial`, 1,000 calls/month); proof same test
+- [ ] 2.10 [W] Mistral entry shipped `defaultEnabled: false` with "free API tier unconfirmed" note; LLM7 and Pollinations as `low-trust`; proof same test
+
+## 3. Pure core modules [W]
+
+- [ ] 3.1 [W] `router/ratelimit.ts` `parseRateLimit(headers, now)`: `retry-after` seconds and HTTP date, OpenRouter `x-ratelimit-reset` ms epoch, Groq `x-ratelimit-reset-requests` durations (`2m59.56s`, `7.66s`), Kilo `x-should-retry: false`; proof `router/ratelimit.test.ts` (≥10 fixtures incl. garbage values → undefined)
+- [ ] 3.2 [W] `router/classify.ts` `classifyUpstream(status, bodyText, headers)` → Outcome: 429 vs quota (`insufficient_quota`, `quota`, `credits`), 401/403 auth, region text, 404/"model is unavailable" → model-unavailable, 400/422 → bad-request, 5xx → server; proof `router/classify.test.ts`
+- [ ] 3.3 [W] `router/health.ts` `createHealthTracker({ now })`: record(outcome, latency, rl), EWMA over 20, cooldown rules from design (60 s doubling to 15 min, retry-after wins, quota to reset/next UTC day), lock for auth/region, `unlock(source)`; proof `router/health.test.ts` with an injected clock
+- [ ] 3.4 [W] `router/usage.ts` pure counters keyed `(source, utcDay)` + `withinLimits(counts, limits)`; proof `router/usage.test.ts` (UTC day rollover)
+- [ ] 3.5 [W] `router/models.ts` normalisers: OpenAI `/models` (generic), OpenRouter (`:free` or zero prompt+completion price; `context_length`; tools from `supported_parameters`), Kilo (`isFree`, context, tools), static lists; proof `router/models.test.ts` with fixture JSON in `router/fixtures/`
+- [ ] 3.6 [W] `router/rank.ts` `orderCandidates(RankInput)` + `explain`: weights and neutral-unknown rule from design, manual order first, tools filter, deterministic ties; proof `router/rank.test.ts` (manual wins, healthier first, tools filter, stable ties)
+- [ ] 3.7 [W] `router/consent.ts` `consentNeeded(source)`, `termsDigest(source)`, `consentValid(record, source)`; proof `router/consent.test.ts` (terms change invalidates)
+- [ ] 3.8 [W] `router/sse.ts` `relayStream(upstreamBody, clientWrite)` reporting `firstByteSent`, passing chunks unchanged, ensuring a final `data: [DONE]` on clean end and an error event on abort after first byte; proof `router/sse.test.ts` with Node streams
+- [ ] 3.9 [W] `router/signals.ts` loads `router/signals.snapshot.json` (shape: `{ date, sources[], models: { [normalisedName]: { accuracy?, popularity? } } }`) and `normaliseModelName(id)` (strip provider prefix, `:free`, date suffixes); ship a small placeholder snapshot with `date` and empty models; proof `router/signals.test.ts`
+
+## 4. Store and configuration [A]
+
+- [ ] 4.1 [A] Migration: `router_sources`, `router_usage`; Store port methods (get/list/upsert source state, add usage, read usage by day); proof `store/router.test.ts`
+- [ ] 4.2 [A] Config keys `routerEnabled`, `routerPort`, `routerSignalsRefresh` (user-only) in `config/schema.ts`; proof config tests
+
+## 5. Router service and server [A]
+
+- [ ] 5.1 [A] `router/service.ts` candidate build (enabled, connected, consent, cooldown, limits, free, need) and the try-in-order loop with honest headers; fake upstream servers in tests; proof `router/service.test.ts` covering every free-router scenario
+- [ ] 5.2 [A] `router/server.ts` loopback listener, router-token file (0600 / Windows ACL helper), 8 MiB body limit, 401 shape, port-in-use handling; proof `router/server.test.ts`
+- [ ] 5.3 [A] Wire into `cli/serve.ts` start/stop; status in `/v1/health`
+- [ ] 5.4 [A] Security review of 5.1–5.3 (token scope, SSRF: only catalogue/registered URLs, no key in logs/errors) by an opus review subagent; fix findings
+
+## 6. Management API and CLI
+
+- [ ] 6.1 [A] `/v1/router/*` routes in `api/api.ts` + handlers `api/router.ts`; proof API tests (read scope hides token and key ids; human principal for key attach)
+- [ ] 6.2 [W] `cli/router.ts` `devweft router status|sources|enable|disable|order|consent|test|explain|token [--rotate]` over the API client; proof `cli/router.test.ts`
+- [ ] 6.3 [A] OpenRouter OAuth PKCE: loopback callback route, code exchange, key into vault as human action; proof test with a fake token endpoint
+
+## 7. Web (packages/web)
+
+- [ ] 7.1 [W] `router-model.ts` pure view-model (status words, consent text, limit/usage strings, order list ops); proof `test/router-model.test.ts`
+- [ ] 7.2 [W] `router-view.ts` Connections › Free router page markup (source cards: status badge, Connect / Create account / Paste key, consent card, enable toggle, usage bar; endpoint + token copy; auto/manual order with drag handles), props-driven; proof `test/router-render.test.ts`
+- [ ] 7.3 [A] `router-page.tsx` container + `api.ts` calls + `sections.ts` tab; live check in Chrome
+- [ ] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test
+- [ ] 7.5 [A] Chat model picker lists `devweft/auto` first; live check
+
+## 8. TUI and clients
+
+- [ ] 8.1 [W] TUI router view (list, enable `space`, order `J/K`, consent `a`) in `tui/workspace/*` following the providers view; proof TUI test
+- [ ] 8.2 [W] Snippet builders `router/snippets.ts` (OpenCode `opencode.json` provider block, generic OpenAI env, OpenDesign); proof `router/snippets.test.ts`
+- [ ] 8.3 [A] Ideation chat route `devweft/auto` through the router
+- [ ] 8.4 [A] Worker adapter: role route `devweft/*` passes the router via `OPENCODE_CONFIG_CONTENT` for that task only; proof execution test
+
+## 9. Signals, docs, acceptance
+
+- [ ] 9.1 [A] Confirm LMArena dataset licence; build the real snapshot (OpenRouter rankings CC BY 4.0 attribution + LMArena if licence allows) and THIRD-PARTY notice; opt-in refresh job behind `routerSignalsRefresh`
+- [ ] 9.2 [W] User guide `docs/user/FREE-ROUTER.md` (connect each source, consent meaning, ordering, client snippets); proof doc check
+- [ ] 9.3 [A] Live acceptance on the fresh install: Kilo after consent answers through OpenCode worker and chat; a forced 429 fails over; web/TUI/CLI agree
+- [ ] 9.4 [A] `openspec validate free-model-router --strict`; full suite; `graphify update .`; PROJECT-STATUS.md and SESSION-HANDOVER.md

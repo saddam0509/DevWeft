@@ -23,7 +23,8 @@ import {
   type SkillPathView,
 } from './skill-registry.ts';
 import { absoluteTime, relativeTime } from './time.ts';
-import { btnClass } from './primitives-view.ts';
+import { btnClass, EmptyStateView } from './primitives-view.ts';
+import { Sparkles } from 'lucide-react';
 import { Pager, type PagerPageSize } from './pager.ts';
 
 const h = createElement;
@@ -194,9 +195,8 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
   }
 
   if (entries.length === 0 && (entriesTotal ?? 0) === 0) {
-    body.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
-      h('p', null, 'No skills in the registry yet.'),
-      h('p', { className: 'ov-muted' }, 'An approved intake promotes into the registry and is pinned by digest.')));
+    body.push(h(EmptyStateView, { key: 'empty', icon: Sparkles, message: 'No skills in the registry yet.',
+      body: 'An approved intake promotes into the registry and is pinned by digest.' }));
   } else {
     body.push(h('table', { key: 'registry', className: 'kn-table' },
       h('thead', null, h('tr', null,

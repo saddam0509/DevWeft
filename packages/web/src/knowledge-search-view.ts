@@ -12,7 +12,8 @@ import {
   searchStateCopy,
   type KnowledgeOutcome,
 } from './knowledge-search.ts';
-import { btnClass } from './primitives-view.ts';
+import { btnClass, EmptyStateView } from './primitives-view.ts';
+import { AlertTriangle, Search } from 'lucide-react';
 import { Pager, type PagerPageSize } from './pager.ts';
 
 const h = createElement;
@@ -148,9 +149,8 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
   const body: ReactNode[] = [];
   if (outcome === null) {
     body.push(
-      h('div', { key: 'idle', className: 'gb-empty', role: 'status' },
-        h('p', null, 'Search the project knowledge index.'),
-        h('p', { className: 'ov-muted' }, 'Enter searches; the arrow keys move through results.')),
+      h(EmptyStateView, { key: 'idle', icon: Search, message: 'Search the project knowledge index.',
+        body: 'Enter searches; the arrow keys move through results.' }),
     );
   } else if (outcome.kind === 'results') {
     body.push(h('p', { key: 'count', className: 'ov-muted' }, searchStateCopy(outcome, query).title));
@@ -172,14 +172,9 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
     // R-K20 F5: while a search runs against a never-synced project, say
     // "Indexing…" — the first search may be the one that builds it.
     const title = searching && outcome.kind === 'nothing-indexed' ? 'Indexing…' : copy.title;
-    const stateChildren: ReactNode[] = [
-      h('p', { key: 't' }, title),
-      h('p', { key: 'b', className: 'ov-muted' }, copy.body),
-    ];
-    if (outcome.kind === 'error' && outcome.failure.retryable && onRetry) {
-      stateChildren.push(h('button', { key: 'retry', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
-    }
-    body.push(h('div', { key: 'state', className: 'gb-empty', role: 'status' }, stateChildren));
+    const retry = outcome.kind === 'error' && outcome.failure.retryable && onRetry ? onRetry : undefined;
+    body.push(h(EmptyStateView, { key: 'state', icon: outcome.kind === 'error' ? AlertTriangle : Search, message: title, body: copy.body,
+      ...(retry ? { actionLabel: 'Retry', onAction: retry } : {}) }));
   }
 
   return h(

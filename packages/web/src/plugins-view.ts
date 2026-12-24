@@ -22,7 +22,8 @@ import {
   type PluginIntakeView,
 } from './plugins.ts';
 import { canDecidePlugins } from './plugin-scope.ts';
-import { btnClass } from './primitives-view.ts';
+import { btnClass, EmptyStateView } from './primitives-view.ts';
+import { Puzzle } from 'lucide-react';
 import { Pager, type PagerPageSize } from './pager.ts';
 
 export interface PluginsViewProps {
@@ -166,9 +167,8 @@ export function PluginsView(props: PluginsViewProps): ReactElement {
   if (notice) body.push(h('p', { key: 'notice', role: 'status' }, notice));
   if (!allowed) body.push(h('p', { key: 'scope-note' }, 'Your session cannot decide plugins (needs local scope). Items are shown for review only.'));
   if (plugins.length === 0 && (total ?? 0) === 0) {
-    body.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
-      h('p', null, 'No plugin intakes recorded.'),
-      h('p', { className: 'ov-muted' }, 'A plugin appears here when it is submitted for intake; it runs only after you approve it.')));
+    body.push(h(EmptyStateView, { key: 'empty', icon: Puzzle, message: 'No plugin intakes recorded.',
+      body: 'A plugin appears here when it is submitted for intake; it runs only after you approve it.' }));
   } else {
     body.push(h('ul', { key: 'list', className: 'tasks' }, plugins.map((p) => {
       const detail = details[p.id];

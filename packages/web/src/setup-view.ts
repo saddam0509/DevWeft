@@ -189,14 +189,17 @@ function stepFooter(props: SetupWizardViewProps, children: ReactNode[]): ReactEl
   // The final Done step has nowhere to advance to — omit Skip/Continue
   // there instead of rendering dead controls (3.11).
   const isFinalStep = props.step === 'done';
-  const footerChildren: ReactNode[] = [...children];
+  // WUX-30: Start over sits alone on the left; the forward actions end on the right with Continue last.
+  const footerChildren: ReactNode[] = [
+    h('button', { key: 'start', type: 'button', className: btnClass('ghost', 'setup-start-over'), onClick: props.onStartOver }, 'Start over'),
+    ...children,
+  ];
   if (!isFinalStep) {
     footerChildren.push(
       h('button', { key: 'skip', type: 'button', className: btnClass('secondary'), onClick: props.onSkip }, 'Skip for now'),
       h('button', { key: 'continue', type: 'button', className: btnClass('primary'), onClick: props.onContinue }, 'Continue'),
     );
   }
-  footerChildren.push(h('button', { key: 'start', type: 'button', className: btnClass('secondary'), onClick: props.onStartOver }, 'Start over'));
   return h(
     'div',
     { className: 'setup-step-footer' },

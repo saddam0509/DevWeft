@@ -290,3 +290,12 @@ test('recipe plan shows the chosen runner with its free source (free-recipe-runn
   });
   assert.match(html, /Runner<\/span>: <code>opencode\/hy4-flash-free<\/code> \(free — https:\/\/opencode\.ai\/docs\/zen\/\)/);
 });
+
+test('WUX-30: the step footer puts Start over first (left) and Continue last', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderWizard({ step: 'detect' });
+  const footer = html.slice(html.indexOf('setup-step-footer'));
+  const at = (label: string) => footer.indexOf(label);
+  assert.ok(at('Start over') >= 0 && at('Skip for now') >= 0 && at('Continue') >= 0);
+  assert.ok(at('Start over') < at('Skip for now') && at('Skip for now') < at('Continue'), 'Start over, Skip, Continue');
+  assert.match(footer, /btn btn-ghost setup-start-over/);
+});

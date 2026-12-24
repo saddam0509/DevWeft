@@ -47,13 +47,16 @@ export function ArchitecturePanel() {
             Who plans, which model step it uses, and when a backup hands the role back. Read-only.
           </p>
         </div>
-        <label className="ov-muted" htmlFor="arch-weight">Task weight</label>
-        <select id="arch-weight" value={weight} onChange={(e) => setWeight(e.target.value as Weight)} disabled={loading}>
-          {WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
-        </select>
-        <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
-          {loading ? 'Checking…' : 'Check again'}
-        </button>
+        {/* WUX-31: label, select and action stay together as one control row. */}
+        <div className="pk-controls">
+          <label className="ov-muted" htmlFor="arch-weight">Task weight</label>
+          <select id="arch-weight" value={weight} onChange={(e) => setWeight(e.target.value as Weight)} disabled={loading}>
+            {WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
+          </select>
+          <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
+            {loading ? 'Checking…' : 'Check again'}
+          </button>
+        </div>
       </header>
 
       {error !== null && <div className="pk-banner pk-banner-error" role="alert">{error}</div>}

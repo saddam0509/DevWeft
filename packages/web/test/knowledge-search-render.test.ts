@@ -72,6 +72,9 @@ test('error state shows the failure message and a retry when retryable', { skip:
 test('idle state (no search yet) is explicit and inert snippet text never becomes markup', { skip: available ? false : SKIP_MSG }, async () => {
   const idle = await renderView({ ...BASE });
   assert.match(idle, /Search the project knowledge index/);
+  // WUX-27: the shared empty state (icon + title), not a bare text line.
+  assert.match(idle, /class="empty-state"/);
+  assert.match(idle, /class="empty-icon"/);
   const evil = await renderView({
     query: 'x',
     kindFilter: 'all',

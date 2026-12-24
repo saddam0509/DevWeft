@@ -18,6 +18,8 @@ import {
   exportBrsToProject,
   parseIdeationConfig,
   draftPromptTurns,
+  draftTasksFromText,
+  readProjectFile,
   parseConversationDraft,
   plainDraftText,
   policyRefusal,
@@ -314,7 +316,10 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           };
         }
         // Drafted objective/acceptance by tasks.md item id (renderDraftFiles numbers them 1.1, 1.2, …).
-        const draftTasks = new Map<string, DraftTask>((draft?.tasks ?? []).map((t, i) => [`1.${i + 1}`, t]));
+        // From this call's draft, else read back from the drafted tasks.md (sync is usually a later call).
+        const draftTasks = draft
+          ? new Map<string, DraftTask>(draft.tasks.map((t, i) => [`1.${i + 1}`, t]))
+          : draftTasksFromText(committedTasks ?? readProjectFile(root, `openspec/changes/${slug}/tasks.md`) ?? '');
         // Taken before publishing removes the working-tree copy.
         const taskItems = committedTasks !== null ? taskItemsFromText(committedTasks) : readOpenSpecTaskItems(root, slug);
         if (scaffold.files.length > 0) {
@@ -374,7 +379,8 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
             id: taskId, projectId, title: item.title, changeName: slug, specItemId: item.id,
             objective: drafted ? `${plainDraftText(drafted.objective)} (OpenSpec change ${slug}, tasks.md item ${item.id}.)` : `${item.title} (OpenSpec change ${slug}, tasks.md item ${item.id}; read openspec/changes/${slug}/ first).`,
             acceptanceCriteria: drafted ? plainDraftText(drafted.acceptance) : `Item ${item.id} is done as the specs in openspec/changes/${slug}/ describe, and its tasks.md checkbox is ticked.`,
-            ...(info.drafted === 'model' && previousTaskId ? { dependencies: [previousTaskId] } : {}),
+            // Drafted tasks are in build order: each waits for the previous one (sequential-drafted-tasks).
+            ...(drafted && previousTaskId ? { dependencies: [previousTaskId] } : {}),
           });
           previousTaskId = taskId;
           tasks.push({ id: taskId, title: item.title, changeName: slug, specItemId: item.id, status: 'draft' });

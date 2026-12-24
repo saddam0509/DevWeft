@@ -436,6 +436,24 @@ export interface OpenSpecDraftInput {
 export interface DraftScenario { when: string; then: string }
 export interface DraftRequirement { name: string; text: string; scenarios: DraftScenario[] }
 export interface DraftTask { title: string; objective: string; acceptance: string }
+
+/**
+ * The drafted Objective/Acceptance per tasks.md item, read back from the file renderDraftFiles wrote, so a
+ * later Validate & Sync (a separate call from the draft) still gives tasks their drafted contract.
+ */
+export function draftTasksFromText(text: string): Map<string, DraftTask> {
+  const out = new Map<string, DraftTask>();
+  let current: { id: string; title: string; objective: string; acceptance: string } | null = null;
+  const flush = () => { if (current && current.objective !== '' && current.acceptance !== '') out.set(current.id, { title: current.title, objective: current.objective, acceptance: current.acceptance }); };
+  for (const line of text.split(/\r?\n/)) {
+    const item = /^-\s+\[[ xX]\]\s+([0-9]+(?:\.[0-9]+)*)\s+(.*)$/.exec(line);
+    if (item) { flush(); current = { id: item[1] as string, title: (item[2] as string).trim(), objective: '', acceptance: '' }; continue; }
+    const detail = /^\s+-\s+(Objective|Acceptance):\s+(.*)$/.exec(line);
+    if (detail && current) current[detail[1] === 'Objective' ? 'objective' : 'acceptance'] = (detail[2] as string).trim();
+  }
+  flush();
+  return out;
+}
 export interface ConversationDraft { why: string; requirements: DraftRequirement[]; tasks: DraftTask[] }
 
 export const DRAFT_PROMPT =

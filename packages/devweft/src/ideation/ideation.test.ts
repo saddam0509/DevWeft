@@ -478,7 +478,7 @@ test('rendered draft: SHALL and an id are added when missing; the real openspec 
   }
 });
 
-async function draftJourney(options: { reply?: string | null; costClass?: string; valid?: (call: number) => boolean }) {
+async function draftJourney(options: { reply?: string | null; costClass?: string; valid?: (call: number) => boolean; splitSync?: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-fromchat-'));
   const root = join(dir, 'repo');
   const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
@@ -510,7 +510,8 @@ async function draftJourney(options: { reply?: string | null; costClass?: string
   store.createIdeationSession({ id, projectId: 'p1', title: 'Streaks', adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', command: null, costClass: options.costClass ?? 'free', policy: 'free-only' });
   store.addIdeationMessage(id, 'user', 'I want a daily learning streak');
   store.addIdeationMessage(id, 'assistant', 'Agreed: count days, reset on a missed day.');
-  const out = await seam.draftOpenSpec(id, 'streaks', true);
+  // splitSync: Draft OpenSpec, then a separate Validate & Sync call — what the web and TUI do.
+  const out = options.splitSync ? (await seam.draftOpenSpec(id, 'streaks', false), await seam.draftOpenSpec(id, 'streaks', true)) : await seam.draftOpenSpec(id, 'streaks', true);
   const committedTasks = (() => { try { return git('show', 'ai/integration:openspec/changes/streaks/tasks.md'); } catch { return ''; } })();
   return { out, asked, store, committedTasks, validations, cleanup: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
@@ -626,4 +627,27 @@ test('CLI failure text shown to a person drops terminal escapes and control char
 
 test('draft prompt asks only for tasks that change files (review refuses an empty diff)', () => {
   assert.match(DRAFT_PROMPT, /Every task must change files/);
+});
+
+test('a later Validate & Sync reads the drafted Objective/Acceptance back from tasks.md and chains build order', async () => {
+  const { draftTasksFromText } = await import('./index.ts');
+  const text = '# Tasks: x\n\n- [ ] 1.1 Scaffold\n  - Objective: Create the module.\n  - Acceptance: It imports.\n- [x] 1.2 Add command\n  - Objective: Handle add.\n  - Acceptance: \\`add\\` works.\n- [ ] 1.3 Template line without details\n';
+  const m = draftTasksFromText(text);
+  assert.deepEqual([...m.keys()], ['1.1', '1.2']);
+  assert.equal(m.get('1.2')!.objective, 'Handle add.');
+  assert.equal(draftTasksFromText('- [ ] 1.1 Review the drafted requirements and confirm scope.\n').size, 0, 'template tasks carry no drafted details');
+});
+
+test('draft, then a separate Validate & Sync (the web/TUI flow): tasks keep the drafted contract and build order', async () => {
+  const j = await draftJourney({ reply: JSON.stringify(GOOD_DRAFT), splitSync: true });
+  try {
+    assert.equal(j.out.status, 200);
+    const task = j.store.getTask('streaks-1-2');
+    assert.match(task?.objective ?? '', /^Count consecutive days from the stored dates\./);
+    assert.equal(task?.acceptanceCriteria, 'Unit tests cover 0, 1 and 2-day streaks and a gap.');
+    assert.deepEqual(task?.dependencies, ['streaks-1-1']);
+    assert.deepEqual(j.store.getTask('streaks-1-3')?.dependencies, ['streaks-1-2']);
+  } finally {
+    j.cleanup();
+  }
 });

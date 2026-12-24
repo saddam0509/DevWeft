@@ -10,16 +10,17 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 ## 2. Source catalogue (`router/sources.ts`) [W]
 
-- [ ] 2.1 [W] `ROUTER_SOURCES` entries for local servers (ollama, lmstudio) and upstreams (omniroute, freellmapi, dsh — dsh `defaultEnabled: false` with warning note); proof `router/sources.test.ts` (ids unique, URLs https except loopback upstreams/local, `defaultEnabled` true only for kilo/ollama/lmstudio)
-- [ ] 2.2 [W] Kilo entry (keyless, `may-train`, default enabled) — base URL from design; proof same test
-- [ ] 2.3 [W] OpenRouter entry (`oauth-pkce`, `:free` filter note, 20 rpm / 50 rpd); proof same test
-- [ ] 2.4 [W] Google AI Studio entry (`may-train`, `adult-only`, `no-eea-uk-ch`); proof same test
-- [ ] 2.5 [W] Groq entry (`no-training`, small TPM note); proof same test
-- [ ] 2.6 [W] NVIDIA NIM entry (`logged`, `evaluation-only`); proof same test
-- [ ] 2.7 [W] Cloudflare Workers AI entry (`account-and-token`, `{account_id}` in base URL, 10k neurons/day); proof same test
-- [ ] 2.8 [W] Z.ai entry (flash model allow-list in `staticModels`, path `/chat/completions` under `/api/paas/v4`); proof same test
-- [ ] 2.9 [W] SambaNova and Cohere entries (Cohere `non-commercial`, 1,000 calls/month); proof same test
-- [ ] 2.10 [W] Mistral entry shipped `defaultEnabled: false` with "free API tier unconfirmed" note; LLM7 and Pollinations as `low-trust`; proof same test
+- [x] 2.1 [W] `ROUTER_SOURCES` entries for local servers (ollama, lmstudio) and upstreams (omniroute, freellmapi, dsh — dsh `defaultEnabled: false` with warning note); proof `router/sources.test.ts` (ids unique, URLs https except loopback upstreams/local, `defaultEnabled` true only for kilo/ollama/lmstudio)
+- [x] 2.2 [W] Kilo entry (keyless, `may-train`, default enabled) — base URL from design; proof same test
+- [x] 2.3 [W] OpenRouter entry (`oauth-pkce`, `:free` filter note, 20 rpm / 50 rpd); proof same test
+- [x] 2.4 [W] Google AI Studio entry (`may-train`, `adult-only`, `no-eea-uk-ch`); proof same test
+- [x] 2.5 [W] Groq entry (`no-training`, small TPM note); proof same test
+- [x] 2.6 [W] NVIDIA NIM entry (`logged`, `evaluation-only`); proof same test
+- [x] 2.7 [W] Cloudflare Workers AI entry (`account-and-token`, `{account_id}` in base URL, 10k neurons/day); proof same test
+- [x] 2.8 [W] Z.ai entry (flash model allow-list in `staticModels`, path `/chat/completions` under `/api/paas/v4`); proof same test
+- [x] 2.9 [W] SambaNova and Cohere entries (Cohere `non-commercial`, 1,000 calls/month); proof same test
+- [x] 2.10 [W] Mistral entry shipped `defaultEnabled: false` with "free API tier unconfirmed" note; LLM7 and Pollinations as `low-trust`; proof same test
+  - Worker fmr-w1 (OpenCode, free route): sources.ts + sources.test.ts, 11 tests; architect fix: LM Studio data use no-training
 
 ## 3. Pure core modules [W]
 

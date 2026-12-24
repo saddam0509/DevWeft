@@ -15,7 +15,7 @@ const B: RouterSource = { ...base, id: 'beta', label: 'Beta', tier: 'builtin', a
 const K: RouterSource = { ...base, id: 'kilo', label: 'Kilo', tier: 'builtin', auth: 'none', baseUrl: 'https://kilo.test/api', dataUse: 'may-train', defaultEnabled: true };
 const P: RouterSource = { ...B, id: 'paid', baseUrl: 'https://paid.test/v1', defaultEnabled: false };
 
-type Reply = Response | (() => Response) | Error;
+type Reply = Response | ((init?: RequestInit) => Response | Promise<Response>) | Error;
 
 interface Fake {
   fetch: typeof fetch;
@@ -32,7 +32,7 @@ function fakeFetch(routes: Record<string, Reply | Reply[]>): Fake {
     if (q === undefined || q.length === 0) throw new Error(`unexpected fetch ${url}`);
     const next = q.length > 1 ? q.shift()! : q[0]!;
     if (next instanceof Error) throw next;
-    return typeof next === 'function' ? next() : next.clone();
+    return typeof next === 'function' ? next(init) : next.clone();
   }) as typeof fetch;
   return { fetch: fn, calls };
 }
@@ -263,4 +263,34 @@ test('noTraining keeps a request on sources that never train, and says so when n
   const none = sink();
   assert.equal((await only.svc.route({ messages: [] }, none, undefined, { noTraining: true })).status, 503);
   assert.match(none.text, /never trains on prompts/);
+});
+
+test('a local server gets the longer header timeout: a cold model load is not a network failure', async () => {
+  const store = openStore(':memory:');
+  const L: RouterSource = { ...B, id: 'loc', tier: 'local', baseUrl: 'http://127.0.0.1:11434/v1' };
+  // Rejects like real fetch when the router aborts the wait.
+  const late = (init?: RequestInit): Promise<Response> => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(ok('warm now')), 60);
+    init?.signal?.addEventListener('abort', () => { clearTimeout(t); reject(new Error('aborted')); });
+  });
+  const fake = fakeFetch({ 'http://127.0.0.1:11434/v1/models': models('l1'), 'http://127.0.0.1:11434/v1/chat/completions': late });
+  const svc = createRouterService({ store, getSecret: () => null, fetch: fake.fetch, now: () => Date.now(), version: '1', sources: [L], timeoutMs: 20, localTimeoutMs: 500 });
+  const out = sink();
+  await svc.route({ messages: [] }, out);
+  assert.equal(out.status, 200);
+  assert.match(out.text, /warm now/);
+});
+
+test('a cloud source still times out at the short header timeout', async () => {
+  const store = openStore(':memory:');
+  const late = (init?: RequestInit): Promise<Response> => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(ok('too late')), 60);
+    init?.signal?.addEventListener('abort', () => { clearTimeout(t); reject(new Error('aborted')); });
+  });
+  const fake = fakeFetch({ 'https://beta.test/v1/models': models('b1'), 'https://beta.test/v1/chat/completions': late });
+  const svc = createRouterService({ store, getSecret: () => null, fetch: fake.fetch, now: () => Date.now(), version: '1', sources: [B], timeoutMs: 20, localTimeoutMs: 500 });
+  const out = sink();
+  const summary = await svc.route({ messages: [] }, out);
+  assert.equal(summary.status, 503);
+  assert.deepEqual(summary.tried.map((t) => t.outcome), ['network']);
 });

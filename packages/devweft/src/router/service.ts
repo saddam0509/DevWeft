@@ -40,6 +40,8 @@ export interface RouterServiceDeps {
   signals?: (model: string) => ModelSignals;
   /** Upstream answer-headers timeout. */
   timeoutMs?: number;
+  /** Same for local servers: a cold CPU model load, or a non-streamed answer, sends headers late. */
+  localTimeoutMs?: number;
 }
 
 /** Response writer the HTTP layer provides; `start` is called exactly once. */
@@ -101,6 +103,7 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
   const lastRemaining = new Map<string, number>();
   const signals = deps.signals ?? ((): ModelSignals => ({ accuracy: null, popularity: null }));
   const timeoutMs = deps.timeoutMs ?? 30_000;
+  const localTimeoutMs = deps.localTimeoutMs ?? 300_000;
 
   function rows(): Map<string, RouterSourceRow> {
     return new Map(deps.store.listRouterSources().map((r) => [r.id, r]));
@@ -225,7 +228,7 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
     let res: Response;
     // timeoutMs bounds the wait for answer headers only; a long answer keeps flowing.
     const upstream = new AbortController();
-    let timer = setTimeout(() => upstream.abort(), timeoutMs);
+    let timer = setTimeout(() => upstream.abort(), src.tier === 'local' ? localTimeoutMs : timeoutMs);
     try {
       res = await deps.fetch(baseUrl(src, row) + src.chatPath, {
         method: 'POST',

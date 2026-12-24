@@ -13,4 +13,4 @@
 - [x] Demo seed branches and checkouts (`scripts/demo/seed.ts`; `seed.test.ts`)
 - [x] Follow-up: web caller for `PUT /v1/config/:key` (`packages/web`) — run-settings.tsx (web-only-journey)
 - [x] Follow-up: web caller for `POST /v1/vault/unlock` (`packages/web`) — vault-view.ts (web-only-journey)
-- [ ] `openspec validate --all --strict`, then PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect)
+- [x] `openspec validate --all --strict`, then PROJECT-STATUS.md and SESSION-HANDOVER.md (lead architect)

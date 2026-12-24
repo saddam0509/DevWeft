@@ -64,3 +64,10 @@ Seeded projects SHALL be real local git repositories under the demo home with or
 
 - **WHEN** provider accounts are listed from the seeded home
 - **THEN** active (signed-in), quota-limited (finite pause), standby (expired pause) and disabled (signed-out) accounts are all present, and none carries credential material
+
+### Requirement: Demo tasks have one real branch and checkout
+Each demo task SHALL use the branch `task/<id>-<slug>` in the recorded task, the demo repository and its checkout under `<data>/checkouts`, so diff and integrate act on real commits. (DW-024; ADR-022)
+
+#### Scenario: Completed demo task
+- **WHEN** the demo is seeded
+- **THEN** a completed task's diff is non-empty

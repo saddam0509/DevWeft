@@ -99,9 +99,10 @@ The system SHALL provide a read-scope supervision view listing running attempts 
 ### Requirement: Recovery leasing uses different-provider candidates
 
 When a task returns to a leasable state after its provider/account was limit-paused or failed,
-the scheduler SHALL lease it only to an eligible different-provider candidate. If none exists,
-the task SHALL stay `ready` with wait reasons recorded and no model call, until a pause expires
-(then it leases on the paused account itself) or a different-provider candidate becomes eligible. (DW-006, DW-010, DW-011; ADR-021)
+the scheduler SHALL prefer an eligible different-provider candidate. If none exists, the task
+SHALL wait with reasons recorded and no model call, until the pause expires and a bounded
+backoff since the exit has passed; it then leases on the same route that failed, never on another
+account of that provider. (DW-006, DW-010, DW-011; ADR-021)
 
 #### Scenario: Limit pause recovers on another provider
 
@@ -117,6 +118,11 @@ the task SHALL stay `ready` with wait reasons recorded and no model call, until 
 
 - **WHEN** the paused account's `pausedUntil` passes (or a different-provider candidate becomes eligible)
 - **THEN** the waiting task leases on a subsequent tick without manual intervention, on the paused account itself when no different-provider candidate is eligible
+
+#### Scenario: Crash on the only route backs off
+
+- **WHEN** a worker crashes and no different-provider candidate exists
+- **THEN** the same route is leased again only after the backoff, including when the exit timestamp is in the future
 
 ### Requirement: Restart reconciliation re-derives scheduler state
 
@@ -150,3 +156,21 @@ When a worker's output records a provider stop that limit-pauses an account unti
 
 - **WHEN** an agent prints a limit line naming a reset, the account is paused, and the agent exits
 - **THEN** the task is `ready` with reason `limit-pause`, its retry budget is unchanged, and no attempt launches on that account before the reset
+
+### Requirement: A provider stop pauses the route that ran
+A provider stop in worker output SHALL pause the lease owner (`provider/model[/account]`), never another account on the same route. Without a named reset the pause SHALL default to 15 minutes, doubling up to 4 hours for consecutive stops. A further hit while paused SHALL NOT grow the backoff or shorten the pause. (DW-006, DW-010; ADR-021)
+
+#### Scenario: Another account stays eligible
+- **WHEN** one account's route is paused and the same provider and model has another account
+- **THEN** a ready task can lease the other account
+
+#### Scenario: A named reset is not shortened
+- **WHEN** a route is paused until a named reset and a stop without a reset arrives
+- **THEN** the pause still ends at the named reset
+
+### Requirement: Only provider envelopes pause in structured output
+In structured agent output, only a provider error envelope SHALL be read as a stop; assistant text, tool results and tool metadata SHALL NOT pause any candidate. (DW-006; ADR-021)
+
+#### Scenario: Quoted limit message
+- **WHEN** a tool result or assistant message contains "You exceeded your current quota" or status 429
+- **THEN** no pause is recorded

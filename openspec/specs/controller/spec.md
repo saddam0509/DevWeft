@@ -207,11 +207,15 @@ their current meaning. No consumer SHALL have to change to keep working. (DW-024
 - **THEN** all pre-existing fields are present with unchanged semantics
 
 ### Requirement: Protected-approval refusal records from/to
-The serve-layer protected-merge approval refusal (ADR-028) SHALL record a `transition-refused` event with `from` = the task's current status, `to` = `approved-merge` and `reason` = `protected-approval-unavailable`, matching every controller refusal. (ADR-014, ADR-017, ADR-028)
+`approve-merge` SHALL record approval only when a local human principal asks, the task is `integrated`, and its integration merge commit is already in the project's target branch; DevWeft SHALL never write that branch. A refusal SHALL leave the task unchanged and record a `transition-refused` event with `from`, `to` = `approved-merge` and a reason. (ADR-014, ADR-017, ADR-028)
 
 #### Scenario: Protected approval refused with endpoints recorded
-- **WHEN** any client posts to `approve-merge` on an existing task
-- **THEN** the response is refused unchanged and the recorded `transition-refused` event carries `from`, `to: approved-merge` and the reason
+- **WHEN** a remote principal, or a client acting on a task that is not integrated or not merged, posts to `approve-merge`
+- **THEN** the response is refused unchanged and the recorded `transition-refused` event carries `from`, `to: approved-merge` and the reason `human-approval-required`, `not-integrated` or `merge-not-in-target`
+
+#### Scenario: Owner merge is recorded
+- **WHEN** the owner has merged `ai/integration` with git and a local human approves
+- **THEN** the task becomes `approved-merge`
 
 ### Requirement: Renderers never fabricate unknown states
 Event renderers SHALL show a refusal's `from → to` pair only when the event carries both endpoints; a refusal without them SHALL render its reason alone, never `? → ?`. (PRD DW-024; ADR-020)
@@ -262,3 +266,10 @@ The controller SHALL expose owner commands (cancel, hold, release-hold, pause, r
 #### Scenario: Retry and request-changes create linked follow-ups
 - **WHEN** an owner retries a `failed`/`rejected`/`cancelled` task or requests changes on an `awaiting-review` task
 - **THEN** a new task `<old>-r<N>` is created with `retryOf` set, attempts reset, the original dependencies kept, and the original stays terminal for audit
+
+### Requirement: An empty diff cannot pass review
+A pass verdict on an `awaiting-review` task with no checkpoint diff and no branch diff SHALL be refused with 409 `empty-diff`; a fail verdict SHALL still record. (DW-024; ADR-014)
+
+#### Scenario: Nothing to pass
+- **WHEN** a pass is posted for a task whose branch has no changes
+- **THEN** it is refused and the task stays `awaiting-review`

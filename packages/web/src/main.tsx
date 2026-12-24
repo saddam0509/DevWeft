@@ -2294,6 +2294,8 @@ function TaskSheetActions({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
   const returnRef = useRef<Element | null>(null);
+  // A confirm opened at the foot of a tall details panel must not sit below the fold.
+  const revealOnMount = useCallback((el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }); }, []);
   const [requestNote, setRequestNote] = useState('');
   // redo-with-note: null = note form closed.
   const [redoNote, setRedoNote] = useState<string | null>(null);
@@ -2628,7 +2630,7 @@ function TaskSheetActions({
         <button type="button" className="btn btn-primary" autoFocus disabled={inFlight} onClick={confirmCurrent}>
           {inFlight ? 'Recording…' : 'Confirm'}
         </button>
-        <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
+        <button ref={revealOnMount} className="btn btn-secondary" type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
         {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
       </>
     );
@@ -2661,7 +2663,7 @@ function TaskSheetActions({
           <div className="lc-confirm">
             <p>{redoNoteText(task.id)}</p>
             <label htmlFor={`lc-redo-note-${task.id}`}>Note (required)</label>
-            <textarea id={`lc-redo-note-${task.id}`} className="lc-note-input" autoFocus maxLength={2000} value={redoNote} onChange={(e) => setRedoNote(e.target.value)} placeholder="What should be rebuilt differently?" />
+            <textarea id={`lc-redo-note-${task.id}`} ref={revealOnMount} className="lc-note-input" autoFocus maxLength={2000} value={redoNote} onChange={(e) => setRedoNote(e.target.value)} placeholder="What should be rebuilt differently?" />
             <p>
               <button type="button" className="btn btn-primary" disabled={inFlight || redoNote.trim() === ''} onClick={() => void confirmRedo(redoNote.trim())}>
                 {inFlight ? 'Sending…' : 'Confirm redo on latest'}

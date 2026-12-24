@@ -90,6 +90,11 @@ export interface TasksViewProps {
   serverFiltered?: boolean;
 }
 
+/** How many request-changes or retry rounds an id carries (`-r<N>` steps). */
+export function followUpRound(id: string): number {
+  return (id.match(/-r\d+(?=-|$)/g) ?? []).length;
+}
+
 export function TasksView({
   tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters, onNewTask,
   scopes, openMenuTaskId, onToggleMenu, onCloseMenu, onTaskCommand, onEditTask,
@@ -186,7 +191,9 @@ export function TasksView({
           h('span', { className: 'task-id-text' }, task.id),
         ),
       ),
-      h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task)),
+      // Follow-ups share the title and a truncated id; the round tells them apart (NEW-4).
+      h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task),
+        followUpRound(task.id) > 0 ? h('span', { className: 'task-round gp-muted' }, ` · follow-up ${followUpRound(task.id)}`) : null),
       // OpenSpec link (R-U03b): `<change>#<line>`; legacy standalone
       // rows carry the warning instead of a link.
       h(

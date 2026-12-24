@@ -289,7 +289,8 @@ export function VaultView(props: VaultViewProps): ReactElement {
     h(PageHeader, {
       id: 'vault-heading',
       title: 'Keys',
-      primary: allowed ? { label: 'Add a key', onClick: () => props.onOpenAddKey?.() } : null,
+      // A locked vault cannot store a key: the button says why instead of opening a dialog that can only fail (WUX-28).
+      primary: allowed ? { label: 'Add a key', onClick: () => props.onOpenAddKey?.(), disabled: status.locked === true, title: status.locked === true ? 'Unlock the vault first' : undefined } : null,
       secondary: allowed ? { label: 'Export / import', onClick: () => props.onOpenTransfer?.() } : null,
     }),
     body,

@@ -276,6 +276,8 @@ test('vault: Add key and Export/Import are tool modals; Verify/Remove are kebab 
   const closed = await renderEl('../src/vault-view.ts', 'VaultView', { ...base, dialog: null });
   assert.doesNotMatch(closed, /role="dialog"/);
   assert.match(closed, /btn btn-primary[^>]*>Add a key</);
+  const locked = await renderEl('../src/vault-view.ts', 'VaultView', { ...base, status: { ...base.status, locked: true }, dialog: null });
+  assert.match(locked, /<button[^>]*disabled=""[^>]*title="Unlock the vault first"[^>]*>Add a key</, 'a locked vault disables Add a key with the reason (WUX-28)');
   assert.match(closed, /aria-haspopup="menu"/);
   assert.doesNotMatch(closed, /<h3[^>]*id="vault-add-heading"[^>]*>Add a key<\/h3>\s*<form/);
   const addOpen = await renderEl('../src/vault-view.ts', 'VaultView', { ...base, dialog: 'add' });
@@ -581,4 +583,12 @@ test('tokeneconomizer-view.test.ts and a11y test no longer mount the panel (3.14
   assert.doesNotMatch(t, /TokenEconomizerPanel/);
   const a = readFileSync(new URL('./a11y-m11-02.test.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(a, /TokenEconomizerPanel/);
+});
+
+test('follow-up rounds tell same-titled retry rows apart (NEW-4)', async () => {
+  const { followUpRound } = await import('../src/tasks-view.ts');
+  assert.equal(followUpRound('pantry-planner-1-2'), 0);
+  assert.equal(followUpRound('pantry-planner-1-2-r1'), 1);
+  assert.equal(followUpRound('pantry-planner-1-2-r1-r1-r1-r1-r1-r1'), 6);
+  assert.equal(followUpRound('r2d2-cli-1-1'), 0);
 });

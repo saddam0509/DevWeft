@@ -11,7 +11,7 @@ import { recipePlanLines } from './tables.ts';
 import { diffAnchors, diffSummaryLines, jumpAnchor } from './diff.ts';
 import {
   AGENT_TABS, CONN_TABS, LEVELS, SCREENS, SET_TABS, agentItems, agentRows, centerTasks, chatSession, createWsState, currentProject, isLiveSession, levelFor,
-  missingDetail, needsYou, paneAgent, reduce, selectedItem, selectedTableRow, selectedTask, tableTab, visibleChats,
+  missingDetail, needsYou, paneAgent, reduce, selectedItem, selectedTableRow, selectedTask, statusLabel, tableTab, visibleChats,
 } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
@@ -573,6 +573,11 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'agents.ponytail': { const cur = levelFor(s, a?.projectId ?? currentProject(s)).level; void setLevel(LEVELS[(LEVELS.indexOf(cur) + 1) % LEVELS.length]!); return; }
       case 'agents.review':
         if (a?.task && a.task.status === 'awaiting-review') { approveConfirm(a.task); return; }
+        // A finished task has nothing to review here: say where it stands, not "not running" (KEY-07).
+        if (a?.task && (a.session === null || !isLiveSession(a.session.status)) && !(LIVE as readonly string[]).includes(a.task.status)) {
+          toast(`${a.task.id} is ${statusLabel(a.task.status)} — nothing waiting for review${a.task.status === 'reviewed' ? '; F2 i integrates it' : ''}`, 'info');
+          return;
+        }
         run('pt.review');
         return;
       case 'pt.review': case 'pt.audit': case 'pt.debt': void tellAgent(PONYTAIL_PROMPTS[id], `Ponytail ${id.slice(3)}`); return;

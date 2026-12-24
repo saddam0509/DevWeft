@@ -352,6 +352,17 @@ test('free step shows heading, Review terms, capped rows, summary and Open Free 
   assert.match(html, /aria-label="Free sources"/);
 });
 
+test('free step offers to allow the router for workers only when it is not allowed (7.7)', { skip: available ? false : SKIP_MSG }, async () => {
+  const base = { step: 'free' as const, freeRouter: FREE_API, now: 1000 };
+  const off = await renderWizard({ ...base, routerWorkersAllowed: false });
+  assert.match(off, /Let workers use the free router/);
+  assert.match(off, /Allow for workers/);
+  const on = await renderWizard({ ...base, routerWorkersAllowed: true });
+  assert.doesNotMatch(on, /Allow for workers/);
+  assert.match(on, /Workers use the free router\./);
+  assert.doesNotMatch(await renderWizard({ ...base, routerWorkersAllowed: null }), /Allow for workers|Workers use the free router/);
+});
+
 test('free step shows unavailable note when freeRouter is null', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderWizard({
     step: 'free',

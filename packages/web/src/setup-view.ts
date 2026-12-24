@@ -79,6 +79,9 @@ export interface SetupWizardViewProps {
   now?: number;
   onFreeRouterAction?: (id: string, action: NonNullable<RouterSourceRow['action']>) => void;
   onOpenFreeRouter?: () => void;
+  /** free-model-router 7.7: null while unknown; false shows the allow card. */
+  routerWorkersAllowed?: boolean | null;
+  onAllowRouterWorkers?: () => void;
   /** Profile step (R-Q05): list of five profiles; Essential is the default. */
   profiles?: ReadonlyArray<SetupProfileSummary> | null;
   selectedProfileId?: string | null;
@@ -1025,6 +1028,16 @@ function freeStep(props: SetupWizardViewProps): ReactElement {
     children.push(
       h('p', { key: 'none', className: 'ov-note setup-note', role: 'status' }, 'No free sources to show yet.'),
     );
+  }
+  if (props.routerWorkersAllowed === false) {
+    children.push(
+      h('div', { key: 'workers', className: 'setup-card setup-kilo-card' },
+        h('h3', { className: 'setup-card-title' }, 'Let workers use the free router'),
+        h('p', { className: 'setup-note' }, 'Tasks only run on models you allow. This allows devweft/auto and devweft/coding, so workers use the free sources above.'),
+        h('button', { type: 'button', className: btnClass('primary'), disabled: !props.canWrite, onClick: () => props.onAllowRouterWorkers?.() }, 'Allow for workers')),
+    );
+  } else if (props.routerWorkersAllowed === true) {
+    children.push(h('p', { key: 'workers', className: 'setup-note', role: 'status' }, 'Workers use the free router.'));
   }
   children.push(
     h('p', { key: 'summary', className: 'setup-note' },

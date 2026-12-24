@@ -350,3 +350,11 @@ test('freeModelsStep excludes kilo from top', () => {
   const r = freeModelsStep(api, 1000);
   assert.deepEqual(r.top.map((x) => x.id), ['a']);
 });
+
+test('router runners: detect and add devweft/auto and devweft/coding without dropping entries (7.7)', async () => {
+  const { routerRunnersAllowed, withRouterRunners } = await import('../src/setup-model.ts');
+  assert.equal(routerRunnersAllowed([]), false);
+  assert.equal(routerRunnersAllowed(['devweft/auto']), false);
+  assert.deepEqual(withRouterRunners(['omniroute/x', 'devweft/auto']), ['omniroute/x', 'devweft/auto', 'devweft/coding']);
+  assert.equal(routerRunnersAllowed(withRouterRunners(['a/b'])), true);
+});

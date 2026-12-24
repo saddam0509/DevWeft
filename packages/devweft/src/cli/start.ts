@@ -159,7 +159,7 @@ export async function runStartCommand(
       const applied = await deps.applyFreeRoute();
       if (applied !== EXIT_OK) io.stderr('devweft start: the free route recipe did not apply; see the message above.\n');
     } else {
-      io.stdout('devweft start: no runner configured — tasks will wait and nothing runs. Fix: devweft start --free-route (applies devweft recipe apply omniroute-gateway --confirm-overlay).\n');
+      io.stdout('devweft start: no runner configured — tasks will wait and nothing runs. Fix: allow the built-in free router in Setup › Free models, or devweft start --free-route (applies devweft recipe apply omniroute-gateway --confirm-overlay).\n');
     }
   }
   if (options.json) io.stdout(`${JSON.stringify({ url, reused })}\n`);

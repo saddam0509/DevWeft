@@ -323,7 +323,7 @@ function repositoryPath(cwd: string): string | undefined {
 }
 
 /** ORC-11: the one fix for a fresh install with no runner. */
-export const RUNNER_FIX = 'devweft recipe apply omniroute-gateway --confirm-overlay';
+export const RUNNER_FIX = `devweft config set allowedRunners '["devweft/auto","devweft/coding"]' (the built-in free router), or devweft recipe apply omniroute-gateway --confirm-overlay`;
 
 /**
  * ORC-11: does any runner exist for the scheduler? A fresh install has an

@@ -12,6 +12,7 @@ import {
   applyRecipe,
   getDiscovery,
   getJsonShared,
+  sendJson,
   getRecipe,
   getRolesPreview,
   installAgentPlugin,
@@ -27,7 +28,7 @@ import {
   type DiscoveryReport,
   type RecipePlan,
 } from './api.ts';
-import type { Recipe, RecipeSummary, RolesPreview } from './setup-model.ts';
+import { routerRunnersAllowed, withRouterRunners, type Recipe, type RecipeSummary, type RolesPreview } from './setup-model.ts';
 import { SetupWizardView } from './setup-view.ts';
 import type { RouterSourcesApi } from './router-model.ts';
 import {
@@ -185,7 +186,19 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
   useEffect(() => {
     if (step !== 'free') return;
     void getJsonShared('/v1/router/sources').then((r) => setFreeRouter(r.ok ? (r.value as RouterSourcesApi) : null));
+    void getJsonShared('/v1/config').then((r) => {
+      const v = r.ok ? (r.value as { values?: { allowedRunners?: unknown } }).values?.allowedRunners : undefined;
+      setAllowedRunners(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null);
+    });
   }, [step]);
+  const [allowedRunners, setAllowedRunners] = useState<string[] | null>(null);
+  const allowRouterWorkers = async (): Promise<void> => {
+    if (allowedRunners === null) return;
+    const next = withRouterRunners(allowedRunners);
+    const r = await sendJson('/v1/config/allowedRunners', 'PUT', { value: next });
+    if (r.ok) setAllowedRunners(next);
+    else setNotice(r.serverMessage ?? 'Could not allow the free router for workers.');
+  };
   const openFreeRouter = (): void => { window.location.hash = '#/connections/free-router'; };
 
   const loadSetupProfiles = useCallback(async () => {
@@ -562,6 +575,8 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
         freeRouter={freeRouter}
         onFreeRouterAction={openFreeRouter}
         onOpenFreeRouter={openFreeRouter}
+        routerWorkersAllowed={allowedRunners === null ? null : routerRunnersAllowed(allowedRunners)}
+        onAllowRouterWorkers={() => { void allowRouterWorkers(); }}
         confirmingApply={confirmingApply}
         confirmOverlay={confirmOverlay}
         applyFailure={applyFailure}

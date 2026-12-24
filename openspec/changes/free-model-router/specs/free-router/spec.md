@@ -141,3 +141,12 @@ Accuracy and popularity SHALL come from a bundled dated snapshot with its source
 
 - **WHEN** a fresh install starts
 - **THEN** no request goes to OpenRouter rankings or the LMArena dataset, and the snapshot date is shown on the router page
+
+### Requirement: Workers use the router only when allowed
+
+OpenCode workers SHALL reach the router through the `devweft/auto` and `devweft/coding` routes only when those keys are in `allowedRunners`; a fresh install SHALL NOT allow them silently. Setup's Free models step SHALL offer one action that adds both keys without removing existing entries, and the no-runner hints in `doctor`, `start` and the task blocker SHALL name this option first. (DW-023; ADR-045; R-V05)
+
+#### Scenario: Fresh install offers the router to workers
+
+- **WHEN** a fresh install has an empty `allowedRunners` and the person opens Setup's Free models step
+- **THEN** the step shows "Let workers use the free router"; choosing it stores `devweft/auto` and `devweft/coding`, and a ready task then starts on the router

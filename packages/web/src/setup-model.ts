@@ -559,3 +559,16 @@ export function freeModelsStep(api: RouterSourcesApi | null, now: number): FreeM
   const readyCount = rows.filter((r) => r.statusTone === 'ok').length;
   return { available: true, kilo, top, readyCount };
 }
+
+/** Router routes a worker may run on (free-model-router 7.7). */
+export const ROUTER_RUNNERS = ['devweft/auto', 'devweft/coding'] as const;
+
+/** Whether `allowedRunners` already lets workers use the free router. */
+export function routerRunnersAllowed(allowed: readonly string[]): boolean {
+  return ROUTER_RUNNERS.every((r) => allowed.includes(r));
+}
+
+/** `allowedRunners` with the router routes added; keeps every existing entry and order. */
+export function withRouterRunners(allowed: readonly string[]): string[] {
+  return [...allowed, ...ROUTER_RUNNERS.filter((r) => !allowed.includes(r))];
+}

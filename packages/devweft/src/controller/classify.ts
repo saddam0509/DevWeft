@@ -21,7 +21,7 @@ const OWNER_ACTIONS: Record<string, string> = {
   'egm-review-blockers': 'Resolve the review blockers recorded for this task',
   'unmet-decision': 'Record the outstanding human decision',
   // ORC-11: a fresh install has no runner; the one fix is the free gateway recipe.
-  'no-runner-configured': 'Configure a runner: devweft recipe apply omniroute-gateway --confirm-overlay',
+  'no-runner-configured': 'Configure a runner: let workers use the free router (Setup › Free models), or devweft recipe apply omniroute-gateway --confirm-overlay',
 };
 
 /** Human action needed for an owner-only blocked reason (D4 wording). */

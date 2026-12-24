@@ -100,7 +100,7 @@ import {
 import { KnowledgeSearchView } from './knowledge-search-view.ts';
 import { DesignCompanionsView } from './companions-view.ts';
 import { LearnView, MissionView } from './learn-view.ts';
-import { chatRoutes } from './chat-routes.ts';
+import { chatRoutes, routerChatRoute } from './chat-routes.ts';
 import type { MissionChatKind, MissionContentView, MissionNoteView } from './learn-mission.ts';
 import { PackStoragePanel } from './packs-panel.tsx';
 import { RecoveryPanel } from './recovery-panel.tsx';
@@ -192,7 +192,7 @@ import { NewTaskButton } from './task-dialog-view.ts';
 import type { LifecycleActionName, StateFilter, TaskAction } from './tasks-model.ts';
 import { loadTasks, nextFollowUpId, normalizeStateFilter, taskActions, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { type SectionId } from './sections.ts';
-import { getDiscovery } from './api.ts';
+import { getDiscovery, getJsonShared } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
 import { RouterPageContainer } from './router-page.tsx';
@@ -1069,8 +1069,8 @@ function LearnContainer({ projectId, mission, urlOpen }: { projectId: string; mi
   const startChat = useCallback(async (kind: MissionChatKind, id: string) => {
     setActionFailure(null);
     // Only used when the person has no chat yet: the first free route they connected.
-    const [p, a, d] = await Promise.all([listProviders(), listAgents(), getDiscovery()]);
-    const route = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : [])
+    const [p, a, d, re, rs] = await Promise.all([listProviders(), listAgents(), getDiscovery(), getJsonShared('/v1/router/endpoint'), getJsonShared('/v1/router/sources')]);
+    const route = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : [], re.ok && rs.ok ? routerChatRoute(re.value, rs.value) : null)
       .find((r) => r.costClass === 'free' && r.models.length > 0);
     const result = await createMissionChat(projectId, mission.id, kind, id, route ? {
       adapter: route.adapter, model: route.models[0], baseUrl: route.baseUrl, command: route.command, costClass: route.costClass, policy: 'free-only',

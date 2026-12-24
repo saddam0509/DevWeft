@@ -6864,7 +6864,12 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     projectRoot: (projectId) => store.getProject(projectId)?.repositoryPath ?? null,
     syncSpecs: (projectId, changeName, actor) => activeHandler.specSyncSeam().sync(projectId, changeName, actor),
     createTask: (input) => activeHandler.controllerForDispatch().createTask(input),
-    ideationDeps: { resolveApiKey: (baseUrl) => activeHandler.providerKeyForBaseUrl(baseUrl) },
+    // The router's own token is handed out only for the router's own address (ADR-045).
+    ideationDeps: {
+      resolveApiKey: (baseUrl) => (routerHandle !== null && baseUrl.replace(/\/+$/, '') === routerHandle.baseUrl
+        ? routerHandle.token()
+        : activeHandler.providerKeyForBaseUrl(baseUrl)),
+    },
   });
   // learning-path-packs: set by the mission-progress binding so a freshly
   // installed bundled mission is served without a restart.

@@ -25,8 +25,8 @@ import {
   type IdeationRouteInput,
   type IdeationSessionView,
 } from './ideation.ts';
-import { getDiscovery, listAgents, listProviders } from './api.ts';
-import { chatRoutes, type ChatRoute } from './chat-routes.ts';
+import { getDiscovery, getJsonShared, listAgents, listProviders } from './api.ts';
+import { chatRoutes, routerChatRoute, type ChatRoute } from './chat-routes.ts';
 import { ChatMarkdown } from './chat-markdown.ts';
 import {
   CHAT_SUGGESTIONS, chatTitleFrom, composerKeyAction, draftStatusMessage, routeValueForSession, slugFrom, visibleChats,
@@ -155,8 +155,9 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
   };
 
   useEffect(() => {
-    void Promise.all([listProviders(), listAgents(), getDiscovery()]).then(([p, a, d]) => {
-      const list = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : []);
+    void Promise.all([listProviders(), listAgents(), getDiscovery(), getJsonShared('/v1/router/endpoint'), getJsonShared('/v1/router/sources')]).then(([p, a, d, re, rs]) => {
+      const router = re.ok && rs.ok ? routerChatRoute(re.value, rs.value) : null;
+      const list = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : [], router);
       setRoutes(list);
       // A chat opened from the URL keeps its own route; only a new chat takes the first one.
       if (wantedRef.current === null && list[0]) pickRoute(list[0].value, list);

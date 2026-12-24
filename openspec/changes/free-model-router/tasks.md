@@ -68,15 +68,18 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 - [x] 7.3 [A] `router-page.tsx` container + `api.ts` calls + `sections.ts` tab; live check in Chrome
   - Live-checked in Chrome on a disposable controller: router on, snippets, consent dialog (closed with Not now), My order + move, turning a keyless source on shows Needs a key + connect dialog; no console errors. The OAuth label waits on 6.3 and opens the key dialog until then
 - [ ] 7.4 [W] Setup step "Free models" view (Kilo consent + top sources), `setup-view.ts`/`setup-model.ts`; proof setup render test
-- [ ] 7.5 [A] Chat model picker lists `devweft/auto` first; live check
+- [x] 7.5 [A] Chat model picker lists `devweft/auto` first; live check
+  - `routerChatRoute` puts "DevWeft free router · auto" first, only while the router runs and a source is ready; the token never reaches the browser
 
 ## 8. TUI and clients
 
 - [ ] 8.1 [W] TUI router view (list, enable `space`, order `J/K`, consent `a`) in `tui/workspace/*` following the providers view; proof TUI test
 - [x] 8.2 [W] Snippet builders `router/snippets.ts` (OpenCode `opencode.json` provider block, generic OpenAI env, OpenDesign); proof `router/snippets.test.ts`
   - Worker fmr-w8 (OpenCode, free route): snippets.ts, 16 tests; architect review: accepted unchanged (worker ran `npx oxlint` against the brief; local pinned binary, nothing downloaded)
-- [ ] 8.3 [A] Ideation chat route `devweft/auto` through the router
+- [x] 8.3 [A] Ideation chat route `devweft/auto` through the router
+  - serve's ideation `resolveApiKey` returns the router token only for the router's own base URL. Live: a chat on `devweft/auto` was answered through the router by local Ollama and usage was recorded
 - [ ] 8.4 [A] Worker adapter: role route `devweft/*` passes the router via `OPENCODE_CONFIG_CONTENT` for that task only; proof execution test
+  - Not started: candidate eligibility and role routes must accept `devweft/*` before the adapter path can be reached; do that together with the adapter change
 
 ## 9. Signals, docs, acceptance
 

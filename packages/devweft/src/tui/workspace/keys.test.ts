@@ -157,3 +157,13 @@ test('chats are scoped to the current project, as in the web', async () => {
   assert.deepEqual(visibleChats(st).map((c) => c.id), ['mine']);
   assert.equal(chatSession(st), null, 'a selection from another project is not shown');
 });
+
+test('approve dialog summary lists what changed before the verdict', async () => {
+  const { diffSummaryLines } = await import('./diff.ts');
+  const f = (path: string, added: number, removed: number) => ({ path, change: 'M' as const, added, removed, lines: [], hunkStarts: [] });
+  const lines = diffSummaryLines([f('a.py', 3, 1), f('b.py', 2, 0), f('c.py', 1, 1)], 2);
+  assert.equal(lines[0], '3 files changed · +6 −2');
+  assert.deepEqual(lines.slice(1, 4), ['  M a.py  +3 −1', '  M b.py  +2 −0', '  … 1 more']);
+  assert.equal(lines.at(-1), 'full diff: n to close, then d');
+  assert.deepEqual(diffSummaryLines([]), ['No changes found for this task.']);
+});

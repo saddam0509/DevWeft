@@ -7,6 +7,7 @@ import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'in
 import type { Instance } from 'ink';
 import type { ChatRoute, FormState, Level, Overlay, PendingAction, ScreenId, SysInfo, TableTab, WsSession, WsState, WsTask } from './store.ts';
 import { recipePlanLines } from './tables.ts';
+import { diffSummaryLines } from './diff.ts';
 import {
   AGENT_TABS, CONN_TABS, LEVELS, SCREENS, SET_TABS, agentItems, agentRows, centerTasks, chatSession, createWsState, currentProject, isLiveSession, levelFor,
   missingDetail, needsYou, paneAgent, reduce, selectedItem, selectedTableRow, selectedTask, tableTab, visibleChats,
@@ -362,6 +363,13 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const taskConfirm = (t: WsTask, verb: string, command: string, danger = false, extra?: string): void => {
     confirm(`${verb[0]!.toUpperCase()}${verb.slice(1)} task?`, [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...(extra ? [extra] : [])], { cmd: 'task', args: { taskId: t.id, command, verb: `${verb}:` } }, danger);
   };
+  // Approving without seeing the change is a blind verdict: show what changed first.
+  const approveConfirm = (t: WsTask): void => {
+    void client.diff(t.id).then((r) => {
+      const lines = r.ok ? diffSummaryLines(r.value) : [`diff unavailable: ${r.message}`];
+      confirm('Approve task?', [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...lines], { cmd: 'task', args: { taskId: t.id, command: 'review', verb: 'approve:' } });
+    });
+  };
   const redoConfirm = (t: WsTask): void => taskConfirm(t, 'redo on latest', 'redo-on-latest', false,
     `Conflicts with ai/integration at ${(t.lastIntegrationConflict?.paths ?? []).join(', ')}. The work is kept on a backup branch; the task runs again from ai/integration.`);
   const mergeConfirm = (): void => {
@@ -532,7 +540,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'agents.info': patch({ agentTab: s.agentTab === 'info' ? 'chat' : 'info', paneScroll: 0 }); return;
       case 'agents.ponytail': { const cur = levelFor(s, a?.projectId ?? currentProject(s)).level; void setLevel(LEVELS[(LEVELS.indexOf(cur) + 1) % LEVELS.length]!); return; }
       case 'agents.review':
-        if (a?.task && a.task.status === 'awaiting-review') { taskConfirm(a.task, 'approve', 'review'); return; }
+        if (a?.task && a.task.status === 'awaiting-review') { approveConfirm(a.task); return; }
         run('pt.review');
         return;
       case 'pt.review': case 'pt.audit': case 'pt.debt': void tellAgent(PONYTAIL_PROMPTS[id], `Ponytail ${id.slice(3)}`); return;
@@ -578,7 +586,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'center.diff': if (t) openInAgents(t, 'diff'); return;
       case 'center.approve': {
         const target = t?.status === 'awaiting-review' ? t : centerTasks(s).find((x) => x.status === 'awaiting-review');
-        if (target) taskConfirm(target, 'approve', 'review');
+        if (target) approveConfirm(target);
         return;
       }
       case 'center.integrate': if (t) taskConfirm(t, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); return;
@@ -991,7 +999,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'needs': {
         const it = needsYou(s)[target.index];
         if (!it) return;
-        if (it.id === 'review') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) taskConfirm(task, 'approve', 'review'); }
+        if (it.id === 'review') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) approveConfirm(task); }
         else if (it.id === 'integrate') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) taskConfirm(task, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); }
         else if (it.id === 'conflict') { const task = centerTasks(s).find((x) => x.id === it.taskId); if (task) redoConfirm(task); }
         else if (it.id === 'fill') { const task = centerTasks(s).find(missingDetail); if (task) setForm(editTaskForm(task)); }

@@ -56,3 +56,13 @@ export function parseUnifiedDiff(text: string): DiffFile[] {
   }
   return files;
 }
+
+/** What the approve dialog shows: totals, then up to `max` files with their counts. */
+export function diffSummaryLines(files: readonly DiffFile[], max = 6): string[] {
+  if (files.length === 0) return ['No changes found for this task.'];
+  const add = files.reduce((n, f) => n + f.added, 0);
+  const del = files.reduce((n, f) => n + f.removed, 0);
+  const shown = files.slice(0, max).map((f) => `  ${f.change} ${f.path}  +${f.added} −${f.removed}`);
+  const more = files.length > max ? [`  … ${files.length - max} more`] : [];
+  return [`${files.length} file${files.length === 1 ? '' : 's'} changed · +${add} −${del}`, ...shown, ...more, 'full diff: n to close, then d'];
+}

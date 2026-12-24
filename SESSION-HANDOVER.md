@@ -1,5 +1,17 @@
 # DevWeft — session handover
 
+## 2026-12-24 (later) handover: TUI rebuild + fresh-install journeys (read first)
+
+Owner 14-point overnight mandate (2026-12-24): prototype-exact TUI, full web parity, real providers, fresh install, new + existing project journeys in web and TUI, web→TUI sync, then (only when everything is 100% and properly tested) the website. Owner: "Do not go for the website right now."
+
+Merged and archived this session: tui-agents-command-center rebuild (F1–F5, Ponytail bar; task 5.2 live walk done by subagent, 7 bugs fixed — see docs/research/evidence/tui-agents-command-center/walk-2/), free-recipe-runner, draft-from-conversation (Draft OpenSpec asks the chat's route for requirements + small tasks with objective/acceptance; template fallback says why), task-base-integration (task branches start at ai/integration; review diff and saved diff measured from there), overview-kpis-per-project.
+Live-found fixes (fresh install = shallow clone of pushed docs/foundation, isolated DEVWEFT_HOME, port 42510): BRS commits to ai/integration (no dirty-tree refusal), Needs-input only from agent text, TUI "Needs you" lists reviewed tasks (i integrate), free chat routes listed first, port-scoped session cookie, OpenCode 2.6 code mode (prompt tells workers `await tools.devweft.task_complete({})`), sandbox binds a /tmp source install's src tree so the worker MCP server starts — verified live: habit-streaks-1-2 reported via task_complete (no completed-without-report), chat Markdown duplicate keys (FR-4FR-4…), saved diff base.
+Journeys: pantry-planner (web; exposed the main-based branch conflict, left as evidence). habit-streaks (web, fresh): idea → model chat → BRS → drafted spec with 8 tasks → free worker → fail 1-1 (pycache) / pass + integrate + merge 1-2 into main, 22 tests OK.
+In flight: sequential-drafted-tasks (spec committed; opus subagent implementing in DevWeft-worktrees/sequential): drafted tasks chain dependencies, new branches merge reviewed deps, new projects get a starter .gitignore.
+Next: review/merge that change; existing-project journey (web), TUI journeys (new + existing), web→TUI handoff; run docs/acceptance/TEST-CASES-2026-12.md into RESULTS.md; full suite + test:e2e; graphify update; then website.
+Open findings: Fail asks no reason (Request changes in … menu is the note path); setup Done shows raw `ranked-default`; free-student.json vs bundled.ts wording; CLI `recipe plan` Runner row unlabeled; walk-2 list (no-catalogue task stays ready without reasons, offline-private pinned after crash, chat rename vs change slug, R retry shows agent auto, vault unlock missing in TUI, Device labels truncated).
+Owner-only: OA-48 (BlueOak exception to bundle OpenSpec), claude-code/agy trust prompts, ~/.grok/config.toml duplicate key, OmniRoute key, real data root cleanup (~/.local/share/devweft — ask first).
+
 ## 2026-12-24 handover: web-only journey, one-click merge, chat workspace, consistency (read first)
 
 Owner requests 2026-12-23/24: the web app must work on its own; one-click "Merge into main" (owner approved; ADR-028 amended 2026-12-23); a ChatGPT-style chat with a model picker, several chats, rename and delete; polished task Overview/Activity, Settings and Setup; one title style (the Settings gradient) and consistent headers, buttons and cards on every page; DevWeft logo for chat replies; a TUI check the owner can watch. Owner note: "use multiple subagents based on the task weight" (replaces the one-subagent rule).

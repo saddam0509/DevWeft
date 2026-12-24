@@ -24,8 +24,9 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 ## 3. Pure core modules [W]
 
-- [ ] 3.1 [W] `router/ratelimit.ts` `parseRateLimit(headers, now)`: `retry-after` seconds and HTTP date, OpenRouter `x-ratelimit-reset` ms epoch, Groq `x-ratelimit-reset-requests` durations (`2m59.56s`, `7.66s`), Kilo `x-should-retry: false`; proof `router/ratelimit.test.ts` (≥10 fixtures incl. garbage values → undefined)
-- [ ] 3.2 [W] `router/classify.ts` `classifyUpstream(status, bodyText, headers)` → Outcome: 429 vs quota (`insufficient_quota`, `quota`, `credits`), 401/403 auth, region text, 404/"model is unavailable" → model-unavailable, 400/422 → bad-request, 5xx → server; proof `router/classify.test.ts`
+- [x] 3.1 [W] `router/ratelimit.ts` `parseRateLimit(headers, now)`: `retry-after` seconds and HTTP date, OpenRouter `x-ratelimit-reset` ms epoch, Groq `x-ratelimit-reset-requests` durations (`2m59.56s`, `7.66s`), Kilo `x-should-retry: false`; proof `router/ratelimit.test.ts` (≥10 fixtures incl. garbage values → undefined)
+- [x] 3.2 [W] `router/classify.ts` `classifyUpstream(status, bodyText, headers)` → Outcome: 429 vs quota (`insufficient_quota`, `quota`, `credits`), 401/403 auth, region text, 404/"model is unavailable" → model-unavailable, 400/422 → bad-request, 5xx → server; proof `router/classify.test.ts`
+  - Worker fmr-w2 (OpenCode, free route): ratelimit.ts, classify.ts, 63 tests; architect fixes: negative counts ignored, Groq 413 TPM fails over
 - [ ] 3.3 [W] `router/health.ts` `createHealthTracker({ now })`: record(outcome, latency, rl), EWMA over 20, cooldown rules from design (60 s doubling to 15 min, retry-after wins, quota to reset/next UTC day), lock for auth/region, `unlock(source)`; proof `router/health.test.ts` with an injected clock
 - [ ] 3.4 [W] `router/usage.ts` pure counters keyed `(source, utcDay)` + `withinLimits(counts, limits)`; proof `router/usage.test.ts` (UTC day rollover)
 - [x] 3.5 [W] `router/models.ts` normalisers: OpenAI `/models` (generic), OpenRouter (`:free` or zero prompt+completion price; `context_length`; tools from `supported_parameters`), Kilo (`isFree`, context, tools), static lists; proof `router/models.test.ts` with fixture JSON in `router/fixtures/`

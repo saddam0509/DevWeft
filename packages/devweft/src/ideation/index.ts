@@ -114,6 +114,12 @@ export interface IdeationStream {
   signal?: AbortSignal | undefined;
 }
 
+/** CLI output shown to a person: terminal escapes and control characters dropped, one short line. */
+export function plainCliText(text: string): string {
+  return text.replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, '').replace(/\u001b\][^\u0007]*(\u0007|\u001b\\)/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+const cliName = (argv: readonly string[]): string => (argv[0] ?? '').split(/[\\/]/).pop() ?? '';
+
 function runCliDefault(argv: string[], prompt: string, signal?: AbortSignal, cwd?: string): Promise<{ ok: true; stdout: string } | { ok: false; message: string }> {
   return new Promise((resolvePromise) => {
     if (argv.length === 0) {
@@ -122,7 +128,7 @@ function runCliDefault(argv: string[], prompt: string, signal?: AbortSignal, cwd
     }
     execFile(argv[0] as string, [...argv.slice(1), prompt], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8', ...(signal ? { signal } : {}), ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => {
       if (err) {
-        resolvePromise({ ok: false, message: `${argv[0]}: ${String(stderr || err.message).trim().slice(0, 400)}` });
+        resolvePromise({ ok: false, message: `${cliName(argv)}: ${plainCliText(String(stderr || err.message))}` });
         return;
       }
       resolvePromise({ ok: true, stdout: String(stdout) });
@@ -194,7 +200,7 @@ function runCliStreaming(argv: readonly string[], prompt: string, onDelta: (text
     });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (c: string) => { if (stderr.length < 4000) stderr += c; });
-    child.on('error', (err) => { clearTimeout(timer); resolvePromise({ ok: false, message: `${argv[0]}: ${err.message}`.slice(0, 400) }); });
+    child.on('error', (err) => { clearTimeout(timer); resolvePromise({ ok: false, message: `${cliName(argv)}: ${plainCliText(err.message)}` }); });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (pending !== '' && plan.mode !== 'raw') {
@@ -202,7 +208,7 @@ function runCliStreaming(argv: readonly string[], prompt: string, onDelta: (text
         if (out.delta !== undefined) emit(out.delta);
         if (out.final !== undefined) final = out.final;
       }
-      if (code !== 0) { resolvePromise({ ok: false, message: `${argv[0]}: ${(stderr || `exited with ${code}`).trim().slice(0, 400)}` }); return; }
+      if (code !== 0) { resolvePromise({ ok: false, message: `${cliName(argv)}: ${plainCliText(stderr || `exited with ${code}`)}` }); return; }
       // Structured stream with no text parsed (format changed?): fall back to the raw output.
       const content = plan.mode === 'raw' ? raw : (final ?? (text !== '' ? text : raw));
       resolvePromise({ ok: true, stdout: content });

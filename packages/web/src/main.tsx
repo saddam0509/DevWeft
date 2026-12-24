@@ -527,10 +527,8 @@ function ApprovalsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending.map((t) => t.id).join(',')]);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
-    onNotice(text);
-  }, [onNotice]);
+  // The shared notice stack announces it (aria-live) and closes itself; a second copy on the page never went away.
+  const say = useCallback((text: string) => { onNotice(text); }, [onNotice]);
 
   // R-N20: short merge SHA for the integration notices (full SHA stays
   // in the event payload shown in the task sheet EVIDENCE list).
@@ -724,10 +722,8 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
   const allowed = canApprove(scopes);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
-    onNotice(text);
-  }, [onNotice]);
+  // The shared notice stack announces it (aria-live) and closes itself; a second copy on the page never went away.
+  const say = useCallback((text: string) => { onNotice(text); }, [onNotice]);
 
   if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
   if (skills === null) {
@@ -846,10 +842,8 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
     if (target) deferredRestoreReturnFocus(target, null, document);
   }, []);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
-    onNotice(text);
-  }, [onNotice]);
+  // The shared notice stack announces it (aria-live) and closes itself; a second copy on the page never went away.
+  const say = useCallback((text: string) => { onNotice(text); }, [onNotice]);
 
   const onConfirm = useCallback(async (id: string, command: PluginCommand) => {
     const detail = details[id];
@@ -1271,10 +1265,8 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
-    onNotice(text);
-  }, [onNotice]);
+  // The shared notice stack announces it (aria-live) and closes itself; a second copy on the page never went away.
+  const say = useCallback((text: string) => { onNotice(text); }, [onNotice]);
 
   const confirmCommand = useCallback(async (confirm: RegistryConfirm) => {
     const { command, entry } = confirm;
@@ -1446,10 +1438,8 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
-    onNotice(text);
-  }, [onNotice]);
+  // The shared notice stack announces it (aria-live) and closes itself; a second copy on the page never went away.
+  const say = useCallback((text: string) => { onNotice(text); }, [onNotice]);
 
   const rows = useMemo(
     () => (models === null ? null : filterCatalogueRows(withVerdicts(catalogueRows(withOverlayAccess(models, overlay)), verdicts), filter)),
@@ -1734,10 +1724,8 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const importInFlightRef = useRef(false);
   const confirmReturnRef = useRef<Element | null>(null);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
-    onNotice(text);
-  }, [onNotice]);
+  // The shared notice stack announces it (aria-live) and closes itself; a second copy on the page never went away.
+  const say = useCallback((text: string) => { onNotice(text); }, [onNotice]);
 
   const reload = useCallback(async () => {
     const result = await listRecipes();

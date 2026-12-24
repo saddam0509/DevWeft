@@ -44,5 +44,8 @@
 | DW-ADR-040 | Confirmed | [Architect lease file with deterministic failover and handback (Codex, then Cursor backups), fencing by epoch and git hooks; amends ADR-039 §5](ADR-040-ARCHITECT-FAILOVER.md) |
 | DW-ADR-041 | Confirmed | [Guided setup, key vault (OS keychain tools), roles designer, recipes, UI-confirmed overlay writes, premium web UI (Motion, Radix, Lucide) and terminal mission control; amends ADR-021](ADR-041-GUIDED-SETUP-AND-PREMIUM-UX.md) |
 | DW-ADR-042 | Confirmed | [TokenEconomizer (cost control, propose-only tool pruning, owner exception for its OpenCode plugin) and Elephant-Goldfish Model (fresh-context design review) installed for development and integrated into the product: detect and offer in setup, EGM review step, savings shown from TokenEconomizer's own reports](ADR-042-TOKENECONOMIZER-AND-EGM.md) |
+| DW-ADR-043 | Confirmed | [Freeze the `pack.json` envelope (v1) and folder-only import](ADR-043-PACK-FORMAT-FREEZE.md) |
+| DW-ADR-044 | Confirmed | [Live agent sessions on a private tmux server](ADR-044-LIVE-AGENT-SESSIONS.md) |
+| DW-ADR-045 | Confirmed | [DevWeft owns a local free-model router: Kilo built in after consent, OpenCode Zen only via OpenCode, DSH opt-in, no impersonation or account pooling](ADR-045-FREE-MODEL-ROUTER.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

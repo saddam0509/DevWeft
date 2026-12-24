@@ -4,8 +4,8 @@ Legend: **[W]** = OpenCode worker task (one worktree, edits only the listed file
 
 ## 1. Decisions and contracts [A]
 
-- [ ] 1.1 [A] ADR-045 "DevWeft owns a local free-model router": own router, Kilo built in after consent, OpenCode Zen never a source, DSH opt-in upstream, no impersonation, one account per provider, no telemetry; `docs/decisions/ADR-045-FREE-MODEL-ROUTER.md`, decision log entry
-- [ ] 1.2 [A] `router/types.ts` shared contracts exactly as design.md; proof `npm run typecheck`
+- [x] 1.1 [A] ADR-045 "DevWeft owns a local free-model router": own router, Kilo built in after consent, OpenCode Zen never a source, DSH opt-in upstream, no impersonation, one account per provider, no telemetry; `docs/decisions/ADR-045-FREE-MODEL-ROUTER.md`, decision log entry
+- [x] 1.2 [A] `router/types.ts` shared contracts exactly as design.md; proof `npm run typecheck`
 - [ ] 1.3 [A] `router/README.md` module map and worker rules (pure modules, injected clock/fetch, no new dependency)
 
 ## 2. Source catalogue (`router/sources.ts`) [W]

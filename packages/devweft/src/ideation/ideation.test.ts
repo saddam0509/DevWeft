@@ -617,3 +617,7 @@ test('CLI failure text shown to a person drops terminal escapes and control char
   assert.equal(plainCliText('\u001b[0m\u001b[1m> build\u001b[0m · free\n\nline two\u0007'), '> build · free line two');
   assert.ok(plainCliText('x'.repeat(1000)).length <= 300);
 });
+
+test('draft prompt asks only for tasks that change files (review refuses an empty diff)', () => {
+  assert.match(DRAFT_PROMPT, /Every task must change files/);
+});

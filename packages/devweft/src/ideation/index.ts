@@ -446,6 +446,8 @@ export const DRAFT_PROMPT =
   '"tasks": [{"title": "a small task one developer can finish in under a day", ' +
   '"objective": "what the task achieves", "acceptance": "how to check it is done"}]}. ' +
   'Give 1-8 requirements with 1-4 scenarios each, and 2-12 small tasks in build order. ' +
+  // Review refuses an empty diff, so a read-only task could never pass.
+  'Every task must change files (code, tests or docs); never a task that only inspects, reads or runs tests: fold those checks into the acceptance of a task that changes code. ' +
   'Use only what was agreed in the conversation; do not invent features.';
 
 const DRAFT_TRANSCRIPT_MAX = 12_000;

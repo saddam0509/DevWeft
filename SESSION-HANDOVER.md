@@ -25,7 +25,7 @@
   - Journeys 6 (web→TUI) and 7 (Learn).
   - Remaining web, sync and NEG cases.
   - Website only after all of that.
-- **Owner-only:** unchanged (OA-48, CLI trust prompts, `~/.grok` duplicate key, OmniRoute key, real data-root cleanup).
+- **Owner-only (2026-12-24 evening):** OA-48 approved (bundle OpenSpec; add exact EXCEPTIONS.json entries when bundling). `~/.grok/config.toml` duplicate `[plugins]` removed with owner permission (backup `config.toml.bak-2026-12-24`; `grok -p` works). Real data root `~/.local/share/devweft` deleted on owner instruction (installed controller stopped first). Owner will answer the claude-code/agy trust prompts and add the OmniRoute key; re-test both after.
 
 ## 2026-12-24 (evening) handover: build order, conflict recovery, TUI journeys (read first)
 

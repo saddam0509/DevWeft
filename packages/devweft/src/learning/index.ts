@@ -1937,6 +1937,7 @@ export {
   selectLearningPath,
   createLearningPathService,
   LEARNING_PATHS,
+  CATALOGUE_PACKS,
 } from './path-catalogue.ts';
 export type {
   LearningPathCatalogue,

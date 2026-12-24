@@ -60,7 +60,8 @@ try {
   const bootRes = await fetch(uiUrl, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
   if (bootRes.status !== 303) fail(`bootstrap ticket returned HTTP ${bootRes.status}, expected 303`);
   const cookie = bootRes.headers.get('set-cookie');
-  if (!cookie || !cookie.startsWith('dw_session=')) fail('bootstrap did not set the session cookie');
+  // Named per port since 4da0a4bf (dw_session_<port>).
+  if (!cookie || !/^dw_session(?:_\d+)?=/.test(cookie)) fail('bootstrap did not set the session cookie');
   const sessionCookie = cookie.split(';')[0];
 
   const versionRes = await fetch(`${base}/v1/version`, {

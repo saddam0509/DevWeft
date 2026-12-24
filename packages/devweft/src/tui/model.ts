@@ -5585,7 +5585,7 @@ export function boardSummaryLine(state: TuiModelState): string {
 export function fitSummaryLine(text: string, width: number): string {
   if (displayWidth(text) <= width) return text;
   const items = text.split(' · ');
-  const kept = items.filter((i) => !/ 0$/.test(i));
+  const kept = items.filter((i) => !i.endsWith(' 0'));
   const nonZero = kept.length > 0 ? kept : ['No tasks'];
   for (let n = nonZero.length; n > 0; n -= 1) {
     const line = n === nonZero.length ? nonZero.join(' · ') : `${nonZero.slice(0, n).join(' · ')} · +${nonZero.length - n} more`;
@@ -7793,7 +7793,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
 
 /** Tone for one Learn line: headings, the cursor row, sub-points and honest "not wired" notes read differently. */
 function learnLineTone(line: string): Pick<TuiSeg, 'tone' | 'bold' | 'bg'> {
-  if (/^(learn missions|learning paths)\b.*:$/.test(line) || /^learning paths \(/.test(line)) return { tone: 'accent', bold: true };
+  if (/^(learn missions|learning paths)\b.*:$/.test(line) || line.startsWith('learning paths (')) return { tone: 'accent', bold: true };
   if (line.startsWith('▸')) return { tone: 'name', bold: true, bg: 'raised' };
   if (line.startsWith('*')) return { tone: 'done' };
   if (line.startsWith('◆ ')) return { tone: 'name', bold: true };

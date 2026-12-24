@@ -59,15 +59,6 @@ function writeLock(home: string, lock: { pid: number; startedAt?: number; role?:
   );
 }
 
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function spawnDummy(): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawn('node', ['-e', 'setInterval(() => {}, 99999)', 'serve'], { stdio: 'ignore' });

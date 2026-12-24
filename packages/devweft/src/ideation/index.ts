@@ -116,7 +116,7 @@ export interface IdeationStream {
 
 /** CLI output shown to a person: terminal escapes and control characters dropped, one short line. */
 export function plainCliText(text: string): string {
-  return text.replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, '').replace(/\u001b\][^\u0007]*(\u0007|\u001b\\)/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\u001b\][^\u0007]*(\u0007|\u001b\\)/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 const cliName = (argv: readonly string[]): string => (argv[0] ?? '').split(/[\\/]/).pop() ?? '';
 

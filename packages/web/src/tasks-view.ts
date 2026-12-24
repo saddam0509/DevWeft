@@ -12,7 +12,7 @@
 // "No boxes inside boxes": ids and titles are plain text links; chips
 // exist only for state, model and role.
 import { Fragment, createElement, type ReactElement, type ReactNode } from 'react';
-import { Ban, CheckSquare, FlaskConical, Search, Target, Waypoints, X, type LucideIcon } from 'lucide-react';
+import { Ban, CheckSquare, FlaskConical, Search, Target, Waypoints, type LucideIcon } from 'lucide-react';
 
 const CONTRACT_ICONS: Record<string, LucideIcon> = { objective: Target, acceptance: CheckSquare, scopeIn: Waypoints, scopeOut: Ban, tests: FlaskConical };
 import type { DiffSource, TaskDetail, TaskSummary, StoredEventView } from './api.ts';

@@ -114,7 +114,7 @@ export function classifyEmptyQueue(
         const rs = reasons ?? [];
         if (isQuotaReasons(rs)) {
           for (const r of rs) add('quota', row.id, `${row.id}: ${r}`);
-        } else if (rs.length > 0) {
+        } else {
           // Config waits (not-listed / no-tool-calls) are configuration
           // issues, not quota — classify as owner-only so the headline is
           // honest about what the operator must fix (allowedRunners, tool

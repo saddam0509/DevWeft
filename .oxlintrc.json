@@ -8,6 +8,8 @@
   "ignorePatterns": ["node_modules", "graphify-out"],
   "rules": {
     // Log-redaction tests match control characters in log output on purpose.
-    "no-control-regex": "off"
+    "no-control-regex": "off",
+    // Spec scenarios are { when, then } data objects, never awaited.
+    "unicorn/no-thenable": "off"
   }
 }

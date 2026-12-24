@@ -1624,3 +1624,6 @@ async function runConfigDispatch(io: CliIo, roots: DataRoots, args: string[], js
 }
 
 export { sanitize };
+
+// Fn-key filter and chat streaming for the workspace TUI (tests import them here).
+export { installFnKeyFilter, streamChatFor } from './tui-workspace.ts';

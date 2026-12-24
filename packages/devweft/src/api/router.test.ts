@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
 import { openStore, type Store } from '../store/index.ts';
-import { createRouterService } from '../router/service.ts';
+import { createRouterService } from '../router/index.ts';
 import { createApiServer, requireBearerToken } from './index.ts';
 import { createRouterApi, type RouterApiSeam, type RouterEndpointState } from './router.ts';
 import type { Principal } from './types.ts';

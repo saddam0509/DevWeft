@@ -5,7 +5,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { requireBearerToken } from '../api/token.ts';
+import { requireBearerToken } from '../api/pure.ts';
 import type { RouterService } from './service.ts';
 
 export const ROUTER_HOST = '127.0.0.1';

@@ -5,7 +5,7 @@
 // execution ports. Writes `<data>/livedata.json` for client discovery and
 // `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
-import { MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from '../checkout/merge-integration.ts';
+import { MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from '../checkout/index.ts';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -45,10 +45,8 @@ import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
 import { createSessionsSeam } from '../sessions/index.ts';
 import { VERSION } from '../index.ts';
-import { createRouterApi, type RouterEndpointState } from '../api/router.ts';
-import { createRouterService } from '../router/service.ts';
-import { ROUTER_HOST, startRouterServer, type RouterServerHandle } from '../router/server.ts';
-import { loadSignals, type SignalsSnapshot } from '../router/signals.ts';
+import { createRouterApi, type RouterEndpointState } from '../api/index.ts';
+import { createRouterService, loadSignals, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';

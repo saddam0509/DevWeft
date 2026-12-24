@@ -27,3 +27,6 @@ export type {
   TaskCommandResult,
   UiAssetSource,
 } from './types.ts';
+
+// Free-model router management API (free-model-router 5.3, ADR-045).
+export { createRouterApi, type RouterEndpointState } from './router.ts';

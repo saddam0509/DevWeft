@@ -363,3 +363,6 @@ export { architectureLines } from './architecture.ts';
 export { enableMouseMode, installMouseInputFilter } from './mouse-mode.ts';
 export type { TuiMouseEvent } from './mouse.ts';
 export type { TuiBrowseEntry, TuiBrowseResult } from './model.ts';
+
+// Fn-key splitting for the workspace TUI input filter (pure; no Ink).
+export { splitFnKeys } from './workspace/keymap.ts';

@@ -411,3 +411,6 @@ export { integrateTaskBranch, integrationBranchName, mergeDependencyBranches, re
 export type { DependencyBranch, IntegrateBranchInput, IntegrateBranchResult, RedoBranchResult } from './merge.ts';
 export { CHECKOUT_RETENTION_MS, pruneCheckouts } from './prune.ts';
 export type { PruneCheckoutsInput, PrunedCheckout } from './prune.ts';
+
+// Integration-branch merge (used by `devweft serve`).
+export { MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from './merge-integration.ts';

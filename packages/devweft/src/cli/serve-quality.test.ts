@@ -13,7 +13,7 @@ import { loadConfig } from '../config/index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { ServeHandler } from './serve.ts';
-import { onlyPonytailEdit } from '../execution/ponytail.ts';
+import { onlyPonytailEdit } from '../execution/index.ts';
 
 interface Resp {
   status: number;

@@ -4,7 +4,7 @@
 // checkout, refused with tracked changes and pre-checked for conflicts
 // (nothing written on a conflict). Not checked out: plumbing, no checkout
 // touched. Hardened git argv/env.
-import { onlyPonytailEdit } from '../execution/ponytail.ts';
+import { onlyPonytailEdit } from '../execution/index.ts';
 import { execFileSync } from 'node:child_process';
 import { hardenedGitArgs, hardenedGitEnv } from './index.ts';
 

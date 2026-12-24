@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApartmentFixturePack } from '../learning/index.ts';
-import { CATALOGUE_PACKS } from '../learning/path-catalogue.ts';
+import { CATALOGUE_PACKS } from '../learning/index.ts';
 import { applyPackInstall, planPackInstall } from '../packs/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import type { Store } from '../store/index.ts';

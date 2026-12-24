@@ -2,11 +2,8 @@
 // Reads are read scope and never carry a key value, key id or the router
 // token. Changes are local scope (the route table); attaching a key or
 // account, giving consent and rotating the token also need a human principal.
-import { requireHumanPrincipal } from '../accounts/accounts.ts';
-import { consentDigestFor, type RouterService, type SourceView } from '../router/service.ts';
-import { ROUTER_SOURCES } from '../router/sources.ts';
-import { openaiEnvSnippet, opencodeProviderSnippet, opendesignSnippet } from '../router/snippets.ts';
-import { utcDay } from '../router/usage.ts';
+import { requireHumanPrincipal } from '../accounts/index.ts';
+import { consentDigestFor, openaiEnvSnippet, opencodeProviderSnippet, opendesignSnippet, ROUTER_SOURCES, utcDay, type RouterService, type SourceView } from '../router/index.ts';
 import type { RouterSourcePatch, RouterSourceRow, RouterUsageRow } from '../store/index.ts';
 import type { Principal } from './types.ts';
 

@@ -918,7 +918,7 @@ test('a start that keeps failing before it runs is blocked after the attempt bud
   assert.equal(row?.status, 'blocked');
   assert.equal(row?.attempt, 3, 'default budget of 3 starts');
   const last = h.store.listEvents({ taskId: 't1' }).filter((e) => e.kind === 'transition').at(-1);
-  assert.equal((last?.payload as { reason?: string }).reason, 'start-refused-repeatedly');
+  assert.equal((last?.payload as { reason?: string } | undefined)?.reason, 'start-refused-repeatedly');
   h.cleanup();
 });
 

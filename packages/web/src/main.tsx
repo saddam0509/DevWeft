@@ -12,7 +12,7 @@
 // sanitised SVG (R-N16) with the inert source view as fallback. Strict CSP unchanged: no inline
 // script/style (motion animates transform and opacity only), cookie
 // bootstrap unchanged, SSE retained.
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   applyRecipe,
@@ -174,7 +174,12 @@ import { nextConnection, RECONNECT_GRACE_MS, type ConnectionState } from './conn
 import { formatRoute, parseRoute, type Route, type TaskTab } from './router.ts';
 import type { SidebarCounts } from './nav.ts';
 import { TaskPage } from './task-page.tsx';
-import { SessionTerminal } from './session-terminal.tsx';
+import type { SessionTerminalProps } from './session-terminal.tsx';
+// xterm is large: load the terminal only when a session is opened (web bundle size gate).
+const LazySessionTerminal = lazy(() => import('./session-terminal.tsx').then((m) => ({ default: m.SessionTerminal })));
+function SessionTerminal(props: SessionTerminalProps) {
+  return <Suspense fallback={null}><LazySessionTerminal {...props} /></Suspense>;
+}
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
 import { MergeStep } from './merge-step.tsx';
@@ -195,7 +200,11 @@ import { type SectionId } from './sections.ts';
 import { getDiscovery, getJsonShared } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
-import { RouterPageContainer } from './router-page.tsx';
+// dnd-kit is only used by the Free router page: load it on demand (web bundle size gate).
+const LazyRouterPage = lazy(() => import('./router-page.tsx').then((m) => ({ default: m.RouterPageContainer })));
+function RouterPageContainer(props: { onNotice: (text: string) => void; onOpenVault: () => void }) {
+  return <Suspense fallback={null}><LazyRouterPage {...props} /></Suspense>;
+}
 import { ProvidersHub } from './providers-hub.tsx';
 import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
@@ -496,7 +505,7 @@ function ApprovalsView({
   const { tasks, failure, reload } = useTasks(projectId);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState<ReviewConfirmation | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
   const [summaries, setSummaries] = useState<Record<string, string>>({});
@@ -701,7 +710,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState<{ id: string; command: 'approve' | 'reject' } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const confirmReturnRef = useRef<Element | null>(null);
   const beginConfirm = (id: string, command: 'approve' | 'reject'): void => {
     confirmReturnRef.current = captureReturnFocus(document);
@@ -804,7 +813,7 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [confirming, setConfirming] = useState<{ id: string; command: PluginCommand } | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
@@ -1241,7 +1250,7 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
   const [activateInputs, setActivateInputs] = useState<{ taskId: string; checkoutPath: string }>({ taskId: '', checkoutPath: '' });
   const [activateError, setActivateError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
@@ -1419,7 +1428,7 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [formIssues, setFormIssues] = useState<OverlayFormIssues>({});
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
 
   const reload = useCallback(async () => {
@@ -1716,7 +1725,7 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [importPreview, setImportPreview] = useState<RecipeImportParse | null>(null);
   const [importFailure, setImportFailure] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   // M10-04 review correction: responses are tied to the current
   // selection by token, and Apply is single-flight synchronously.

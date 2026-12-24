@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import { createApiServer, requireBearerToken } from './index.ts';
-import { createIdeationSeam } from '../ideation/seam.ts';
+import { createIdeationSeam } from '../ideation/index.ts';
 import { parseIdeationConfig, requestIdeationReply } from '../ideation/index.ts';
 
 const enc = new TextEncoder();
@@ -80,7 +80,7 @@ test('stream: OpenAI SSE deltas arrive in order, done carries the stored concate
     assert.deepEqual(events.filter((e) => e.event === 'delta').map((e) => e.data.text), ['Hel', 'lo', ' world']);
     const done = events.at(-1);
     assert.equal(done?.event, 'done');
-    assert.equal((done?.data.message as { content: string }).content, 'Hello world');
+    assert.equal((done?.data.message as { content: string } | undefined)?.content, 'Hello world');
     assert.equal(sentBody.stream, true);
     assert.deepEqual(rows(f.store, f.id), ['user:idea', 'assistant:Hello world']);
   } finally {

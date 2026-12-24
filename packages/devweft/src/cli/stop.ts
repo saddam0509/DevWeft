@@ -2,7 +2,6 @@
 // livedata.json/controller.lock only — never opens the store, never dials
 // the controller. Sends SIGTERM to the pid, waits up to N seconds, prints
 // status, exits 4 when nothing is running.
-import { join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { controllerLockPath } from '../store/index.ts';
 import { readLiveData } from './client.ts';

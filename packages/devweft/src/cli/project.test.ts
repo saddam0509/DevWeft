@@ -396,5 +396,5 @@ test('ORC-22: project add <path> derives the id from the folder name', async () 
   const io = { stdout: (t: string) => { out.push(t); }, stderr: () => {}, cwd: '/', env: {}, prompt: async () => '' };
   const code = await runProjectCommand({ roots: {} as never, args: ['add', '/x/My Repo'], json: false, client: client as never }, io as never);
   assert.equal(code, 0);
-  assert.equal((calls[0]?.body as { id?: string }).id, 'my-repo');
+  assert.equal((calls[0]?.body as { id?: string } | undefined)?.id, 'my-repo');
 });

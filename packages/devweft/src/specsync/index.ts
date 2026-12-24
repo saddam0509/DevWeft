@@ -20,7 +20,7 @@
 //
 // Paths are built with `node:path` and normalised to `/` on the wire
 // (`tasks.md#<id>` anchors).
-import { onlyPonytailEdit } from '../execution/ponytail.ts';
+import { onlyPonytailEdit } from '../execution/index.ts';
 import { execFileSync } from 'node:child_process';
 import {
   closeSync,

@@ -12,7 +12,7 @@ import type { DataRoots } from '../platform/index.ts';
 import type { TuiMouseEvent } from '../tui/pure.ts';
 import { colorDepthFromEnv, enableMouseMode, installMouseInputFilter } from '../tui/pure.ts';
 import type { TuiApiClient } from './tui.ts';
-import { splitFnKeys } from '../tui/workspace/keymap.ts';
+import { splitFnKeys } from '../tui/pure.ts';
 
 export function expandHome(p: string, home = homedir()): string {
   return p === '~' ? home : p.startsWith('~/') ? join(home, p.slice(2)) : p;

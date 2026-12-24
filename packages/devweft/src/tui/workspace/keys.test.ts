@@ -10,7 +10,7 @@ import { createWorkspaceClient } from './client.ts';
 import { flatten, setupRows, vaultRows } from './tables.ts';
 import { parseCpu, parseMem, parseNet } from './sysinfo.ts';
 import { PONYTAIL_PROMPTS, chatRoutes, unknownChatCommand } from './app.ts';
-import { installFnKeyFilter, streamChatFor } from '../../cli/tui-workspace.ts';
+import { installFnKeyFilter, streamChatFor } from '../../cli/index.ts';
 import { EventEmitter } from 'node:events';
 
 const allStates = (): WsState[] => [

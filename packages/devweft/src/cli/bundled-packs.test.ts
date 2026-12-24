@@ -8,12 +8,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadMissionPack } from '../learning/index.ts';
-import { CATALOGUE_PACKS, LEARNING_PATHS } from '../learning/path-catalogue.ts';
+import { CATALOGUE_PACKS } from '../learning/index.ts';
 import { classifyPackFolder, loadPackManifest } from '../packs/index.ts';
 import { Platform } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 import { packAssetsFor } from '../../../../scripts/sea.ts';
-import { createSeaUiAssetSource } from '../api/sea-assets.ts';
+import { createSeaUiAssetSource } from '../api/index.ts';
 import { bundledPackDir, installBundledPacks, type SeaPackDeps } from './missions-install.ts';
 
 test('every bundled pack and mission validates and covers its catalogue skills', () => {

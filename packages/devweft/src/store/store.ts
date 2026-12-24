@@ -1043,6 +1043,28 @@ CREATE TABLE agent_sessions (
 CREATE INDEX agent_sessions_project ON agent_sessions(project_id, created_at);
 `;
 
+// free-model-router (ADR-045): enabled NULL = the catalogue default; the key
+// itself stays in the vault, only its id is linked here.
+const MIGRATION_33_SQL = `
+CREATE TABLE router_sources (
+  id TEXT PRIMARY KEY,
+  enabled INTEGER,
+  priority INTEGER,
+  key_id TEXT,
+  account_id TEXT,
+  consented_at INTEGER,
+  consent_digest TEXT,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE router_usage (
+  source TEXT NOT NULL,
+  day TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0,
+  tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (source, day)
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -1100,6 +1122,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 31, sql: MIGRATION_31_SQL },
   // default-quality-stack: per-project Ponytail level (migration 32).
   { version: 32, sql: "ALTER TABLE projects ADD COLUMN ponytail_level TEXT NOT NULL DEFAULT 'full';" },
+  // free-model-router 4.1: per-source state and daily usage (migration 33, ADR-045).
+  { version: 33, sql: MIGRATION_33_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1579,6 +1603,34 @@ export interface IdeationMessageRow {
   role: string;
   content: string;
   createdAt: number;
+}
+
+/** Free-model router per-source state (free-model-router, migration 33, ADR-045). */
+export interface RouterSourceRow {
+  id: string;
+  /** null = use the catalogue's `defaultEnabled`. */
+  enabled: boolean | null;
+  /** Manual order, lower first; null = not in the manual order. */
+  priority: number | null;
+  keyId: string | null;
+  accountId: string | null;
+  consentedAt: number | null;
+  consentDigest: string | null;
+  updatedAt: number;
+}
+export interface RouterSourcePatch {
+  enabled?: boolean | null;
+  priority?: number | null;
+  keyId?: string | null;
+  accountId?: string | null;
+  consentedAt?: number | null;
+  consentDigest?: string | null;
+}
+export interface RouterUsageRow {
+  source: string;
+  day: string;
+  requests: number;
+  tokens: number;
 }
 
 /** Live agent session record (live-agent-sessions, migration 31, ADR-044). */
@@ -2259,6 +2311,32 @@ export interface Store {
   listAgentSessions(filter?: { projectId?: string }): AgentSessionRow[];
   updateAgentSession(id: string, fields: { status?: AgentSessionStatus; exitCode?: number | null; argv?: readonly string[] }): AgentSessionRow;
   deleteAgentSession(id: string): boolean;
+  // --- Free-model router (free-model-router, migration 33) ---
+  getRouterSource(id: string): RouterSourceRow | null;
+  listRouterSources(): RouterSourceRow[];
+  /** Create or patch one source row; omitted fields keep their values. */
+  upsertRouterSource(id: string, patch: RouterSourcePatch): RouterSourceRow;
+  /** Add one request and `tokens` to a source's usage for a UTC day (`YYYY-MM-DD`). */
+  addRouterUsage(source: string, day: string, tokens: number): RouterUsageRow;
+  listRouterUsage(day: string): RouterUsageRow[];
+}
+
+function toRouterSource(row: Record<string, unknown>): RouterSourceRow {
+  const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: String(row['id']),
+    enabled: row['enabled'] === null ? null : Number(row['enabled']) === 1,
+    priority: num(row['priority']),
+    keyId: (row['key_id'] as string | null) ?? null,
+    accountId: (row['account_id'] as string | null) ?? null,
+    consentedAt: num(row['consented_at']),
+    consentDigest: (row['consent_digest'] as string | null) ?? null,
+    updatedAt: Number(row['updated_at']),
+  };
+}
+
+function toRouterUsage(row: Record<string, unknown>): RouterUsageRow {
+  return { source: String(row['source']), day: String(row['day']), requests: Number(row['requests']), tokens: Number(row['tokens']) };
 }
 
 function toLease(row: LeaseRow): Lease {
@@ -6102,6 +6180,54 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     deleteAgentSession(id: string): boolean {
       assertOpen();
       return db.prepare('DELETE FROM agent_sessions WHERE id = ?').run(id).changes > 0;
+    },
+
+    getRouterSource(id: string): RouterSourceRow | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM router_sources WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+      return row === undefined ? null : toRouterSource(row);
+    },
+
+    listRouterSources(): RouterSourceRow[] {
+      assertOpen();
+      return (db.prepare('SELECT * FROM router_sources ORDER BY id').all() as Array<Record<string, unknown>>).map(toRouterSource);
+    },
+
+    upsertRouterSource(id: string, patch: RouterSourcePatch): RouterSourceRow {
+      assertOpen();
+      if (!id || !id.trim()) throw new StoreError('upsertRouterSource: id is required');
+      const apply = (): RouterSourceRow => {
+        const ts = now();
+        db.prepare('INSERT OR IGNORE INTO router_sources(id, updated_at) VALUES (?, ?)').run(id, ts);
+        const sets: string[] = ['updated_at = ?'];
+        const values: SQLInputValue[] = [ts];
+        if (patch.enabled !== undefined) { sets.push('enabled = ?'); values.push(patch.enabled === null ? null : patch.enabled ? 1 : 0); }
+        if (patch.priority !== undefined) { sets.push('priority = ?'); values.push(patch.priority); }
+        if (patch.keyId !== undefined) { sets.push('key_id = ?'); values.push(patch.keyId); }
+        if (patch.accountId !== undefined) { sets.push('account_id = ?'); values.push(patch.accountId); }
+        if (patch.consentedAt !== undefined) { sets.push('consented_at = ?'); values.push(patch.consentedAt); }
+        if (patch.consentDigest !== undefined) { sets.push('consent_digest = ?'); values.push(patch.consentDigest); }
+        db.prepare(`UPDATE router_sources SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
+        return this.getRouterSource(id) as RouterSourceRow;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    addRouterUsage(source: string, day: string, tokens: number): RouterUsageRow {
+      assertOpen();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new StoreError(`addRouterUsage: day must be YYYY-MM-DD, got "${day}"`);
+      const add = Number.isFinite(tokens) && tokens > 0 ? Math.round(tokens) : 0;
+      db.prepare(
+        `INSERT INTO router_usage(source, day, requests, tokens) VALUES (?, ?, 1, ?)
+         ON CONFLICT(source, day) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens`,
+      ).run(source, day, add);
+      return toRouterUsage(db.prepare('SELECT * FROM router_usage WHERE source = ? AND day = ?').get(source, day) as Record<string, unknown>);
+    },
+
+    listRouterUsage(day: string): RouterUsageRow[] {
+      assertOpen();
+      return (db.prepare('SELECT * FROM router_usage WHERE day = ? ORDER BY source').all(day) as Array<Record<string, unknown>>).map(toRouterUsage);
     },
 
     close(): void {

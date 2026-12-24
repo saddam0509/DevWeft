@@ -12,6 +12,7 @@ import type { Store as StoreImpl } from './store.ts';
 export { LATEST_SCHEMA_VERSION, MIGRATIONS } from './store.ts';
 export type { IdeationSessionRow, CreateIdeationSessionInput, IdeationMessageRow } from './store.ts';
 export type { AgentSessionRow, AgentSessionStatus, InsertAgentSessionInput } from './store.ts';
+export type { RouterSourceRow, RouterSourcePatch, RouterUsageRow } from './store.ts';
 export { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from './store.ts';
 export { MigrationError, StaleTokenError, StoreError, REMOTE_SCOPES, KNOWLEDGE_ENTRY_KIND_SET, KNOWLEDGE_ENTRY_ORIGIN_SET } from './types.ts';
 export {

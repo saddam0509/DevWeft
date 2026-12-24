@@ -94,8 +94,8 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
   try {
     const file = join(dir, 'devweft.db');
     const store: Store = openStore(file);
-    assert.equal(store.schemaVersion(), 32);
-    assert.equal(LATEST_SCHEMA_VERSION, 32);
+    assert.equal(store.schemaVersion(), 33);
+    assert.equal(LATEST_SCHEMA_VERSION, 33);
     store.insertTask({
       id: 'ctx1',
       projectId: 'p1',
@@ -159,7 +159,7 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
     raw.prepare('INSERT INTO tasks(id, project_id, objective, acceptance_criteria, status, attempt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('old1', 'p1', 'o', 'a', 'draft', 0, 1, 1);
     raw.close();
     const upgraded = openStore(oldFile);
-    assert.equal(upgraded.schemaVersion(), 32);
+    assert.equal(upgraded.schemaVersion(), 33);
     assert.equal(upgraded.getTask('old1')?.role, 'worker', 'pre-migration rows backfill the worker default');
     assert.equal(upgraded.getTask('old1')?.minContext, null);
     // Migration 17: pre-link rows read back as standalone (null link).

@@ -45,6 +45,7 @@ import {
   setPaletteText,
   tuiActionForKey,
   learnMissionVerbForKey,
+  learnVerbRefusal,
   learnChapterKeyHint,
   learnVerifyInputFor,
   openLearnMissionInput,
@@ -465,6 +466,12 @@ test('learn-verify-inputs: b/c/o map to a verb only when the highlighted chapter
   assert.equal(learnChapterKeyHint(['verify', 'block']), 'Enter read · v verify · b block');
   assert.equal(learnChapterKeyHint(['complete', 'reopen']), 'Enter read · c complete · o reopen');
   assert.equal(learnChapterKeyHint(['start']), 'Enter read · s start');
+});
+
+test('ACT-34 a verb key the chapter does not offer says why and what to press instead', () => {
+  const verified = { ...openState(ENROLLED), learnMissionIndex: 1 };
+  assert.equal(learnVerbRefusal(verified, 'b'), 'block is not available for a chapter that is verified — try c complete · o reopen.');
+  assert.equal(learnVerbRefusal(verified, 'x'), null, 'a key that is no verb stays silent');
 });
 
 test('learn-verify-inputs: learner-confirms needs a confirm step that sends confirmed:true', () => {

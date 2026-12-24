@@ -65,6 +65,7 @@ import {
   setCompanionsOpen,
   cancelLearnMission,
   learnMissionChapterSelection,
+  learnVerbRefusal,
   learnMissionVerbForKey,
   openLearnReader,
   closeLearnReader,
@@ -1243,6 +1244,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const runLearnVerb = (current: TuiModelState, key: string): void => {
     const chapter = learnMissionChapterSelection(current);
     const verb = learnMissionVerbForKey(current, key);
+    if (chapter && !verb) { const why = learnVerbRefusal(current, key); if (why) setState((s) => setLearnMissionFailure(s, why)); return; }
     if (!chapter || !verb) return;
     if (verb === 'verify' && learnVerifyInputFor(chapter.chapterId, activeLearnMission(current)) !== null) {
       setState((s) => openLearnMissionInput(s, chapter.chapterId));

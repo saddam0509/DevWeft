@@ -2852,6 +2852,16 @@ export function learnMissionVerbForKey(state: TuiModelState, input: string): Tui
   return chapterActionsFor(chapter.state).find((v) => LEARN_VERB_KEYS[v] === input) ?? null;
 }
 
+/** Why a chapter verb key did nothing: the chapter's state does not offer it (ACT-34). Null for a key that is no verb. */
+export function learnVerbRefusal(state: TuiModelState, input: string): string | null {
+  const chapter = learnMissionChapterSelection(state);
+  const verb = (Object.keys(LEARN_VERB_KEYS) as TuiLearnChapterAction[]).find((v) => LEARN_VERB_KEYS[v] === input);
+  if (chapter === null || verb === undefined) return null;
+  const offered = chapterActionsFor(chapter.state).filter((v) => LEARN_VERB_KEYS[v] !== undefined).map((v) => `${LEARN_VERB_KEYS[v]} ${v}`);
+  const label = chapter.state.replace(/-/g, ' ');
+  return `${verb} is not available for a chapter that is ${label}${offered.length > 0 ? ` — try ${offered.join(' · ')}` : ''}.`;
+}
+
 /** "Enter read · v verify · b block" — every verb names its letter key. */
 export function learnChapterKeyHint(verbs: readonly TuiLearnChapterAction[]): string {
   return ['Enter read', ...verbs.filter((v) => LEARN_VERB_KEYS[v] !== undefined).map((v) => `${LEARN_VERB_KEYS[v]} ${v}`)].join(' · ');

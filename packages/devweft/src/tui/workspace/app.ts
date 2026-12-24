@@ -13,7 +13,7 @@ import {
 } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
-import { LIVE, bindingById, canRun, conflictTarget, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
+import { LIVE, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, splitKeys, textMode } from './keymap.ts';
 import { agentsGeo, hitTest, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace, slugOf } from './render.ts';
@@ -582,7 +582,13 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         return;
       }
       case 'center.integrate': if (t) taskConfirm(t, 'integrate', 'integrate', false, 'Merges the task branch into ai/integration.'); return;
-      case 'center.redo': { const target = conflictTarget(s); if (target) redoConfirm(target); return; }
+      case 'center.redo': {
+        const review = redoNoteTarget(s);
+        if (review) { setForm(textForm('redo-on-latest', `Redo on latest — ${review.id}`, 'Note for the agent', 'Redo', { taskId: review.id }, 'work is kept on a backup branch; runs again from ai/integration')); return; }
+        const target = conflictTarget(s);
+        if (target) redoConfirm(target);
+        return;
+      }
       case 'center.merge': mergeConfirm(); return;
       case 'center.edit': if (t) setForm(editTaskForm(t)); return;
       case 'center.start': if (t) taskConfirm(t, 'start', t.status === 'draft' ? 'mark-ready' : 'resume', false, t.status === 'draft' ? 'The scheduler picks it up on its next tick.' : undefined); return;
@@ -754,6 +760,14 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const r = await client.command(f.context.taskId as string, { command: 'request-changes', note: value(f, 'text') });
         if (!r.ok) { fail(r.message); return; }
         done(`sent ${f.context.taskId} back with your comment`);
+        void loadProjectsAndTasks();
+        return;
+      }
+      case 'redo-on-latest': {
+        if (value(f, 'text') === '') { fail('a note is required'); return; }
+        const r = await client.command(f.context.taskId as string, { command: 'redo-on-latest', note: value(f, 'text') });
+        if (!r.ok) { fail(r.message); return; }
+        done(`${f.context.taskId} restarts from ai/integration`);
         void loadProjectsAndTasks();
         return;
       }

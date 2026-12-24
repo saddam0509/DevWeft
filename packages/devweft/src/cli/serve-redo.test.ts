@@ -174,3 +174,34 @@ test('conflict-reject closes a conflicted reviewed task and keeps its branch; a 
     f.cleanup();
   }
 });
+
+test('redo-on-latest with a reviewer note redoes an awaiting-review task that never conflicted', async () => {
+  const f = setup();
+  try {
+    f.handler.controllerForDispatch().createTask({ id: 't3', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    for (const to of ['ready', 'leased', 'running', 'awaiting-review'] as const) f.handler.controllerForDispatch().transition('t3', to, { actor: 'scheduler' });
+    git(f.repo, 'branch', 'task/t3-t3', 'main');
+    git(f.repo, 'checkout', '-q', 'task/t3-t3');
+    commit(f.repo, 'g.txt', 'own design\n', 'own design');
+    const old = git(f.repo, 'rev-parse', 'HEAD');
+    git(f.repo, 'checkout', '-q', 'main');
+    const integ = git(f.repo, 'rev-parse', 'ai/integration');
+
+    assert.equal((await req(f, 't3', { command: 'redo-on-latest' })).status, 409);
+    assert.equal((await req(f, 't3', { command: 'redo-on-latest', note: '   ' })).status, 409);
+    assert.equal((await req(f, 't3', { command: 'redo-on-latest', note: 'x'.repeat(2001) })).status, 400);
+    assert.equal(f.store.getTask('t3')?.status, 'awaiting-review');
+    assert.equal(git(f.repo, 'rev-parse', 'task/t3-t3'), old);
+
+    const r = await req(f, 't3', { command: 'redo-on-latest', note: '  use the tip_split package  ' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((bodyOf(r).task as Record<string, unknown>).status, 'ready');
+    assert.equal(git(f.repo, 'rev-parse', bodyOf(r).backupBranch as string), old);
+    assert.equal(git(f.repo, 'rev-parse', 'task/t3-t3'), integ);
+    const text = listTaskNotes(f.store, 't3')[0]?.text ?? '';
+    assert.match(text, /Redo on latest \(reviewer\): use the tip_split package\./);
+    assert.doesNotMatch(text, /conflicted/);
+  } finally {
+    f.cleanup();
+  }
+});

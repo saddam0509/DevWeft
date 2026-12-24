@@ -3,7 +3,7 @@
 // client reads the conflict and sends redo-on-latest.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canRun, conflictTarget, resolveKey } from './keymap.ts';
+import { canRun, conflictTarget, redoNoteTarget, resolveKey } from './keymap.ts';
 import { needsYou, reduce } from './store.ts';
 import { busyState } from './fixture.test-helper.ts';
 import { createWorkspaceClient, toTask } from './client.ts';
@@ -27,7 +27,16 @@ test('a conflicted reviewed task needs a redo, not integrate; r targets it in th
   assert.equal(b?.id, 'center.redo');
   assert.equal(canRun(s, b!), null);
   assert.equal(conflictTarget(s)?.id, 'T-8');
-  assert.equal(canRun(base, b!), 'no task has an integration conflict');
+  const draft = base.tasks!.filter((t) => t.status === 'draft');
+  assert.equal(canRun({ ...base, tasks: draft }, b!), 'select a task in review, or one with an integration conflict');
+});
+
+test('r applies to a selected awaiting-review task without a conflict', () => {
+  const base = busyState({ screen: 'center' });
+  const s = { ...base, tasks: base.tasks!.filter((t) => t.status === 'awaiting-review') };
+  assert.equal(canRun(s, resolveKey(s, 'r')!), null);
+  assert.equal(redoNoteTarget(s)?.id, 'T-2');
+  assert.equal(conflictTarget(s), null);
 });
 
 test('client sends redo-on-latest to the task command route', async () => {
@@ -38,4 +47,6 @@ test('client sends redo-on-latest to the task command route', async () => {
   });
   await client.command('T-8', { command: 'redo-on-latest' });
   assert.deepEqual(calls[0], ['POST', '/v1/tasks/T-8/commands', { command: 'redo-on-latest' }]);
+  await client.command('T-2', { command: 'redo-on-latest', note: 'keep one package' });
+  assert.deepEqual(calls[1], ['POST', '/v1/tasks/T-2/commands', { command: 'redo-on-latest', note: 'keep one package' }]);
 });

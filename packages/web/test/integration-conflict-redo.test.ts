@@ -77,3 +77,37 @@ test('a reviewed row without a conflict still offers Integrate', { skip: SKIP },
   assert.match(html, /aria-label="Integrate into ai\/integration habit-1"/);
   assert.doesNotMatch(html, /Conflicts with ai\/integration/);
 });
+
+function find(React: typeof import('react'), node: unknown, match: (type: unknown, p: Record<string, unknown>) => boolean): Array<Record<string, unknown>> {
+  if (Array.isArray(node)) return node.flatMap((n) => find(React, n, match));
+  if (!React.isValidElement(node)) return [];
+  const p = node.props as Record<string, unknown>;
+  return [...(match(node.type, p) ? [p] : []), ...find(React, p.children, match)];
+}
+
+test('redo with a note: the menu item opens the note row; Confirm needs a note and sends it', { skip: SKIP }, async () => {
+  const React = (await import('react')).default;
+  const mod = await import('../src/approvals-view.ts');
+  const calls: string[] = [];
+  const base = {
+    reviewed: [{ ...CONFLICTED[0], id: 'habit-2', lastIntegrationConflict: null }],
+    pending: [{ ...CONFLICTED[0], status: 'awaiting-review', lastIntegrationConflict: null }],
+    onOpenRedo: (id: string) => calls.push(`open:${id}`),
+    onConfirmRedo: (id: string, note: string) => calls.push(`send:${id}:${note}`),
+  };
+  const items = find(React, mod.ApprovalsTable(props(base) as never), (_t, p) => Array.isArray(p.items))
+    .flatMap((p) => p.items as Array<{ label: string; onSelect: () => void }>)
+    .filter((i) => i.label.startsWith('Redo on latest…'));
+  assert.deepEqual(items.map((i) => i.label), ['Redo on latest… habit-1', 'Redo on latest… habit-2']);
+  items[0]!.onSelect();
+  assert.deepEqual(calls, ['open:habit-1']);
+
+  for (const [taskId, note] of [['habit-1', ''], ['habit-2', 'rebuild on the package']] as const) {
+    const armed = props({ ...base, confirming: { taskId, kind: 'redo', note: '' }, requestChangesNote: note });
+    assert.match(await render(armed), new RegExp(`aria-label="Note for redoing ${taskId}"`));
+    const confirm = find(React, mod.ApprovalsTable(armed as never), (t, p) => t === 'button' && p.children === 'Confirm redo on latest')[0]!;
+    assert.equal(confirm.disabled, note === '');
+    if (note) (confirm.onClick as () => void)();
+  }
+  assert.deepEqual(calls.slice(1), ['send:habit-2:rebuild on the package']);
+});

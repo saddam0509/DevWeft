@@ -20,13 +20,19 @@ export type ReviewConfirmation =
   | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
   | { taskId: string; kind: 'integrate' }
   | { taskId: string; kind: 'conflict'; action: ConflictAction }
-  | { taskId: string; kind: 'request-changes'; note: string };
+  | { taskId: string; kind: 'request-changes'; note: string }
+  | { taskId: string; kind: 'redo'; note: string };
 
 export type ConflictAction = 'redo-on-latest' | 'conflict-reject';
 
 /** integration-conflict-redo: the row line for a refused integration. */
 export function conflictLine(paths: readonly string[]): string {
   return `Conflicts with ai/integration at ${paths.length > 0 ? paths.join(', ') : 'unknown paths'}`;
+}
+
+/** redo-with-note: confirmation copy for a redo without a conflict. */
+export function redoNoteText(taskId: string): string {
+  return `Redo ${taskId} on latest? The current work is kept on a backup branch, the task branch restarts from ai/integration, and the task runs again with your note.`;
 }
 
 /** Confirmation copy for the two conflict actions (Reviews row and task page). */
@@ -59,7 +65,10 @@ export interface ApprovalsTableProps {
   onConfirmReview: (verdict: 'pass' | 'fail', taskId: string) => void;
   onConfirmIntegrate: (taskId: string) => void;
   onConfirmRequestChanges: (taskId: string, note: string) => void;
-  /** R-N01: note draft for the request-changes confirmation. */
+  /** redo-with-note: arm / send Redo on latest with a required reviewer note. */
+  onOpenRedo?: (taskId: string) => void;
+  onConfirmRedo?: (taskId: string, note: string) => void;
+  /** R-N01: note draft for the request-changes and redo confirmations. */
   requestChangesNote?: string;
   onRequestChangesNoteChange?: (note: string) => void;
   /** Diff viewer for the item under confirmation (container-owned). */
@@ -139,6 +148,35 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
       h('button', { className: 'btn btn-secondary', type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
     ));
 
+  // Confirmation row with a required note (request changes, redo on latest).
+  const noteRow = (key: string, text: string, label: string, placeholder: string, confirmLabel: string, note: string, onConfirm: () => void): ReactElement =>
+    h('tr', { key, className: 'gp-confirm' }, h('td', { colSpan: 4 },
+      h('span', null, text),
+      h('textarea', {
+        className: 'lc-note-input',
+        'aria-label': label,
+        placeholder,
+        maxLength: 2000,
+        value: note,
+        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => props.onRequestChangesNoteChange?.(e.target.value),
+      }),
+      ' ',
+      h('button', {
+        type: 'button',
+        className: btnClass('primary'),
+        disabled: inFlight || note.trim() === '',
+        onClick: onConfirm,
+      }, inFlight ? 'Sending…' : confirmLabel),
+      ' ',
+      h('button', { className: 'btn btn-secondary btn-sm', type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
+    ));
+
+  const redoItem = (id: string): RowMenuItem[] =>
+    props.onOpenRedo ? [{ label: `Redo on latest… ${id}`, onSelect: () => props.onOpenRedo?.(id) }] : [];
+  const redoRow = (id: string, note: string): ReactElement =>
+    noteRow(`${id}-confirm`, `${redoNoteText(id)} `, `Note for redoing ${id}`, 'What should be rebuilt differently?', 'Confirm redo on latest',
+      note, () => props.onConfirmRedo?.(id, note));
+
   const pendingRows: ReactElement[] = [];
   for (const t of pending) {
     const idle = canReviewLocally && confirming?.taskId !== t.id;
@@ -149,6 +187,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     if (props.onOpenRequestChanges) {
       pendingItems.push({ label: `Request changes ${t.id}`, onSelect: () => props.onOpenRequestChanges?.(t.id) });
     }
+    pendingItems.push(...redoItem(t.id));
     // WUX-44: the verdicts sit inline; the kebab keeps the rarer action.
     const inline = idle
       ? h('span', { className: 'row-inline-actions' },
@@ -168,28 +207,13 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'request-changes') {
       const note = props.requestChangesNote ?? confirming.note ?? '';
       const followUpId = nextFollowUpId(t.id, [...pending, ...reviewed].map((x) => x.id));
-      const noteReady = note.trim() !== '';
-      pendingRows.push(
-        h('tr', { key: `${t.id}-confirm`, className: 'gp-confirm' }, h('td', { colSpan: 4 },
-          h('span', null, `Request changes on ${t.id}? This rejects the task and creates follow-up task ${followUpId}. `),
-          h('textarea', {
-            className: 'lc-note-input',
-            'aria-label': `Changes requested for ${t.id}`,
-            placeholder: 'What must change?',
-            value: note,
-            onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => props.onRequestChangesNoteChange?.(e.target.value),
-          }),
-          ' ',
-          h('button', {
-            type: 'button',
-            className: btnClass('primary'),
-            disabled: inFlight || !noteReady,
-            onClick: () => props.onConfirmRequestChanges(t.id, note),
-          }, inFlight ? 'Sending…' : 'Confirm request changes'),
-          ' ',
-          h('button', { className: 'btn btn-secondary btn-sm', type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
-        )),
-      );
+      pendingRows.push(noteRow(`${t.id}-confirm`,
+        `Request changes on ${t.id}? This rejects the task and creates follow-up task ${followUpId}. `,
+        `Changes requested for ${t.id}`, 'What must change?', 'Confirm request changes',
+        note, () => props.onConfirmRequestChanges(t.id, note)));
+    }
+    if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'redo') {
+      pendingRows.push(redoRow(t.id, props.requestChangesNote ?? confirming.note));
     }
   }
 
@@ -217,9 +241,15 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
       }
       continue;
     }
+    const redo = redoItem(t.id);
     reviewedRows.push(row(t, idle
-      ? h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: inFlight, 'aria-label': reviewedItems[0]!.label, onClick: () => props.onOpenIntegrate(t.id) }, 'Integrate')
+      ? h('span', { className: 'row-inline-actions' },
+          h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: inFlight, 'aria-label': reviewedItems[0]!.label, onClick: () => props.onOpenIntegrate(t.id) }, 'Integrate'),
+          redo.length > 0 ? rowMenu(t.id, redo, openId === t.id, inFlight, setOpenId) : null)
       : null));
+    if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'redo') {
+      reviewedRows.push(redoRow(t.id, props.requestChangesNote ?? confirming.note));
+    }
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate') {
       reviewedRows.push(confirmRow(`${t.id}-confirm`,
         `Integrate ${t.id} into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`,

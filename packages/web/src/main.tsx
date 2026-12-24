@@ -185,7 +185,7 @@ import { SecurityView } from './security-view.tsx';
 import { DeviceView } from './device-view.tsx';
 import { LocalModelsView } from './local-models-view.tsx';
 import { VaultContainer } from './vault-view.ts';
-import { ApprovalsTable, conflictConfirmText, conflictLine, type ConflictAction, type ReviewConfirmation } from './approvals-view.ts';
+import { ApprovalsTable, conflictConfirmText, redoNoteText, conflictLine, type ConflictAction, type ReviewConfirmation } from './approvals-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
 import { NewTaskButton } from './task-dialog-view.ts';
@@ -574,6 +574,26 @@ function ApprovalsView({
     setRequestChangesNote('');
     setConfirming({ taskId, kind: 'request-changes', note: '' });
   };
+  const openRedo = (taskId: string): void => {
+    confirmReturnRef.current = captureReturnFocus(document);
+    setRefusal(null);
+    setRequestChangesNote('');
+    setConfirming({ taskId, kind: 'redo', note: '' });
+  };
+  const confirmRedo = async (taskId: string, note: string): Promise<void> => {
+    if (inFlight || note.trim() === '') return;
+    setInFlight(true);
+    const result = await postTaskCommand(taskId, { command: 'redo-on-latest', note: note.trim() });
+    setInFlight(false);
+    setConfirming(null);
+    if (result.ok) {
+      setRefusal(null);
+      say(`${taskId} restarts from ai/integration: ${result.value.status}.`);
+      void reload();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
   const cancelConfirm = (): void => {
     setConfirming(null);
     setRefusal(null);
@@ -662,6 +682,8 @@ function ApprovalsView({
       onOpenConflict={openConflict}
       onConfirmConflict={(taskId, action) => void confirmConflict(taskId, action)}
       onConfirmRequestChanges={(taskId, note) => void confirmRequestChanges(taskId, note)}
+      onOpenRedo={openRedo}
+      onConfirmRedo={(taskId, note) => void confirmRedo(taskId, note)}
       requestChangesNote={requestChangesNote}
       onRequestChangesNoteChange={setRequestChangesNote}
       openMenuId={openMenuId}
@@ -2273,6 +2295,8 @@ function TaskSheetActions({
   const [inFlight, setInFlight] = useState(false);
   const returnRef = useRef<Element | null>(null);
   const [requestNote, setRequestNote] = useState('');
+  // redo-with-note: null = note form closed.
+  const [redoNote, setRedoNote] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editObjective, setEditObjective] = useState('');
   const [editAcceptance, setEditAcceptance] = useState('');
@@ -2403,6 +2427,20 @@ function TaskSheetActions({
     if (result.ok) {
       setRefusal(null);
       onNotice(action === 'redo-on-latest' ? `${task.id} restarts from ai/integration: ${result.value.status}.` : `${task.id} rejected.`);
+      onDone();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
+  const confirmRedo = async (note: string): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(task.id, { command: 'redo-on-latest', note });
+    setInFlight(false);
+    if (result.ok) {
+      setRedoNote(null);
+      setRefusal(null);
+      onNotice(`${task.id} restarts from ai/integration: ${result.value.status}.`);
       onDone();
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);
@@ -2614,6 +2652,23 @@ function TaskSheetActions({
           </>
         ) : (
           <button type="button" className="btn btn-primary" aria-label={`Integrate into ai/integration ${task.id}`} title="Integrate into ai/integration" onClick={() => beginConfirm('integrate')}>Integrate</button>
+        )
+      ) : null}
+      {isReviewable && !conflict ? (
+        redoNote === null ? (
+          <button type="button" className="btn btn-secondary" aria-label={`Redo ${task.id} on latest`} onClick={() => { setRefusal(null); setRedoNote(''); }}>Redo on latest…</button>
+        ) : (
+          <div className="lc-confirm">
+            <p>{redoNoteText(task.id)}</p>
+            <label htmlFor={`lc-redo-note-${task.id}`}>Note (required)</label>
+            <textarea id={`lc-redo-note-${task.id}`} className="lc-note-input" autoFocus maxLength={2000} value={redoNote} onChange={(e) => setRedoNote(e.target.value)} placeholder="What should be rebuilt differently?" />
+            <p>
+              <button type="button" className="btn btn-primary" disabled={inFlight || redoNote.trim() === ''} onClick={() => void confirmRedo(redoNote.trim())}>
+                {inFlight ? 'Sending…' : 'Confirm redo on latest'}
+              </button>{' '}
+              <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={() => setRedoNote(null)}>Cancel</button>
+            </p>
+          </div>
         )
       ) : null}
       {task.status === 'integrated' ? <MergeStep taskId={task.id} projectId={task.projectId} onDone={onDone} /> : null}

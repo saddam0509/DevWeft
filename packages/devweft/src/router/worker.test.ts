@@ -6,11 +6,12 @@ import { isRouterCandidate, opencodeRouterProvider, routerReviewedEntries, route
 
 const view = (status: string, dataUse: string) => ({ status, source: { dataUse } });
 
-test('routerWorkerState counts only ready or cooling sources, and unknown data use as may-train', () => {
-  assert.deepEqual(routerWorkerState([]), { usable: false, mayTrain: false });
+test('routerWorkerState: usable = ready or cooling; may train only when no usable source is no-training', () => {
+  assert.deepEqual(routerWorkerState([]), { usable: false, mayTrain: true });
+  assert.deepEqual(routerWorkerState([view('ready', 'may-train'), view('ready', 'no-training')]), { usable: true, mayTrain: false }, 'a no-consent worker is kept on the no-training source');
   assert.deepEqual(routerWorkerState([view('needs-consent', 'may-train'), view('ready', 'no-training')]), { usable: true, mayTrain: false });
   assert.deepEqual(routerWorkerState([view('cooling', 'unknown')]), { usable: true, mayTrain: true });
-  assert.deepEqual(routerWorkerState([view('off', 'no-training'), view('needs-key', 'no-training')]), { usable: false, mayTrain: false });
+  assert.deepEqual(routerWorkerState([view('off', 'no-training'), view('needs-key', 'no-training')]), { usable: false, mayTrain: true });
 });
 
 test('evidence exists only while the router runs with a usable source', () => {
@@ -31,10 +32,13 @@ test('a devweft/* worker passes the eligibility gate free-only, and training con
 });
 
 test('the OpenCode provider block is loopback-only and names auto and coding', () => {
-  const p = opencodeRouterProvider({ baseUrl: 'http://127.0.0.1:42107/v1', token: 'tok' }) as { devweft: { options: { baseURL: string; apiKey: string }; models: Record<string, unknown> } };
+  const p = opencodeRouterProvider({ baseUrl: 'http://127.0.0.1:42107/v1', token: 'tok', noTraining: false }) as { devweft: { options: { baseURL: string; apiKey: string; headers?: Record<string, string> }; models: Record<string, unknown> } };
   assert.equal(p.devweft.options.baseURL, 'http://127.0.0.1:42107/v1');
   assert.deepEqual(Object.keys(p.devweft.models), ['auto', 'coding']);
-  assert.throws(() => opencodeRouterProvider({ baseUrl: 'https://example.com/v1', token: 'tok' }), /loopback/);
+  assert.equal(p.devweft.options.headers, undefined);
+  const strict = opencodeRouterProvider({ baseUrl: 'http://127.0.0.1:42107/v1', token: 'tok', noTraining: true }) as typeof p;
+  assert.deepEqual(strict.devweft.options.headers, { 'x-devweft-data': 'no-training' }, 'no consent: the worker keeps its prompts on no-training sources');
+  assert.throws(() => opencodeRouterProvider({ baseUrl: 'https://example.com/v1', token: 'tok', noTraining: false }), /loopback/);
   assert.equal(isRouterCandidate('devweft'), true);
   assert.equal(isRouterCandidate('omniroute'), false);
 });

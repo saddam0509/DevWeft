@@ -1264,7 +1264,7 @@ export interface ProcessBackendOptions {
    * candidate (the DevWeft free router), merged into OPENCODE_CONFIG_CONTENT
    * for that run only. Null while the router is off.
    */
-  opencodeProviders?: () => Record<string, unknown> | null;
+  opencodeProviders?: (ctx: { taskId: string }) => Record<string, unknown> | null;
   /**
    * R-U02b live registry definitions: consulted on every `start` (and
    * `versionCheck`) so a custom-cli/discovered agent registered or
@@ -1496,7 +1496,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     // (1b) free-model-router 8.4: a `devweft/*` OpenCode worker needs the
     // running router; refuse before any state change when it is off.
     const routerProviders = def.id === 'opencode' && isRouterCandidate(input.candidate.provider)
-      ? (options.opencodeProviders?.() ?? null)
+      ? (options.opencodeProviders?.({ taskId: input.taskId }) ?? null)
       : undefined;
     if (routerProviders === null) {
       throw new StartRefusedError('router-off: the DevWeft free router is not running, so a devweft/* worker cannot start');

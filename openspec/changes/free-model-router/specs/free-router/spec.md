@@ -155,3 +155,8 @@ OpenCode workers SHALL reach the router through the `devweft/auto` and `devweft/
 
 - **WHEN** a fresh install has an empty `allowedRunners` and the person opens Setup's Free models step
 - **THEN** the step shows "Let workers use the free router"; choosing it stores `devweft/auto` and `devweft/coding`, and a ready task then starts on the router
+
+#### Scenario: A worker without training consent stays on no-training sources
+
+- **WHEN** a project has not allowed training and its OpenCode worker runs on `devweft/auto` while Kilo (may train) and Ollama (no training) are both ready
+- **THEN** the worker is eligible, its requests carry `x-devweft-data: no-training`, the router never calls Kilo for it, and when no no-training source is left it answers 503 saying so

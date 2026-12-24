@@ -4,6 +4,7 @@
 //   router only picks tool-capable sources when a request carries tools);
 // - the OpenCode provider block passed per task through OPENCODE_CONFIG_CONTENT,
 //   never written to any opencode.json.
+import { ROUTER_DATA_HEADER } from './server.ts';
 import type { ReviewedOverlayEntry } from '../models/index.ts';
 
 export const ROUTER_PROVIDER = 'devweft';
@@ -15,9 +16,9 @@ export function isRouterCandidate(provider: string): boolean {
 
 /**
  * Evidence for the two router routes, or none while the router is off or has no
- * usable source (then a `devweft/*` worker stays ineligible: not-listed). `mayTrain` is true when any
- * source the router may use can train on prompts, so the project's
- * training-consent gate still applies.
+ * usable source (then a `devweft/*` worker stays ineligible: not-listed). `mayTrain` is true only when
+ * no usable source is no-training: a worker without training consent sends `x-devweft-data: no-training`
+ * and the router keeps it on such sources, so the consent gate still holds.
  */
 export function routerReviewedEntries(state: { running: boolean; usable: boolean; mayTrain: boolean; today: string }): ReviewedOverlayEntry[] {
   if (!state.running || !state.usable) return [];
@@ -35,14 +36,14 @@ export function routerReviewedEntries(state: { running: boolean; usable: boolean
 }
 
 /** OpenCode `provider.devweft` block for one worker run (loopback router only). */
-export function opencodeRouterProvider(ep: { baseUrl: string; token: string }): Record<string, unknown> {
+export function opencodeRouterProvider(ep: { baseUrl: string; token: string; noTraining: boolean }): Record<string, unknown> {
   const url = new URL(ep.baseUrl);
   if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('router base URL must be loopback');
   return {
     [ROUTER_PROVIDER]: {
       npm: '@ai-sdk/openai-compatible',
       name: 'DevWeft free router',
-      options: { baseURL: ep.baseUrl, apiKey: ep.token },
+      options: { baseURL: ep.baseUrl, apiKey: ep.token, ...(ep.noTraining ? { headers: { [ROUTER_DATA_HEADER]: 'no-training' } } : {}) },
       models: Object.fromEntries(ROUTER_WORKER_MODELS.map((m) => [m, { name: `DevWeft ${m} (free)`, tool_call: true }])),
     },
   };
@@ -50,10 +51,10 @@ export function opencodeRouterProvider(ep: { baseUrl: string; token: string }): 
 
 /**
  * From the router's source views: whether any source can serve (ready, or only
- * cooling down) and whether one of those may train on or log prompts. Unknown
- * data use counts as may-train (fail closed).
+ * cooling down) and whether none of those is no-training (then every route may
+ * train). Unknown data use counts as may-train (fail closed).
  */
 export function routerWorkerState(views: ReadonlyArray<{ status: string; source: { dataUse: string } }>): { usable: boolean; mayTrain: boolean } {
   const usable = views.filter((v) => v.status === 'ready' || v.status === 'cooling');
-  return { usable: usable.length > 0, mayTrain: usable.some((v) => v.source.dataUse !== 'no-training') };
+  return { usable: usable.length > 0, mayTrain: !usable.some((v) => v.source.dataUse === 'no-training') };
 }

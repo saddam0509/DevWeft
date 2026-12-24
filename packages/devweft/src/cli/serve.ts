@@ -348,7 +348,7 @@ export interface ServeDispatcherOptions {
    * static definitions, untouched.
    */
   /** free-model-router 8.4: OpenCode provider block for `devweft/*` workers; null while the router is off. */
-  opencodeProviders?: () => Record<string, unknown> | null;
+  opencodeProviders?: (ctx: { taskId: string }) => Record<string, unknown> | null;
   resolveAgents?: {
     definitions: () => readonly AgentCliDefinition[];
     isDisabled: (definitionId: string) => boolean;
@@ -2537,6 +2537,12 @@ export class ServeHandler implements TaskCommandHandler {
    * pinned via `withCandidates` (tests) are left untouched.
    */
   /** free-model-router 8.4: serve hands in the router's evidence once the router service exists. */
+  /** free-model-router 9.3: a router worker without project training consent stays on no-training sources (fail closed). */
+  trainingConsentForTask(taskId: string): boolean {
+    const projectId = this.store.getTask(taskId)?.projectId;
+    return projectId !== undefined && this.projects.get(projectId)?.trainingConsent === true;
+  }
+
   setRouterEvidence(source: () => Promise<ReviewedOverlayEntry[]>): void {
     this.routerEvidence = source;
   }
@@ -6798,7 +6804,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // [m2-07] Execution substrate from config (default 'process').
       executionBackend: (config.get('executionBackend') as 'process' | 'agent-manager') ?? 'process',
       // free-model-router 8.4: read lazily; the router starts after the dispatcher.
-      opencodeProviders: () => routerWorkerProviders(),
+      opencodeProviders: ({ taskId }) => routerWorkerProviders(activeHandler.trainingConsentForTask(taskId)),
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
       // M7-04: one plugin host per controller (revocation reaches specialists).
@@ -6890,9 +6896,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     },
   });
   // free-model-router 8.4: `devweft/*` workers (OpenCode) through the router.
-  const routerWorkerProviders = (): Record<string, unknown> | null => {
+  const routerWorkerProviders = (trainingConsent: boolean): Record<string, unknown> | null => {
     const token = routerHandle?.token() ?? null;
-    return routerHandle === null || token === null ? null : opencodeRouterProvider({ baseUrl: `http://${ROUTER_HOST}:${routerHandle.port}/v1`, token });
+    return routerHandle === null || token === null ? null : opencodeRouterProvider({ baseUrl: `http://${ROUTER_HOST}:${routerHandle.port}/v1`, token, noTraining: !trainingConsent });
   };
   activeHandler.setRouterEvidence(async () => {
     if (routerHandle === null) return [];

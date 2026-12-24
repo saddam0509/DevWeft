@@ -9,6 +9,8 @@ import { requireBearerToken } from '../api/pure.ts';
 import type { RouterService } from './service.ts';
 
 export const ROUTER_HOST = '127.0.0.1';
+/** Request header a worker sends to keep its prompts on sources that never train (value `no-training`). */
+export const ROUTER_DATA_HEADER = 'x-devweft-data';
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 export interface RouterServerOptions {
@@ -92,7 +94,7 @@ export function startRouterServer(options: RouterServerOptions): Promise<RouterS
       start: (status, headers) => res.writeHead(status, headers),
       write: (chunk) => { res.write(chunk); },
       end: () => res.end(),
-    }, abort.signal);
+    }, abort.signal, { noTraining: String(req.headers[ROUTER_DATA_HEADER] ?? '').toLowerCase() === 'no-training' });
   }
 
   const server: Server = createServer((req, res) => {

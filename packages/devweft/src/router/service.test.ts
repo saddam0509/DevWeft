@@ -245,3 +245,22 @@ test('a 400 "API key not valid" is a key problem: lock the source and fail over'
   assert.match(out.text, /from beta/);
   assert.equal(summary.tried[0]?.outcome, 'auth');
 });
+
+test('noTraining keeps a request on sources that never train, and says so when none is left (9.3)', async () => {
+  const may: RouterSource = { ...B, id: 'mayer', baseUrl: 'https://mayer.test/v1', dataUse: 'may-train' };
+  const { svc, fake } = setup([may, B], {
+    'https://mayer.test/v1/models': models('m1'),
+    'https://beta.test/v1/models': models('b1'),
+    'https://mayer.test/v1/chat/completions': ok('from mayer'),
+    'https://beta.test/v1/chat/completions': ok('from beta'),
+  });
+  const out = sink();
+  const summary = await svc.route({ messages: [] }, out, undefined, { noTraining: true });
+  assert.equal(out.headers['x-devweft-route'], 'beta/b1');
+  assert.ok(!fake.calls.some((c) => c.url.startsWith('https://mayer.test/v1/chat')), 'the may-train source is never called');
+  assert.deepEqual(summary.tried.map((t) => t.source), ['beta']);
+  const only = setup([may], { 'https://mayer.test/v1/models': models('m1'), 'https://mayer.test/v1/chat/completions': ok('x') });
+  const none = sink();
+  assert.equal((await only.svc.route({ messages: [] }, none, undefined, { noTraining: true })).status, 503);
+  assert.match(none.text, /never trains on prompts/);
+});

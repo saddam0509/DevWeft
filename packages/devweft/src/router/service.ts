@@ -77,7 +77,8 @@ export interface SourceView {
 }
 
 export interface RouterService {
-  route(body: Record<string, unknown>, sink: RouteSink, signal?: AbortSignal): Promise<RouteSummary>;
+  /** `noTraining`: only sources that never train on prompts (a worker whose project has no training consent). */
+  route(body: Record<string, unknown>, sink: RouteSink, signal?: AbortSignal, options?: { noTraining?: boolean }): Promise<RouteSummary>;
   /** OpenAI `/v1/models` body for the usable candidates plus the two route aliases. */
   listModels(): Promise<{ object: 'list'; data: Array<{ id: string; object: 'model'; owned_by: string }> }>;
   describeSources(): Promise<SourceView[]>;
@@ -288,7 +289,7 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
   return {
     health,
 
-    async route(body, sink, signal) {
+    async route(body, sink, signal, options) {
       const need = requestNeed(body);
       const { result, byId } = await order(need);
       const bySource = new Map(sources.map((s) => [s.id, s]));
@@ -297,6 +298,10 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
       if (pinned !== null) {
         const i = ordered.findIndex((c) => c.source === pinned.source && c.model === pinned.model);
         if (i > 0) ordered.unshift(...ordered.splice(i, 1));
+      }
+      if (options?.noTraining === true) {
+        const keep = ordered.filter((c) => bySource.get(c.source)?.dataUse === 'no-training');
+        ordered.splice(0, ordered.length, ...keep);
       }
       const tried: TriedCandidate[] = [];
       for (const c of ordered) {
@@ -316,7 +321,9 @@ export function createRouterService(deps: RouterServiceDeps): RouterService {
       }
       if (signal?.aborted) return { status: 499, route: null, tried };
       const message = tried.length === 0
-        ? 'No free model is available: connect a source or accept its terms in DevWeft (Connections › Free router).'
+        ? options?.noTraining === true
+          ? 'No source that never trains on prompts is available. Connect one (for example a local model server), or allow training for this project.'
+          : 'No free model is available: connect a source or accept its terms in DevWeft (Connections › Free router).'
         : 'Every free source failed for this request.';
       sink.start(503, { 'content-type': 'application/json' });
       sink.write(JSON.stringify({ error: { message, type: 'router_exhausted', tried } }));

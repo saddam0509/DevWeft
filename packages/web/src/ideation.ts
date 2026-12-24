@@ -216,3 +216,10 @@ export interface ReadinessView {
 export async function getProjectReadiness(projectId: string): Promise<IdeationResult<ReadinessView>> {
   return getIdeation<ReadinessView>(`/v1/projects/${encodeURIComponent(projectId)}/readiness`);
 }
+
+/** The open chat changed on another surface (TUI, another tab): its list entry is newer than what is shown. */
+export function activeChangedElsewhere(list: readonly IdeationSessionView[], active: { session: { id: string; updatedAt: number } } | null): boolean {
+  if (active === null) return false;
+  const fresh = list.find((s) => s.id === active.session.id);
+  return fresh !== undefined && fresh.updatedAt > active.session.updatedAt;
+}

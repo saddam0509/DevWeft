@@ -146,3 +146,13 @@ test('chat markdown: sibling elements get unique React keys, so a re-render neve
   walk(ChatMarkdown({ source: '- **FR-4** Streak definition.\n  - AC: **a** and **b** then `c`.\n- **FR-5** Persistence.\n\nText **x** and *y* and `z`.' }));
   assert.deepEqual(dupes, [], 'no two siblings share a key');
 });
+
+test('the open chat reloads when another surface (TUI, another tab) changed it', async () => {
+  const { activeChangedElsewhere } = await import('../src/ideation.ts');
+  const view = (id: string, updatedAt: number) => ({ id, updatedAt } as unknown as import('../src/ideation.ts').IdeationSessionView);
+  const active = { session: { id: 'ide_a', updatedAt: 100 } };
+  assert.equal(activeChangedElsewhere([view('ide_a', 150), view('ide_b', 999)], active), true);
+  assert.equal(activeChangedElsewhere([view('ide_a', 100)], active), false);
+  assert.equal(activeChangedElsewhere([view('ide_b', 999)], active), false, 'a deleted chat is not reloaded');
+  assert.equal(activeChangedElsewhere([view('ide_a', 150)], null), false);
+});

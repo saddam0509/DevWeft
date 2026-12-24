@@ -17,6 +17,7 @@ import {
   exportIdeationBrs,
   getIdeationSession,
   listIdeationSessions,
+  activeChangedElsewhere,
   renameIdeationSession,
   streamIdeationMessage,
   updateIdeationRoute,
@@ -175,6 +176,24 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
     setSessions(res.value);
   }, []);
   useEffect(() => { void loadSessions(); }, [loadSessions]);
+  // Chats also change in the TUI or another tab, and no event announces it: refresh while visible and idle.
+  const busyRef = useRef(busy); busyRef.current = busy;
+  const activeRef = useRef(active); activeRef.current = active;
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden || busyRef.current) return;
+      void listIdeationSessions().then((res) => {
+        if (!res.ok) return;
+        setSessions(res.value);
+        const a = activeRef.current;
+        if (a === null || !activeChangedElsewhere(res.value, a)) return;
+        void getIdeationSession(a.session.id).then((r) => {
+          if (r.ok && !busyRef.current && activeRef.current?.session.id === a.session.id) setActive(r.value);
+        });
+      });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   const resetSpec = (title: string) => {
     setSlug(slugFrom(title));

@@ -150,3 +150,11 @@ test('workstream table drops the Owner column when no listed task has an owner (
   assert.deepEqual([...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]), ['Task', 'State']);
   assert.doesNotMatch(html, /no owner/);
 });
+
+test('rail counts ready free-router sources as connected (no "No providers" when the router serves)', SKIP, async () => {
+  const html = await renderEl('OverviewRail', { ...railBase, routerReady: 3 });
+  assert.match(html, /Free router[\s\S]*3 sources ready/);
+  assert.doesNotMatch(html, /No providers connected yet/);
+  const off = await renderEl('OverviewRail', { ...railBase, routerReady: 0 });
+  assert.match(off, /No providers connected yet/);
+});

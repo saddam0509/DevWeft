@@ -79,6 +79,7 @@ export function DashboardView({
   const reloadInFlight = useRef(false);
   const [sessions, setSessions] = useState<BoardSession[]>([]);
   const [registered, setRegistered] = useState<Array<{ id: string; enabled: boolean }>>([]);
+  const [routerReady, setRouterReady] = useState<number | null>(null);
   const [activity, setActivity] = useState<ReadonlyMap<string, string>>(new Map());
   const [clockNow, setClockNow] = useState(() => Date.now());
 
@@ -92,6 +93,10 @@ export function DashboardView({
         if (r.ok) { setTasks(r.value.rows); setTasksFailure(null); } else { setTasksFailure(r.failure); }
       });
       void loadQuotaRows().then(setQuotaRows);
+      void fetch('/v1/router/sources').then((r) => (r.ok ? r.json() : null)).then((body: unknown) => {
+        const sources = (body as { sources?: unknown } | null)?.sources;
+        setRouterReady(Array.isArray(sources) ? sources.filter((s) => (s as { status?: unknown }).status === 'ready').length : null);
+      }).catch(() => setRouterReady(null));
       void fetch('/v1/providers').then((r) => (r.ok ? r.json() : null)).then((body: unknown) => {
         const rows = (body as { rows?: unknown } | null)?.rows;
         if (Array.isArray(rows)) setRegistered(rows.map((r) => ({ id: String((r as { id?: unknown }).id), enabled: (r as { enabled?: unknown }).enabled === true })));
@@ -315,6 +320,7 @@ export function DashboardView({
         recovery={nextRecovery(quotaRows, now)}
         providers={data.providers}
         registered={registered}
+        routerReady={routerReady}
         tokenEconomizer={data.tokenEconomizer}
         now={now}
         onDrill={onViewTasksInState}

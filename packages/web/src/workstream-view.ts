@@ -182,6 +182,7 @@ export function OverviewRail({
   recovery,
   providers,
   registered = [],
+  routerReady = null,
   tokenEconomizer,
   now,
   onDrill,
@@ -194,6 +195,8 @@ export function OverviewRail({
   providers: readonly DashboardProvider[];
   /** Registered endpoints from `GET /v1/providers` (not accounts): id and enabled flag. */
   registered?: ReadonlyArray<{ id: string; enabled: boolean }>;
+  /** Ready free-router sources, or null when the router is off or unknown. */
+  routerReady?: number | null;
   tokenEconomizer?: readonly TokenEconomizerRow[] | undefined;
   now: number;
   onDrill?: (state: string) => void;
@@ -249,7 +252,10 @@ export function OverviewRail({
       ? [h('p', { key: 'n', className: 'ov-muted' }, 'No recovery pending')]
       : [h('p', { key: 'p', className: 'ov-strong' }, `${recovery.provider} · ${clock(recovery.at)}`), h('p', { key: 'w', className: 'ov-tone-wait br-state-waiting' }, h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, '!'), ' Quota waiting')])),
     entry('prov', 'Providers', h('ul', { className: 'ov-providers' },
-      providers.length === 0 && registered.length === 0 ? h('li', { key: 'none', className: 'ov-muted' }, 'No providers connected yet') : null,
+      providers.length === 0 && registered.length === 0 && !(routerReady !== null && routerReady > 0) ? h('li', { key: 'none', className: 'ov-muted' }, 'No providers connected yet') : null,
+      routerReady !== null && routerReady > 0
+        ? h('li', { key: 'router' }, h('span', null, 'Free router'), ' ', h('span', { className: 'ov-tone-ok' }, `${routerReady} source${routerReady === 1 ? '' : 's'} ready`))
+        : null,
       ...registered.filter((r) => !providers.some((p) => p.id === r.id)).map((r) =>
         h('li', { key: `reg-${r.id}` }, h('span', null, r.id), ' ', h('span', { className: r.enabled ? 'ov-tone-ok' : 'ov-tone-idle' }, r.enabled ? 'enabled' : 'disabled'))),
       ...providers.map((p) => {

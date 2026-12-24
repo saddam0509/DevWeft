@@ -211,12 +211,19 @@ export function footerChips(s: WsState): { badge: string; chips: Chip[] } {
   const badge = SCREEN_BADGE[footerKey(s)] ?? SCREEN_BADGE[s.screen] ?? '';
   const out: Chip[] = [];
   let x = 1 + displayWidth(badge) + 2 + 2;
-  for (const b of footerBindings(s)) {
+  const all = footerBindings(s);
+  // ? help always fits: when the row is short, the chips before it are dropped, not help (SCR-01..06).
+  const help = all.find((b) => b.id === 'help');
+  const helpText = help ? `${keyLabel(help.keys[0] as string)} ${help.label}` : '';
+  const reserve = help ? displayWidth(helpText) + 3 : 0;
+  for (const b of all) {
+    if (b === help) continue;
     const text = `${keyLabel(b.keys[0] as string)} ${b.label}`;
-    if (x + displayWidth(text) > s.cols - 1) break;
+    if (x + displayWidth(text) + reserve > s.cols - 1) break;
     out.push({ x, w: displayWidth(text), binding: b, text });
     x += displayWidth(text) + 3;
   }
+  if (help && x + displayWidth(helpText) <= s.cols - 1) out.push({ x, w: displayWidth(helpText), binding: help, text: helpText });
   return { badge, chips: out };
 }
 

@@ -41,3 +41,14 @@ test('confirm dialog wraps a long explanation instead of cutting it mid-word', a
   assert.equal(body.slice(1).join(' '), long, 'no text lost');
   assert.ok(body.every((l) => l.length <= 84));
 });
+
+test('SCR-01..06 the footer always ends with ? help, even at 80 columns', async () => {
+  const { footerChips } = await import('./layout.ts');
+  const { busyState } = await import('./fixture.test-helper.ts');
+  for (const screen of ['agents', 'center', 'chat', 'conn', 'settings'] as const) {
+    for (const cols of [80, 120]) {
+      const chips = footerChips(busyState({ screen, cols, rows: 30 })).chips;
+      assert.equal(chips.at(-1)?.binding.id, 'help', `${screen} at ${cols}`);
+    }
+  }
+});

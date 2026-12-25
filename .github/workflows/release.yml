@@ -9,6 +9,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing v* tag to build and release (re-runs a tag whose release step failed)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -17,10 +22,15 @@ jobs:
   release:
     name: release (unsigned, checksummed)
     runs-on: ubuntu-latest
+    # Creating the GitHub Release needs write access to contents (job only).
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          # A manual run with a tag builds that tag's code.
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
@@ -57,11 +67,12 @@ jobs:
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
       - name: Attach artefacts to the GitHub Release (tag builds only)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.tag, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/release/* \
-            --title "DevWeft ${GITHUB_REF_NAME} (unsigned)" \
+          gh release create "${RELEASE_TAG}" dist/release/* --verify-tag \
+            --title "DevWeft ${RELEASE_TAG} (unsigned)" \
             --notes "Unsigned build. Verify files with: sha256sum -c SHA256SUMS. Code signing (OA-9) and npm publication are not part of this workflow."

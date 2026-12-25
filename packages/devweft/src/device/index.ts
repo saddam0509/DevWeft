@@ -6,12 +6,15 @@
 import { statfs } from 'node:fs/promises';
 import { arch as hostArch, cpus as hostCpus, freemem, loadavg, platform as hostPlatform, totalmem } from 'node:os';
 import { detectDeviceProfile } from './detect.ts';
+import { memorySampler } from './memory.ts';
 import type { DeviceProbe } from './types.ts';
 
 export { detectDeviceProfile } from './detect.ts';
 export { recommendWorkers, recommendSandboxLevel, clampWorkerOverride } from './recommend.ts';
 export { DEFAULT_RESERVE_MB, DEFAULT_PER_WORKER_MB, NEARLY_FULL_DISK_MB } from './recommend.ts';
 export { createLoadCapTracker, DEFAULT_LOAD_CAP_WINDOW_MS } from './load-cap.ts';
+export { createPressureCapTracker, memorySampler, readMemory, UNKNOWN_SAMPLE } from './memory.ts';
+export type { MemorySample, PressureLevel, PressureCapTracker } from './memory.ts';
 export type { LoadCapOptions, LoadCapReading, LoadCapTracker } from './load-cap.ts';
 export type {
   Confidence,
@@ -36,11 +39,17 @@ export type {
  * fields belong to the local-models task (design decision 6).
  */
 export function createLiveProbe(dataRoot: string): DeviceProbe {
+  const memory = memorySampler().latest();
+  // macOS: os.freemem() counts only free pages; vm_stat adds reclaimable cache.
+  const freeRamMb = hostPlatform() === 'darwin' && memory.availableMb !== null
+    ? memory.availableMb
+    : Math.round(freemem() / (1024 * 1024));
   return {
     platform: hostPlatform(),
     arch: hostArch(),
     totalRamMb: Math.round(totalmem() / (1024 * 1024)),
-    freeRamMb: Math.round(freemem() / (1024 * 1024)),
+    freeRamMb,
+    memory,
     cpus: hostCpus().length,
     load1: loadavg()[0] ?? 0,
     freeDiskBytes: null, // resolved per call below via statfs

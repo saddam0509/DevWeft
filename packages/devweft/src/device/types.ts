@@ -3,6 +3,8 @@
 // Other modules import only `index.ts`; this file holds the shared shapes.
 
 /** Confidence of a reading: measured by the OS, reported by the tool, or unknown. */
+import type { MemorySample } from './memory.ts';
+
 export type Confidence = 'measured' | 'reported' | 'unknown';
 
 /** One sourced reading; `value` is null exactly when confidence is unknown. */
@@ -95,6 +97,8 @@ export interface DeviceProbe {
   tools: ProbeTool[];
   /** Sandbox levels; undefined → resolved from the backend by detect(). */
   sandboxLevels?: ProbeSandboxLevel[] | undefined;
+  /** Swap and memory-pressure sample (memory-pressure-gate); absent → unknown. */
+  memory?: MemorySample | undefined;
 }
 
 /** Input for `recommendWorkers` (design decision 2). */
@@ -120,6 +124,13 @@ export interface RecommendWorkersInput {
    * (load per CPU ≥ `loadHighPerCpu`) applies as a fallback.
    */
   loadCapEngaged?: boolean;
+  /**
+   * Memory-pressure cap from its hysteresis tracker (memory-pressure-gate).
+   * Engaged holds new launches at `max(running, 1)`; never stops work.
+   */
+  memoryPressureEngaged?: boolean;
+  /** Where the pressure reading came from, for the reason text. */
+  memoryPressureSource?: string;
   /** Instantaneous high-load threshold, per CPU. Default 0.9. */
   loadHighPerCpu?: number;
   /**

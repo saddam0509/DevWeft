@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { statfs } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { loadavg, totalmem, freemem, cpus as hostCpus } from 'node:os';
-import { detectDeviceProfile, createLiveProbe } from '../device/index.ts';
+import { detectDeviceProfile, createLiveProbe, memorySampler } from '../device/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_FAILURE } from './client.ts';
 import type { ClientOutcome } from './client.ts';
@@ -929,8 +929,11 @@ export async function sampleMachine(dataRoot: string): Promise<TuiMachineReading
       } catch { /* disk total stays unknown */ }
     }
   } catch { /* readings stay null: the gauges read `—` */ }
-  void swapPct;
-  swapPct = null;
+  // memory-pressure-gate: swap and pressure from the shared background sampler.
+  const mem = memorySampler().latest();
+  if (mem.swapTotalMb !== null && mem.swapUsedMb !== null && mem.swapTotalMb > 0) {
+    swapPct = Math.max(0, Math.min(100, (mem.swapUsedMb / mem.swapTotalMb) * 100));
+  }
   void GB;
   return {
     cpuPct,
@@ -939,6 +942,9 @@ export async function sampleMachine(dataRoot: string): Promise<TuiMachineReading
     memUsedMb,
     memTotalMb,
     swapPct,
+    swapUsedMb: mem.swapUsedMb,
+    swapTotalMb: mem.swapTotalMb,
+    pressure: mem.pressure,
     diskUsedPct,
     diskFreeMb,
     diskTotalMb,

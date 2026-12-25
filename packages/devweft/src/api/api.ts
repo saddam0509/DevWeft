@@ -129,7 +129,18 @@ export interface DeviceSeam {
     recommendation: { workers: number; reasons: string[] };
     sandbox: { level: string; label: string; reasons: string[] };
     running: number;
+    /** Swap and memory pressure (memory-pressure-gate); optional for older seams. */
+    memory?: DeviceMemoryView;
   }>;
+}
+
+/** Swap use, pressure level and whether new launches wait for memory. */
+export interface DeviceMemoryView {
+  swapTotalMb: number | null;
+  swapUsedMb: number | null;
+  pressure: 'normal' | 'elevated' | 'high' | 'unknown';
+  source: string;
+  launchesHeld: boolean;
 }
 
 /**
@@ -3631,6 +3642,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 recommendation: snap.recommendation,
                 sandbox: snap.sandbox,
                 running: snap.running,
+                ...(snap.memory ? { memory: snap.memory } : {}),
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'device-unavailable', 'device profile unavailable', redactor);

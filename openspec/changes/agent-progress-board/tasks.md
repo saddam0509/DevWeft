@@ -2,7 +2,7 @@
 - [x] 1.1 Overview: project header, colour state tiles, hide empty widgets
 - [x] 1.2 Agent progress board component (tasks + dashboard agents + sessions + transcript tail), on Overview
 - [x] 1.3 Task detail header and tab bar redesign
-- [ ] 1.4 Palette: more colour in state accents, same primary
+- [x] 1.4 Palette: more colour in state accents, same primary (verified 2026-12-25: colour-edged state tiles, toned state chips with icons, per-agent card hues `pb-hue-*` in both themes; blue primary unchanged)
 - [x] 1.5 Tests for board model; verified in Chrome
 
 ## 2. TUI

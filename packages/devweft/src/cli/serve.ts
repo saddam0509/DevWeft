@@ -98,7 +98,7 @@ import { browseLocalDirectories, createProjectFiles } from '../projectfiles/inde
 import { createIdeationSeam } from '../ideation/index.ts';
 import { buildReadiness } from '../readiness/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
-import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
+import type { ApiServer, DeviceMemoryView, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
 import {
   createUserTemplate, getAnyTemplate, listAllTemplates, removeUserTemplate, updateUserTemplate,
 } from '../task-templates/index.ts';
@@ -137,6 +137,8 @@ import type { CompanionLaunchTarget, CompanionRouteClass } from '../companions/i
 import {
   clampWorkerOverride,
   createLiveProbe,
+  createPressureCapTracker,
+  type PressureCapTracker,
   createLoadCapTracker,
   detectDeviceProfile,
   recommendSandboxLevel,
@@ -2314,6 +2316,7 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly skillScanners: readonly SkillScannerPort[];
   /** M6-01 (ADR-023): live device probe factory; see constructor options. */
   private readonly deviceProbeFn: () => DeviceProbe;
+  private readonly pressureCapTracker: PressureCapTracker;
   /**
    * M9-07 (#89): the load-cap hysteresis tracker fed by every
    * `capacity()` call. Owned by the handler (not rebuilt with the
@@ -2472,6 +2475,7 @@ export class ServeHandler implements TaskCommandHandler {
         return override === undefined ? live : { ...live, load1: override };
       });
     this.loadCapTracker = createLoadCapTracker(options?.loadCap);
+    this.pressureCapTracker = createPressureCapTracker();
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
     this.egmSandbox = options?.egmSandbox ?? createSandboxBackend();
@@ -2590,6 +2594,7 @@ export class ServeHandler implements TaskCommandHandler {
       const probe = this.deviceProbeFn();
       const maxWorkers = this.config.get('maxWorkers') as number;
       const loadCapEngaged = this.loadCapTracker.observe({ load1: probe.load1, cpus: probe.cpus });
+      const memoryPressureEngaged = this.pressureCapTracker.observe(probe.memory?.pressure ?? 'unknown');
       const rec = recommendWorkers({
         maxWorkers,
         freeRamMb: probe.freeRamMb,
@@ -2597,6 +2602,8 @@ export class ServeHandler implements TaskCommandHandler {
         load1: probe.load1,
         running: this.liveAttemptCount(),
         loadCapEngaged,
+        memoryPressureEngaged,
+        ...(probe.memory ? { memoryPressureSource: probe.memory.source } : {}),
       });
       return { workers: rec.workers, reasons: rec.reasons };
     };
@@ -3730,9 +3737,11 @@ export class ServeHandler implements TaskCommandHandler {
     recommendation: WorkerRecommendation;
     sandbox: SandboxRecommendation;
     running: number;
+    memory: DeviceMemoryView;
   }> {
     const probe = this.deviceProbeFn();
     const profile = await detectDeviceProfile(probe);
+    const memoryPressureEngaged = this.pressureCapTracker.engaged;
     const maxWorkers = this.config.get('maxWorkers') as number;
     const running = this.liveAttemptCount();
     const base = recommendWorkers({
@@ -3741,6 +3750,8 @@ export class ServeHandler implements TaskCommandHandler {
       cpus: profile.cpus.value,
       load1: profile.load1.value,
       running,
+      memoryPressureEngaged,
+      ...(probe.memory ? { memoryPressureSource: probe.memory.source } : {}),
     });
     const effective = clampWorkerOverride(base.workers, maxWorkers, base.workers, base.reasons);
     return {
@@ -3749,6 +3760,13 @@ export class ServeHandler implements TaskCommandHandler {
       recommendation: { workers: effective.workers, reasons: effective.reasons },
       sandbox: recommendSandboxLevel(profile),
       running,
+      memory: {
+        swapTotalMb: probe.memory?.swapTotalMb ?? null,
+        swapUsedMb: probe.memory?.swapUsedMb ?? null,
+        pressure: probe.memory?.pressure ?? 'unknown',
+        source: probe.memory?.source ?? 'not available on this system',
+        launchesHeld: memoryPressureEngaged,
+      },
     };
   }
 

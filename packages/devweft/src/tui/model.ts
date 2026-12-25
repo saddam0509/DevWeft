@@ -170,6 +170,10 @@ export interface TuiMachineReading {
   memUsedMb: number | null;
   memTotalMb: number | null;
   swapPct: number | null;
+  /** Swap MB and memory pressure (memory-pressure-gate); absent on older samplers. */
+  swapUsedMb?: number | null;
+  swapTotalMb?: number | null;
+  pressure?: 'normal' | 'elevated' | 'high' | 'unknown';
   diskUsedPct: number | null;
   diskFreeMb: number | null;
   diskTotalMb: number | null;
@@ -4165,7 +4169,7 @@ function machineShown(m: TuiMachineReading | null): unknown {
   const temp = (m as TuiMachineReading & { tempC?: number | null }).tempC;
   return [
     pctText(m.cpuPct), m.load1 === null || !Number.isFinite(m.load1) ? null : m.load1.toFixed(1),
-    pctText(m.memUsedPct), sizeText(m.memUsedMb), sizeText(m.memTotalMb), pctText(m.swapPct),
+    pctText(m.memUsedPct), sizeText(m.memUsedMb), sizeText(m.memTotalMb), pctText(m.swapPct), m.pressure ?? null,
     pctText(m.diskUsedPct), sizeText(m.diskFreeMb), sizeText(m.diskTotalMb),
     typeof temp === 'number' && Number.isFinite(temp) ? Math.round(temp) : null,
   ];
@@ -5940,6 +5944,13 @@ export function machineRows(state: TuiModelState, nowMs: number, sparkCells: num
     row('cpu', cpuPct, load, false),
     row('mem', m === null ? null : m.memUsedPct, m === null ? '' : `${sizeText(m.memUsedMb)} / ${sizeText(m.memTotalMb)}`, false),
   ];
+  // memory-pressure-gate: swap shows only when the machine has swap; a
+  // high pressure reading says new workers wait (running work continues).
+  if (m !== null && m.swapPct !== null && (m.swapTotalMb ?? 1) > 0) {
+    const pressure = m.pressure === 'high' ? ' · pressure high, workers wait' : m.pressure === 'elevated' ? ' · pressure elevated' : '';
+    const sizes = m.swapUsedMb != null && m.swapTotalMb != null ? `${sizeText(m.swapUsedMb)} / ${sizeText(m.swapTotalMb)}` : '';
+    rows.push(row('swap', m.swapPct, `${sizes}${pressure}`.replace(/^ · /, ''), false));
+  }
   // Round-4 item 4: no known capacity ⇒ no "workers cap ?↔?" garbage —
   // the line omits the cap altogether (known values keep `cap A↔B`).
   const cap = state.systemCapacity;

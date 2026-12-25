@@ -100,7 +100,7 @@ export async function detectDeviceProfile(probe: DeviceProbe): Promise<DevicePro
     os: measured(`${probe.platform}/${probe.arch}`, 'os'),
     cpus: probe.cpus === null ? unknownReading<number>('os') : measured(probe.cpus, 'os'),
     totalRamMb: mbReading(probe.totalRamMb, 'os memory (totalmem)'),
-    freeRamMb: mbReading(probe.freeRamMb, 'os memory (freemem)'),
+    freeRamMb: mbReading(probe.freeRamMb, probe.platform === 'darwin' && probe.memory?.availableMb != null ? 'vm_stat (free + inactive + speculative)' : 'os memory (freemem)'),
     load1: probe.load1 === null ? unknownReading<number>('os') : measured(probe.load1, 'os loadavg'),
     freeDiskMb: freeDiskMbValue === null
       ? unknownReading<number>('fs.statfs (data root)')

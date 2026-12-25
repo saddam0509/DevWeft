@@ -99,6 +99,18 @@ export function recommendWorkers(input: RecommendWorkersInput): WorkerRecommenda
     }
   }
 
+  // Memory-pressure bound (memory-pressure-gate): same shape as the load
+  // cap — hold new launches, keep running work, never starve dispatch.
+  // Swap never adds capacity: freeRamMb above is available RAM only.
+  if (input.memoryPressureEngaged === true) {
+    const floor = Math.max(running, 1);
+    if (workers > floor) {
+      workers = floor;
+      const source = input.memoryPressureSource ? ` (${input.memoryPressureSource})` : '';
+      reasons.push(`memory pressure is high${source}; new workers wait for memory; capped at ${floor} running attempt(s)${running === 0 ? ' (minimum 1 so dispatch never starves)' : ''}`);
+    }
+  }
+
   // Cap reason last, when the configured maximum is the binding constraint.
   if (workers === maxWorkers && reasons.length === 0) {
     reasons.push(`configured maxWorkers cap (${maxWorkers}) is the binding constraint`);

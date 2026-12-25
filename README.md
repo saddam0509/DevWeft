@@ -240,6 +240,7 @@ fallback and no automatic account or provider switching.
 - L1 allows network egress (no allowlist yet, ADR-022).
 - The catalogue is empty until you opt in to `catalogue refresh`; eligibility then relies on your reviewed overlay.
 - Linux is the only platform verified on real hardware so far. macOS L1 and L2 are proven on GitHub's macOS runners (CI-only evidence), not yet on a real Mac with a real agent.
+- Memory-pressure scheduling (new workers wait while the machine is swapping hard) reads `/proc/pressure/memory` on Linux, `sysctl` on macOS and a CIM query on Windows. Only the Linux path is checked on real hardware; macOS and Windows are covered by unit tests on recorded output.
 - CI runs the full check suite on Ubuntu only; macOS and Windows jobs run the sandbox, vault and ACL subsets. Release artefacts are built and smoke-tested on Linux only.
 - Code signing (OA-9) and npm publication are not enabled; tagged releases are unsigned and checksummed.
 

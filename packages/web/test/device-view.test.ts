@@ -75,6 +75,142 @@ test('malformed device bodies parse to null', async () => {
   assert.equal(mod.parseDeviceSnapshot({ profile: {} }), null);
 });
 
+test('parseDeviceSnapshot fills memory when present and valid', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({
+    ...DEVICE_BODY,
+    memory: { swapTotalMb: 8192, swapUsedMb: 2048, pressure: 'elevated', source: 'os swapinfo', launchesHeld: true },
+  });
+  assert.ok(snap);
+  assert.deepEqual(snap.memory, {
+    swapTotalMb: 8192,
+    swapUsedMb: 2048,
+    pressure: 'elevated',
+    source: 'os swapinfo',
+    launchesHeld: true,
+  });
+});
+
+test('missing memory does not fail the whole parse', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({ ...DEVICE_BODY, memory: undefined });
+  assert.ok(snap);
+  assert.equal(snap.memory, null);
+});
+
+test('invalid memory block yields null memory', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({ ...DEVICE_BODY, memory: { pressure: 'weird', source: 'x' } });
+  assert.ok(snap);
+  assert.equal(snap.memory, null);
+});
+
+test('non-finite swap numbers yield null memory', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({ ...DEVICE_BODY, memory: { swapTotalMb: Infinity, swapUsedMb: 1, pressure: 'normal', source: 'os', launchesHeld: false } });
+  assert.ok(snap);
+  assert.equal(snap.memory, null);
+});
+
+test('Swap row shows used of total, -- when null, None when zero total', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({
+    ...DEVICE_BODY,
+    memory: { swapTotalMb: 8192, swapUsedMb: 2048, pressure: 'normal', source: 'os swapinfo', launchesHeld: false },
+  });
+  assert.ok(snap);
+  const rows = mod.deviceRows(snap);
+  const byLabel = new Map(rows.map((r) => [r.label, r]));
+  const swap = byLabel.get('Swap');
+  assert.equal(swap?.value, '2,048 of 8,192 MB used');
+  assert.equal(swap?.detail, 'os memory: measured');
+});
+
+test('Swap row is -- when either total or used is null', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({
+    ...DEVICE_BODY,
+    memory: { swapTotalMb: null, swapUsedMb: null, pressure: 'unknown', source: 'os swapinfo', launchesHeld: false },
+  });
+  assert.ok(snap);
+  const rows = mod.deviceRows(snap);
+  const byLabel = new Map(rows.map((r) => [r.label, r]));
+  assert.equal(byLabel.get('Swap')?.value, '--');
+  assert.equal(byLabel.get('Swap')?.detail, 'os memory: measured');
+});
+
+test('Swap row is None when total is zero', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({
+    ...DEVICE_BODY,
+    memory: { swapTotalMb: 0, swapUsedMb: 0, pressure: 'normal', source: 'os swapinfo', launchesHeld: false },
+  });
+  assert.ok(snap);
+  const rows = mod.deviceRows(snap);
+  const byLabel = new Map(rows.map((r) => [r.label, r]));
+  assert.equal(byLabel.get('Swap')?.value, 'None');
+});
+
+test('Swap row detail is not available when memory is null', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({ ...DEVICE_BODY, memory: undefined });
+  assert.ok(snap);
+  const rows = mod.deviceRows(snap);
+  const byLabel = new Map(rows.map((r) => [r.label, r]));
+  assert.equal(byLabel.get('Swap')?.value, '--');
+  assert.equal(byLabel.get('Swap')?.detail, 'not available on this system');
+});
+
+test('Memory pressure row renders normal / elevated / high', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const byPressure = (pressure: string) => {
+    const snap = mod.parseDeviceSnapshot({
+      ...DEVICE_BODY,
+      memory: { swapTotalMb: null, swapUsedMb: null, pressure: pressure as any, source: 'os', launchesHeld: false },
+    });
+    assert.ok(snap);
+    const rows = mod.deviceRows(snap);
+    const byLabel = new Map(rows.map((r) => [r.label, r]));
+    return { value: byLabel.get('Memory pressure')?.value, detail: byLabel.get('Memory pressure')?.detail };
+  };
+  assert.equal(byPressure('normal').value, 'Normal');
+  assert.equal(byPressure('normal').detail, 'os');
+  assert.equal(byPressure('elevated').value, 'Elevated');
+  assert.equal(byPressure('high').value, 'High');
+});
+
+test('Memory pressure with launchesHeld appends the waiting note', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const snap = mod.parseDeviceSnapshot({
+    ...DEVICE_BODY,
+    memory: { swapTotalMb: null, swapUsedMb: null, pressure: 'high', source: 'os swapinfo', launchesHeld: true },
+  });
+  assert.ok(snap);
+  const rows = mod.deviceRows(snap);
+  const byLabel = new Map(rows.map((r) => [r.label, r]));
+  assert.equal(byLabel.get('Memory pressure')?.value, 'High');
+  assert.equal(byLabel.get('Memory pressure')?.detail, 'os swapinfo — new workers wait for memory');
+});
+
+test('Memory pressure unknown and null memory render Not available on this system', async () => {
+  const mod = await import('../src/device-view-model.ts');
+  const unknownSnap = mod.parseDeviceSnapshot({
+    ...DEVICE_BODY,
+    memory: { swapTotalMb: null, swapUsedMb: null, pressure: 'unknown', source: 'os', launchesHeld: false },
+  });
+  assert.ok(unknownSnap);
+  const unknownRows = mod.deviceRows(unknownSnap);
+  const unknownByLabel = new Map(unknownRows.map((r) => [r.label, r]));
+  assert.equal(unknownByLabel.get('Memory pressure')?.value, 'Not available on this system');
+
+  const nullSnap = mod.parseDeviceSnapshot({ ...DEVICE_BODY, memory: undefined });
+  assert.ok(nullSnap);
+  const nullRows = mod.deviceRows(nullSnap);
+  const nullByLabel = new Map(nullRows.map((r) => [r.label, r]));
+  assert.equal(nullByLabel.get('Memory pressure')?.value, 'Not available on this system');
+  assert.equal(nullByLabel.get('Memory pressure')?.detail, '');
+});
+
 test('GET /v1/device loads through the client into the parsed snapshot', async () => {
   const api = await import('../src/api.ts');
   const mod = await import('../src/device-view-model.ts');

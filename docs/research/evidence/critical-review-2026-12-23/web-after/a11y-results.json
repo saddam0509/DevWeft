@@ -1,0 +1,418 @@
+[
+  {
+    "viewport": "1440",
+    "section": "dashboard",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "projects",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "idea",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "tasks",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "agents",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "providers",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "accounts",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "models",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "setup",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "roles",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "vault",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "router",
+    "stops": 40,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "recipes",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "logs",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "approvals",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "knowledge",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "learn",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "skills",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "plugins",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "settings",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "security",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "device",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "local",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "integrations",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "sessions",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "1440",
+    "section": "about",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "dashboard",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "projects",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "idea",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "tasks",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "agents",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "providers",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "accounts",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "models",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "setup",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "roles",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "vault",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "router",
+    "stops": 40,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "recipes",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "logs",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "approvals",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "knowledge",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "learn",
+    "stops": 39,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "skills",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "plugins",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "settings",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "security",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "device",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "local",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "integrations",
+    "stops": 38,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "sessions",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  },
+  {
+    "viewport": "390",
+    "section": "about",
+    "stops": 37,
+    "reachedMain": true,
+    "noRing": [],
+    "moving": []
+  }
+]

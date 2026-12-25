@@ -17,6 +17,5 @@
 ## 3. Verification
 
 - [x] 3.1 web build, typecheck, lint and focused tests pass
-- [ ] 3.2 Visual check with Playwright at 1440/390, keyboard-only and reduced motion
-  (not run: no browser binary in this sandbox)
+- [x] 3.2 Visual check with Playwright at 1440/390, keyboard-only and reduced motion. Done 2026-12-25: `web-after/sweep.mjs` (104 shots, 0 bad) and `web-after/a11y.mjs` (52 pages under reduced motion, first 40 Tab stops each: every stop shows a focus ring, focus reaches main, no non-opacity animation running).
 - [x] 3.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md

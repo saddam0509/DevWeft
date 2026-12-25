@@ -6,7 +6,7 @@
 export { createApiServer } from './api.ts';
 export { createSeaUiAssetSource } from './sea-assets.ts';
 export type { SeaUiAssetSourceDeps } from './sea-assets.ts';
-export type { KnowledgeSearchSeam, GlobalSearchSeam, QuotaSeam, DeviceSeam, LocalModelsSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, OverviewView, ProjectFilesSeam, ConnectionTestSeam, DoctorSeam, RecoverySeam, ArchitectureSeam, FsBrowseSeam, IdeationSeam, ReadinessSeam, SeamOutcome, TaskDiffSeam, RolesSeam, VaultSeam, RecipesSeam, TaskTemplatesSeam, PacksSeam, LearningPathsSeam, SpecSyncSeam, AgentPluginsSeam, ProviderAgentsSeam, CompanionsSeam, MissionProgressApiSeam, MissionProgressRequest, MissionProgressResult, PlaygroundFrameSeam, PlaygroundFrameRequest, PlaygroundFrameResult } from './api.ts';
+export type { KnowledgeSearchSeam, GlobalSearchSeam, QuotaSeam, DeviceSeam, DeviceMemoryView, LocalModelsSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, OverviewView, ProjectFilesSeam, ConnectionTestSeam, DoctorSeam, RecoverySeam, ArchitectureSeam, FsBrowseSeam, IdeationSeam, ReadinessSeam, SeamOutcome, TaskDiffSeam, RolesSeam, VaultSeam, RecipesSeam, TaskTemplatesSeam, PacksSeam, LearningPathsSeam, SpecSyncSeam, AgentPluginsSeam, ProviderAgentsSeam, CompanionsSeam, MissionProgressApiSeam, MissionProgressRequest, MissionProgressResult, PlaygroundFrameSeam, PlaygroundFrameRequest, PlaygroundFrameResult } from './api.ts';
 export { admit, remoteCookieId } from './admit.ts';
 export { requireBearerToken } from './token.ts';
 export { ApiError } from './types.ts';

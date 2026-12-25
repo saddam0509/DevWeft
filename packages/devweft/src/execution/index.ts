@@ -1171,7 +1171,12 @@ export function buildTaskPrompt(
 // ---------------------------------------------------------------------------
 
 /** Fixed allowlist copied from the parent environment when present. */
-export const ENV_ALLOWLIST = ['PATH', 'PATHEXT', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
+export const ENV_ALLOWLIST = [
+  'PATH', 'PATHEXT', 'LANG', 'LC_ALL', 'TERM', 'TZ',
+  // Windows: without SystemRoot the OS cannot load crypto/TLS DLLs, so DNS
+  // and HTTPS break in spawned workers (the value is just "C:\WINDOWS").
+  'SystemRoot', 'SystemDrive',
+] as const;
 
 export interface BuildWorkerEnvInput {
   parentEnv: Record<string, string | undefined>;
@@ -1303,6 +1308,8 @@ export interface ProcessBackendOptions {
    * the worker env; only these values are registered with the shared redactor.
    */
   secretEnv?: Record<string, Record<string, string>>;
+  /** Overlay provider configs keyed by synthetic account id; merged into OPENCODE_CONFIG_CONTENT. */
+  overlayProviderBlock?: Record<string, Record<string, unknown>>;
   /** Parent environment the allowlist is copied from. Default: process.env. */
   parentEnv?: Record<string, string | undefined>;
   /**
@@ -1584,7 +1591,12 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     // router through a per-run provider block (the router token stays in
     // this child's environment; no opencode.json is written).
     if (routerProviders !== undefined) opencodeCfg.provider = routerProviders;
-    if (Object.keys(opencodeCfg).length > 0) env.OPENCODE_CONFIG_CONTENT = JSON.stringify(opencodeCfg);
+    // Overlay provider: inject registered provider config so the worker can reach it.
+    const overlayBlock = accountId !== undefined ? options.overlayProviderBlock?.[accountId] : undefined;
+    if (overlayBlock !== undefined) opencodeCfg.provider = { ...(opencodeCfg.provider as Record<string, unknown> ?? {}), ...overlayBlock };
+    if (Object.keys(opencodeCfg).length > 0) {
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify(opencodeCfg);
+    }
 
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;
     const args = def.buildArgs({ model, title: input.taskId, prompt });
@@ -1732,6 +1744,10 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       if (privateData) removePrivateAgentDataDir(privateData.dir);
       throw err;
     }
+
+    // Agent CLIs receive their prompt as an argument, not via stdin; close
+    // the pipe so the child sees EOF instead of blocking on an open fd.
+    sandboxHandle.stdin?.end();
 
     const listeners: Array<(stream: WorkerStream, line: string) => void> = [];
     /** Lines emitted before any listener attached; replayed on registration. */

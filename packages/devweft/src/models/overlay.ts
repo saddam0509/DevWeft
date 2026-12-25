@@ -42,6 +42,13 @@ export interface ReviewedOverlayEntry {
   reviewedAt: string;
   /** Human-readable evidence for the review. */
   evidence: string;
+  /**
+   * Maps env var names to vault key IDs whose secrets should be injected
+   * into the worker environment. The overlay file is owner-reviewed, so
+   * this is a deliberate owner decision — not an accidental leak.
+   * Example: `{ "OMNIROUTE_API_KEY": "key-wcflJeXU4MJb" }`
+   */
+  secretEnv?: Record<string, string> | undefined;
   /** When present and true, the entry requires M2 route evidence and the
    *  whole file is refused in M1 with gateway-route-evidence-required. */
   gateway?: boolean;
@@ -120,7 +127,7 @@ export type AppendOverlayResult =
 
 const OVERLAY_ENTRY_KEYS = new Set([
   'provider', 'model', 'access', 'cost', 'limit', 'toolCall',
-  'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway', 'attestedOrigin',
+  'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway', 'attestedOrigin', 'secretEnv',
 ]);
 const AUTHORISED_ACCESS_VALUES = new Set(['local', 'api-key', 'free-tier', 'subscription-cli']);
 
@@ -195,6 +202,16 @@ export function validateOverlayEntry(entry: unknown): { issues: string[]; gatewa
   if ('access' in e && typeof e.access === 'string' && e.access !== '' && !AUTHORISED_ACCESS_VALUES.has(e.access)) {
     issues.push(`bad-access:${e.access}`);
   }
+  if ('secretEnv' in e && e.secretEnv !== undefined) {
+    if (typeof e.secretEnv !== 'object' || e.secretEnv === null || Array.isArray(e.secretEnv)) {
+      issues.push('secretEnv-not-object');
+    } else {
+      for (const [k, v] of Object.entries(e.secretEnv as Record<string, unknown>)) {
+        if (typeof k !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(k)) issues.push(`secretEnv-bad-key:${k}`);
+        if (typeof v !== 'string' || v === '') issues.push(`secretEnv-bad-value:${k}`);
+      }
+    }
+  }
   return { issues, gateway: e.gateway === true };
 }
 
@@ -215,6 +232,9 @@ function toStoredEntry(entry: Record<string, unknown>): ReviewedOverlayEntry {
       ? { attestedOrigin: entry.attestedOrigin }
       : {}),
     ...(entry.gateway === true ? { gateway: true } : {}),
+    ...(entry.secretEnv !== undefined && typeof entry.secretEnv === 'object' && !Array.isArray(entry.secretEnv)
+      ? { secretEnv: entry.secretEnv as Record<string, string> }
+      : {}),
   };
 }
 
@@ -465,7 +485,7 @@ export function loadReviewedOverlay(
     // Unknown keys are rejected
     const allowedEntryKeys = new Set([
       'provider', 'model', 'access', 'cost', 'limit', 'toolCall',
-      'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway', 'attestedOrigin',
+      'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway', 'attestedOrigin', 'secretEnv',
     ]);
     for (const key of Object.keys(entry)) {
       if (!allowedEntryKeys.has(key)) {
@@ -560,6 +580,9 @@ export function loadReviewedOverlay(
         ? { attestedOrigin: entry.attestedOrigin }
         : {}),
       ...(entry.gateway === true ? { gateway: true } : {}),
+      ...(entry.secretEnv !== undefined && typeof entry.secretEnv === 'object' && !Array.isArray(entry.secretEnv)
+        ? { secretEnv: entry.secretEnv as Record<string, string> }
+        : {}),
     };
     entries.push(validatedEntry);
   }
@@ -590,6 +613,7 @@ export function overlayCandidates(entries: ReadonlyArray<ReviewedOverlayEntry>, 
   for (const entry of entries) {
     const key = `${entry.provider}/${entry.model}`;
     if (runnerMap.has(key)) {
+      const hasSecretEnv = entry.secretEnv !== undefined && Object.keys(entry.secretEnv).length > 0;
       result.push({
         provider: entry.provider,
         model: entry.model,
@@ -603,6 +627,7 @@ export function overlayCandidates(entries: ReadonlyArray<ReviewedOverlayEntry>, 
           access: entry.access,
           trainsOnPrompts: entry.trainsOnPrompts,
         },
+        ...(hasSecretEnv ? { account: { id: `overlay:${key}`, signedIn: true } } : {}),
       } satisfies Candidate);
     }
   }

@@ -235,7 +235,7 @@ test('opencode definition builds the exact headless invocation, no --worktree, n
 
 test('buildWorkerEnv clears to allowlist plus selected account only', () => {
   const env = buildWorkerEnv({
-    parentEnv: { PATH: '/usr/bin', LANG: 'C.UTF-8', DW_FOREIGN: 'x', NODE_OPTIONS: '--evil', HOME: '/home/x' },
+    parentEnv: { PATH: '/usr/bin', LANG: 'C.UTF-8', DW_FOREIGN: 'x', NODE_OPTIONS: '--evil', HOME: '/home/x', SystemRoot: 'C:\\WINDOWS', SystemDrive: 'C:' },
     accountId: 'acct-a',
     accountEnv: { 'acct-a': { DW_RUNVAR: 'ordinary' }, 'acct-b': { DW_OTHER: 's2' } },
     secretEnv: { 'acct-a': { DW_ACCT_SECRET: SECRET_A }, 'acct-b': { DW_OTHER_SECRET: 'sk-other-account-secret' } },
@@ -248,6 +248,8 @@ test('buildWorkerEnv clears to allowlist plus selected account only', () => {
   assert.equal(env.DW_FOREIGN, undefined, 'foreign variable leaked');
   assert.equal(env.NODE_OPTIONS, undefined, 'NODE_OPTIONS must not pass the allowlist');
   assert.equal(env.HOME, undefined, 'HOME must not be copied');
+  assert.equal(env.SystemRoot, 'C:\\WINDOWS', 'SystemRoot must pass (needed for Windows TLS)');
+  assert.equal(env.SystemDrive, 'C:', 'SystemDrive must pass');
   assert.equal(env.DW_OTHER, undefined, "another account's variable leaked");
   assert.equal(env.DW_OTHER_SECRET, undefined, "another account's secret leaked");
   assert.equal(env.DEVWEFT_TASK_ID, 't1');

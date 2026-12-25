@@ -427,6 +427,10 @@ export interface ServeDispatcherOptions {
   toolchainPaths?: readonly string[];
   /** Injectable backend stop reason for a stall (tests assert the whole-tree stop). */
   stallStopReason?: 'operator-stop';
+  /** Secret env vars from overlay entries' vault key references. */
+  secretEnv?: Record<string, Record<string, string>>;
+  /** Overlay provider configs keyed by synthetic account id; merged into OPENCODE_CONFIG_CONTENT. */
+  overlayProviderBlock?: Record<string, Record<string, unknown>>;
 }
 
 export interface ServeDispatcher {
@@ -691,6 +695,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           : {}),
         parentEnv: options.parentEnv ?? process.env,
         ...(options.toolchainPaths !== undefined ? { toolchainPaths: options.toolchainPaths } : {}),
+        ...(options.secretEnv !== undefined ? { secretEnv: options.secretEnv } : {}),
+        ...(options.overlayProviderBlock !== undefined ? { overlayProviderBlock: options.overlayProviderBlock } : {}),
       }));
   const live = new Map<string, LiveAttempt>();
   // --- M3-09 (design 1/2): injectable clock + stall threshold ---
@@ -1673,6 +1679,7 @@ export function mergeOverlayCandidates(candidates: readonly Candidate[], overlay
   const overlay: Candidate[] = [];
   for (const entry of overlayEntries) {
     const key = `${entry.provider}/${entry.model}`;
+    const hasSecretEnv = entry.secretEnv !== undefined && Object.keys(entry.secretEnv).length > 0;
     overlay.push({
       provider: entry.provider,
       model: entry.model,
@@ -1686,6 +1693,7 @@ export function mergeOverlayCandidates(candidates: readonly Candidate[], overlay
         access: entry.access,
         trainsOnPrompts: entry.trainsOnPrompts,
       },
+      ...(hasSecretEnv ? { account: { id: `overlay:${key}`, signedIn: true } } : {}),
     } satisfies Candidate);
   }
   const byKey = new Map(overlay.map((c) => [`${c.provider}/${c.model}`, c] as [string, Candidate]));
@@ -6813,6 +6821,34 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     selectedSandboxLevel = level;
     const serveBrowser = await createServeBrowser(store, roots.data);
     io.stdout(serveBrowser.browserDiagnostic);
+    // Build secretEnv and provider configs from overlay entries that reference vault keys.
+    const overlaySecretEnv: Record<string, Record<string, string>> = {};
+    const overlayProviderBlock: Record<string, Record<string, unknown>> = {};
+    for (const entry of overlayEntries) {
+      if (!entry.secretEnv) continue;
+      const accountId = `overlay:${entry.provider}/${entry.model}`;
+      const vars: Record<string, string> = {};
+      for (const [envName, keyId] of Object.entries(entry.secretEnv)) {
+        const secret = activeHandler.getVaultService().getSecret(keyId);
+        if (secret !== null) vars[envName] = secret;
+      }
+      if (Object.keys(vars).length > 0) {
+        overlaySecretEnv[accountId] = vars;
+        // Inject provider config into OPENCODE_CONFIG_CONTENT so the worker can reach the provider directly.
+        const providerRow = store.listProviders().find((p) => p.id === entry.provider);
+        if (providerRow) {
+          const apiKeyValue = Object.values(vars)[0];
+          overlayProviderBlock[accountId] = {
+            [entry.provider]: {
+              name: providerRow.name ?? entry.provider,
+              npm: '@ai-sdk/openai-compatible',
+              options: { baseURL: providerRow.baseUrl, apiKey: apiKeyValue },
+              models: { [entry.model]: { name: entry.model, tool_call: entry.toolCall ?? true, limit: entry.limit ?? { context: 128000 } } },
+            },
+          };
+        }
+      }
+    }
     dispatcher = createServeDispatcher({
       store,
       controller: activeHandler.controllerForDispatch(),
@@ -6857,6 +6893,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // raising applies when a project layer is loaded for the task.
       stallMinutes: config.get('stallMinutes') as number,
       toolchainPaths: config.get('sandboxToolchainPaths') as string[],
+      ...(Object.keys(overlaySecretEnv).length > 0 ? { secretEnv: overlaySecretEnv } : {}),
+      ...(Object.keys(overlayProviderBlock).length > 0 ? { overlayProviderBlock } : {}),
     });
     // R-N01: wire the owner-stop seam so cancel/pause stop the live worker
     // before the controller transitions (exactly one transition).

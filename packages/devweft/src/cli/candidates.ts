@@ -469,7 +469,14 @@ export async function buildCandidates(
       continue;
     }
 
-    const account = accountForProvider(provider);
+    const storedAccount = accountForProvider(provider);
+    // Overlay secretEnv: synthetic account so buildWorkerEnv finds the secret vars.
+    const review = reviewByKey.get(keyOf(provider, model));
+    const account: Account | undefined = storedAccount ?? (
+      review?.secretEnv !== undefined && Object.keys(review.secretEnv).length > 0
+        ? { id: `overlay:${provider}/${model}`, signedIn: true } as Account
+        : undefined
+    );
     const resolved: ResolvedCandidate = resolveCandidate(
       { provider, model, ...(account ? { account } : {}) },
       evidenceFor(provider, model),

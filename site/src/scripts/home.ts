@@ -179,4 +179,18 @@ export function initHome() {
   if (s) steps(s);
   const v = document.querySelector<HTMLElement>('[data-video]');
   if (v) video(v);
+  platform();
+}
+
+/** Point the hero and install tabs at the visitor's OS; only Linux has a binary today. */
+function platform() {
+  const pick = (os: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][data-os="${os}"]`)?.click();
+  document.querySelectorAll<HTMLAnchorElement>('[data-os-pick]').forEach((a) => a.addEventListener('click', () => pick(a.dataset.osPick!)));
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const p = (nav.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
+  const os = /mac|iphone|ipad/.test(p) ? 'mac' : /win/.test(p) ? 'win' : null;
+  if (!os) return;
+  pick(os);
+  const cta = document.querySelector<HTMLAnchorElement>('[data-os-cta]');
+  if (cta) { cta.textContent = os === 'mac' ? 'Install on macOS' : 'Install on Windows'; cta.href = '#start'; }
 }

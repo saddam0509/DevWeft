@@ -2,6 +2,7 @@
 // presentation over discovery + reviewed overlay. Props-driven like
 // `plugins-view.ts` so `node --test` server-renders every state; the
 // container (`providers-hub.tsx`) owns fetches and the per-row test.
+import { SkeletonRows } from './ui.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import { PROVIDERS_EMPTY_HINT, PROVIDERS_EMPTY_MESSAGE, PROVIDER_QUOTA_UNKNOWN_LABEL, healthLabel, type ProviderRow } from './providers-model.ts';
@@ -96,15 +97,7 @@ export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
     head.push(h('p', { key: 'notice', role: 'status' }, props.notice));
   }
   if (props.rows === null) {
-    head.push(
-      h(
-        'div',
-        { key: 'load', 'aria-hidden': 'true', className: 'setup-skeleton' },
-        h('div', { className: 'skeleton skeleton-row' }),
-        h('div', { className: 'skeleton skeleton-row' }),
-        h('span', { className: 'sr-only', role: 'status' }, 'Loading providers…'),
-      ),
-    );
+    head.push(h(SkeletonRows, { key: 'load', count: 2, label: 'Loading providers…' }));
     return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
   }
   if (props.rows.length === 0) {
@@ -157,8 +150,7 @@ export function CliConnectionsView({ rows, onOpenAgents }: { rows: CliConnection
       h('a', { href: '#/agents', onClick: (e: { preventDefault: () => void }) => { e.preventDefault(); onOpenAgents(); } }, 'Agents'), '.'),
   ];
   if (rows === null) {
-    head.push(h('div', { key: 'load', 'aria-hidden': 'true', className: 'setup-skeleton' }, h('div', { className: 'skeleton skeleton-row' }),
-      h('span', { className: 'sr-only', role: 'status' }, 'Loading CLIs…')));
+    head.push(h(SkeletonRows, { key: 'load', count: 1, label: 'Loading CLIs…' }));
   } else if (rows.length === 0) {
     head.push(h(EmptyStateView, { key: 'empty', message: 'No coding CLIs found.', hint: 'Install OpenCode for free models, then reload.' }));
   } else {

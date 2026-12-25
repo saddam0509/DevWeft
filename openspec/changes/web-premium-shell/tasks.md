@@ -4,8 +4,8 @@
 
 - [x] 1.1 Dependencies: add `@radix-ui/react-dropdown-menu`, `@radix-ui/react-tooltip`, `@fontsource-variable/{geist,geist-mono,inter}` to `packages/web/package.json`; record in `docs/technology-register/` (licence + reason). Check: `npm ci`, build. Done without `react-dropdown-menu` (in-house `RowMenu`; see design.md 6).
 - [x] 1.2 Tokens: rewrite `packages/web/src/tokens.css` to the review's roles/scale over canonical hues. Check: `brand-parity.test.ts`, `tokens-contrast.test.ts`.
-- [ ] 1.3 Components: `packages/web/src/ui.tsx` (Button, IconButton, Card, StatusBadge, EmptyState, Skeleton, Tabs, SegmentedControl, Menu, Tooltip, PageHeader). Check: render tests in `test/ui-system.test.ts`.
-- [ ] 1.4 Stylesheet: rewrite `packages/web/src/styles.css` (system layer + normalised legacy layer). Check: test asserting ≤10 font sizes and on-scale spacing.
+- [x] 1.3 Components: `packages/web/src/ui.tsx` (Button, IconButton, Card, StatusBadge, EmptyState, Skeleton, Tabs, SegmentedControl, Menu, Tooltip, PageHeader). Check: render tests in `test/ui-system.test.ts`. Done as `ui.ts` (JSX-free so node tests render it): new shared `Tabs` (replaces three hand-rolled tablists: area, project detail, task page) and `SkeletonRows` (replaces six ad-hoc skeletons; fixes M11-02 status hidden inside aria-hidden on accounts, setup, router, providers, CLIs, agent registry); re-exports the existing Button/PageHeader/Field/ModalDialog/EmptyState/SegmentedControl/Menu/StatusBadge. Tooltip stays in `shell.tsx` (Radix provider). A source test forbids new hand-rolled tablists/skeletons.
+- [x] 1.4 Stylesheet: rewrite `packages/web/src/styles.css` (system layer + normalised legacy layer). Check: test asserting ≤10 font sizes and on-scale spacing. Done in place over the existing `@layer legacy, system` split: all font sizes now `--text-*` tokens (8 sizes), spacing on the 4 px scale (plus 1 px hairline and `--space-0_5`), 72 rules for 49 unused classes removed (−146 lines), duplicate shimmer keyframes dropped. Enforced in `test/ui-system.test.ts`.
 
 ## 2. Shell and routing
 

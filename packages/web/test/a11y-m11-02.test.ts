@@ -66,19 +66,8 @@ test('.toast-stack is a polite live region, never aria-hidden (M11-02)', () => {
   assert.doesNotMatch(toastBlock, /aria-hidden=/, 'aria-hidden hides toasts from screen readers');
 });
 
-test('SkeletonRows loading label sits outside the aria-hidden decoration (M11-02)', () => {
-  const shell = src('shell.tsx');
-  const skelStart = shell.indexOf('export function SkeletonRows');
-  const skelBlock = shell.slice(skelStart, shell.indexOf('export function ToastStack', skelStart));
-  assert.match(skelBlock, /sr-only" role="status"/);
-  // The sr-only status must not be a descendant of an aria-hidden subtree:
-  // it appears next to (not inside) the hidden rows container.
-  const hiddenAt = skelBlock.indexOf('aria-hidden="true"');
-  const statusAt = skelBlock.search(/sr-only" role="status"/);
-  assert.ok(hiddenAt >= 0 && statusAt > hiddenAt, 'status label present after hidden rows');
-  const between = skelBlock.slice(hiddenAt, statusAt);
-  assert.match(between, /<\/div>/, 'hidden rows div must close before the status label');
-});
+// SkeletonRows (M11-02 live label outside the aria-hidden bars) moved to
+// ui.ts; ui-system.test.ts renders it and asserts the structure.
 
 // --- Landmarks/labels (task 1.2): shell landmarks and the labelled
 // navigation regions exist exactly once each.

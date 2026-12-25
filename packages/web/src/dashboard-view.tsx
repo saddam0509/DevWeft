@@ -26,7 +26,7 @@ import { OverviewRail, RecentActivity, WorkstreamTable } from './workstream-view
 import { activityLine, boardCards, ProgressBoard, TILE_GROUPS, tileCounts, type BoardSession } from './progress-board.ts';
 import { listTasks, type TaskSummary } from './api.ts';
 import { loadTasks } from './tasks-model.ts';
-import { SkeletonRows } from './shell.tsx';
+import { SkeletonRows } from './ui.ts';
 import { loadProjects } from './projects.ts';
 
 export function DashboardView({

@@ -5,6 +5,7 @@
 // wired to its named action (test/enable/disable/edit/delete); nothing
 // decorative renders. State is icon + word, never colour alone, and a
 // disabled provider carrying running work shows the count as text.
+import { SkeletonRows } from './ui.ts';
 import { tildePath } from './settings.ts';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
@@ -40,13 +41,7 @@ export function registryFailurePanel(failure: FailureState, onRetry: () => void)
 }
 
 export function registryLoading(heading: string): ReactElement {
-  return h(
-    'div',
-    { className: 'setup-skeleton', 'aria-hidden': 'true' },
-    h('div', { className: 'skeleton skeleton-row' }),
-    h('div', { className: 'skeleton skeleton-row' }),
-    h('span', { className: 'sr-only', role: 'status' }, heading),
-  );
+  return h(SkeletonRows, { count: 2, label: heading });
 }
 
 function emptyState(message: string, hint: string, canAdd: boolean, onAdd: () => void, addLabel: string): ReactElement {

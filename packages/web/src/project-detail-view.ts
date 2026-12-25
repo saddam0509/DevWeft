@@ -30,6 +30,7 @@ import { githubOutcomeMessage, pushOutcomeMessage } from './project-detail-model
 import { tildePath } from './settings.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { btnClass } from './primitives-view.ts';
+import { Tabs } from './ui.ts';
 
 const h = createElement;
 
@@ -163,33 +164,18 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
   children.push(h('p', { key: 'back' },
     h('button', { type: 'button', className: 'prj-back', onClick: props.onBack, 'aria-label': 'Back to projects' }, '← Projects')));
   children.push(h('h1', { key: 't', id: 'project-detail-heading', className: 'page-title' }, project.id));
-  // Same underline tab strip as the app's area tabs (nav.ts AreaTabs:
-  // `area-tabs`/`area-tab br-tab`), kept here as real tab semantics:
-  // selection follows focus, arrow keys move between tabs.
-  const tabKeyDown = (e: { key: string; preventDefault: () => void }): void => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
-    const ids = TABS.map((t) => t.id);
-    const at = ids.indexOf(tab);
-    let next: DetailTab;
-    if (e.key === 'Home') next = ids[0]!;
-    else if (e.key === 'End') next = ids[ids.length - 1]!;
-    else next = ids[(at + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length]!;
-    e.preventDefault();
-    props.onTab?.(next);
-    document.getElementById(`prj-tab-${next}`)?.focus();
-  };
-  children.push(h('div', { key: 'tabs', className: 'area-tabs prj-tabs', role: 'tablist', 'aria-label': 'Project sections', onKeyDown: tabKeyDown },
-    TABS.map((t) => h('button', {
-      key: t.id,
-      type: 'button',
-      role: 'tab',
-      id: `prj-tab-${t.id}`,
-      tabIndex: tab === t.id ? 0 : -1,
-      'aria-selected': tab === t.id,
-      'aria-controls': `prj-panel-${t.id}`,
-      className: 'area-tab br-tab prj-tab',
-      onClick: () => props.onTab?.(t.id),
-    }, t.label))));
+  // Same underline tab strip as the app's area tabs (shared `Tabs`).
+  children.push(h(Tabs<DetailTab>, {
+    key: 'tabs',
+    label: 'Project sections',
+    value: tab,
+    items: TABS,
+    onChange: (id: DetailTab) => props.onTab?.(id),
+    idPrefix: 'prj-tab-',
+    panelId: (id: DetailTab) => `prj-panel-${id}`,
+    className: 'area-tabs prj-tabs',
+    tabClassName: 'area-tab br-tab prj-tab',
+  }));
 
   if (error !== null) {
     children.push(h('div', { key: 'e', className: 'prj-alert prj-alert-error', role: 'alert' }, error));

@@ -11,6 +11,7 @@ import {
 } from './accounts-model.ts';
 import { PageHeader, Field, ModalDialog, EmptyStateView, RowMenu, btnClass } from './primitives-view.ts';
 import { StatusBadge } from './state-chip.ts';
+import { SkeletonRows } from './ui.ts';
 
 export interface AccountsViewProps {
   rows: AccountRow[] | null;
@@ -199,10 +200,7 @@ export function AccountsView(props: AccountsViewProps): ReactElement {
 
   if (props.rows === null) {
     head.push(
-      h('div', { key: 'load', 'aria-hidden': 'true', className: 'setup-skeleton' },
-        h('div', { className: 'skeleton skeleton-row' }),
-        h('div', { className: 'skeleton skeleton-row' }),
-        h('span', { className: 'sr-only', role: 'status' }, 'Loading accounts…')),
+      h(SkeletonRows, { key: 'load', count: 2, label: 'Loading accounts…' }),
     );
     return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head, dialogs);
   }

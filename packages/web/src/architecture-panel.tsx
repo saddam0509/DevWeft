@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { buildArchitectureView, type ArchitecturePlanView } from './architecture-view.ts';
 import { btnClass } from './primitives-view.ts';
+import { SkeletonRows } from './ui.ts';
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' } });
@@ -62,10 +63,7 @@ export function ArchitecturePanel() {
       {error !== null && <div className="pk-banner pk-banner-error" role="alert">{error}</div>}
 
       {view === null ? (
-        <div className="pk-skeleton" aria-hidden="true">
-          <div className="pk-skel-card" />
-          <div className="pk-skel-card" />
-        </div>
+        <SkeletonRows count={2} label="Loading architecture…" />
       ) : (
         <>
           <div className="pk-banner" role="status">

@@ -24,8 +24,7 @@ import { diffSourceLabel, taskChangeLabel, taskModel, taskRole, taskTitle } from
 import { agentHue } from './progress-board.ts';
 import { EmptyStateView } from './primitives-view.ts';
 import { TASK_TABS, type TaskTab } from './router.ts';
-import { nextTabIndex } from './nav.ts';
-import { SkeletonRows } from './shell.tsx';
+import { SkeletonRows, Tabs } from './ui.ts';
 import { relativeTime } from './time.ts';
 import { changesTaskDetail, isEmptyDiff, statusBanner, TASK_STAGES, taskStage, transcriptStatus, type BannerTone } from './task-page-model.ts';
 
@@ -308,31 +307,19 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
           </li>
         ))}
       </ol>
-      <div className="tabs" role="tablist" aria-label="Task sections">
-        {TASK_TABS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            id={`task-tab-${t}`}
-            className="tab"
-            aria-selected={t === tab ? 'true' : 'false'}
-            aria-controls="task-tabpanel"
-            tabIndex={t === tab ? 0 : -1}
-            onClick={() => onTabChange(t)}
-            onKeyDown={(e) => {
-              if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
-              const next = TASK_TABS[nextTabIndex(e.key, TASK_TABS.indexOf(tab), TASK_TABS.length)];
-              if (next) { e.preventDefault(); onTabChange(next); document.getElementById(`task-tab-${next}`)?.focus(); }
-            }}
-          >
-            {(() => { const TabIcon = TAB_ICONS[t]; return <TabIcon size={14} aria-hidden="true" className="tab-icon" />; })()}
-            {TAB_LABELS[t]}
-            {t === 'changes' && files.length > 0 ? <span className="tab-count">{files.length}</span> : null}
-            {t === 'activity' && conversation.length + events.length > 0 ? <span className="tab-count">{conversation.length + events.length}</span> : null}
-          </button>
-        ))}
-      </div>
+      <Tabs<TaskTab>
+        label="Task sections"
+        value={tab}
+        items={TASK_TABS.map((t) => ({
+          id: t,
+          label: TAB_LABELS[t],
+          icon: TAB_ICONS[t],
+          count: t === 'changes' ? files.length : t === 'activity' ? conversation.length + events.length : undefined,
+        }))}
+        onChange={onTabChange}
+        idPrefix="task-tab-"
+        panelId="task-tabpanel"
+      />
       <div className="task-page-body">
       <div id="task-tabpanel" role="tabpanel" aria-labelledby={`task-tab-${tab}`} className="task-tabpanel">
         {failure ? <p className="inline-alert" role="status">{classifyFailure({ kind: 'network' }).message}</p> : null}

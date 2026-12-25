@@ -267,9 +267,9 @@ export function LearningPathsPanel({ onOpenMission = () => {} }: { onOpenMission
         <ul className="lp-grid" aria-label="Loading learning paths">
           {[0, 1, 2].map((i) => (
             <li key={i} className="lp-card lp-skeleton" aria-hidden="true">
-              <span className="lp-skeleton-line lp-skeleton-title" />
-              <span className="lp-skeleton-line" />
-              <span className="lp-skeleton-line lp-skeleton-short" />
+              <span className="skeleton skeleton-line lp-skeleton-title" />
+              <span className="skeleton skeleton-line" />
+              <span className="skeleton skeleton-line lp-skeleton-short" />
             </li>
           ))}
         </ul>

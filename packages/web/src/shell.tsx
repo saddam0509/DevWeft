@@ -231,21 +231,6 @@ export function TopBar({
   );
 }
 
-/** Skeleton rows matching the 40 px table rhythm; shown after 150 ms (review §2). */
-export function SkeletonRows({ count = 3, label }: { count?: number; label: string }) {
-  // M11-02: the loading label sits OUTSIDE the aria-hidden decoration.
-  return (
-    <>
-      <div aria-hidden="true" className="skeleton-group">
-        {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="skeleton skeleton-row" />
-        ))}
-      </div>
-      <span className="sr-only" role="status">{label}</span>
-    </>
-  );
-}
-
 /** Toast dwell (R-H20; review §2): 5 s, paused on hover/focus; errors stay. */
 export const TOAST_DWELL_MS = 5000;
 

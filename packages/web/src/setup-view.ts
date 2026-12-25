@@ -37,6 +37,7 @@ import { StatusBadge } from './state-chip.ts';
 import { btnClass } from './primitives-view.ts';
 import { QualityStack } from './quality-stack.ts';
 import { formatBytes } from './packs-view.ts';
+import { SkeletonRows } from './ui.ts';
 
 export interface SetupWizardViewProps {
   step: SetupStepId;
@@ -154,13 +155,7 @@ function failureBlock(failure: FailureState, onRetry?: (() => void) | undefined,
 }
 
 function skeleton(label: string): ReactElement {
-  return h(
-    'div',
-    { 'aria-hidden': 'true', className: 'setup-skeleton' },
-    h('div', { className: 'skeleton skeleton-row' }),
-    h('div', { className: 'skeleton skeleton-row' }),
-    h('span', { className: 'sr-only', role: 'status' }, label),
-  );
+  return h(SkeletonRows, { count: 2, label });
 }
 
 function stepNav(props: SetupWizardViewProps): ReactElement {

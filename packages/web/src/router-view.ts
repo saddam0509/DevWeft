@@ -6,6 +6,7 @@ import { btnClass, EmptyStateView, CodeBlock, SegmentedControl } from './primiti
 import { StatusBadge } from './state-chip.ts';
 import type { RouterSourceRow } from './router-model.ts';
 import { SortableSourceList } from './router-sortable.ts';
+import { SkeletonRows } from './ui.ts';
 
 const h = createElement;
 
@@ -156,10 +157,7 @@ export function RouterPage(props: RouterPageProps): ReactElement {
   }
 
   if (props.rows === null) {
-    head.push(h('div', { key: 'load', className: 'fr-skeleton', 'aria-hidden': 'true' },
-      h('div', { className: 'fr-skeleton-line' }),
-      h('div', { className: 'fr-skeleton-line' }),
-      h('span', { className: 'sr-only', role: 'status' }, 'Loading free router…')));
+    head.push(h(SkeletonRows, { key: 'load', count: 2, label: 'Loading free router…' }));
     return h('section', { className: 'panel', 'aria-labelledby': 'fr-heading' }, head);
   }
 

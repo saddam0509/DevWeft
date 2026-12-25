@@ -4,7 +4,7 @@
 import { readFileSync, statfsSync } from 'node:fs';
 import { cpus, freemem, homedir, totalmem } from 'node:os';
 import type { SysInfo } from './store.ts';
-import { memorySampler } from '../../device/memory.ts';
+import { memorySampler } from '../../device/index.ts';
 
 export interface SysSample { at: number; busy: number; idle: number; rx: number; tx: number }
 

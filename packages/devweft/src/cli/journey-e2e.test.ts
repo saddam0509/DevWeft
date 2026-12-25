@@ -25,7 +25,8 @@ if [ "$1" = "models" ]; then echo "local/opencode"; exit 0; fi
 me=$(basename "$PWD")
 # Workers run sandboxed (L1: private /tmp and home), so they cannot see each
 # other's files; parallelism is proven from the controller's events instead.
-sleep 2
+# 6s leaves room for the second clone and launch on a slow CI runner.
+sleep 6
 git -c user.email=t@example.invalid -c user.name=t commit --allow-empty -qm "stand-in done $me"
 echo "stand-in-brief"
 exit 0

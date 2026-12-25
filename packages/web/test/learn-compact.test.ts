@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 test('learn-compact test assertions', () => {
   // Read learning-paths-panel.tsx
   const learningPanelContent = readFileSync(
-    'packages/web/src/learning-paths-panel.tsx',
+    new URL('../src/learning-paths-panel.tsx', import.meta.url),
     'utf8'
   );
 
@@ -20,7 +20,7 @@ test('learn-compact test assertions', () => {
 
   // Check that packs-panel.tsx contains a <details> with class pk-collapse
   const packsPanelContent = readFileSync(
-    'packages/web/src/packs-panel.tsx',
+    new URL('../src/packs-panel.tsx', import.meta.url),
     'utf8'
   );
 

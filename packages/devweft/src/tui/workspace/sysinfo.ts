@@ -4,6 +4,7 @@
 import { readFileSync, statfsSync } from 'node:fs';
 import { cpus, freemem, homedir, totalmem } from 'node:os';
 import type { SysInfo } from './store.ts';
+import { memorySampler } from '../../device/memory.ts';
 
 export interface SysSample { at: number; busy: number; idle: number; rx: number; tx: number }
 
@@ -62,6 +63,9 @@ export function readSys(prev: SysSample | null, now = Date.now()): { info: SysIn
     diskFree = fs.bavail * fs.bsize;
     disk = total > 0 ? Math.round(((total - fs.bfree * fs.bsize) / total) * 100) : null;
   } catch { /* no statfs here */ }
+  // memory-pressure-gate: swap and pressure from the shared per-platform sampler.
+  const m = memorySampler().latest();
+  const swap = m.swapTotalMb !== null && m.swapUsedMb !== null && m.swapTotalMb > 0 ? Math.round((m.swapUsedMb / m.swapTotalMb) * 100) : null;
   const sample: SysSample = { at: now, busy: cpu.busy, idle: cpu.idle, rx: net?.rx ?? 0, tx: net?.tx ?? 0 };
   const dt = prev === null ? 0 : (now - prev.at) / 1000;
   const dBusy = prev === null ? 0 : cpu.busy - prev.busy;
@@ -74,6 +78,7 @@ export function readSys(prev: SysSample | null, now = Date.now()): { info: SysIn
       disk, diskFree,
       rx: net !== null && prev !== null && dt > 0 ? Math.max(0, (net.rx - prev.rx) / dt) : null,
       tx: net !== null && prev !== null && dt > 0 ? Math.max(0, (net.tx - prev.tx) / dt) : null,
+      swap, swapUsedMb: m.swapUsedMb, swapTotalMb: m.swapTotalMb, pressure: m.pressure,
     },
   };
 }

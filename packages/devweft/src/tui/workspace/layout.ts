@@ -89,7 +89,8 @@ export function agentsGeo(s: WsState): AgentsGeo {
   const showList = !narrow || s.agentFocus === 'list';
   const showPane = !narrow || s.agentFocus === 'pane';
   const lw = narrow ? b.w : clamp(Math.round(b.w * 0.28), 30, 60);
-  const compH = showList && b.h >= 16 ? 6 : 0;
+  // 7 rows fit the swap gauge (memory-pressure-gate) on taller terminals.
+  const compH = showList && b.h >= 16 ? (b.h >= 24 ? 7 : 6) : 0;
   const list = showList ? { x: 0, y: b.y, w: lw, h: b.h - compH } : null;
   const comp = compH > 0 ? { x: 0, y: b.y + b.h - compH, w: lw, h: compH } : null;
   const px = showList ? lw + 1 : 0;

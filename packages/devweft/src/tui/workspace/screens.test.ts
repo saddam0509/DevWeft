@@ -54,6 +54,16 @@ test('F1 Agents shows the prototype: spaced wordmark, list legend, computer, pan
     '› todo-app', 'no agents', 'Focused']) assert.ok(t.includes(want), want);
 });
 
+test('computer panel shows a swap gauge when swap exists, and says jobs wait under high pressure (memory-pressure-gate)', () => {
+  const base = busyState({ cols: 200, rows: 50 });
+  const sys = { ...base.sys!, swap: 78, swapUsedMb: 6353, swapTotalMb: 8191, pressure: 'high' as const };
+  const t = text({ ...base, sys });
+  assert.ok(t.includes('swap'), 'swap row');
+  assert.ok(t.includes('78% jobs wait'), 'swap value and pressure note');
+  assert.ok(text({ ...base, sys: { ...sys, pressure: 'normal' } }).includes('78% 6/8G'), 'sizes when pressure is normal');
+  assert.ok(!text(base).includes('swap'), 'no swap row without swap');
+});
+
 test('F2 Command Center: breadcrumb, KPI tiles, tasks, needs you, activity, providers, specs and quality stack', () => {
   const t = text(busyState({ screen: 'center', cols: 200, rows: 50 }));
   for (const want of ['›  devweft  ›  Command Center', '● live', 'RUNNING', 'IN REVIEW', 'READY', 'NEEDS INPUT', 'DONE TODAY', 'FIRST-PASS', 'FREE QUOTA',

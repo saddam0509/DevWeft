@@ -76,7 +76,7 @@ export const LEVEL_NOTES: Record<Level, string> = {
   ultra: 'ultra — strictest: no new abstractions, deletion first',
 };
 
-export interface SysInfo { cpu: number | null; mem: number | null; memUsed: number | null; memTotal: number | null; disk: number | null; diskFree: number | null; rx: number | null; tx: number | null }
+export interface SysInfo { cpu: number | null; mem: number | null; memUsed: number | null; memTotal: number | null; disk: number | null; diskFree: number | null; rx: number | null; tx: number | null; swap?: number | null; swapUsedMb?: number | null; swapTotalMb?: number | null; pressure?: 'normal' | 'elevated' | 'high' | 'unknown' }
 export interface Overview {
   firstPassRate: { passed: number; decided: number } | null;
   workerUtilisation: { active: number; capacity: number | null } | null;

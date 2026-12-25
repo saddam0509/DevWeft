@@ -281,9 +281,18 @@ function computer(ctx: Ctx, r: Rect): void {
   const pct = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : `${n}%`);
   gauge(ctx, x, r.y + 1, w, 'cpu', sys?.cpu ?? null, pct(sys?.cpu), '');
   gauge(ctx, x, r.y + 2, w, 'mem', sys?.mem ?? null, pct(sys?.mem), sys && sys.memTotal ? `${gig(sys.memUsed)}/${gig(sys.memTotal)}G` : '');
-  gauge(ctx, x, r.y + 3, w, 'disk', sys?.disk ?? null, pct(sys?.disk), sys?.diskFree ? `${gig(sys.diskFree)}G free` : '');
-  c.text(x, r.y + 4, 'net', { fg: p.muted });
-  c.text(x + 5, r.y + 4, `${s.ascii ? 'v' : '↓'} ${bytes(sys?.rx ?? null, '/s')}  ${s.ascii ? '^' : '↑'} ${bytes(sys?.tx ?? null, '/s')}`, { fg: p.dim }, w - 5);
+  // Swap row only when the panel has room and the machine has swap; high
+  // pressure says new workers wait (running work continues).
+  const swapRow = r.h >= 7 && sys?.swap != null;
+  if (swapRow) {
+    const sizes = sys.swapUsedMb != null && sys.swapTotalMb != null ? `${Math.round(sys.swapUsedMb / 1024)}/${Math.round(sys.swapTotalMb / 1024)}G` : '';
+    const note = sys.pressure === 'high' ? 'jobs wait' : sys.pressure === 'elevated' ? 'elevated' : sizes;
+    gauge(ctx, x, r.y + 3, w, 'swap', sys.swap ?? null, pct(sys.swap), note);
+  }
+  const o = swapRow ? 1 : 0;
+  gauge(ctx, x, r.y + 3 + o, w, 'disk', sys?.disk ?? null, pct(sys?.disk), sys?.diskFree ? `${gig(sys.diskFree)}G free` : '');
+  c.text(x, r.y + 4 + o, 'net', { fg: p.muted });
+  c.text(x + 5, r.y + 4 + o, `${s.ascii ? 'v' : '↓'} ${bytes(sys?.rx ?? null, '/s')}  ${s.ascii ? '^' : '↑'} ${bytes(sys?.tx ?? null, '/s')}`, { fg: p.dim }, w - 5);
 }
 
 function shortDir(s: WsState, a: AgentRow): string {

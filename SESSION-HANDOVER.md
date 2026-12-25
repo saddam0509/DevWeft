@@ -4,6 +4,7 @@
 
 - **Integration branch is now `dev`** (renamed from `docs/foundation`). `main` = releases, `website` = site. Tooling (`devweft_lease_git`, watchdog, CI) uses `dev`; the installed `~/.local/bin/devweft-lease-git` was refreshed.
 - **Ruleset** "Protect main, dev and website": no deletion, no force push. Direct non-force pushes still work.
+- **Ruleset** "Pull requests into main and dev": outside changes need a pull request with green CI (check, typecheck, sea, isolation, watchdog, workflow-audit, CodeQL JS/TS) and the code owner's approval. The admin role bypasses it, so lease-holder pushes keep working. CODEOWNERS names the maintainer for every path.
 - **Worktrees:** only the main checkout and `/home/sadi/Projects/DevWeft-worktrees/website-v3` (branch `website`). Backups: `branches-backup-2026-12-25.bundle` and `dirty-worktrees-2026-12-25/` in `/home/sadi/Projects/DevWeft-reports/`.
 - **Security:** private reporting, Dependabot, CodeQL on; 0 open alerts. Secret-scanning generic patterns and validity checks need paid Secret Protection (left off).
 - **Wiki:** clone `https://github.com/saddam0509/DevWeft.wiki.git` to edit.

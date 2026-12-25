@@ -103,3 +103,10 @@ test('WUX-26: snippets drop Markdown syntax but keep the words', async () => {
   assert.equal(plainSnippet('## Install\n- run **npm** `ci` see [the guide](https://x.y/z)'), 'Install run npm ci see the guide');
   assert.equal(plainSnippet('C# and F# stay; a#b stays'), 'C# and F# stay; a#b stays');
 });
+
+// WUX-26: a long path wraps only after a slash, never inside a file name.
+test('result path offers a break after each slash only', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderView({ ...BASE, outcome: { kind: 'results', rows: ROWS } });
+  assert.match(html, /src\/<wbr\/>routes\.ts/);
+  assert.match(html, /title="src\/routes\.ts"/);
+});

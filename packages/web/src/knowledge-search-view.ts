@@ -48,6 +48,12 @@ export function stripMatchMarkers(snippet: string, query: string): string {
     words.some((w) => inner.toLowerCase().includes(w)) ? inner : all);
 }
 
+/** WUX-26: a long path may wrap only after a slash, never inside a file name. */
+export function pathWithBreaks(path: string): ReactNode[] {
+  const parts = path.split('/');
+  return parts.flatMap((part, i) => (i < parts.length - 1 ? [`${part}/`, h('wbr', { key: i })] : [part]));
+}
+
 /** WUX-26: snippets are prose, so Markdown syntax (headings, emphasis, code ticks, links, bullets) is dropped. */
 export function plainSnippet(text: string): string {
   return text
@@ -94,7 +100,7 @@ export function KnowledgeResultsList(props: {
           'aria-current': i === selectedIndex ? 'true' : undefined,
           onClick: onSelect ? () => onSelect(i) : undefined,
         },
-          h('span', { className: 'kn-path' }, row.path),
+          h('span', { className: 'kn-path', title: row.path }, ...pathWithBreaks(row.path)),
           h('span', { className: 'kn-kind' }, row.kind),
           snippetParagraph(row.snippet, query),
         ),

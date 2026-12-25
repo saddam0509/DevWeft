@@ -1089,7 +1089,8 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   background: transparent;
-  font: 12px/1.5 var(--font-mono);
+  /* WUX-19: a control, not code — UI font like the buttons beside it */
+  font: 500 var(--text-sm)/1.5 var(--font-sans);
   color: var(--text-secondary);
 }
 .filter-chip:hover { color: var(--text-primary); }
@@ -1857,7 +1858,8 @@
 
 .kn-path {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  /* WUX-26: break after a slash, never mid-name ("src/inde|x.ts") */
+  overflow-wrap: break-word;
 }
 
 .kn-kind {

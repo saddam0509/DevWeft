@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in DevWeft doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security problems:** do not file them here; use [private reporting](https://github.com/saddam0509/DevWeft/security/advisories/new).
+        Never paste API keys, tokens, private code or the one-time UI link.
+  - type: input
+    id: version
+    attributes:
+      label: DevWeft version
+      description: Output of `devweft --version`.
+      placeholder: devweft 0.1.0 (e494770)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options: [Release binary, From source]
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Ubuntu 24.04 / macOS 15 / Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options: [Web UI, Terminal UI, CLI, Workers / agents, Free router / providers, Install / upgrade, Learn, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. devweft start
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: '`devweft doctor` output or log lines. Remove secrets and private paths.'
+      render: text

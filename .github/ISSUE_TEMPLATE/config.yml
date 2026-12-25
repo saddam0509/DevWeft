@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/saddam0509/DevWeft/security/advisories/new
+    about: Please report security problems privately, not as issues.
+  - name: Questions and ideas
+    url: https://github.com/saddam0509/DevWeft/discussions
+    about: Ask a question or share an idea in Discussions.
+  - name: Documentation
+    url: https://devweft.pages.dev/docs/
+    about: Install, first 10 minutes, commands, FAQ.

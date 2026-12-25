@@ -1,6 +1,12 @@
 # DevWeft — project status
 
-**Released (2026-12-25): DevWeft 0.1.0.** `main` fast-forwarded to `docs/foundation` (3d5fb4e6); tag `v0.1.0` at e4947709; GitHub Release https://github.com/saddam0509/DevWeft/releases/tag/v0.1.0 with devweft-linux-x64 (unsigned), devweft-0.1.0.tgz, sbom.cdx.json and SHA256SUMS (download + checksum + `--version` verified). Website live at https://devweft.pages.dev/ (Cloudflare Pages, `website` branch, root `site`). CI green on docs/foundation after fixing the boundary import, a cwd-relative test, a timing-flaky journey test and the web entry size gate.
+**Repository housekeeping (2026-12-25 evening):**
+- Branches: `docs/foundation` renamed to `dev` (GitHub redirects old links). Only `main` (releases), `dev` (integration) and `website` remain on GitHub; a ruleset blocks deleting or force-pushing them. Local: 316 merged or archived branches and 147 worktrees removed after a full backup bundle and per-worktree archives of uncommitted work (`/home/sadi/Projects/DevWeft-reports/`).
+- Docs: SECURITY.md for 0.1.0, README/ROADMAP release state, CONTRIBUTING branch model; community files (code of conduct, support, issue forms, PR template); community profile 100%. Wiki published (10 pages).
+- Security: private vulnerability reporting, Dependabot alerts and security updates, CodeQL default setup on. Dependabot 9 → 0 (site overrides); CodeQL 23 → 0 (one real fix in ideation draft escaping, 22 dismissed with reasons). Actions must pin to SHAs.
+- Website: hero button and install tab follow the visitor's OS (Linux binary; macOS and Windows from source).
+
+**Released (2026-12-25): DevWeft 0.1.0.** `main` fast-forwarded to the integration branch (3d5fb4e6); tag `v0.1.0` at e4947709; GitHub Release https://github.com/saddam0509/DevWeft/releases/tag/v0.1.0 with devweft-linux-x64 (unsigned), devweft-0.1.0.tgz, sbom.cdx.json and SHA256SUMS (download + checksum + `--version` verified). Website live at https://devweft.pages.dev/ (Cloudflare Pages, `website` branch, root `site`). CI green on the integration branch after fixing the boundary import, a cwd-relative test, a timing-flaky journey test and the web entry size gate.
 
 **Latest (2026-12-25 afternoon — 0.1.0 release candidate):**
 - Integrated: web-premium-shell 1.3/1.4 (shared `ui.ts` Tabs/SkeletonRows, stylesheet on the type/spacing scale), memory-pressure-gate (swap + PSI/macOS/Windows pressure; new workers wait under sustained high pressure; web, TUI and CLI show it), CLI draft-with-dependency status, swap gauge in the TUI workspace computer panel.

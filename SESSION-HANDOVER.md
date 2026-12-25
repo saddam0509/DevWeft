@@ -1,5 +1,14 @@
 # DevWeft — session handover
 
+## 2026-12-25 (late evening): branch model and repo settings (read first)
+
+- **Integration branch is now `dev`** (renamed from `docs/foundation`). `main` = releases, `website` = site. Tooling (`devweft_lease_git`, watchdog, CI) uses `dev`; the installed `~/.local/bin/devweft-lease-git` was refreshed.
+- **Ruleset** "Protect main, dev and website": no deletion, no force push. Direct non-force pushes still work.
+- **Worktrees:** only the main checkout and `/home/sadi/Projects/DevWeft-worktrees/website-v3` (branch `website`). Backups: `branches-backup-2026-12-25.bundle` and `dirty-worktrees-2026-12-25/` in `/home/sadi/Projects/DevWeft-reports/`.
+- **Security:** private reporting, Dependabot, CodeQL on; 0 open alerts. Secret-scanning generic patterns and validity checks need paid Secret Protection (left off).
+- **Wiki:** clone `https://github.com/saddam0509/DevWeft.wiki.git` to edit.
+- Owner-only still open: macOS/Windows real runs, signing (OA-9), npm (OA-11).
+
 ## 2026-12-25 (evening): 0.1.0 released (read first)
 
 - `main` = 3d5fb4e6; `v0.1.0` tag at e4947709 (the tag predates the release-workflow permission fix; the release was created by a manual `release.yml` run with `tag=v0.1.0`, which builds the tag's code).

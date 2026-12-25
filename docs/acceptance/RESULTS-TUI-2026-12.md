@@ -101,7 +101,7 @@
 
 ## Fixes and re-verification (2026-12-24, after the run)
 
-Each failed or partial case was fixed, or classified with a reason. "Live" means re-checked in the TUI against the fresh install (real controller, `tmux` capture); "unit" means a test that fails without the fix. All commits are on `docs/foundation`.
+Each failed or partial case was fixed, or classified with a reason. "Live" means re-checked in the TUI against the fresh install (real controller, `tmux` capture); "unit" means a test that fails without the fix. All commits are on `dev`.
 
 | Case | Outcome | Commit | Check |
 |---|---|---|---|

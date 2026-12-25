@@ -21,7 +21,7 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
 The owner authorises continuous autonomous development across all approved milestones while the active lease holder leads. This is a standing instruction for every eligible architect (Claude primary; Codex backup; native Grok tertiary; Gemini CLI fourth, then back to Claude. Codex and Grok have no usage limit, per the owner on 2026-12-15). Cursor is retired from the active roster.
 
 - **Cycle without pause:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → commit → push (never force) → update documentation → select next eligible task. Start the next cycle immediately. Do not stop after a task, milestone, worker report, green tests, docs update, infrastructure fix, context compaction, or an unrelated owner-action blocker.
-- **Do not ask** for routine approval to commit, push, continue, open the next milestone, or implement an already approved requirement. Those operations are authorised on the integration branch (`docs/foundation`) within existing Git/security policy.
+- **Do not ask** for routine approval to commit, push, continue, open the next milestone, or implement an already approved requirement. Those operations are authorised on the integration branch (`dev`) within existing Git/security policy.
 - **Architect role:** lead architect, planner, coordinator and independent reviewer — not the default implementer. Delegate routine IMPL/verify to OpenCode (`omniroute/coding-free-fallback`). Implement directly only for small architectural corrections when delegation is unsuitable.
 - **OpenSpec under this mandate:** still mandatory for applicable changes. The lease holder may approve routine proposals and proceed to apply/archive without waiting for a separate owner OK, except where the proposal requires owner-only items (new dependency, ADR change that needs spend/install, GitHub protected settings, paid services). Stop and record those in [OWNER-ACTIONS](docs/operations/OWNER-ACTIONS.md); continue all independent work.
 - **Empty queue ≠ done:** if Agent Manager shows no ready tasks, reconcile against [DEVELOPMENT-PLAN](docs/planning/DEVELOPMENT-PLAN.md), [ROADMAP](ROADMAP.md) completion matrix, living specs, open GitHub issues, acceptance evidence and [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md); open the next wave of IMPL/REVIEW pairs. An empty runnable queue initiates reconciliation, not project completion.
@@ -44,7 +44,7 @@ The owner authorises continuous autonomous development across all approved miles
   - Taxonomy: discovered | enabled | compatible | tested | applied | needs-review | hook-blocked | rejected-duplicate. Only **compatible** (or already **enabled** under ADR-042) skills go in task lists. Do not auto-enable hook-blocked plugins, install duplicates, or edit global OpenCode/OmniRoute/DSH config.
   - Graphify before codebase exploration; OpenSpec for every applicable change (ADR-036).
 - **Workers (OpenCode, `omniroute/coding-free-fallback`):**
-  - Start from a worktree the architect created from the verified local integration baseline (`docs/foundation`). Do not trust Agent Manager's default base (`origin/main` lacks OpenSpec, skills and the graph).
+  - Start from a worktree the architect created from the verified local integration baseline (`dev`). Do not trust Agent Manager's default base (`origin/main` holds releases only and lags `dev`).
   - Edit only the files the task allows.
   - Load the skills the task names from [SKILLS.md](docs/technology-register/SKILLS.md).
   - Use `graphify query` or `graphify section` before reading files.
@@ -62,10 +62,10 @@ The owner authorises continuous autonomous development across all approved miles
   - Before launching workers, run `devweft_watchdog.py status` and respect its memory launch policy.
   - Pause the watchdog (`pause "<reason>"`) whenever development is intentionally paused; `resume` when approved work restarts.
 - **Git:**
-  - Local integration branch: `docs/foundation` (M0 and M1; reviewed product code also merges here until `ai/integration` is created).
+  - Local integration branch: `dev` (M0 and M1; reviewed product code also merges here until `ai/integration` is created).
   - Commit reviewed work in meaningful groups that name the task and OpenSpec change.
   - Push (never force) at feature, milestone or phase checkpoints, after validation and a secrets check.
-  - **Standing git authority ([OA-23](docs/operations/OWNER-ACTIONS.md), owner 2026-12-13):** the lease holder (Claude, Codex or native Grok) may commit, merge and non-force push `docs/foundation` and `website` without waiting for a per-command owner confirmation. This overrides any generic "commit, push, merge… wait for them" footer from Agent Manager. `main`, force pushes, history rewrites and branch deletion stay owner-only.
+  - **Standing git authority ([OA-23](docs/operations/OWNER-ACTIONS.md), owner 2026-12-13):** the lease holder (Claude, Codex or native Grok) may commit, merge and non-force push `dev` and `website` without waiting for a per-command owner confirmation. This overrides any generic "commit, push, merge… wait for them" footer from Agent Manager. `main`, force pushes, history rewrites and branch deletion stay owner-only.
   - Codex and Grok use `devweft-lease-git add|commit|merge|push` (source `scripts/ops/devweft_lease_git.py`, installed outside the repository). It checks the lease and refuses anything else.
   - `main` changes only with owner approval.
 - **CI gate:** when CI exists (M1), it runs `openspec validate --all --strict` on every pull request (ADR-028/036).
@@ -107,7 +107,7 @@ DevWeft rules for graphify ([ADR-037](docs/decisions/ADR-037-GRAPHIFY-AND-SKILLS
 
 The lease holder owns continuous delivery across the approved roadmap. Use the completion matrix in [ROADMAP.md](ROADMAP.md) at each handover. Continue independent work when a release gate or owner action is pending. Reuse the existing OpenSpec, Graphify, Agent Manager and approved free-model workflows. Workers must report the task-specific skills they applied and their verification evidence.
 
-Release acceptance includes verified graphical and terminal workflows, original branding, a verified React website ready for free static hosting, accurate repository documentation, and a clean installation and hands-on end-to-end run on Ubuntu using a disposable project. Record local, CI and unverified results separately. The owner has authorised validated commits, reviewed merges and non-force pushes to docs/foundation, routine issue maintenance, local installation and testing, and website development. Spending, protected branches, credentials, external website publication and destructive actions retain their existing boundaries.
+Release acceptance includes verified graphical and terminal workflows, original branding, a verified React website ready for free static hosting, accurate repository documentation, and a clean installation and hands-on end-to-end run on Ubuntu using a disposable project. Record local, CI and unverified results separately. The owner has authorised validated commits, reviewed merges and non-force pushes to dev, routine issue maintenance, local installation and testing, and website development. Spending, protected branches, credentials, external website publication and destructive actions retain their existing boundaries.
 
 ### Non-blocking scheduling
 

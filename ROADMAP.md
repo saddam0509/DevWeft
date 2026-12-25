@@ -19,15 +19,15 @@ Cross-platform design, security and cost controls begin at M0; release sequencin
 
 | Capability | Current evidence and interface | Release acceptance still required |
 |---|---|---|
-| Project setup and durable tasks | CLI, web and TUI foundations integrated. Wave 12 adds onboarding deep-link and keyboard bypass. | Install the packaged build and verify project registration, creation, dependency ordering, restart and continued operation on a disposable repository. |
-| Agent execution and scheduling | Process and Agent Manager adapters, candidate scheduling and quota views integrated. | Verify real free-provider execution through review, failure recovery, measurable resource use and supported-platform boundaries. |
-| Leadership and watchdog | Cooperative Cursor-to-Codex transfer observed at epoch 6. | Verify ordered recovery, explicit handback, activation delivery, all-unavailable recovery and native Grok compatibility under ADR-040. |
-| Skills, plugins and evidence | Registry, policy, EGM and TokenEconomizer integrated. | Audit real workflows for consent, correct scope, evidence, and no duplicate hooks. Keep the approved plugin inventory authoritative. |
-| Review, Git and browser | Review controls, protected merge boundary and browser evidence paths implemented. | Run installed end-to-end review and evidence workflows. Resolve M10-06 claim separately in OA-20. |
-| Providers, keys and onboarding | Vault, provider discovery, recipes and roles web surfaces integrated. | Exercise locked vault, bad credentials, provider outages and first-run flows. Verify coverage against approved APIs. |
-| Web and TUI | Wave 11 learning, accessibility and task templates plus mission-control UI/TUI. | Audit supported capabilities and verify actual interactions, resize, keyboard, desktop/mobile, errors and accessibility. |
-| Packaging and release | SEA and platform gates exist. | Verify intended Ubuntu install, launch, upgrade and rollback, then capture real screenshots and demonstrations. Record macOS/Windows evidence and limits separately. |
-| Website and brand | M13 marketing package (`@devweft/website`) integrated with original SVG brand assets; archived OpenSpec `m13-website-brand`, living `website` spec, and CI gates for `website:test` / `website:build` plus OG/Twitter metadata (M13b). | Owner publication to a free static host and installed visual checks of the published site. |
-| Repository and documentation | README, first-run guide, ADRs, contribution and security guidance exist. | Refresh from the installed product, verify links and commands, document support and owner-only release blockers. |
+| Project setup and durable tasks | Verified on the 0.1.0 packaged binary (2026-12-25): fresh install, project register/create, dependency ordering, restart persistence, upgrade and rollback. | Same checks on real macOS and Windows machines. |
+| Agent execution and scheduling | Real free-model task on the packaged binary: planned → running → awaiting review → integrated. Built-in free router (17 sources, Kilo after consent); workers sized to the device and held under memory pressure. | Real-hardware evidence for macOS memory pressure and Windows commit charge. |
+| Leadership and watchdog | Claude → Codex → Grok failover with handback (ADR-040); lease and instruction-digest checks before every authoritative action. | Keep exercising handover on real quota stops. |
+| Skills, plugins and evidence | Registry, policy, EGM and TokenEconomizer integrated. | Audit real workflows for consent, scope and no duplicate hooks; the approved plugin inventory stays authoritative. |
+| Review, Git and browser | Diff review, integrate, redo on latest and one-click merge into main (local human only, ADR-028 amended). | Owner hands-on review of the walkthrough. |
+| Providers, keys and onboarding | Vault, provider discovery, free router, accounts and setup in web, TUI and CLI. | Owner re-entry of keys that were unlinked on 2026-12-25. |
+| Web and TUI | Web shell with shared components (`ui.ts`), task page, live sessions; lazygit-style TUI (F1–F5). Route sweep 104 shots and keyboard/reduced-motion sweep 52 pages clean. | Owner visual sign-off. |
+| Packaging and release | **0.1.0 released** (2026-12-25): unsigned Linux x64 SEA binary, tarball, SBOM, SHA256SUMS on GitHub Releases; download and checksum verified. | Code signing (OA-9), npm (OA-11), macOS/Windows binaries. |
+| Website and brand | Astro + Starlight site on the `website` branch, live at https://devweft.pages.dev/ (Cloudflare Pages) with current screenshots and the web tour video. | Optional custom domain. |
+| Repository and documentation | README with tour GIF, video and screenshots; install, status and interface docs match 0.1.0; wiki refreshed. | Keep in step with each release. |
 
 Product acceptance requires actual installed CLI, terminal and graphical workflows, security and licence gates, and a tested production website build. Use the existing planning and OpenSpec records for task-level evidence. The owner retains release promotion, external publication, protected-branch changes and spending decisions.

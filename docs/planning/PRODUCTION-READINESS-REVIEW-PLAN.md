@@ -1,7 +1,7 @@
 # Production-readiness review plan
 
 Date: 2026-12-18
-Branch: `freebuff/fae827f00fdd7c6d77e7c4dd` (from `docs/foundation`)
+Branch: `freebuff/fae827f00fdd7c6d77e7c4dd` (from `dev`)
 Owner request: understand the project, install and use the OpenSpec, Ponytail and Graphify skills, find production gaps, and propose fixes.
 
 Status: **execution plan**. Product code stays unchanged unless a small, safe correction is clearly needed and allowed by the project rules. Review findings and proposals are evidence-backed documents.

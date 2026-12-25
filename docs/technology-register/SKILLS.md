@@ -106,7 +106,7 @@ Candidates come from the installed ECC plugin (`affaan-m/ecc`, commit `3f14a103`
 
 ## Worktree baseline reminder
 
-Agent Manager default worktrees based on `origin/main` lack OpenSpec, skills and `graphify-out/`. Architects create workers from the verified `docs/foundation` baseline (or pass `graphify --graph <main>/graphify-out/graph.json`). See probe evidence.
+Agent Manager default worktrees based on `origin/main` lack OpenSpec, skills and `graphify-out/`. Architects create workers from the verified `dev` baseline (or pass `graphify --graph <main>/graphify-out/graph.json`). See probe evidence.
 
 ## Codex native specialists
 

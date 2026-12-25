@@ -16,7 +16,7 @@ paid services (DW-013, DW-022, DW-023, DW-024; ADR-040).
 
 #### Scenario: Watchdog suite passes in CI
 
-- **WHEN** a pull request or a push to `docs/foundation` triggers CI
+- **WHEN** a pull request or a push to `dev` triggers CI
 - **THEN** the `watchdog` job SHALL run the unittest suite
 - **AND** the job SHALL fail if any test fails
 

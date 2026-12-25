@@ -165,10 +165,10 @@ not claimed as complete.
 | Sandbox L0 "reduced isolation" | Supported | All platforms; weakest isolation | ADR-022 |
 | Free-only eligibility (`free-only` policy, unknown price = paid) + reviewed overlay | Supported | Your own overlay supplies price/access evidence | ADR-021, [Release 0.1 runbook](docs/operations/RELEASE-0.1-RUNBOOK.md) |
 | Catalogue refresh (opt-in, nothing bundled) | Optional | Off by default until you enable `catalogueRefresh` | ADR-021 |
-| Web UI (Control Center) & Terminal UI (Mission Control) | Supported | Source build; phones get a bottom bar; TUI degrades outside a TTY | Screenshots above |
+| Web UI & Terminal UI | Supported | Binary and source build; phones get a bottom bar; TUI degrades outside a TTY | Screenshots above |
 | Per-attempt MCP tools (`task_complete`, `checkpoint`, `knowledge.search`, `browser.check`) | Supported | Fenced by the attempt's lease | ADR-018 |
 | OpenCode / existing free routing (owner-configured) | Supported via your configuration | DevWeft does not reconfigure your routes | ADR-038 |
-| Packaged SEA binary with embedded web UI | Supported, unsigned | `npm run sea` on Node 26; `v*` tags build unsigned binary + tarball + `SHA256SUMS` via the Release workflow (no published binary or npm package yet) | [SEA packaging](docs/operations/SEA-PACKAGING.md) |
+| Packaged SEA binary with embedded web UI | Supported, unsigned | Linux x64 binary on [GitHub Releases](https://github.com/saddam0509/DevWeft/releases/latest) with `SHA256SUMS` and an SBOM; build your own with `npm run sea` on Node 26 | [SEA packaging](docs/operations/SEA-PACKAGING.md) |
 | Backup, verify, restore and event retention | Supported | Local CLI; `backup restore` needs the controller stopped; covers the store, not evidence files or keys | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
 | Store recovery and portability | Supported | Automatic snapshot before every upgrade, plus `backup snapshots\|prune\|rehearse\|recover`, `store check\|compact\|export\|import`; one controller per home; read-only recovery view in Web and TUI; restore needs the controller stopped | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
 | Learning missions, mentor hints, BYOP planning | Available (source build) / planned (Build, hosted pilot) | Local-first; no upload; provider-backed explanations need your eligible model; story text awaits owner approval | [Learning experience](#learning-experience), `PROJECT-STATUS.md` |
@@ -233,7 +233,7 @@ Eligibility setup for real agents: [docs/operations/RELEASE-0.1-RUNBOOK.md](docs
 
 ```mermaid
 flowchart TB
-  UI["Control Center (web UI) / Mission Control (TUI) / CLI"] --> API["Loopback API + admission (single writer)"]
+  UI["Web UI / terminal UI / CLI"] --> API["Loopback API + admission (single writer)"]
   API --> CTRL["Controller: tasks, leases, retries, review"]
   CTRL --> STORE[("SQLite store")]
   CTRL --> WORK["Per-attempt sandbox (L0/L1/L2) + per-task Git clone"]
@@ -276,17 +276,16 @@ fallback and no automatic account or provider switching.
 
 ## Roadmap
 
-No tagged release exists yet: 0.1, 0.2 and 0.3 code is integrated, and
-owner acceptance (OA-11/OA-15/OA-17, scenarios above) is the gate to
-each tag. The learning expansion (missions, design companions, free
-resource catalogue) is specified in the [expansion
-plan](docs/planning/LEARNING-EXPANSION-PLAN.md) and lands after the
-Web UI/TUI acceptance, without weakening the existing release gates.
-Track progress in the [roadmap](ROADMAP.md) and
-[release readiness](docs/research/evidence/docs-release-reconcile-2026-12-14/RELEASE-READINESS.md).
+**0.1.0 is released** ([release notes and downloads](https://github.com/saddam0509/DevWeft/releases/tag/v0.1.0)):
+an unsigned Linux x64 binary, the source tarball, an SBOM and SHA256SUMS.
+Next: signed binaries for macOS and Windows, real macOS/Windows acceptance
+runs, and the guided Build path. The learning expansion is specified in the
+[expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md). Track progress in
+the [roadmap](ROADMAP.md).
 
-- [x] Controller, task lifecycle, sandbox levels, Control Center & Mission Control (source build)
-- [ ] Owner acceptance and first tagged release (OA-11/OA-15/OA-17)
+- [x] Controller, task lifecycle, sandbox levels, web UI and terminal UI
+- [x] First release, 0.1.0: unsigned Linux x64 binary
+- [ ] Signed macOS and Windows binaries, npm package (OA-9/OA-11)
 - [x] Learning missions, free-resource catalogue and optional design companions (source build)
 - [ ] Guided Build path and hosted learning pilot (planned, specified)
 

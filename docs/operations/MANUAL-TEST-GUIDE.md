@@ -15,7 +15,7 @@ Use a scratch home so nothing touches your real DevWeft data, and a scratch Git
 repository so nothing touches a real project.
 
 ```bash
-cd ~/Projects/DevWeft            # the repository, on docs/foundation
+cd ~/Projects/DevWeft            # the repository, on dev
 npm ci --ignore-scripts && npm run web:build
 alias dw="node $PWD/packages/devweft/src/main.ts"
 export DEVWEFT_HOME=$(mktemp -d)  # scratch data, config and logs

@@ -5,8 +5,11 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-const site = process.env.SITE_URL ?? 'https://saddam0509.github.io';
-const base = process.env.BASE_PATH ?? '/DevWeft';
+// Cloudflare Pages sets CF_PAGES=1: serve from the root of devweft.pages.dev
+// even when SITE_URL/BASE_PATH are not configured in the dashboard.
+const onCloudflare = process.env.CF_PAGES === '1';
+const site = process.env.SITE_URL ?? (onCloudflare ? 'https://devweft.pages.dev' : 'https://saddam0509.github.io');
+const base = process.env.BASE_PATH ?? (onCloudflare ? '/' : '/DevWeft');
 const repo = 'https://github.com/saddam0509/DevWeft';
 
 export default defineConfig({

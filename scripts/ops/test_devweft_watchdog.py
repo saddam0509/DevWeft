@@ -5734,7 +5734,7 @@ class DispatchExecutor(unittest.TestCase):
         self.assertEqual(len(adds), 1, captured)
         self.assertNotIn("--force", adds[0])
         self.assertIn("-b", adds[0])
-        self.assertIn("docs/foundation", adds[0])
+        self.assertIn("dev", adds[0])
 
     def test_relaunch_uses_continuation_prompt(self):
         wt = Path(self._entry()["worktree"])

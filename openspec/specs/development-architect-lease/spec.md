@@ -746,7 +746,7 @@ On a digest mismatch the watchdog SHALL send the holder exactly one bounded noti
 - **AND** no further mismatch notice is sent for that digest
 
 ### Requirement: Lease holder integrates through a checked git helper
-A standby architect holding the lease SHALL commit, merge and push through a helper installed outside the repository. The helper SHALL require the caller to hold the lease with matched instructions. It SHALL allow only add, commit, no-fast-forward merge, and non-force push of `docs/foundation` or `website`, on those branches or `task/*`, never `main`. (OA-23, R-B05, ADR-040)
+A standby architect holding the lease SHALL commit, merge and push through a helper installed outside the repository. The helper SHALL require the caller to hold the lease with matched instructions. It SHALL allow only add, commit, no-fast-forward merge, and non-force push of `dev` or `website`, on those branches or `task/*`, never `main`. (OA-23, R-B05, ADR-040)
 
 #### Scenario: Force push refused
 - **WHEN** the lease holder runs the helper's push with `--force`, `main`, or an extra refspec
@@ -773,7 +773,7 @@ In active, unpaused mode with a valid lease, each check SHALL launch at most one
 #### Scenario: Eligible task launches with the fixed route
 
 - **WHEN** all gates pass and an eligible entry exists
-- **THEN** the watchdog creates the worktree from `docs/foundation` if missing and spawns exactly one OpenCode worker on the free route with the standard worker prompt
+- **THEN** the watchdog creates the worktree from `dev` if missing and spawns exactly one OpenCode worker on the free route with the standard worker prompt
 
 ### Requirement: Worker continuation without the architect
 

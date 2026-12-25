@@ -1,7 +1,7 @@
 # Release 0.2 runbook (owner)
 
 M2-08 (#39). This runbook is the owner's steps for scenarios 1–4
-(EXECUTION.md) against the integrated `docs/foundation` build after the
+(EXECUTION.md) against the integrated `dev` build after the
 M2-08 serve wiring lands, plus the gate commands. The owner tags and
 publishes; no agent does.
 

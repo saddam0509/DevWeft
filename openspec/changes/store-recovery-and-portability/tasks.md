@@ -1,7 +1,7 @@
 # Tasks
 
 Implemented in the same session as this proposal (chat branch, then
-`docs/foundation`); each task names the files it touched and the proof.
+`dev`); each task names the files it touched and the proof.
 
 ## 1. Store recovery and portability modules
 

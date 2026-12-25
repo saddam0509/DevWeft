@@ -2,7 +2,7 @@
 
 Owner action OA-11. M1-13 (#29) closes M1 (ADR-028). This runbook is the
 owner's steps for scenarios 8, 9 and 10 (EXECUTION.md) against the
-integrated `docs/foundation` build, plus the gate commands. The owner tags
+integrated `dev` build, plus the gate commands. The owner tags
 and publishes; no agent does.
 
 For a hands-on walkthrough of the whole product (CLI, web UI, TUI and a real agent task), see [MANUAL-TEST-GUIDE](MANUAL-TEST-GUIDE.md).
@@ -90,7 +90,7 @@ Exact owner steps (fake local runner; adjust `provider`/`model` to your runner):
 
 ## Scenario 8 — main/target branch unchanged until human approval
 
-Setup: the integrated `docs/foundation` build, `devweft serve` running
+Setup: the integrated `dev` build, `devweft serve` running
 with `DEVWEFT_HOME` in a scratch directory, and a scratch repository.
 
 1. Start the controller in a scratch `DEVWEFT_HOME`.

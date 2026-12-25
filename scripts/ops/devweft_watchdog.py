@@ -2851,7 +2851,7 @@ def _dispatch_repo_root(cfg: dict) -> str:
 
 
 def _dispatch_ensure_worktree(entry: dict, cfg: dict) -> None:
-    """Create the entry worktree from docs/foundation when missing (never --force)."""
+    """Create the entry worktree from dev when missing (never --force)."""
     wt = entry.get("worktree") or ""
     if _dispatch_worktree_exists(wt):
         return
@@ -2872,7 +2872,7 @@ def _dispatch_ensure_worktree(entry: dict, cfg: dict) -> None:
     cmd = ["git", "-C", repo, "worktree", "add"]
     if branch and not branch_exists:
         cmd += ["-b", branch]
-    cmd += [wt, "docs/foundation"]
+    cmd += [wt, "dev"]
     out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if out.returncode != 0:
         raise AmError(f"worktree add exit {out.returncode}: {out.stderr.strip()[:300]}")

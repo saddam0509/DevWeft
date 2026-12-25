@@ -18,7 +18,7 @@ Status words are not interchangeable: **implemented → integrated → tested �
 | MM-06 | Product-level equivalents in DevWeft itself (work-conserving scheduler, blocker isolation, durable progress, ownership, auto-continuation, safe recovery, bounded retries, quota-aware execution, safe leadership, verified completion, worker lifecycle reconciliation) as acceptance requirements with our real failures as regression scenarios | 6 |
 | MM-07 | Worker lifecycle: report → review → integrate → verify → finish → evidence → kill → archive → worktree/branch reconcile → next task; automatic, not memory-dependent (dev infra and product) | 7, 7.2 |
 | MM-08 | M10-06 (#92/#97, worker `c5ba1b22`, REVIEW `f7f40df3`, OA-20) reviewed, platform-limited claims only, integrated or explicitly blocked | 7.1 |
-| MM-09 | Exactly three permanent branches: `main`, `docs/foundation`, `website`; inventory, safe deletion of integrated temp branches, branch lifecycle policy, website sync process | 8 |
+| MM-09 | Exactly three permanent branches: `main`, `dev`, `website`; inventory, safe deletion of integrated temp branches, branch lifecycle policy, website sync process | 8 |
 | MM-10 | Independent architecture, product-experience and requirements audit with per-capability classification | 9 |
 | MM-11 | This consolidated plan and a master task register with lifecycle `Backlog → Ready → In Progress → Review → Integrated → Verified → Done` (+ explicit Blocked) | 10–11 |
 | MM-12 | Supplied brand ([DESIGN.md](../../DESIGN.md), [brand-guide.html](../../brand-guide.html), `DevWeft Logo.png`) reconciled into one design system with shared tokens for website, Web UI and TUI; derivative logo assets (honest SVG adaptation) | 12 |
@@ -59,7 +59,7 @@ Verdicts are updated only with evidence links. `open` = not yet evidenced.
 | Gate | Scope | Verdict | Evidence |
 |---|---|---|---|
 | A | Dev operational reliability | met on Linux for the Claude-led cycle; partial overall — R-B05 (Codex/Grok cannot commit without the owner's keyboard) waits on OA-23 | R-B01–R-B04 rows; watchdog sha matches tree; R-B04 digest matched by Claude and Grok |
-| B | Repository integrity (3 branches, workers archived) | met locally (`docs/foundation`, `website` + the one active task branch); remote has one extra superseded branch pending OA-26; only the architects and the active worker are unarchived | `docs/research/evidence/branch-cleanup-2026-12-13/README.md` (second pass) |
+| B | Repository integrity (3 branches, workers archived) | met locally (`dev`, `website` + the one active task branch); remote has one extra superseded branch pending OA-26; only the architects and the active worker are unarchived | `docs/research/evidence/branch-cleanup-2026-12-13/README.md` (second pass) |
 | C | Core product functionality | met on Linux — four real OpenCode agents ran concurrently on the free route (3 parallel, 1 queued), each implemented its own task contract, and all four merged cleanly (23/23 tests). The run found R-C02 (agents never received their task); the earlier single-agent passes were lucky guesses and are corrected in the evidence. Also fixed: R-C01, R-M06, R-L03, R-L04. macOS/Windows: OA-25 (parked) | `real-opencode-e2e-2026-12-13/README.md` |
 | D | Brand and UX | met except the vector emblem / light wordmark (OA-24): brand tokens projected to web, website, TUI with parity tests; Control Center, Mission Control and website redesigned | R-G01, R-H01, R-I01, R-J01 rows; R-J02 screenshot refresh in progress |
 | E | Local installed product | met on Linux: user-local SEA rebuilt from integrated code, checksum beside it, prefix modes tightened, rollback kept | `user-local-install-2026-12-13/INSTALL-RECORD.md` §8 |
@@ -83,7 +83,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-D03 | Skill CLI consent decision result `5f013392` | C | P1 | — | Integrated | merged + archived `skill-cli-decision-result`; skill tests 23/23, web 360/0, typecheck, boundaries |
 | R-D04 | Rejection notice typo `b03d4d16` | H | P2 | — | Integrated | merged `3004ec4` |
 | R-D05 | Reconcile finished/idle OpenCode sessions | D | P0 | — | Done | 7 workers kill→archive (work verified integrated or preserved); 7 empty groups deleted; kept `c5ba1b22` (M10-06 correction) |
-| R-D06 | Branch/worktree cleanup to 3 permanent branches | D | P1 | — | Verified | `main`, `docs/foundation`, `website` (created from foundation 1c559a8); ~190 merged branches/worktrees removed; evidence `branch-cleanup-2026-12-13/` |
+| R-D06 | Branch/worktree cleanup to 3 permanent branches | D | P1 | — | Verified | `main`, `dev`, `website` (created from foundation 1c559a8); ~190 merged branches/worktrees removed; evidence `branch-cleanup-2026-12-13/` |
 | R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Done | evidence committed (3cae5a1); its §6 recommendations are all register rows now Integrated |
 | R-F01 | UX research + personas/journeys | F | P1 | — | Done | evidence committed (eff202c); fed R-G01/R-H01/R-I01/R-J01 |
 | R-G01 | Brand design system: one token source for web, website, TUI | G | P0 | — | Integrated | merged `e9d3c39` (brand.tokens.json + parity tests; web 366/0, website 77/0, TUI 76/0); change stays open for logo derivatives 5.1/5.2 (owner-approved emblem) |
@@ -151,7 +151,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-P05 | Flagship vertical slice: reference solution, AM-01..AM-10, restore test (`apartment-maintenance-mission`) | P | P1 | R-P02 | Spec merged | brief §4.5; IMPL 3a020065 |
 | R-P06 | Assessment rubric and redacted portfolio export (`learning-assessment-portfolio`) | P | P2 | R-P02, R-P05 | Spec merged | brief LX-14, §8.3; IMPL 5e92c6e0 |
 | R-P07 | Website Learn/Missions chapter and browser-only apartment demo (amend `website-v2-story`) | P | P1 | R-J05 gate | Spec amended (M9 in `website-v2-story`) | brief §10 WEB-01..WEB-08 |
-| R-P08 | README redesign on `docs/foundation` (docs only) | P | P1 | R-N10, R-N11 reviews | Integrated | brief §11; IMPL c98eec25 |
+| R-P08 | README redesign on `dev` (docs only) | P | P1 | R-N10, R-N11 reviews | Integrated | brief §11; IMPL c98eec25 |
 | R-P09 | Bring-your-own-problem, simulations, then tracks: MCP + AI, hosting + networking, testing + CI, security | P | P2 | R-P05 pilot | Later | brief §5, LX-12/13/16/18 |
 | R-Q01 | Pack manifest (`pack.json`), compatibility and lock record (`pack-manifest-and-compatibility`) | Q | P1 | none (spec); OA-32 to freeze | Spec merged | brief §3; IMPL 776a06aa |
 | R-Q02 | Pack storage lifecycle: install/remove/clean, reference-aware cleanup, local import, storage view (`pack-storage-lifecycle`) | Q | P1 | R-Q01 | Spec merged | brief §4; IMPL 4e49d89a |

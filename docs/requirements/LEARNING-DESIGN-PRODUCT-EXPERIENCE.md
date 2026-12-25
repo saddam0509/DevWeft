@@ -2,8 +2,8 @@
 
 **Product expansion specification and architect handoff**  
 **Version:** 1.0 · 14 December 2026  
-**Repository:** [saddam0509/DevWeft](https://github.com/saddam0509/DevWeft/tree/docs/foundation)  
-**Integration baseline:** `docs/foundation` (reconcile live HEAD before work)  
+**Repository:** [saddam0509/DevWeft](https://github.com/saddam0509/DevWeft/tree/dev)  
+**Integration baseline:** `dev` (reconcile live HEAD before work)  
 **Status:** Owner-requested product direction; detailed architecture, candidate integrations, phase boundaries and thresholds are proposals pending repository-native review. This file is an input to OpenSpec, not an already approved or validated OpenSpec change.  
 **Audience:** Claude (lead architect), eligible standby architects, product/design contributors and implementation workers.  
 **Product identity:** **DevWeft — Many agents. One mission.**
@@ -58,7 +58,7 @@ These are suggested UX presets, not separate products, permission roles or capab
 
 ### 2.1 Baseline traceability
 
-The following are repository references observed on `docs/foundation` during preparation. Re-check at execution time. The local runtime uses a single writer, loopback HTTP/JSON + SSE, MCP, SQLite and isolated workers; Web UI is React/Vite and TUI uses Ink. The marketing website is a separate static package. Existing PRD items already support the expansion.
+The following are repository references observed on `dev` during preparation. Re-check at execution time. The local runtime uses a single writer, loopback HTTP/JSON + SSE, MCP, SQLite and isolated workers; Web UI is React/Vite and TUI uses Ink. The marketing website is a separate static package. Existing PRD items already support the expansion.
 
 | Concern | Existing PRD | Relevant existing decisions / contracts |
 |---|---|---|
@@ -495,7 +495,7 @@ Follow root `brand.tokens.json` and locked `packages/website/docs/DESIGN.md`; cu
 - Current/planned status and limitations match README and release evidence, including OS and free-resource restrictions. Every claim has a traceable source. No API keys, real resident data, local private paths or sensitive logs in bundles/assets.
 - Run current `npm run website:test`, `npm run website:build`, local preview and relevant browser/interaction checks; verify actual script names before executing. Preserve static deployment and update `packages/website/docs/DEPLOY.md` for added routes if needed. Public publication, DNS and branch settings remain owner actions.
 
-## 11. GitHub README redesign — `docs/foundation`
+## 11. GitHub README redesign — `dev`
 
 The root `README.md` is the first experience for people discovering the branch. Redesign it to be visually attractive, interactive within GitHub's supported Markdown capabilities, practical and honest. This is a required deliverable; do not remove existing verified installation, runbook, safety or architecture references simply to make the page shorter.
 
@@ -503,7 +503,7 @@ The root `README.md` is the first experience for people discovering the branch. 
 
 Recommended order (adapt to actual content and evidence):
 
-1. Branded header using repository-owned logo and banner, tagline, concise value proposition, Apache-2.0 license and evidence-based release/platform status. Use relative asset paths that resolve on `docs/foundation`.
+1. Branded header using repository-owned logo and banner, tagline, concise value proposition, Apache-2.0 license and evidence-based release/platform status. Use relative asset paths that resolve on `dev`.
 2. In-page navigation to What it does today, Learn, Build, Engineer, Design/Integrations, Quick start, Architecture, Safety, Roadmap, Contributing. Links to actual documentation, repository issues and marketing website only if an appropriate public URL exists; otherwise link website preview instructions and source directory.
 3. Three audience/experience summaries with a clear distinction between currently supported functionality and proposed roadmap. Include product screenshots of real Control Center and Mission Control with informative alt text.
 4. A real-world mission story teaser with small workflow diagram and link to detailed mission docs; if not implemented, label it “Planned learning experience” and link the proposal/roadmap rather than an unavailable CLI command.
@@ -612,7 +612,7 @@ These are testable specification seeds. Claude should translate them into the re
 | QA-18 | Unsupported OS or inadequate isolation | Capability disabled or clearly limited; no unsafe workaround; manual alternative offered |
 | QA-19 | Learner browses mission with no internet and no AI | Bundled content and local progress load; network-dependent actions explicitly unavailable |
 | QA-20 | Marketing demo used with network blocked and reduced motion | Demo remains usable, no third-party requests, labelled simulation, keyboard accessible |
-| QA-21 | Reader opens README on docs/foundation | Relative links/assets resolve; current vs planned capabilities distinguished; no unsupported interactive code |
+| QA-21 | Reader opens README on dev | Relative links/assets resolve; current vs planned capabilities distinguished; no unsupported interactive code |
 | QA-22 | Actual product status changes | Website/README evidence-linked status is reconciled before claiming support; planned claims not promoted prematurely |
 | QA-23 | New integration fails or user removes it | Core controller and existing workflows continue; no duplicate scheduler or damaged project state |
 | QA-24 | Unauthorised UI/API request reads another project's mission/research | Existing admission and project authorisation deny access; no sensitive error leakage |
@@ -659,12 +659,12 @@ New dependencies, external installs, credentials, paid services, public release,
 
 ## 16. Research and reference register
 
-Repository baseline consulted on 14 December 2026 through GitHub, branch `docs/foundation` (file reads were not an exhaustive source-code audit or immutable commit-pinned snapshot):
+Repository baseline consulted on 14 December 2026 through GitHub, branch `dev` (file reads were not an exhaustive source-code audit or immutable commit-pinned snapshot):
 
-- [AGENTS.md](https://github.com/saddam0509/DevWeft/blob/docs/foundation/AGENTS.md), [PROJECT-STATUS.md](https://github.com/saddam0509/DevWeft/blob/docs/foundation/PROJECT-STATUS.md), [ROADMAP.md](https://github.com/saddam0509/DevWeft/blob/docs/foundation/ROADMAP.md), [README.md](https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md)
-- [Master programme](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/planning/MASTER-PROGRAMME.md), [Owner actions](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/OWNER-ACTIONS.md), [Vision](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/product/VISION.md), [PRD](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/requirements/PRD.md)
-- [Technical architecture](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/architecture/TECHNICAL-ARCHITECTURE.md), [Execution](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/architecture/EXECUTION.md), [OpenSpec configuration](https://github.com/saddam0509/DevWeft/blob/docs/foundation/openspec/config.yaml), [Technology register](https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/technology-register/REGISTER.md)
-- [Website design contract](https://github.com/saddam0509/DevWeft/blob/docs/foundation/packages/website/docs/DESIGN.md), [Website deployment](https://github.com/saddam0509/DevWeft/blob/docs/foundation/packages/website/docs/DEPLOY.md)
+- [AGENTS.md](https://github.com/saddam0509/DevWeft/blob/dev/AGENTS.md), [PROJECT-STATUS.md](https://github.com/saddam0509/DevWeft/blob/dev/PROJECT-STATUS.md), [ROADMAP.md](https://github.com/saddam0509/DevWeft/blob/dev/ROADMAP.md), [README.md](https://github.com/saddam0509/DevWeft/blob/dev/README.md)
+- [Master programme](https://github.com/saddam0509/DevWeft/blob/dev/docs/planning/MASTER-PROGRAMME.md), [Owner actions](https://github.com/saddam0509/DevWeft/blob/dev/docs/operations/OWNER-ACTIONS.md), [Vision](https://github.com/saddam0509/DevWeft/blob/dev/docs/product/VISION.md), [PRD](https://github.com/saddam0509/DevWeft/blob/dev/docs/requirements/PRD.md)
+- [Technical architecture](https://github.com/saddam0509/DevWeft/blob/dev/docs/architecture/TECHNICAL-ARCHITECTURE.md), [Execution](https://github.com/saddam0509/DevWeft/blob/dev/docs/architecture/EXECUTION.md), [OpenSpec configuration](https://github.com/saddam0509/DevWeft/blob/dev/openspec/config.yaml), [Technology register](https://github.com/saddam0509/DevWeft/blob/dev/docs/technology-register/REGISTER.md)
+- [Website design contract](https://github.com/saddam0509/DevWeft/blob/dev/packages/website/docs/DESIGN.md), [Website deployment](https://github.com/saddam0509/DevWeft/blob/dev/packages/website/docs/DEPLOY.md)
 
 Public upstream references checked at documentation/search level on 14 December 2026: [OpenDesign](https://github.com/nexu-io/open-design), [OpenPencil](https://github.com/open-pencil/open-pencil), [Doop](https://github.com/doop-design/doop), [Pencil Project](https://github.com/evolus/pencil), [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi), [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing). These establish candidates and published claims, not approved licenses, tested compatibility, permitted commercial use or actual account billing. Pin and verify again before adoption.
 

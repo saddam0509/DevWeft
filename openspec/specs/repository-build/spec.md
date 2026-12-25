@@ -56,7 +56,7 @@ The repository SHALL reject, in `npm run check`, any import from one module fold
 
 ### Requirement: CI runs the gates on every change
 
-CI SHALL run on `pull_request` and on `push` to `docs/foundation` with Node 24: `npm ci`, then `npm run check`, the licence check, a secret scan that prints no secret value, and `openspec validate --all --strict` pinned to OpenSpec 1.16.1; web and website build/test steps run after `npm ci`. The secret scan SHALL cover every text file, tests and evidence included, with a hashed allowlist for known fake fixtures only. (ADR-016; ADR-028; ADR-029; ADR-036; DW-022; F10)
+CI SHALL run on `pull_request` and on `push` to `dev` with Node 24: `npm ci`, then `npm run check`, the licence check, a secret scan that prints no secret value, and `openspec validate --all --strict` pinned to OpenSpec 1.16.1; web and website build/test steps run after `npm ci`. The secret scan SHALL cover every text file, tests and evidence included, with a hashed allowlist for known fake fixtures only. (ADR-016; ADR-028; ADR-029; ADR-036; DW-022; F10)
 
 #### Scenario: A pull request runs the required gates
 

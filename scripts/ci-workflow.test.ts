@@ -12,10 +12,10 @@ function workflowText(): string {
   return readFileSync(WORKFLOW, 'utf8');
 }
 
-test('ci workflow triggers on pull_request and push to docs/foundation', () => {
+test('ci workflow triggers on pull_request and push to dev', () => {
   const text = workflowText();
   assert.match(text, /pull_request:/);
-  assert.match(text, /push:\s*\n\s*branches:\s*\n\s*-\s*docs\/foundation/);
+  assert.match(text, /push:\s*\n\s*branches:\s*\n\s*-\s*dev/);
 });
 
 test('ci workflow uses Node 24, npm ci, and only SHA-pinned official actions', () => {

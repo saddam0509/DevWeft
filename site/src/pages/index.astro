@@ -3,16 +3,27 @@ import Landing from '../layouts/Landing.astro';
 import TeamBoard from '../components/TeamBoard.astro';
 import Icon from '../components/Icon.astro';
 import { Image } from 'astro:assets';
+import overviewShot from '../assets/overview.png';
 import tasksShot from '../assets/tasks.png';
-import reviewShot from '../assets/task-detail.png';
-import learnShot from '../assets/learn-mission.png';
+import reviewShot from '../assets/task-review.png';
+import chatShot from '../assets/chat-spec.png';
+import learnShot from '../assets/learn.png';
+import deviceShot from '../assets/device.png';
+import tuiAgentsShot from '../assets/tui-agents.png';
+import tuiCenterShot from '../assets/tui-command-center.png';
 import { href, repo } from '../data/site';
 import { setups } from '../data/setups';
 import '../styles/home.css';
 
 const shots = [
-  { id: 'tasks', label: 'Tasks', img: tasksShot, alt: 'DevWeft Web UI, Tasks page: a list of fourteen demo tasks with their IDs and titles', note: 'Every task in one list, with its state and the change it belongs to.' },
-  { id: 'review', label: 'Review a task', img: reviewShot, alt: 'Task detail panel for "Search relevance tuning": awaiting review, lifecycle timeline, acceptance criteria, conversation and a box to steer the task', note: 'A finished task waits here for you, with its history, its checks and a box to steer it.' },
+  { id: 'overview', label: 'Overview', bar: '127.0.0.1 · Overview', img: overviewShot, alt: 'DevWeft web UI, project Overview: coloured tiles for running, in review, blocked and done, recent tasks with state chips, and a Needs attention rail', note: 'What needs you, at a glance: state tiles, recent tasks and a Needs attention rail.' },
+  { id: 'tasks', label: 'Tasks', bar: '127.0.0.1 · Tasks', img: tasksShot, alt: 'DevWeft web UI, Tasks page: fourteen demo tasks with their state, attempt count and last update', note: 'Every task in one list, with its state, attempts and last update.' },
+  { id: 'review', label: 'Review a task', bar: '127.0.0.1 · Task', img: reviewShot, alt: 'Task page for "Search relevance tuning": lifecycle stepper from Draft to Integrated, the Changes tab with a one-file diff, and Pass review, Fail review and Request changes buttons', note: 'A finished task waits for you with its real diff. Pass it, fail it or ask for changes.' },
+  { id: 'chat', label: 'Chat & spec', bar: '127.0.0.1 · Chat & spec', img: chatShot, alt: 'Chat and spec page: a new chat with starter prompts and a Spec panel that saves requirements, drafts an OpenSpec change and creates tasks', note: 'Talk through an idea, then save requirements, draft an OpenSpec change and create the tasks.' },
+  { id: 'learn', label: 'Learn', bar: '127.0.0.1 · Learn', img: learnShot, alt: 'Learn page: a guided mission card and learning paths with install and goal buttons', note: 'Guided missions and learning paths for new developers.' },
+  { id: 'device', label: 'Device', bar: '127.0.0.1 · Device', img: deviceShot, alt: 'Device settings: CPU, RAM, swap, memory pressure, load, disk and the recommended number of workers', note: 'Workers are sized to your machine, and new ones wait while memory pressure is high.' },
+  { id: 'tui-agents', label: 'Terminal: Agents', bar: 'devweft tui', img: tuiAgentsShot, alt: 'Terminal UI, Agents screen: project tree with task states, the selected task chat, Ponytail bar, task stats and computer gauges for cpu, memory, swap, disk and network', note: 'The terminal UI: every agent, its chat, raw CLI and diff, with your machine alongside.' },
+  { id: 'tui-center', label: 'Terminal: Command Center', bar: 'devweft tui · F2', img: tuiCenterShot, alt: 'Terminal UI, Command Center: KPI tiles, the task table, Needs you actions, activity, providers, specs and the quality stack', note: 'Command Center: approve, integrate and merge from the keyboard.' },
 ];
 
 // Chapter titles of the bundled mission (packages/devweft/src/learning/apartment-fixtures.ts).
@@ -21,15 +32,22 @@ const chapters = ['Problem discovery', 'R&D', 'Product planning', 'Specification
 const paths = ['Web application foundations', 'Data and SQL', 'Testing and release', 'Security foundations', 'AI engineering'];
 
 const gateways = [
+  { name: 'DevWeft router', how: 'Built in · on by default', cls: 'found' },
+  { name: 'OpenRouter · Gemini · Groq', how: 'Free tiers · your key', cls: 'add' },
+  { name: 'Kilo', how: 'Built in · after consent', cls: 'add' },
   { name: 'OmniRoute', how: 'Detected', cls: 'found' },
-  { name: 'Magpie', how: 'Detected', cls: 'found' },
   { name: 'Ollama', how: 'Detected · local', cls: 'local' },
   { name: 'LM Studio', how: 'Detected · local', cls: 'local' },
-  { name: 'free-llm-api', how: 'Custom provider', cls: 'add' },
-  { name: 'DSH', how: 'Custom provider', cls: 'add' },
-  { name: 'new-api', how: 'Custom provider', cls: 'add' },
+  { name: 'DSH', how: 'Opt-in', cls: 'add' },
 ];
 
+const binary = `# Download devweft-linux-x64 and SHA256SUMS from the latest release
+sha256sum -c SHA256SUMS --ignore-missing
+chmod +x devweft-linux-x64
+./devweft-linux-x64 upgrade ./devweft-linux-x64 --prefix ~/.devweft
+export PATH="$HOME/.devweft/bin:$PATH"
+devweft doctor
+devweft start`;
 const linux = `git clone https://github.com/saddam0509/DevWeft.git
 cd DevWeft
 npm ci --ignore-scripts
@@ -55,7 +73,7 @@ devweft start`;
     <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="hero-grid" aria-hidden="true"></div>
     <div class="wrap hero-inner">
-      <p class="hero-pill enter" style="--d:0"><span class="dot"></span>Open source · Early preview<span class="pill-extra"> · Runs on your computer</span></p>
+      <p class="hero-pill enter" style="--d:0"><span class="dot"></span>Open source · v0.1.0<span class="pill-extra"> · Runs on your computer</span></p>
       <h1 class="enter" style="--d:1">Your AI coding agents, <span class="grad">working as one team.</span></h1>
       <p class="hero-lead enter" style="--d:2">
         DevWeft turns a goal into a spec and small tasks with checks, runs them in parallel on free, local or paid models,
@@ -63,7 +81,7 @@ devweft start`;
       </p>
       <div class="hero-ctas enter" style="--d:3">
         <a class="btn btn-primary" href="#start">Install DevWeft <Icon name="arrow" size={18} /></a>
-        <a class="btn btn-ghost" href="#method">See the method</a>
+        <a class="btn btn-ghost" href={`${repo}/releases/latest`}>Download for Linux</a>
       </div>
       <p class="hero-meta enter" style="--d:4"><span>Apache-2.0</span><span>No account</span><span>No telemetry</span><span>Free models first</span></p>
     </div>
@@ -277,14 +295,14 @@ tests/         <span class="c-bad">none</span>
 
       <figure class="tui reveal" style="--d:3" data-video>
         <div class="device" data-parallax>
-          <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">devweft start --tui</span></div>
-          <video muted playsinline loop preload="none" poster={href('media/mission-control-poster.webp')} aria-label="Mission Control, DevWeft's terminal UI: project tree, overview with scheduler events, next action, providers and resource bars" data-src-webm={href('media/mission-control.webm')}></video>
+          <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">devweft start</span></div>
+          <video muted playsinline loop preload="none" poster={href('media/web-tour-poster.webp')} aria-label="A tour of the DevWeft web UI: project overview, tasks, a task's diff with review buttons, reviews, activity, learning and the device page" data-src-webm={href('media/web-tour.webm')}></video>
           <button class="vid-btn" type="button" data-video-toggle aria-label="Play the recording">
             <svg class="i-play" width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7-4.5z"/></svg>
             <svg class="i-pause" width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>
           </button>
         </div>
-        <figcaption><strong>Mission Control</strong>, the terminal UI. Real recording, demo data, about 10 seconds.</figcaption>
+        <figcaption><strong>The web UI</strong>, recorded from the released binary on demo data, about 30 seconds.</figcaption>
       </figure>
 
       <div class="gallery reveal" data-tabs>
@@ -297,7 +315,7 @@ tests/         <span class="c-bad">none</span>
         {shots.map((s, i) => (
           <figure class="gal-panel" role="tabpanel" id={`gal-${s.id}`} aria-labelledby={`gal-tab-${s.id}`} hidden={i !== 0}>
             <div class="device" data-parallax>
-              <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url mono">127.0.0.1 · Control Center</span></div>
+              <div class="device-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url mono">{s.bar}</span></div>
               <Image src={s.img} alt={s.alt} widths={[800, 1280, 1920]} sizes="(max-width: 1240px) 100vw, 1180px" loading="lazy" />
             </div>
             <figcaption>{s.note} <span class="muted">Real capture, demo data.</span></figcaption>
@@ -344,9 +362,9 @@ tests/         <span class="c-bad">none</span>
   <section class="section band" id="gateways">
     <div class="wrap gw">
       <div class="gw-copy">
-        <span class="eyebrow reveal">Free gateways</span>
-        <h2 class="reveal" style="--d:1">Works with the free gateways you already use</h2>
-        <p class="reveal" style="--d:2">DevWeft doesn't replace your gateway. <code>setup detect</code> finds the common ones on your computer, and any gateway with an OpenAI-compatible endpoint can be added in one command.</p>
+        <span class="eyebrow reveal">Free models</span>
+        <h2 class="reveal" style="--d:1">A free-model router built in, and room for your own gateways</h2>
+        <p class="reveal" style="--d:2">DevWeft ships its own router, on by default. Connect the free providers you have accounts with and it spreads work across them, in your order or automatically from health and rate limits. Kilo is used only after you agree to its terms. Gateways you already run can be added too.</p>
         <ul class="gw-list">
           {gateways.map((g, i) => (
             <li class={`gw-chip glass-card gw-${g.cls} reveal`} style={`--d:${i + 2}`}><strong>{g.name}</strong><span>{g.how}</span></li>
@@ -506,15 +524,15 @@ tests/         <span class="c-bad">none</span>
       <aside class="status-card glass-card reveal" style="--d:2" aria-labelledby="status-h">
         <div class="status-h">
           <h3 id="status-h">Where it stands today</h3>
-          <span class="pill-warn">Early preview</span>
+          <span class="pill-warn">First release</span>
         </div>
         <ul class="status-list">
-          <li><span class="s s-ok">v</span><div><strong>Runs from source</strong><span>With Node.js 24. No installer or download yet.</span></div></li>
+          <li><span class="s s-ok">v</span><div><strong>v0.1.0 for Linux x64</strong><span>One self-contained binary, unsigned and checksummed. Or run from source with Node.js 24.</span></div></li>
           <li><span class="s s-ok">v</span><div><strong>Linux</strong><span>Tested on real hardware, with the full sandbox.</span></div></li>
-          <li><span class="s s-part">~</span><div><strong>Workers</strong><span>OpenCode today, plus agents you register yourself.</span></div></li>
+          <li><span class="s s-ok">v</span><div><strong>Workers</strong><span>OpenCode on the free router by default; installed coding CLIs and agents you register.</span></div></li>
           <li><span class="s s-part">~</span><div><strong>macOS</strong><span>Sandbox tested in CI only, not yet on a real Mac.</span></div></li>
           <li><span class="s s-part">~</span><div><strong>Windows</strong><span>Runs with reduced isolation. Use WSL2 for the sandbox.</span></div></li>
-          <li><span class="s s-no">○</span><div><strong>First tagged release</strong><span>Waiting on owner acceptance tests.</span></div></li>
+          <li><span class="s s-no">○</span><div><strong>Signed binaries and npm</strong><span>Not yet. Verify downloads with SHA256SUMS.</span></div></li>
         </ul>
         <a class="text-link" href={href('docs/status/')}>Status and known limits <Icon name="arrow" size={16} /></a>
       </aside>
@@ -528,20 +546,21 @@ tests/         <span class="c-bad">none</span>
       <div class="sec-head">
         <span class="eyebrow reveal">Get started</span>
         <h2 class="reveal" style="--d:1">Try it on a scratch project</h2>
-        <p class="reveal" style="--d:2">You need Node.js 24 and Git, plus bubblewrap on Linux for the sandbox. Your first ten minutes use a practice runner, so no AI model is called and nothing is spent.</p>
+        <p class="reveal" style="--d:2">You need Git, plus bubblewrap on Linux for the sandbox (Node.js 24 only to run from source). Your first ten minutes use a practice runner, so no AI model is called and nothing is spent.</p>
       </div>
       <div class="install glass-panel reveal" style="--d:3" data-tabs>
         <div class="install-bar">
           <div class="seg install-tabs" role="tablist" aria-label="Operating system">
             <span class="seg-ink" aria-hidden="true"></span>
-            <button role="tab" id="os-tab-unix" aria-controls="os-unix" aria-selected="true" tabindex="0">Linux and macOS</button>
+            <button role="tab" id="os-tab-bin" aria-controls="os-bin" aria-selected="true" tabindex="0">Linux binary</button>
+            <button role="tab" id="os-tab-unix" aria-controls="os-unix" aria-selected="false" tabindex="-1">From source</button>
             <button role="tab" id="os-tab-win" aria-controls="os-win" aria-selected="false" tabindex="-1">Windows</button>
           </div>
           <button class="copy-btn" type="button" data-copy aria-label="Copy the commands"><Icon name="copy" size={16} /><span data-copy-label>Copy</span></button>
         </div>
-        <div role="tabpanel" id="os-unix" aria-labelledby="os-tab-unix"><pre class="install-code"><code>{linux}</code></pre></div>
+        <div role="tabpanel" id="os-bin" aria-labelledby="os-tab-bin"><pre class="install-code"><code>{binary}</code></pre><p class="install-note">The binary includes the web UI. Add the <code>export PATH</code> line to your shell profile to keep it.</p></div>
+        <div role="tabpanel" id="os-unix" aria-labelledby="os-tab-unix" hidden><pre class="install-code"><code>{linux}</code></pre><p class="install-note">Linux and macOS. The alias gives this terminal the <code>devweft</code> command; add it to your shell profile to keep it.</p></div>
         <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden><pre class="install-code"><code>{windows}</code></pre><p class="install-note warn">On Windows, agents run with reduced isolation. For the sandbox, use WSL2 and the Linux steps.</p></div>
-        <p class="install-note">There's no installer yet, so the alias gives this terminal the <code>devweft</code> command a release will install. Add that line to your shell profile to keep it.</p>
       </div>
       <div class="start-ctas reveal">
         <a class="btn btn-primary" href={href('docs/first-10-minutes/')}>Start your first 10 minutes <Icon name="arrow" size={18} /></a>

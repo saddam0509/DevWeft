@@ -66,7 +66,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 - **List:** the machine-local `$DEVWEFT_WATCHDOG_HOME/dispatch.json` (mode 0600, not in Git) names existing IMPL tasks with slug, branch and worktree under `worktrees_root`. Only listed tasks are ever launched; the tool/model are fixed constants (`opencode`, `omniroute/coding-free-fallback`), never read from config, entries or task text.
 - **Commands** (`python3 $S dispatch …`): `add <impl> --review <id> --slug <s> [--branch] [--worktree]` (validates task exists and is not done, slug `^[a-z0-9][a-z0-9-]{1,60}$`, branch `^task/[a-z0-9-]+$`, worktree under the root; refusals exit non-zero and leave the list unchanged), `list`, `remove <impl>`, `pause`/`resume` (gates auto-launch only).
-- **Launch:** each active-mode check launches at most one worker for the oldest eligible entry (IMPL `pending`, dependencies done) when all gates hold: mode `active`, not paused, dispatch not paused, valid lease, memory `normal` and free memory minus `worker_reserve_gib` (2.0) at or above `mem_reduce_gib`, 1-minute load below the CPU count, live OpenCode workers below `max_workers` (4), and `dispatch_spacing_s` (180) since the last launch. It creates the worktree from `docs/foundation` when missing (never `--force`) and spawns with the standard worker prompt. `check --dry-run` prints the decision and performs no action.
+- **Launch:** each active-mode check launches at most one worker for the oldest eligible entry (IMPL `pending`, dependencies done) when all gates hold: mode `active`, not paused, dispatch not paused, valid lease, memory `normal` and free memory minus `worker_reserve_gib` (2.0) at or above `mem_reduce_gib`, 1-minute load below the CPU count, live OpenCode workers below `max_workers` (4), and `dispatch_spacing_s` (180) since the last launch. It creates the worktree from `dev` when missing (never `--force`) and spawns with the standard worker prompt. `check --dry-run` prints the decision and performs no action.
 - **Continuation:** a task that returned to `pending` after a release is relaunched with the continuation prompt; a session that ended while holding its claim is revived after `stall_grace_s` (600) with a continue message (the claim stays with that session). At most 2 relaunches/revives per task, then the entry is `escalated` and the holder is notified once. The watchdog never claims, finishes or releases tasks.
 - **Idle release:** a dispatched `impl-*` worker whose IMPL task is `done`, or a no-claim `impl-*` OpenCode worker, is stopped with `am_kill` (never archived) after `idle_release_s` (300) idle; architect sessions, terminals and unfinished claim holders are never stopped. Archive stays an architect action after integration.
 - **Status:** `status` reports `dispatch` (entries, the last decision and deferral reasons, live worker count, `max_workers`).
@@ -75,14 +75,14 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 - Leader (2026-12-13): Claude primary `architect` session `92f67aac`, lease epoch **14** (owner handover from Grok, acked). Codex `4a0d0f77` and Grok `f1c1843a` on standby.
 - Authoritative programme and register: [MASTER-PROGRAMME](../planning/MASTER-PROGRAMME.md) §4. Latest per-session detail: [SESSION-HANDOVER](../../SESSION-HANDOVER.md).
-- Integration branch: `docs/foundation`; permanent branches are `main`, `docs/foundation`, `website` (R-D06, 2026-12-13).
+- Integration branch: `dev`; permanent branches are `main`, `dev`, `website` (R-D06, 2026-12-13).
 - Watchdog deploy rule: after merging a watchdog change, restart only the watchdog and confirm the `start` event's `source_sha256` equals the tree file.
 - Owner blockers: OA-23 (architect commit confirmation), OA-24 (brand emblem), OA-25 (macOS/Windows evidence); #29 + OA-11/15/17; website publication; optional OA-21. OA-20 closed.
 - Historical note: `LEASE architect` queue task `d633bdc7` is retired; authority is the lease file only (ADR-040).
 - Integrated:
   - M1-01, M1-03 to M1-11 and M1-04b (#17, #19–#27, #30).
   - docs/codex-continuity: Codex OpenSpec skills, failover evidence and OA-11.
-  - `docs/foundation` has 368 tests (+1 opt-in skip) and 36 valid specs, pushed.
+  - `dev` has 368 tests (+1 opt-in skip) and 36 valid specs, pushed.
 - M1-11 decision: protected-merge approval is disabled in M1 (501 `protected-approval-unavailable`).
   - No trustworthy human authentication exists, and ADR-028 keeps protected merges with the owner.
   - A later milestone needs an authentication-bound approval before re-enabling it.
@@ -132,7 +132,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - M3-08 integrated 7420b0c (#49): skill refusal at dispatch blocks the task; owner `devweft skill add` surface added; 988 tests, 35 strict specs. Development paused (watchdog paused): no ready task remains.
   - After M3-08: release 0.3 acceptance is owner-run (OA-17); scenario 7's real-engine steps wait on OA-14. Remaining milestones are blocked on owner items: M2-07 (OA-3), browser engine adapters (OA-14), M5 web UI (OA-16), M6 (OA-2, OA-9).
 
-- Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
+- Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `dev`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:
   - M1-12 restart reconciliation and wiring of `serve` to the `process` backend, after M1-10 and M1-11;
   - M1-13 release gate, which the owner runs.
@@ -141,7 +141,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 - **Owner core rule (verbatim):** "I'm asking to complete all the tasks. No need to wait for my (owner) approval. Keep developing continuously. … make sure to use the backups if you hit 5 hours limit." Open owner actions OA-1, OA-2, OA-3, OA-14 (Playwright only) and OA-16 are approved under it (OWNER-ACTIONS). Still excluded: paid spend, history rewrite (OA-5), `main`/ruleset changes (OA-4), paid signing, licence exceptions (owner only, docs/licensing/README.md), and acceptance runs that need the owner's real accounts.
 - **Failover (ADR-040) is live:** lease file held by `architect` (92f67aac), epoch 1, acked; git guard installed; `LEASE architect` queue task retired. Backups: `architect-backup` Codex (4a0d0f77), then `architect-backup-cursor` (c9f9f107, Grok Build CLI). Run `lease check` after any interruption. Drill evidence: docs/research/evidence/agent-manager-architect-failover.md.
-- **Integrated today** (each reviewed; fixes with tests noted on the issues): M2-09 quota view (#51, 190c718), M6-01 adaptive concurrency (#50, e5d39c0), M3-09 worker supervision (#52, 57e77f0), M1-02 CI + typecheck baseline (#55, ab7741e; workspace-link licence fix), M2-07 Agent Manager backend (#38, 394228c), M3-10 Playwright adapter (#56, 4cd4524; context-level allowlist, service workers and downloads blocked), M5-01 web UI foundation (#57, 89a1fbb), M7-01 plugin host core (#54, 860b439), OPS failover (#59, 79d3ecd + fd3e919). CI is green on docs/foundation.
+- **Integrated today** (each reviewed; fixes with tests noted on the issues): M2-09 quota view (#51, 190c718), M6-01 adaptive concurrency (#50, e5d39c0), M3-09 worker supervision (#52, 57e77f0), M1-02 CI + typecheck baseline (#55, ab7741e; workspace-link licence fix), M2-07 Agent Manager backend (#38, 394228c), M3-10 Playwright adapter (#56, 4cd4524; context-level allowlist, service workers and downloads blocked), M5-01 web UI foundation (#57, 89a1fbb), M7-01 plugin host core (#54, 860b439), OPS failover (#59, 79d3ecd + fd3e919). CI is green on dev.
 - **M6-03 transparency** (#58) integrated in ee374b4 after one correction: NOTICE files carried from installed packages, partial installs refused, web components counted only when in the Vite build manifest (argparse PSF-2.0 excluded, no exception). `release.ts check` needs `npm ci` and `npm run web:build` first; CI does both and is green.
 - **Wave 6** (base 6088065; slug: IMPL / REVIEW / session, issue):
   - M1-15 `m1-15-typecheck-zero`: 3239c6e7 / 35136db1 / 8f1881c9 (#60); type-only fixes, then blocking CI typecheck and `web:test` in CI
@@ -149,7 +149,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - M5-02 `m5-02-web-ui-views`: 85f59c47 / afcbad63 / d4b28943 (#62); no CSP weakening for Mermaid
   - M7-03 `m7-03-remote-access`: e9f5430f / 06990731 / a03cde17 (#63). a03cde17 ran out of context after writing the OpenSpec change; continuation session 20a9bdc8 (no claim) reports by message; then ask a03cde17 to finish only, or delete and recreate the REVIEW per ADR-039 §2. The first session (4d58dd39) started on local Ollama Qwen3 4B despite `--model omniroute/coding-free-fallback`; it changed and claimed nothing, was killed and archived, and the respawn runs on the approved route. Check the model line of every new worker.
   - M6-04 `m6-04-learning-support`: 8a4761d3 / 21b40486 / eb4e3d59 (#64)
-  - Queued: M5-03 `m5-03-tui`: IMPL 18a42d1f (depends on REVIEW M1-15 35136db1) / REVIEW 131db27c (#65). When M1-15 is merged: create the worktree from docs/foundation, spawn the worker with body /tmp scratch `body-m5-03-tui.txt` (also in the IMPL task body) and confirm the model line.
+  - Queued: M5-03 `m5-03-tui`: IMPL 18a42d1f (depends on REVIEW M1-15 35136db1) / REVIEW 131db27c (#65). When M1-15 is merged: create the worktree from dev, spawn the worker with body /tmp scratch `body-m5-03-tui.txt` (also in the IMPL task body) and confirm the model line.
   - After these: specialist integrations, release gates 0.4+.
 - **Cursor backup:** the owner updated the CLI to Grok Build (`cursor-agent` now links to `~/.grok/bin/agent-host`). The old session 0c809460 (suspended old binary, and Agent Manager's relaunch tried to `--resume` a chat id the new CLI does not know) was retired; the backup is now `architect-backup-cursor` c9f9f107, idle, model grok-4.7 (high), the new CLI's default (grok-4.6 is also offered). The working/finished flapping was the old CLI and stopped with the update. On 2026-12-11 c9f9f107's agent exited and could not be revived (it had no saved conversation to resume, so every relaunch ended at once); it was retired and replaced by a fresh `architect-backup-cursor` 2cdb5708 (Grok Build 2.0.15, Grok 4.7 high, idle). If this recurs, create a new session with the same name rather than reviving.
 - **Wave 6 progress:** merged M1-15 (7e73e3a, #60), M6-04 (1176fbd, #64), M7-03 (45a8fa2, #63; store migration 11), M5-02 (fdaffbf, #62; Mermaid removed, OA-19), M7-02 part A (3d3220a, #61; migration 12, skill/plugin kind isolation). Running: M5-03 TUI (IMPL 18a42d1f / REVIEW 131db27c, session 491283a6, base 7e73e3a, #65); M7-02b plugin API and CLI (IMPL 5adbd8ca / REVIEW e7f319a1, session 2438d593, base 3d3220a, #66).
@@ -162,7 +162,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 ## 2026-12-10 — wave 8 and the end-to-end test
 
-- Integrated: M8-01 L2 sealed (#73, PR #77), M8-02 Windows ACLs (#74, PR #78), M8-03 web plugins (#75), M8-04 projects and serve wiring (#76), M8-05 runbook path fixes and the relaunch-loop fix (#79), M8-06 real agent under home at L1 (#80, PR #81). Baseline `docs/foundation` after M8-06: 1610 tests pass, 35 strict specs, CI green.
+- Integrated: M8-01 L2 sealed (#73, PR #77), M8-02 Windows ACLs (#74, PR #78), M8-03 web plugins (#75), M8-04 projects and serve wiring (#76), M8-05 runbook path fixes and the relaunch-loop fix (#79), M8-06 real agent under home at L1 (#80, PR #81). Baseline `dev` after M8-06: 1610 tests pass, 35 strict specs, CI green.
 - End-to-end evidence: a fresh scratch `DEVWEFT_HOME` and repository, a reviewed overlay for `local/fake-runner`, a fake `opencode` that drives the per-attempt MCP server; the real `opencode` v2.4.4 starts in DevWeft's L1 sandbox with `~/.ssh` hidden and its config read-only.
 - Queue empty. Next: owner feedback from [MANUAL-TEST-GUIDE](MANUAL-TEST-GUIDE.md); owner acceptance runs OA-11/15/17 and #29.
 
@@ -202,7 +202,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 ## 2026-12-11 — M10-05 integrated (epoch 5)
 
-- REVIEW `87782fe9` finished by `2cdb5708`. Merged `task/m10-05-live-dashboard-vault-ui` → `docs/foundation` as `4c3f3c5`. OpenSpec archived `2026-12-11-m10-05-live-dashboard-vault-ui`. GitHub #96 closed via `gh` (completed).
+- REVIEW `87782fe9` finished by `2cdb5708`. Merged `task/m10-05-live-dashboard-vault-ui` → `dev` as `4c3f3c5`. OpenSpec archived `2026-12-11-m10-05-live-dashboard-vault-ui`. GitHub #96 closed via `gh` (completed).
 - Gates: `npm run web:test` 187/187; `npm run check` 1917 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 40/40.
 - Correction covered: board "view in Tasks" seeds Tasks filter via `tasksStateRequest` / `normalizeStateFilter` / remount key.
 - Next: M10-02 in-flight reconcile correction; rebase M10-03/04 onto foundation; M10-06 still OA-20.
@@ -210,7 +210,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 ## 2026-12-11 — M10-02/03/04 integrated (epoch 5)
 
 - Holder `2cdb5708` finished REVIEW `63afd23a` (M10-03), `d1476151` (M10-04), `d3e97bc4` (M10-02). Issues #94, #95, #93 closed via `gh`.
-- Merges on `docs/foundation`: M10-03 `c2c1b81`, M10-04 `f9f14a1`, M10-02 `62e67db` (tip). Archives: `2026-12-11-m10-03-setup-wizard`, `2026-12-11-m10-04-roles-recipes-ui`, `2026-12-11-m10-02-egm-review-step`.
+- Merges on `dev`: M10-03 `c2c1b81`, M10-04 `f9f14a1`, M10-02 `62e67db` (tip). Archives: `2026-12-11-m10-03-setup-wizard`, `2026-12-11-m10-04-roles-recipes-ui`, `2026-12-11-m10-02-egm-review-step`.
 - M10-02 correction 2: `egmReviewsInFlight` is `Map<taskId, Set<promise>>`; `startPendingEgmReviews` skips live in-process runs; tick keeps the started mark while the run is live; gated sandbox regression in `serve-egm-review.test.ts`. Independent verify PASS (`7715670f`).
 - Gates after M10-02: `npm run check` 1945 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 41/41; EGM suites 18/18. After M10-04: `web:test` 271/271.
 - Watchdog Cursor delivery already on foundation as `9541302`.
@@ -221,12 +221,12 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 - Owner standing mandate: continuous autonomous roadmap completion while lease held; routine commit/push/continue authorised; empty queue is not a stop.
 - Next product wave after Wave 10 remainder (M10-06 / OA-20): **Wave 11** — learning panels (learning-support UI), task templates, accessibility audit (WCAG 2.2 AA), README screenshots, “first 10 minutes” guide (ADR-041 delivery note).
-- **Wave 11 (2026-12-11):** M11-03 merged into `docs/foundation` (#100). M11-01 continuing under `9b7b72d5` [recovery after context limit]. M11-02 OpenSpec `m11-02-web-a11y` queued behind M11-01 REVIEW. M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
+- **Wave 11 (2026-12-11):** M11-03 merged into `dev` (#100). M11-01 continuing under `9b7b72d5` [recovery after context limit]. M11-02 OpenSpec `m11-02-web-a11y` queued behind M11-01 REVIEW. M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
 
 ## 2026-12-11 — Skill compatibility and usage enforcement (epoch 5)
 
 - Owner verified Unified CLI 2.0.15 (`grok inspect`: 808 skills, 134 agents, 27 plugins, 19 hooks). Targeted OpenCode probes (not full catalogue load):
-  - `probe-openspec-graphify` (`b9f8f0fe`): OpenSpec 1.16.1 + 6×3 project skills PASS; Graphify 0.9.120 query PASS; `origin/main` worktrees lack both — always base workers on `docs/foundation`.
+  - `probe-openspec-graphify` (`b9f8f0fe`): OpenSpec 1.16.1 + 6×3 project skills PASS; Graphify 0.9.120 query PASS; `origin/main` worktrees lack both — always base workers on `dev`.
   - `probe-egm-te` (`3f7e1e36`): TE/EGM project-enabled (ADR-042); Unified CLI “disabled” = missing user `enabledPlugins`. Keep project scope. Do not double-enable TE. OA-21 for optional Grok enablement.
   - `probe-named-skills` (`eb46568a`): Superpowers needs-review; Caveman rejected-duplicate/hook-blocked; Ponytail skills compatible (hooks not auto-enabled); ECC needs-review; GateGuard/Headroom hook-blocked; Playwright discovered (broken magpie symlinks).
 - Docs updated: [SKILLS.md](../technology-register/SKILLS.md), [AGENTS.md](../../AGENTS.md) (mandatory `skills:`), [WORKER-PROCEDURE](WORKER-PROCEDURE.md) (`Skills applied:`), [OWNER-ACTIONS](OWNER-ACTIONS.md) OA-21, PROJECT-STATUS, SESSION-HANDOVER §5. Evidence under [skill-compat-2026-12-11](../research/evidence/skill-compat-2026-12-11/).
@@ -235,7 +235,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 ## 2026-12-11 — M11-02 a11y merged (#99)
 
 - Reviewed worker `ff44212c` IMPL `d8ff4479`: audit checklist, F1–F7 AA remediations, `a11y-m11-02.test.ts`, living `web-ui` sync (split premium audit requirement).
-- Merged `task/m11-02-web-a11y` → `docs/foundation` (`b63ea17`). Killed+archived worker. REVIEW `1cb4d702` finished.
+- Merged `task/m11-02-web-a11y` → `dev` (`b63ea17`). Killed+archived worker. REVIEW `1cb4d702` finished.
 - Next: M11-04 task templates (Wave 11 remainder). M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
 
 ## 2026-12-11 — M11-04 task templates proposed (#101)

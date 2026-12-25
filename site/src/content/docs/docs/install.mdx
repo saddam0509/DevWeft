@@ -1,13 +1,30 @@
 ---
 title: Install
-description: Build DevWeft from source on Linux, macOS or Windows.
+description: Install the DevWeft binary on Linux, or build it from source on Linux, macOS or Windows.
 ---
 
 import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
 
-DevWeft has no installer yet. You build it from source, which takes a few minutes.
+On Linux x64, download the release binary. On macOS and Windows, or to follow the latest code, build from source.
 
-## What you need
+## Linux: the release binary
+
+```bash
+# Download devweft-linux-x64 and SHA256SUMS from
+# https://github.com/saddam0509/DevWeft/releases/latest
+sha256sum -c SHA256SUMS --ignore-missing
+chmod +x devweft-linux-x64
+./devweft-linux-x64 upgrade ./devweft-linux-x64 --prefix ~/.devweft
+export PATH="$HOME/.devweft/bin:$PATH"   # add this line to ~/.bashrc
+devweft version
+devweft doctor
+```
+
+The binary includes the web UI, so you don't need Node.js. It is not signed yet; the checksum file is how you check it. A later `devweft upgrade <new-binary> --prefix ~/.devweft` switches versions, and `devweft upgrade --rollback` goes back. You still need Git, and `bubblewrap` for the sandbox.
+
+## Build from source
+
+### What you need
 
 - **Node.js 24** or newer ([nodejs.org](https://nodejs.org/))
 - **Git**
@@ -17,7 +34,7 @@ DevWeft has no installer yet. You build it from source, which takes a few minute
 On Windows, agents run with **reduced isolation**: DevWeft can't stop an agent from reading or writing files outside its task folder. For a sandboxed setup on a Windows PC, use [WSL2](https://learn.microsoft.com/windows/wsl/install) and follow the Linux steps inside it.
 </Aside>
 
-## Build it
+### Build it
 
 <Tabs syncKey="os">
 <TabItem label="Linux and macOS">
@@ -57,9 +74,7 @@ devweft doctor
 
 `devweft version` should print `devweft 0.1.0`. `devweft doctor` shows where DevWeft keeps its data, which sandbox levels your machine supports, and the state of your reviewed model list.
 
-There is no installer yet, so the alias gives your terminal the `devweft` command that a release will install. It lasts only for the current terminal: add the line to your shell profile (for example `~/.bashrc`) to keep it.
-
-A single-file build of DevWeft exists for packagers (`npm run sea`, which needs Node.js 26), but no download is published yet.
+The alias lasts only for the current terminal: add the line to your shell profile (for example `~/.bashrc`) to keep it. To build the single-file binary yourself, run `npm run sea` with Node.js 26.
 
 ## Start DevWeft
 

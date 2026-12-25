@@ -2,7 +2,7 @@
 
 **Product expansion specification, architecture proposal and Claude handoff**  
 **Version:** 1.0 | 14 December 2026  
-**Repository:** [saddam0509/DevWeft](https://github.com/saddam0509/DevWeft/tree/docs/foundation)  
+**Repository:** [saddam0509/DevWeft](https://github.com/saddam0509/DevWeft/tree/dev)  
 **Companion:** `DevWeft_Learning_Design_and_Product_Experience_Spec.md` (v1.0)  
 **Audience:** Lead architect (Claude), eligible standby architects, implementation workers, future maintainers and community contributors.  
 **Status:** Owner-requested expansion of the product direction. Proposed technical contracts, repository structure, names, budgets, sequence and technologies require reconciliation and normal repository-native approval. This document is not an approved OpenSpec change, implementation or release acceptance.  
@@ -18,7 +18,7 @@ Read this document together with the original learning/design specification. Thi
 
 ### Architect execution instructions
 
-1. Reconcile the current local integration baseline and live `docs/foundation` HEAD; verify active architect lease, queue, worktrees and in-flight changes. Read `AGENTS.md`, `PROJECT-STATUS.md`, `SESSION-HANDOVER.md`, `docs/planning/MASTER-PROGRAMME.md`, `docs/planning/DEVELOPMENT-PLAN.md`, `ROADMAP.md`, `docs/operations/OWNER-ACTIONS.md`, `docs/operations/ARCHITECT-HANDOVER.md`, PRD, vision, execution/architecture documents, ADRs, technology and skill registers, `openspec/config.yaml`, living specs and active issues. Use Graphify before code exploration as required. Review root `DESIGN.md`, `brand.tokens.json` and website design contract.
+1. Reconcile the current local integration baseline and live `dev` HEAD; verify active architect lease, queue, worktrees and in-flight changes. Read `AGENTS.md`, `PROJECT-STATUS.md`, `SESSION-HANDOVER.md`, `docs/planning/MASTER-PROGRAMME.md`, `docs/planning/DEVELOPMENT-PLAN.md`, `ROADMAP.md`, `docs/operations/OWNER-ACTIONS.md`, `docs/operations/ARCHITECT-HANDOVER.md`, PRD, vision, execution/architecture documents, ADRs, technology and skill registers, `openspec/config.yaml`, living specs and active issues. Use Graphify before code exploration as required. Review root `DESIGN.md`, `brand.tokens.json` and website design contract.
 2. Build a traceable requirements and gap matrix across both handoff documents, existing requirements and actual code. Mark each as existing, partial, new, deferred by dependency, blocked by owner action, or rejected with reason. Do not assume a candidate dependency is approved. DW-021, DW-025 and DW-026 are existing relevant requirements; extend them or allocate new IDs only under repository convention.
 3. Establish a small common package contract and integrate it with existing capability, plugin, security, configuration, knowledge, evidence, catalogue and controller contracts. Avoid building a second orchestrator, database writer, skill registry, model router, IDE, marketplace backend or generic LMS. Record ADR conflicts explicitly.
 4. Convert the agreed requirements into repository-native OpenSpec changes (proposal, design, delta specs and tasks). Follow ADR-036 and current OpenSpec configuration; include PRD/ADR, actual issue or `none yet`, and affected execution scenarios. Use the installed version, not a compulsory upgrade. Approve routine changes under existing mandate; reserve dependencies, installs, spend, new repositories/organisation, credentials, protected settings, publication and other owner-only decisions to the owner.
@@ -269,7 +269,7 @@ Keep the existing core repository and branch strategy. End users should consume 
 | Future `pack-sdk`, `learning-labs`, `translations` | Split only when there is demonstrated need | Not mandatory initially. |
 | Independent community repositories | Universities, instructors, companies and individuals maintain their own content | Register compatible immutable releases without copying all source into official repositories. |
 
-Names are suggestions; GitHub organisation creation/transfer, repository settings, credentials, protected rules, CI enablement and external publishing are owner actions. No need to create a repo per individual mission. Existing permanent core branches (`main`, `docs/foundation`, `website`) and temporary branch policy remain unchanged unless explicitly amended. Consider public organisation governance only after owner agreement; do not transfer ownership automatically.
+Names are suggestions; GitHub organisation creation/transfer, repository settings, credentials, protected rules, CI enablement and external publishing are owner actions. No need to create a repo per individual mission. Existing permanent core branches (`main`, `dev`, `website`) and temporary branch policy remain unchanged unless explicitly amended. Consider public organisation governance only after owner agreement; do not transfer ownership automatically.
 
 ### 5.2 Distribution without a compulsory backend
 
@@ -470,7 +470,7 @@ Use existing static website package and route convention (verify current baselin
 
 ### 10.3 README and public documentation
 
-Update `docs/foundation` root README, preserving existing status and verified capabilities. Add modular architecture Mermaid diagram, optional profiles, compact example of a mission and a contribution, package-source vs release distinction, storage and offline philosophy, supported vs planned learning features, license/contribution guidance and current commands only. Use GitHub-compatible Markdown, `<details>` disclosures, relative links, accessible screenshots and small optimized local assets. No arbitrary executable JS, fake status badges, externally tracked animated counters or unverified install commands. Link to website for richer simulations. Keep full authoring documentation separate from README. Update README on approved integration branch, not protected `main`; preserve branch sync and actual release readiness. If registry/repos not yet created, use explicit planned status rather than broken links.
+Update `dev` root README, preserving existing status and verified capabilities. Add modular architecture Mermaid diagram, optional profiles, compact example of a mission and a contribution, package-source vs release distinction, storage and offline philosophy, supported vs planned learning features, license/contribution guidance and current commands only. Use GitHub-compatible Markdown, `<details>` disclosures, relative links, accessible screenshots and small optimized local assets. No arbitrary executable JS, fake status badges, externally tracked animated counters or unverified install commands. Link to website for richer simulations. Keep full authoring documentation separate from README. Update README on approved integration branch, not protected `main`; preserve branch sync and actual release readiness. If registry/repos not yet created, use explicit planned status rather than broken links.
 
 ### 10.4 Illustrative CLI contract
 

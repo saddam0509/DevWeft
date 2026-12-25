@@ -3,7 +3,7 @@
 
 The owner approved (2026-12-13) that whichever architect holds the lease
 (Claude, Codex or Grok) may commit, merge and non-force push
-`docs/foundation` and `website` without a per-command confirmation.
+`dev` and `website` without a per-command confirmation.
 This helper is the one command a Codex rule allows. It is installed
 outside the repository (~/.local/bin/devweft-lease-git), so a sandboxed
 agent that can write the repository cannot widen it; reinstall it from
@@ -12,10 +12,10 @@ this source after review.
     devweft-lease-git add    <dir> <path>...
     devweft-lease-git commit <dir> -m <message>
     devweft-lease-git merge  <dir> <branch> -m <message>     (always --no-ff)
-    devweft-lease-git push   docs/foundation|website          (never forced)
+    devweft-lease-git push   dev|website          (never forced)
 
 <dir> is the main checkout or one worktree directly under the worktrees
-root. Commits and merges land only on docs/foundation, website or a
+root. Commits and merges land only on dev, website or a
 task/* branch; never on main. Every command first requires
 `devweft_watchdog.py lease check` to name the caller as holder with
 `instructions: matched`. The repository's own hooks (the lease git-guard)
@@ -32,8 +32,8 @@ import sys
 REPO = "/home/sadi/Projects/DevWeft"
 WORKTREES = "/home/sadi/Projects/DevWeft-worktrees"
 WATCHDOG = os.path.join(REPO, "scripts", "ops", "devweft_watchdog.py")
-PUSH_BRANCHES = ("docs/foundation", "website")
-BRANCH_RE = re.compile(r"^(docs/foundation|website|task/[A-Za-z0-9][A-Za-z0-9._/-]*)$")
+PUSH_BRANCHES = ("dev", "website")
+BRANCH_RE = re.compile(r"^(dev|website|task/[A-Za-z0-9][A-Za-z0-9._/-]*)$")
 
 
 class Refused(Exception):

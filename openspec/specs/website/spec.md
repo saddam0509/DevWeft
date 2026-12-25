@@ -55,12 +55,12 @@ The landing page and every explainer route SHALL make only claims consistent wit
 #### Scenario: CTA points at in-repo guidance
 
 - **WHEN** the primary CTA (Get started) is activated or its href is read from the built home or get-started route
-- **THEN** it is an absolute HTTPS URL in the public repository (`https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md`) targeting the in-repository README on the integrated `docs/foundation` ref, not a paid upsell destination
+- **THEN** it is an absolute HTTPS URL in the public repository (`https://github.com/saddam0509/DevWeft/blob/dev/README.md`) targeting the in-repository README on the integrated `dev` ref, not a paid upsell destination
 
 #### Scenario: Secondary CTA points at in-repo guidance
 
 - **WHEN** the secondary CTA (See it in action, linking the in-site how-it-works route) is activated or its href is read from the built home route
-- **THEN** it resolves to `#/how-it-works` inside the marketing origin after a hash navigation, and the First 10 minutes guide stays linked from the get-started route as an absolute HTTPS URL to `docs/operations/FIRST-10-MINUTES.md` on the same integrated `docs/foundation` ref
+- **THEN** it resolves to `#/how-it-works` inside the marketing origin after a hash navigation, and the First 10 minutes guide stays linked from the get-started route as an absolute HTTPS URL to `docs/operations/FIRST-10-MINUTES.md` on the same integrated `dev` ref
 
 #### Scenario: CTAs resolve from a dist-only hosted build
 
@@ -117,16 +117,16 @@ The marketing site SHALL expose a single main landmark per document view, a desc
 
 ### Requirement: CI gates marketing package test and production build
 
-The continuous-integration check job for `docs/foundation` and pull requests SHALL run the documented marketing website test command and production build command after installing workspace dependencies, and SHALL fail the job when either command exits non-zero. CI SHALL NOT publish or deploy the marketing build. (DW-024; ADR-028, ADR-029)
+The continuous-integration check job for `dev` and pull requests SHALL run the documented marketing website test command and production build command after installing workspace dependencies, and SHALL fail the job when either command exits non-zero. CI SHALL NOT publish or deploy the marketing build. (DW-024; ADR-028, ADR-029)
 
 #### Scenario: Website test runs in CI
 
-- **WHEN** the CI check job runs on a pull request or a push to `docs/foundation`
+- **WHEN** the CI check job runs on a pull request or a push to `dev`
 - **THEN** it executes the marketing package test script and fails the job if that script exits non-zero
 
 #### Scenario: Website production build runs in CI
 
-- **WHEN** the CI check job runs on a pull request or a push to `docs/foundation`
+- **WHEN** the CI check job runs on a pull request or a push to `dev`
 - **THEN** it executes the marketing package production build and fails the job if that build exits non-zero
 
 #### Scenario: CI does not publish the marketing site
@@ -245,7 +245,7 @@ The marketing site SHALL include at least one interactive or animated infographi
 
 ### Requirement: Open-source and get-started CTAs stay on GitHub docs
 
-Primary get-started and GitHub CTAs on the explainer SHALL remain absolute `https://github.com/saddam0509/DevWeft/...` URLs on the integrated `docs/foundation` ref (or the documented public default branch once publication policy changes), and SHALL NOT introduce paid upsell destinations. (DW-001, DW-024; ADR-028, ADR-035)
+Primary get-started and GitHub CTAs on the explainer SHALL remain absolute `https://github.com/saddam0509/DevWeft/...` URLs on the integrated `dev` ref (or the documented public default branch once publication policy changes), and SHALL NOT introduce paid upsell destinations. (DW-001, DW-024; ADR-028, ADR-035)
 
 #### Scenario: Get-started primary CTA is a public repo URL
 

@@ -1,6 +1,6 @@
 # Owner UI feedback and decisions — 2026-12-15
 
-Source: the owner's review of the installed build (`docs/foundation` at `d73af29`, after R-N16 and R-N20). This document records the owner's direction. It feeds the Phase U (UI completion) OpenSpec changes and takes precedence over earlier UI proposals.
+Source: the owner's review of the installed build (`dev` at `d73af29`, after R-N16 and R-N20). This document records the owner's direction. It feeds the Phase U (UI completion) OpenSpec changes and takes precedence over earlier UI proposals.
 
 ## Web UI feedback
 

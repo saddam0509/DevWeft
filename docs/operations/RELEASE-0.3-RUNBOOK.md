@@ -1,7 +1,7 @@
 # Release 0.3 runbook (owner)
 
 M3-08 (#49). This runbook is the owner's steps for scenarios 6 and 7
-(EXECUTION.md) against the integrated `docs/foundation` build after the
+(EXECUTION.md) against the integrated `dev` build after the
 M3-08 serve wiring lands, plus the gate commands. The owner tags and
 publishes; no agent does.
 

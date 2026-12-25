@@ -1,6 +1,6 @@
 # Learning, design and zero-cost product expansion: reconciliation plan
 
-**Date:** 2026-12-14. **Lead architect:** Claude, lease epoch 14. **Baseline:** `docs/foundation`. The specs were merged at `ff9cff5`; this plan was written on top of that.
+**Date:** 2026-12-14. **Lead architect:** Claude, lease epoch 14. **Baseline:** `dev`. The specs were merged at `ff9cff5`; this plan was written on top of that.
 **Input:** the owner's brief, [LEARNING-DESIGN-PRODUCT-EXPERIENCE](../requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md) v1.0. This document is the brief's "first architect deliverables" (§0): overlap report, decisions, OpenSpec change plan, roadmap placement, owner actions, website/README inventory and next tasks.
 
 ## 1. Baseline and overlap

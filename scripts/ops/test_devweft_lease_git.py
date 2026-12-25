@@ -18,23 +18,23 @@ def on(branch):
 
 
 class Plan(unittest.TestCase):
-    def refused(self, argv, branch="docs/foundation"):
+    def refused(self, argv, branch="dev"):
         with self.assertRaises(lg.Refused):
             lg.plan(argv, on(branch))
 
     def test_push_allowed_branches_never_forced(self):
-        for b in ("docs/foundation", "website"):
+        for b in ("dev", "website"):
             (cmd,) = lg.plan(["push", b], on("x"))
             self.assertEqual(cmd[-3:], ["push", "origin", f"refs/heads/{b}:refs/heads/{b}"])
             self.assertFalse(any(a.startswith("+") or a in ("-f", "--force") for a in cmd))
 
     def test_push_refuses_main_force_and_extra_refspecs(self):
-        for argv in (["push", "main"], ["push", "docs/foundation", "--force"], ["push", "docs/foundation", "main"],
-                     ["push", "+docs/foundation"], ["push", "-f", "website"], ["push"]):
+        for argv in (["push", "main"], ["push", "dev", "--force"], ["push", "dev", "main"],
+                     ["push", "+dev"], ["push", "-f", "website"], ["push"]):
             self.refused(argv)
 
     def test_commit_on_allowed_branches(self):
-        for branch, d in (("docs/foundation", lg.REPO), ("task/r-x", WT), ("website", WT)):
+        for branch, d in (("dev", lg.REPO), ("task/r-x", WT), ("website", WT)):
             (cmd,) = lg.plan(["commit", d, "-m", "msg"], on(branch))
             self.assertEqual(cmd[-3:], ["commit", "-m", "msg"])
 
@@ -58,10 +58,10 @@ class Plan(unittest.TestCase):
         self.refused(["add", WT], branch="task/x")
 
     def test_merge_is_no_ff_of_allowed_branch(self):
-        (cmd,) = lg.plan(["merge", lg.REPO, "task/r-x", "-m", "Merge"], on("docs/foundation"))
+        (cmd,) = lg.plan(["merge", lg.REPO, "task/r-x", "-m", "Merge"], on("dev"))
         self.assertEqual(cmd[-5:], ["merge", "--no-ff", "task/r-x", "-m", "Merge"])
         self.refused(["merge", lg.REPO, "main", "-m", "m"])
-        self.refused(["merge", lg.REPO, "docs/foundation", "-m", "m"])
+        self.refused(["merge", lg.REPO, "dev", "-m", "m"])
         self.refused(["merge", lg.REPO, "task/x", "-m", "m", "--squash"])
         self.refused(["merge", lg.REPO, "task/../main", "-m", "m"])
 

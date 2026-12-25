@@ -1,5 +1,28 @@
 # DevWeft — session handover
 
+## 2026-12-25 (morning) handover: web UX pass and route sweep (read first)
+
+- **Lease:** Grok held epoch 24 (05:44–06:10) while Claude was briefly unavailable, then handed back cleanly; Claude holds epoch 25. Grok reviewed W4 and W5 but integrated nothing.
+- **Integrated today after the router archive:**
+  - Dialogs: 3faa04e2 (WUX-19 footers), ff6a9aaf (WUX-24 New task essentials first).
+  - Folder picker: 38a6e0a0 (WUX-34).
+  - Phone: 1fe3baaa (WUX-22/23, attention first and two-line task rows).
+  - Search and chips: c77a0535 (WUX-26 path breaks, WUX-19 chip font).
+  - Errors: 8e11d622 (WUX-14, one page-level error while the controller is down).
+  - Learn, tab bar, sweep: 0973948f (WUX-36 compact Learn, WUX-13 solid phone tab bar, 5.1 route sweep).
+- **Sweep (5.1):** run `docs/research/evidence/critical-review-2026-12-23/web-after/sweep.mjs` with SWEEP_HOME, SWEEP_PROJECT and SWEEP_SHOTS, where SWEEP_SHOTS is outside the repo. Screenshots show local paths and token tails, so they never go in this public repo. The latest set is in `/home/sadi/Projects/DevWeft-reports/web-after-2026-12-25/`. The bootstrap link is one-time: restart the controller before a sweep if a browser already used it.
+- **Workers:**
+  - Integrated: ux-w3, ux-w4, ux-w6.
+  - Integrated by me: ux-w2 stalled, so I finished WUX-24.
+  - No change needed: ux-w5 (WUX-35 was already in).
+  - All sessions are killed and archived; worktrees removed; branches kept (deletion is owner-only).
+- **Open:**
+  - web-premium-shell 1.3 (ui.tsx component set) and 1.4 (stylesheet rewrite, ≤10 font sizes): large, so do them myself or split carefully.
+  - 4.4: WUX items are done except the broader WUX-19 button-variant consolidation (only the chip font is done).
+  - agent-progress-board 1.4 palette; web-tui-ux-polish 3.2 (keyboard-only and reduced-motion pass).
+  - Then the website and a clean Ubuntu install E2E.
+- **Owner:** re-enter the bearer keys listed below and rotate the Cloudflare token.
+
 ## 2026-12-25 handover: free router live, workers on the router (read first)
 
 - **Free router (free-model-router):** 9.1 and 9.2 done; 9.3 live acceptance is in progress; 9.4 (full suite, docs, archive) is next.

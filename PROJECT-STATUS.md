@@ -1,5 +1,7 @@
 # DevWeft — project status
 
+**Latest (2026-12-25 morning — web UX pass):** WUX-13/14/19 (footers, chips)/22/23/24/26/34/36 integrated and checked live; route sweep 5.1 at 1440/390 × dark/light: 104 shots, no overflow, errors or failure blocks (results.json). Web tests 986, e2e 27.
+
 **Latest (2026-12-25 — free router complete and archived):** `free-model-router` and `offline-model-integration` are archived; living specs `free-router` and `offline-models` were added. Live acceptance:
 - A consenting project's OpenCode worker finished a task through Kilo. A project without consent stayed on no-training sources.
 - Web, TUI and CLI agree on the router's 17 sources.

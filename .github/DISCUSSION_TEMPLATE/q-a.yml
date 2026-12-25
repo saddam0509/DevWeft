@@ -1,0 +1,25 @@
+title: "[Q] "
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [docs](https://devweft.pages.dev/docs/) and [FAQ](https://github.com/saddam0509/DevWeft/wiki/FAQ-and-Troubleshooting) first. Never paste API keys, tokens, private code or the one-time UI link.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do, and what happened?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DevWeft version
+      description: Output of `devweft --version`, if installed.
+      placeholder: devweft 0.1.0 (e494770)
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Ubuntu 24.04 / macOS 15 / Windows 11

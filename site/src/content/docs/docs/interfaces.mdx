@@ -1,16 +1,17 @@
 ---
 title: Web and terminal UI
-description: Control Center in your browser and Mission Control in your terminal.
+description: The web UI in your browser and the terminal UI, both on the same controller.
 ---
 
 import { Image } from 'astro:assets';
-import tasks from '../../../assets/tasks.png';
-import detail from '../../../assets/task-detail.png';
-import tui from '../../../assets/mission-control.png';
+import overview from '../../../assets/overview.png';
+import review from '../../../assets/task-review.png';
+import tuiAgents from '../../../assets/tui-agents.png';
+import tuiCenter from '../../../assets/tui-command-center.png';
 
-DevWeft has three ways in, and they all talk to the same controller: the command line (`devweft …`), a web UI called **Control Center**, and a terminal UI called **Mission Control**. Use whichever suits you; you can switch at any time.
+DevWeft has three ways in, and they all talk to the same controller: the command line (`devweft …`), the **web UI** and the **terminal UI**. They show the same projects, tasks and agents, and an action in one shows up in the others straight away.
 
-## Control Center (web)
+## Web UI
 
 ```bash
 devweft start          # starts the controller if needed and opens the browser
@@ -19,47 +20,51 @@ devweft ui             # a fresh one-time sign-in link, if you need another
 
 The web UI listens only on your own machine. Each link works once.
 
-The first page, **Overview**, counts verified tasks, running agents, work ready for your review, and blocked tasks; each count opens the matching list. The sidebar groups the rest: projects, tasks and reviews, agents, providers, knowledge, activity and settings. On a phone, a bar along the bottom holds the main pages.
+Each project has an **Overview** (state tiles, recent tasks and a Needs attention rail), **Tasks**, **Reviews**, **Chat & spec** and **Activity**. The workspace pages are **Agents** (live sessions you can open in a terminal), **Connections** (providers, the free router, accounts, models and keys), **Knowledge**, **Learn** and **Projects**. `Ctrl K` opens the command palette. There are light and dark themes, and on a phone a bar along the bottom holds the main pages.
 
 <figure class="dw-shot">
-  <Image src={tasks} alt="Control Center Tasks page listing demo tasks with their state and attempt count" widths={[640, 1280, 1900]} />
-  <figcaption>Tasks update live as agents work. Screenshots come from a demo project with sample tasks.</figcaption>
+  <Image src={overview} alt="Project Overview: coloured tiles for running, in review, blocked and done, recent tasks with state chips, and a Needs attention rail" widths={[640, 1280, 2400]} />
+  <figcaption>A project's Overview. Screenshots come from a demo home with sample projects and tasks.</figcaption>
 </figure>
 
-Open a task to see its timeline, the diff, the evidence the agent left and the raw record.
+Open a task to see where it is in its lifecycle, then its **Overview**, **Changes** (the real diff), **Activity** and **Evidence**. A task waiting for you has Pass review, Fail review, Request changes and Redo on latest.
 
 <figure class="dw-shot">
-  <Image src={detail} alt="A task open beside the list: its state Awaiting review, timeline, acceptance criteria, the controller's log and a box to steer the agent" widths={[640, 1280, 1920]} />
+  <Image src={review} alt="Task page: lifecycle stepper from Draft to Integrated, the Changes tab with a diff, and the review buttons" widths={[640, 1280, 2400]} />
 </figure>
 
-**Settings → Setup** runs the setup wizard, which finds the agent CLIs, gateways and local model servers already on your machine.
+**Setup** finds the agent CLIs, gateways and local model servers already on your machine. **Settings → Device** shows CPU, memory, swap, memory pressure and how many workers DevWeft will run.
 
-## Mission Control (terminal)
+## Terminal UI
 
 ```bash
 devweft tui --project demo     # or: devweft start --tui
 ```
 
 <figure class="dw-shot">
-  <Image src={tui} alt="Mission Control at 160 by 44 on a demo home: counts across the top, the project tree on the left, the architect session, worker history and reviews in the middle, and providers and resources on the right" widths={[640, 1280, 1964]} />
-  <figcaption>Mission Control on a demo home with sample tasks, at 160 columns.</figcaption>
+  <Image src={tuiAgents} alt="Terminal UI, Agents screen: project tree with task states, the selected task's chat, the Ponytail bar, task stats and gauges for cpu, memory, swap, disk and network" widths={[640, 1280, 2304]} />
+  <figcaption>F1 Agents: every agent and its task, with the selected one's chat, raw CLI and diff.</figcaption>
 </figure>
 
-The top row counts running, in review, waiting and failed tasks, what was integrated today and the first-pass review rate. Below it, the project tree sits on the left, the selected session with worker history and the tasks that need you in the middle, and providers, machine resources and runs on the right. At 120 to 159 columns the right pane hides behind `T`; below 120 columns you get one pane at a time.
+<figure class="dw-shot">
+  <Image src={tuiCenter} alt="Terminal UI, Command Center: KPI tiles, the task table, Needs you actions, activity, providers, specs and the quality stack" widths={[640, 1280, 2304]} />
+  <figcaption>F2 Command Center: approve, integrate and merge from the keyboard.</figcaption>
+</figure>
 
 | Key | What it does |
 |---|---|
 | `?` | Show every key |
-| `1` to `7` | Overview, Tasks, Agents, Providers, Review, Specs, Files |
-| `Tab` / `Shift-Tab` | Move between panes |
+| `F1`–`F5` (or `1`–`5`) | Agents, Command Center, Chat & spec, Connections, Settings |
+| `L` | Learn missions |
+| `Tab` / `Shift-Tab`, `[` `]` | Next and previous tab |
 | `↑` `↓` or `k` `j` | Move the selection |
-| `Enter` | Focus a session and steer it |
-| `/` | Search tasks, specs, files and agents |
-| `f` | Filter |
-| `:` or `Ctrl-K` | Commands and the palette |
-| `n` | New task |
-| `r` | Review the selected task |
-| `t` | Change theme |
+| `Enter` | Open: focus an agent and type to it |
+| `Ctrl-t` / `Ctrl-d` | Raw CLI / diff of the selected agent |
+| `n` / `N` | New task / new agent session |
+| `a` / `i` / `M` | Approve a review / integrate / merge into main (Command Center) |
+| `/` | Filter the list |
+| `:` or `Ctrl-K` | Command palette |
+| `Esc` or `Ctrl-q` | Back |
 | `q` | Quit |
 
-Actions such as approve, review and integrate ask you to confirm in two steps. Piped into another program (`devweft tui | cat`), Mission Control prints plain lines and exits instead of drawing the live view.
+Actions that change your branches or delete something ask you to confirm. Piped into another program (`devweft tui | cat`), the terminal UI prints plain lines and exits instead of drawing the live view.

@@ -12,7 +12,7 @@ Until there is an installer, the `devweft` command comes from the alias in [Inst
 | `devweft start [--tui] [--no-open]` | Start the controller if needed and open the web UI (or the terminal UI) |
 | `devweft serve` | Run the controller in this terminal |
 | `devweft ui` | Print a fresh one-time link for the web UI |
-| `devweft tui [--project <id>]` | Open Mission Control in the terminal |
+| `devweft tui [--project <id>]` | Open the terminal UI |
 | `devweft status` | Version and task counts |
 | `devweft doctor` | Check the setup: sandbox, config, overlay, paths |
 | `devweft version` | Print the version |

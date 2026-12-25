@@ -127,18 +127,6 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
 
   return (
     <section className="pk-panel" aria-labelledby="packs-panel-title">
-      <header className="pk-head">
-        <div>
-          <h2 id="packs-panel-title" className="pk-title">Packs &amp; install profiles</h2>
-          <p className="ov-muted pk-sub">
-            Local-first packs stored in your data folder. Nothing is installed by default; learning path packs ship with DevWeft (install them under Learn).
-          </p>
-        </div>
-        <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </header>
-
       {error !== null && <div className="pk-banner pk-banner-error" role="alert">{error}</div>}
       {message !== null && <div className="pk-banner pk-banner-ok" role="status">{message}</div>}
 
@@ -149,7 +137,21 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
           <div className="pk-skel-card" />
         </div>
       ) : (
-        <>
+        <details className="pk-collapse">
+          <summary>
+            <h2 id="packs-panel-title" className="pk-title">Packs &amp; install profiles</h2>
+          </summary>
+          <header className="pk-head">
+            <div>
+              <p className="ov-muted pk-sub">
+                Local-first packs stored in your data folder. Nothing is installed by default; learning path packs ship with DevWeft (install them under Learn).
+              </p>
+            </div>
+            <button type="button" className={btnClass('secondary')} onClick={() => void reload()} disabled={loading}>
+              {loading ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </header>
+
           <div className="pk-stats" role="list" aria-label="Pack storage totals">
             <div className="pk-stat" role="listitem"><span className="pk-stat-label">Packs</span><span className="pk-stat-value">{totals?.packs ?? 0}</span></div>
             {([['Installed', totals?.installedBytes], ['Staging', totals?.stagingBytes], ['User data', totals?.userOwnedBytes]] as const)
@@ -247,7 +249,7 @@ export function PackStoragePanel({ onNotice }: { onNotice?: ((message: string) =
               </div>
             </div>
           )}
-        </>
+        </details>
       )}
     </section>
   );

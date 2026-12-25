@@ -96,22 +96,6 @@ function PathCard({
         <span className={`lp-badge lp-badge-${path.availability}`}>{pathAvailabilityLabel(path.availability)}</span>
       </header>
       <p className="lp-focus">{path.focus}</p>
-      <ul className="lp-skills" aria-label={`Skills for ${path.title}`}>
-        {path.skills.map((skill) => (
-          <li key={skill} className="lp-skill">
-            {skill}
-          </li>
-        ))}
-      </ul>
-      <p className="lp-pack-heading">
-        Packs ({path.installedCount} of {path.totalPacks} installed
-        {path.packs.some((p) => p.sharedWith.length > 0) ? '; shared packs listed below' : ''})
-      </p>
-      <ul className="lp-packs">
-        {path.packs.filter((p) => p.sharedWith.length === 0).map((pack) => (
-          <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} actions={actions} />
-        ))}
-      </ul>
       <div className="lp-card-actions">
         {path.availability !== 'installed' && (
           <button type="button" className="btn btn-primary btn-sm" disabled={actions.busy} aria-label={`Install ${path.title} path`} onClick={() => actions.onInstall({ pathId: path.pathId })}>
@@ -126,8 +110,26 @@ function PathCard({
         >
           {selected ? 'Current goal' : 'Set as goal'}
         </button>
-        <span className="lp-goal-hint">Goal only. Progress and evidence stay unchanged.</span>
       </div>
+      <details className="lp-more">
+        <summary>Skills and packs ({path.skills.length + path.packs.filter((p) => p.sharedWith.length === 0).length})</summary>
+        <ul className="lp-skills" aria-label={`Skills for ${path.title}`}>
+          {path.skills.map((skill) => (
+            <li key={skill} className="lp-skill">
+              {skill}
+            </li>
+          ))}
+        </ul>
+        <p className="lp-pack-heading">
+          Packs ({path.installedCount} of {path.totalPacks} installed
+          {path.packs.some((p) => p.sharedWith.length > 0) ? '; shared packs listed below' : ''})
+        </p>
+        <ul className="lp-packs">
+          {path.packs.filter((p) => p.sharedWith.length === 0).map((pack) => (
+            <PackRow key={`${pack.packId}@${pack.version}`} pack={pack} actions={actions} />
+          ))}
+        </ul>
+      </details>
     </li>
   );
 }

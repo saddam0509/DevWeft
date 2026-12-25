@@ -452,6 +452,10 @@ test('draft parser bounds counts and lengths, and hostile text cannot add headin
   const why = parseConversationDraft(JSON.stringify({ ...GOOD_DRAFT, why: 'Line one\n## Injected\n<b>x</b>' }));
   assert.ok(why.ok);
   assert.equal(why.draft.why, 'Line one\n\\## Injected\n\\<b>x\\</b>');
+  // A backslash before < cannot cancel the escape (CodeQL js/incomplete-sanitization).
+  const bs = parseConversationDraft(JSON.stringify({ ...GOOD_DRAFT, why: 'a \\<b>x</b> C:\\dir' }));
+  assert.ok(bs.ok);
+  assert.equal(bs.draft.why, 'a \\\\\\<b>x\\</b> C:\\\\dir');
 });
 
 test('rendered draft: SHALL and an id are added when missing; the real openspec CLI accepts it with --strict', async (t) => {

@@ -61,7 +61,10 @@ export function sanitize(text: string): string {
  * `ready` on its next tick (about a second), so a freshly planned task is
  * honestly labelled; JSON output keeps the raw state.
  */
-export function humanTaskStatus(status: string): string {
+export function humanTaskStatus(status: string, dependencies: readonly string[] = []): string {
+  // A draft with dependencies stays a draft until they are done: name them
+  // instead of the generic "objective and acceptance" reason.
+  if (status === 'draft' && dependencies.length > 0) return `draft (waits for ${dependencies.join(', ')}; starts on its own once ${dependencies.length === 1 ? 'it is' : 'they are'} done)`;
   // ORC-19: a complete draft is promoted and may dispatch within a second;
   // say so instead of implying it waits.
   return status === 'draft' ? 'draft (starts on the next scheduler tick once objective and acceptance are set; `devweft task hold-draft <id>` keeps it a draft)' : status;

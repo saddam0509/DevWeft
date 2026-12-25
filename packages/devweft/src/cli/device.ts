@@ -45,6 +45,8 @@ export interface DeviceSnapshotBody {
   recommendation: { workers: number; reasons: string[] };
   sandbox: { level: string; label: string; reasons: string[] };
   running: number;
+  /** Swap and memory pressure (memory-pressure-gate); absent on older controllers. */
+  memory?: { swapTotalMb: number | null; swapUsedMb: number | null; pressure: string; source: string; launchesHeld: boolean };
 }
 
 export interface DeviceCommandOptions {
@@ -79,6 +81,12 @@ function printSnapshot(io: CliIo, body: DeviceSnapshotBody, json: boolean): void
   io.stdout(`  total RAM:  ${val(p.totalRamMb)}\n`);
   io.stdout(`  free RAM:   ${val(p.freeRamMb)}\n`);
   io.stdout(`  free disk (data root): ${val(p.freeDiskMb)}${p.nearlyFull ? '  [nearly full]' : ''}\n`);
+  if (body.memory) {
+    const m = body.memory;
+    const swap = m.swapTotalMb === null || m.swapUsedMb === null ? 'unknown' : m.swapTotalMb === 0 ? 'none' : `${m.swapUsedMb} of ${m.swapTotalMb} MB used`;
+    io.stdout(`  swap:       ${swap}\n`);
+    io.stdout(`  memory pressure: ${m.pressure === 'unknown' ? 'not available on this system' : sanitize(m.pressure)} (${sanitize(m.source)})${m.launchesHeld ? ' — new workers wait for memory' : ''}\n`);
+  }
   io.stdout(`  GPUs:       ${p.gpusList.length === 0 ? 'none detected' : `${p.gpusList.length} detected`}\n`);
   for (const tool of p.tools) {
     const name = sanitize(String(tool.name ?? ''));

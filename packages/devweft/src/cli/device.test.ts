@@ -94,6 +94,19 @@ test('device prints the profile and the current recommendation (human mode)', as
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
+test('device prints swap and memory pressure when the controller sends them', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-device-cli-'));
+  try {
+    const h = ioFor(home);
+    const body = { ...sampleBody, memory: { swapTotalMb: 8191, swapUsedMb: 6353, pressure: 'high', source: 'PSI /proc/pressure/memory', launchesHeld: true } };
+    const { client } = stubClient(body);
+    assert.equal(await runDeviceCommand({ roots: rootsFor(home), args: [], json: false, client }, h.io), EXIT_OK);
+    const out = h.out.join('');
+    assert.match(out, /swap: +6353 of 8191 MB used/);
+    assert.match(out, /memory pressure: high \(PSI \/proc\/pressure\/memory\) — new workers wait for memory/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
 test('device --json emits exactly one JSON object', async () => {
   const home = mkdtempSync(join(tmpdir(), 'devweft-device-cli-'));
   try {

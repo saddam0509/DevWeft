@@ -390,6 +390,7 @@ interface TaskView {
   /** OpenSpec link (R-U03b): the change this task belongs to (nullable). */
   changeName?: string | null;
   specItemId?: string | null;
+  dependencies?: string[];
 }
 
 /**
@@ -1079,7 +1080,7 @@ async function listTasks(
     for (const task of tasks) io.stdout(`${jsonLine(task)}\n`);
   } else {
     for (const task of tasks) {
-      io.stdout(`${task.id}  ${humanTaskStatus(task.status)}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+      io.stdout(`${task.id}  ${humanTaskStatus(task.status, task.dependencies ?? [])}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
     }
     if (tasks.length === 0) io.stdout(explicit ? `(no tasks on this page in project ${project})\n` : `(no tasks in project ${project})\n`);
     io.stdout(`${showingLine(tasks.length, listed.value.total)}\n`);
@@ -1254,7 +1255,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
     }
     const task = created.value.task;
     if (opts.json) io.stdout(`${jsonLine(task)}\n`);
-    else io.stdout(`${task.id}  ${humanTaskStatus(task.status)}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+    else io.stdout(`${task.id}  ${humanTaskStatus(task.status, task.dependencies ?? [])}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
     return EXIT_OK;
   }
 

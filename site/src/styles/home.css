@@ -75,6 +75,8 @@ p code, .install-note code { padding: 1px 5px; border-radius: 4px; background: c
 .hero-lead { margin: 24px auto 0; max-width: 690px; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
 .hero-ctas { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .hero-ctas .btn { min-height: 48px; padding: 0 24px; font-size: 16px; }
+.hero-platforms { margin-top: 14px; font-size: 14px; color: var(--muted); }
+.hero-platforms a { color: var(--text, inherit); text-decoration: underline; text-underline-offset: 3px; }
 .hero-meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 18px; margin-top: 22px; font-size: 14px; color: var(--muted); }
 .hero-meta span::before { content: '✓'; margin-right: 6px; color: var(--ok); }
 .hero-board { position: relative; margin-top: clamp(44px, 6vw, 72px); }

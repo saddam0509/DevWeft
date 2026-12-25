@@ -81,8 +81,9 @@ devweft start`;
       </p>
       <div class="hero-ctas enter" style="--d:3">
         <a class="btn btn-primary" href="#start">Install DevWeft <Icon name="arrow" size={18} /></a>
-        <a class="btn btn-ghost" href={`${repo}/releases/latest`}>Download for Linux</a>
+        <a class="btn btn-ghost" href={`${repo}/releases/latest`} data-os-cta>Download for Linux</a>
       </div>
+      <p class="hero-platforms enter" style="--d:3">Linux binary · <a href="#start" data-os-pick="mac">macOS</a> and <a href="#start" data-os-pick="win">Windows</a> run from source</p>
       <p class="hero-meta enter" style="--d:4"><span>Apache-2.0</span><span>No account</span><span>No telemetry</span><span>Free models first</span></p>
     </div>
     <div class="wrap hero-board enter" style="--d:5">
@@ -552,15 +553,15 @@ tests/         <span class="c-bad">none</span>
         <div class="install-bar">
           <div class="seg install-tabs" role="tablist" aria-label="Operating system">
             <span class="seg-ink" aria-hidden="true"></span>
-            <button role="tab" id="os-tab-bin" aria-controls="os-bin" aria-selected="true" tabindex="0">Linux binary</button>
-            <button role="tab" id="os-tab-unix" aria-controls="os-unix" aria-selected="false" tabindex="-1">From source</button>
-            <button role="tab" id="os-tab-win" aria-controls="os-win" aria-selected="false" tabindex="-1">Windows</button>
+            <button role="tab" id="os-tab-bin" aria-controls="os-bin" aria-selected="true" tabindex="0" data-os="linux">Linux</button>
+            <button role="tab" id="os-tab-mac" aria-controls="os-mac" aria-selected="false" tabindex="-1" data-os="mac">macOS</button>
+            <button role="tab" id="os-tab-win" aria-controls="os-win" aria-selected="false" tabindex="-1" data-os="win">Windows</button>
           </div>
           <button class="copy-btn" type="button" data-copy aria-label="Copy the commands"><Icon name="copy" size={16} /><span data-copy-label>Copy</span></button>
         </div>
-        <div role="tabpanel" id="os-bin" aria-labelledby="os-tab-bin"><pre class="install-code"><code>{binary}</code></pre><p class="install-note">The binary includes the web UI. Add the <code>export PATH</code> line to your shell profile to keep it.</p></div>
-        <div role="tabpanel" id="os-unix" aria-labelledby="os-tab-unix" hidden><pre class="install-code"><code>{linux}</code></pre><p class="install-note">Linux and macOS. The alias gives this terminal the <code>devweft</code> command; add it to your shell profile to keep it.</p></div>
-        <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden><pre class="install-code"><code>{windows}</code></pre><p class="install-note warn">On Windows, agents run with reduced isolation. For the sandbox, use WSL2 and the Linux steps.</p></div>
+        <div role="tabpanel" id="os-bin" aria-labelledby="os-tab-bin"><pre class="install-code"><code>{binary}</code></pre><p class="install-note">The binary includes the web UI. Add the <code>export PATH</code> line to your shell profile to keep it. Prefer source? The macOS steps work on Linux too.</p></div>
+        <div role="tabpanel" id="os-mac" aria-labelledby="os-tab-mac" hidden><pre class="install-code"><code>{linux}</code></pre><p class="install-note">Needs Node.js 24 and Git. The alias gives this terminal the <code>devweft</code> command; add it to your shell profile to keep it. A ready-made macOS binary is planned; the macOS sandbox is tested in CI only.</p></div>
+        <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden><pre class="install-code"><code>{windows}</code></pre><p class="install-note warn">Needs Node.js 24 and Git (PowerShell). Agents run with reduced isolation on Windows; for the sandbox, use WSL2 and the Linux steps. A ready-made Windows binary is planned.</p></div>
       </div>
       <div class="start-ctas reveal">
         <a class="btn btn-primary" href={href('docs/first-10-minutes/')}>Start your first 10 minutes <Icon name="arrow" size={18} /></a>

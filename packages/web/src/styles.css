@@ -983,6 +983,13 @@
   text-align: left;
   cursor: pointer;
 }
+/* WUX-22: recent-task titles end with an ellipsis on one line (desktop +
+   phone), never cut mid-letter. */
+.ov-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ov-task-link:hover { color: var(--link); }
 .ov-task-id { font-family: var(--font-mono); font-size: var(--text-xs); }
 .ov-inline { margin: 0 0 0 var(--space-1); }
@@ -3217,12 +3224,54 @@ input.palette-input:not([type="checkbox"]) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 @media (max-width: 767px) {
+  /* WUX-22: attention rail ("Needs attention…") first on phones — CSS order,
+     no DOM reorder. The rail source stays after the workspace in markup. */
+  .ov-rail { order: -1; }
   /* Tables whose cells carry data-label (and Reviews) stack into cards, not a clipped wide table. */
-  table:has(td[data-label]):not(.gp-table), table:has(td[data-label]):not(.gp-table) :is(tbody, tr, td) { display: block; width: 100%; }
-  table:has(td[data-label]):not(.gp-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  table:has(td[data-label]):not(.gp-table) tr { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); background: var(--bg-surface); }
-  table:has(td[data-label]):not(.gp-table) td { border: none; padding: var(--space-0_5) 0; height: auto; white-space: normal; text-align: left; }
-  table:has(td[data-label]):not(.gp-table) td[data-label]::before { content: attr(data-label) ": "; color: var(--text-tertiary); }
+  table:has(td[data-label]):not(.gp-table):not(.tasks-table), table:has(td[data-label]):not(.gp-table):not(.tasks-table) :is(tbody, tr, td) { display: block; width: 100%; }
+  table:has(td[data-label]):not(.gp-table):not(.tasks-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table:has(td[data-label]):not(.gp-table):not(.tasks-table) tr { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); background: var(--bg-surface); }
+  table:has(td[data-label]):not(.gp-table):not(.tasks-table) td { border: none; padding: var(--space-0_5) 0; height: auto; white-space: normal; text-align: left; }
+  table:has(td[data-label]):not(.gp-table):not(.tasks-table) td[data-label]::before { content: attr(data-label) ": "; color: var(--text-tertiary); }
+  /* WUX-23: Tasks table compact two-line row on phones. Line 1 = id + title +
+     line 2 = state chip + updated time; Change/Owner/Attempt cells and the
+     per-cell labels are hidden; the row menu stays reachable. Other tables
+     keep the generic card rule above. */
+  .tasks-table,
+  .tasks-table tbody,
+  .tasks-table tr.task-row { display: block; width: 100%; }
+  .tasks-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tasks-table tr.task-row {
+    display: grid;
+    /* fixed first column so State and Updated line up across rows */
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: baseline;
+    gap: var(--space-0_5) var(--space-2);
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .tasks-table tr.task-row td[data-label="ID"] { grid-row: 1; grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tasks-table tr.task-row .task-id-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tasks-table tr.task-row td[data-label="Title"] {
+    grid-row: 1; grid-column: 2;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    min-width: 0; max-width: none; width: auto;
+  }
+  .tasks-table tr.task-row td.lc-menu-cell {
+    grid-row: 1 / span 2; grid-column: 3;
+  }
+  .tasks-table tr.task-row td[data-label="State"] { grid-row: 2; grid-column: 1; }
+  .tasks-table tr.task-row td[data-label="Updated"] { grid-row: 2; grid-column: 2; }
+  .tasks-table tr.task-row td[data-label="Change"],
+  .tasks-table tr.task-row td[data-label="Owner"],
+  .tasks-table tr.task-row td[data-label="Attempt"] { display: none; }
+  .tasks-table tr.task-row td[data-label]::before { content: none; }
+  .tasks-table tr.task-row td { border: none; padding: 0; height: auto; }
   .gp-approvals, .gp-approvals :is(tbody, tr, td) { display: block; width: 100%; }
   .gp-approvals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .gp-approvals tr { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }

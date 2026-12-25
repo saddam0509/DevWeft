@@ -949,31 +949,31 @@ The shell SHALL present the fifteen sections inside eight areas — Overview, Pr
 - **THEN** each area and tab is a button whose visible text is its label, inside a labelled nav
 
 ### Requirement: Overview metrics come only from real counts
-The Overview SHALL show exactly three count tiles — Verified (verified/total), Running and Review — plus the shared `overview` KPIs (review age, first-pass, utilisation, quota headroom, integrations + trend) rendered verbatim from `GET /v1/dashboard`, never derived in the browser; a null KPI renders `—`; utilisation stays visible (active count, capacity `—` without a probe); no series from any tile total; every tile drills into its list. (DW-003, DW-024; ADR-041; UF-10, UF-14)
+The Overview SHALL show four count tiles — Running, In review, Blocked, Done — counted from the selected project's tasks (`GET /v1/tasks`), or from `taskCounts` of `GET /v1/dashboard` when no project is selected, plus one compact line of the shared `overview` KPIs rendered verbatim from `GET /v1/dashboard`. A null KPI is left out, never guessed; no series is derived from a tile total; every tile drills into its list. (DW-003, DW-024; ADR-041; UF-10, UF-14)
 
 #### Scenario: Absent state renders unknown
-- **WHEN** `taskCounts` is empty because no task data exists
+- **WHEN** no task data has loaded for the selected project
 - **THEN** each tile shows `—` and no invented number
 
 #### Scenario: Missing state beside real counts is zero
-- **WHEN** `taskCounts` has counts for some states but no `awaiting-review` key
-- **THEN** the Review tile shows 0, because the server omits states that have no tasks
+- **WHEN** tasks exist but none awaits review
+- **THEN** the In review tile shows 0
 
 #### Scenario: No fabricated trend
 - **WHEN** the Overview renders
-- **THEN** no tile sparkline or icon is present, no series is derived from any tile total, and the only trend shown is the server's per-day integration counts
+- **THEN** no tile sparkline is present and no series is derived from any tile total
 
 #### Scenario: Metric drills into Tasks
-- **WHEN** the user activates the Review tile
+- **WHEN** the user activates the In review tile
 - **THEN** the Tasks view opens filtered to `awaiting-review`
 
 #### Scenario: KPI tiles render the shared view-model verbatim
-- **WHEN** `GET /v1/dashboard` returns `overview` with a review age, a first-pass fraction, utilisation numbers, headroom rows, and today's integrations with trend
-- **THEN** the Overview shows each exactly as reported (fraction with its denominator, `—` for any null member, utilisation as the active count with capacity `—` when no probe reports) and the TUI shows the same values from the same payload
+- **WHEN** `GET /v1/dashboard` returns `overview` with a first-pass fraction and today's integrations, and a null review age
+- **THEN** the KPI line shows the fraction with its denominator and today's integrations exactly as reported, and leaves out review age; the TUI reads the same payload
 
 #### Scenario: KPI tile drills into its list
-- **WHEN** the user activates the review-age or first-pass tile
-- **THEN** the review queue (or the decided reviews) opens filtered to the tasks behind that number
+- **WHEN** the user activates the first-pass entry of the KPI line
+- **THEN** the review list opens filtered to the tasks behind that number
 
 ### Requirement: One persistent needs-attention entry
 The Overview rail SHALL open with a "Needs attention" heading followed by one entry per non-zero count of ready reviews, blocked and failed tasks, each a mono chip (for example "5 reviews ready") that drills into Tasks plus one explanatory sentence; with none it SHALL read "Nothing needs you right now." Blocked SHALL NOT be a tile. (DW-003, DW-024; ADR-041).
@@ -1011,18 +1011,15 @@ At phone widths (<=720px) the main content SHALL have at least `--space-3` horiz
 - **THEN** the leftmost card edge is at least `--space-3` (12px) from the screen edge, with the bottom bar unchanged and the three tiles still side by side
 
 ### Requirement: Overview follows the brand guide layout
-
-The Web UI SHALL open in the dark theme when no theme choice is stored. The Overview SHALL show a dependency flow Plan → Implement → Review in which only the stage with work in flight (running, else awaiting review) is highlighted and nodes carry no counts, beside one continuous right rail that moves below the workspace as a three-column grid at 1100px or less and to one column on phones.
+The Web UI SHALL open in the dark theme when no theme choice is stored. The Overview SHALL place its side rail (needs attention, architect, recovery, providers) beside the workspace on wide screens and below it at 1100px or less.
 
 #### Scenario: Dark by default
-
 - **WHEN** no theme is stored and the OS prefers light
 - **THEN** the Web UI opens dark, and the toggle can still select light
 
 #### Scenario: Flow counts are real
-
 - **WHEN** tasks are running and others await review
-- **THEN** only Implement is highlighted, each node's accessible name carries its real count or unknown, and with nothing running or in review no node is highlighted
+- **THEN** the running and in-review tiles carry their real counts, and an unknown count is not shown as zero
 
 ### Requirement: Overview shows the current architect lease
 The Overview rail SHALL show a "Current architect" entry with the selected project's lease (else the first reported) as "holder · epoch N" and a status of Live lease, Lease expired or Vacant from the dashboard `architects` field. When absent or empty it SHALL show "No architect lease" and "Leadership is not configured for this project." and SHALL NOT invent a holder.
@@ -1192,7 +1189,15 @@ The shell SHALL follow the brand guide §03 mock and DESIGN §04: a 56 px top ba
 - **THEN** the sidebar lists exactly the eight areas without icons, one marked selected, and the top bar has no bordered button row
 
 ### Requirement: Overview matches the brand-guide mock
-The Overview SHALL follow the brand guide §03 mock: eyebrow "PROJECT / OVERVIEW" (or "ALL PROJECTS / OVERVIEW"), the title "Development overview", a branch and last-refresh line with real values only, and a rail whose "Next recovery" entry shows the earliest future quota limit-pause reset from `GET /v1/quota` as "provider · time" with "Quota waiting", else "No recovery pending". Live agent cards and the TokenEconomizer panel SHALL NOT appear on the Overview.
+The Overview SHALL lead with the selected project's name, branch and last refresh (real values only), four state tiles (running, in review, blocked or held, done) with distinct colours that drill into Tasks, the agent progress board, a needs-attention list and recent activity. Widgets without data SHALL be hidden rather than rendered with placeholder dashes. This supersedes the brand guide §03 rule that kept agent cards off the Overview (owner review 2026-12-23). (PRD DW-021; ADR-020)
+
+#### Scenario: Empty metrics are hidden
+- **WHEN** the controller reports no quota headroom and no review queue
+- **THEN** no tile or chart for those values is rendered
+
+#### Scenario: Tile drills into Tasks
+- **WHEN** a person activates the blocked tile
+- **THEN** the Tasks page opens filtered to blocked tasks
 
 #### Scenario: Recovery from a real pause
 - **WHEN** `GET /v1/quota` reports a limit-paused account with a future `pausedUntil`
@@ -1200,7 +1205,7 @@ The Overview SHALL follow the brand guide §03 mock: eyebrow "PROJECT / OVERVIEW
 
 #### Scenario: No decorative panels
 - **WHEN** the Overview renders
-- **THEN** no Live agents or TokenEconomizer panel and no icon tiles are present
+- **THEN** no TokenEconomizer panel and no icon tiles are present; agent cards appear only on the progress board
 
 ### Requirement: Work, provider and activity pages use the guide's table language
 Approvals, Providers and Keys SHALL list items in plain guide tables (muted heads, hairline rows, "ID · title" or name on one line, state as coloured text, quiet 6 px row actions) that scroll inside their wrapper on phones; Keys SHALL never render a secret; Live logs SHALL show mono lines with a muted clock and "No log lines yet. Logs appear here while agents run." when empty.
@@ -2330,3 +2335,55 @@ The web Reviews row and task page SHALL show the last refused integration of a t
 #### Scenario: Conflicted task shows the conflict and the way out
 - **WHEN** a reviewed task's last integration was refused for conflicts
 - **THEN** its Reviews row shows the conflicting paths with Redo on latest and Reject
+
+### Requirement: Web Learn area shows packs and install profiles with confirm-after-preview
+
+The Web UI Learn area SHALL show installed packs (id, version, state, tier, digest, measured size)
+and the five install profiles from the loopback API, SHALL preview a profile plan before any
+mutation, and SHALL apply only after explicit user confirmation with local session scope.
+Unmeasured sizes SHALL show `unknown`, never `0`; an empty install SHALL explain how to import a
+folder; API failures SHALL show an error banner. (DW-021, DW-005; ADR-041, ADR-017)
+
+#### Scenario: Panel shows empty state on a clean install
+
+- **WHEN** no pack is installed and the Learn area opens
+- **THEN** the panel shows zero packs, `unknown` for unmeasured totals, and the local
+  `devweft pack install --from <folder>` instruction
+
+#### Scenario: Profile apply requires preview and confirmation
+
+- **WHEN** the user activates a profile in the panel
+- **THEN** a plan dialog lists additions, keeps, missing packs, removals, runtime status,
+  peak temporary space and blockers; nothing changes until Apply is confirmed
+
+#### Scenario: Read-only session cannot mutate
+
+- **WHEN** the session lacks local scope
+- **THEN** profile buttons are disabled and a note explains that applying needs local scope
+
+### Requirement: Motion respects reduced-motion preferences
+
+The pack and profile panel SHALL use short entrance, skeleton and hover motion driven by
+existing motion tokens, and SHALL disable all panel animation and transitions under
+`prefers-reduced-motion: reduce`. Existing colours and tokens SHALL NOT change.
+(DW-021; ADR-041)
+
+#### Scenario: Reduced motion disables panel animation
+
+- **WHEN** the operating system requests reduced motion
+- **THEN** the panel renders without entrance, shimmer, float or hover transforms
+
+### Requirement: Agent progress board
+The web UI SHALL show, for the selected project, one card per agent at work: each leased/running task (agent or model from the lease owner, task title, state, elapsed time, latest transcript line) and each running or waiting live session (agent, model, linked task if any). Cards SHALL link to the task or session. With no agent at work the board SHALL say so in one line and offer the next ready task. (PRD DW-003, DW-021; ADR-044)
+
+#### Scenario: A worker is running
+- **WHEN** a task of the selected project is leased by `omniroute/coding-free-fallback`
+- **THEN** the Overview shows a card with that model, the task title, state `running`, elapsed time and the latest activity line, linking to the task page
+
+#### Scenario: A live session waits for input
+- **WHEN** a live session of the project is `waiting`
+- **THEN** its card shows the agent, the word `waiting` and a waiting colour, linking to the session
+
+#### Scenario: Nobody is working
+- **WHEN** no task is leased or running and no session is live
+- **THEN** the board shows one line saying no agent is working, not an empty grid

@@ -1,5 +1,12 @@
 # DevWeft — project status
 
+**Latest (2026-12-25 afternoon — 0.1.0 release candidate):**
+- Integrated: web-premium-shell 1.3/1.4 (shared `ui.ts` Tabs/SkeletonRows, stylesheet on the type/spacing scale), memory-pressure-gate (swap + PSI/macOS/Windows pressure; new workers wait under sustained high pressure; web, TUI and CLI show it), CLI draft-with-dependency status, swap gauge in the TUI workspace computer panel.
+- Archived: memory-pressure-gate, live-agent-sessions, project-branch-detection, tui-lazygit-redesign, web-tui-ux-polish, agent-progress-board.
+- Readiness (Linux): packaged SEA binary fresh install, restart persistence, upgrade/rollback; a real free-model task planned → running → awaiting-review → integrated on the packaged binary; route sweep 104 shots and keyboard/reduced-motion sweep 52 pages clean.
+- Release media: README rebuilt with a web tour GIF/WebM and screenshots from the seeded demo home (`docs/media/`, scripts in `scripts/demo/`); no private paths.
+- Owner-only still open: macOS/Windows real runs, code signing and npm publication (OA-9/OA-11), website publication.
+
 **Latest (2026-12-25 morning — web UX pass):** WUX-13/14/19 (footers, chips)/22/23/24/26/34/36 integrated and checked live; route sweep 5.1 at 1440/390 × dark/light: 104 shots, no overflow, errors or failure blocks (results.json). Web tests 986, e2e 27.
 
 **Latest (2026-12-25 — free router complete and archived):** `free-model-router` and `offline-model-integration` are archived; living specs `free-router` and `offline-models` were added. Live acceptance:

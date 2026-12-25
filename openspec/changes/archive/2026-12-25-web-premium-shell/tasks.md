@@ -34,4 +34,4 @@
 - [x] 5.1 Playwright sweep of every route at 1440×900 and 390×844, dark and light, into `docs/research/evidence/critical-review-2026-12-23/web-after/`. Done 2026-12-25: `sweep.mjs` + `results.json`, 26 routes × 2 sizes × 2 themes = 104 shots, 0 signed-out, 0 horizontal overflow, 0 console errors, 0 failure blocks. Screenshots kept outside the public repo (local paths, token tail); found and fixed the see-through phone tab bar and the wrapping pager labels.
 - [x] 5.2 `npm test -w packages/web`, `npm run typecheck -w packages/web`, `npm run build -w packages/web`.
 - [x] 5.3 `openspec validate web-premium-shell --strict`.
-- [ ] 5.4 PROJECT-STATUS.md and SESSION-HANDOVER.md are updated by the lead architect at integration (workers do not edit them).
+- [x] 5.4 PROJECT-STATUS.md and SESSION-HANDOVER.md are updated by the lead architect at integration (workers do not edit them).

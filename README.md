@@ -6,28 +6,29 @@
 
 **Many agents. One mission.**
 
+<p align="center">
+  <a href="https://saddam0509.github.io/DevWeft/"><b>Website</b></a> ·
+  <a href="https://github.com/saddam0509/DevWeft/releases/latest"><b>Download</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="docs/operations/FIRST-10-MINUTES.md"><b>First 10 minutes</b></a>
+</p>
+
 A local-first development platform that runs multiple AI agents together
-under a single controller. It manages tasks, enforces a safety model, and
-provides a web and terminal UI for students and independent developers —
-so you can turn a real problem into working, tested software with the
-tools and free-model routes you already have.
+under a single controller. Describe what you want to build; DevWeft turns
+it into requirements, an OpenSpec change and small tasks, runs them on free
+models and the coding CLIs you already have, and puts every change in front
+of you for review before it reaches your branch.
 
-Our direction: help learners, creators and engineers move from a real-world
-problem to working software through guided discovery, design, development
-and delivery. Learning missions are available in the source build (see
-[Learn / Build / Engineer](#learn--build--engineer)); the guided Build
-workflow and hosted learning pilot are still planned.
+![DevWeft web UI tour: project overview, tasks, a task's diff and review buttons, activity, learning missions and the device page](docs/media/web-tour.gif)
 
-> **Status:** release 0.1 candidate, source runnable with Node.js 24,
-> Linux verified on real hardware (macOS CI-only, Windows L0 only), owner
-> acceptance ([#29](https://github.com/saddam0509/DevWeft/issues/29)) pending,
-> no published binary yet. Owner-only acceptance still outstanding: scenarios
-> 8–10 for 0.1 (#29/OA-11), 1–4 for 0.2 (#39/OA-15), 6–7 for 0.3 (#49/OA-17)
-> — see [release readiness](docs/research/evidence/docs-release-reconcile-2026-12-14/RELEASE-READINESS.md)
-> for what is verified locally vs. owner-only remaining. The packaged SEA
-> binary (`npm run sea` on Node 26) embeds the web UI — packaged `GET /`
-> serves the SPA from the binary alone after bootstrap
-> (`sea-embed-web-ui-assets`).
+<sub>Tour recorded from a seeded demo home (fake projects and tasks, no model calls). Full-quality video: [web-tour.webm](docs/media/web-tour.webm).</sub>
+
+> **Status: 0.1.0, first release.** Linux verified end to end on real
+> hardware, including a packaged-binary fresh install and a real free-model
+> task run. macOS has CI evidence only; Windows runs at L0 (reduced
+> isolation) only. Binaries are unsigned and checksummed. See
+> [Known limits](#known-limits) and
+> [release readiness](docs/research/evidence/docs-release-reconcile-2026-12-14/RELEASE-READINESS.md).
 
 [What it does today](#what-it-does-today) ·
 [Learn / Build / Engineer](#learn--build--engineer) ·
@@ -45,9 +46,11 @@ workflow and hosted learning pilot are still planned.
 - **Task lifecycle with leases and bounded retries** — tasks move through `draft → ready → leased → running → awaiting-review`; at most three attempts by default, then `failed` with an escalation; a controller restart reconciles leases instead of re-running finished work.
 - **Per-task Git clones** — each task gets a shared checkout on its own branch; commits never touch the protected branch.
 - **Sandbox levels L0/L1/L2** — verified on real Linux hardware with bubblewrap; macOS Seatbelt is CI-only evidence so far; Windows runs L0 "reduced isolation" only (no L1/L2 on Windows).
+- **Built-in free-model router** — DevWeft's own OpenAI-compatible router, on by default, spreads work across every free provider you connect (order chosen by you or automatically from health and rate limits); Kilo is used only after you consent; your own gateways stay opt-in.
+- **Memory-aware worker count** — workers are sized to RAM, CPU and load; when memory pressure stays high (Linux PSI, macOS memory pressure, Windows commit charge) new workers wait and running work continues.
 - **Free-only eligibility with reviewed overlay** — `free-only` spend policy by default; unknown prices count as paid; your own reviewed overlay file supplies the price and access evidence a model needs before it can run.
-- **Web UI (Control Center)** — the first page is **Overview**, with four real-count tiles (Verified, Running workers, Ready for review, Blocked) that drill into Tasks; the sidebar lists Overview, Projects, Tasks & reviews, Agents, Providers, Knowledge, Activity and Settings; phones get a bottom bar. Tasks, logs, approvals, skills, plugins and about sit behind the same loopback admission with strict CSP.
-- **Terminal UI (Mission Control)** — `devweft tui` shows wide (≥120 cols), standard (80–119) and narrow (<80) layouts, with an `f` focus mode, an Archived board group and ASCII status below 80 cols; outside a TTY it degrades to bounded plain lines. Press `?` in the TUI for the full key list.
+- **Web UI** — per-project Overview (state tiles, recent tasks, a Needs attention rail), Tasks, Reviews, Chat & spec and Activity; a task page with a lifecycle stepper and Overview, Changes (real diff), Activity and Evidence tabs; workspace pages for Agents (live sessions), Connections (providers, free router, accounts, models, keys), Knowledge, Learn and Projects; a Ctrl K command palette, light and dark themes, and a phone layout with a bottom bar. Everything sits behind one-time loopback admission with a strict CSP.
+- **Terminal UI** — `devweft tui` opens a lazygit-style workspace: F1 Agents (project tree, the selected task's chat, raw CLI and diff, Ponytail bar, task stats and computer gauges including swap), F2 Command Center (KPI tiles, tasks, Needs you actions, activity, providers, specs, quality stack) and F3 Chat & spec, with the same actions as the web UI. Press `?` for every key.
 - **MCP tools for agents** — a per-attempt MCP server (`task_complete`, `checkpoint`, `knowledge.search`, `browser.check`), fenced by the attempt's lease.
 - **Parallel workers with a file-scope guard** — the controller runs as many workers as the device allows (RAM, CPU, load; GPU only for local models), never two on the same declared files, records a worker's real question as `worker-needs-input`, and keeps the architect as planner and reviewer while the controller stays the only launcher and stopper.
 - **Architect tiers and failover** — a shipped architecture puts Claude in the architect role, Codex as its backup and the free OpenCode route on the work; a task's weight picks the light, standard or deep model in that family, architecture and review work launch on the active architect, and a limit-paused architect hands over to the backup and comes back when its reset passes. `devweft architect status`, the TUI palette and a Web settings panel show the plan.
@@ -57,24 +60,34 @@ workflow and hosted learning pilot are still planned.
 
 ### Screenshots
 
-Real captures from a scratch `DEVWEFT_HOME` with synthetic data (project
-`demo`, tasks `t1`–`t3`), taken against the source build on a loopback
-port. No model call was made for these images.
+Captured from a seeded demo home (`scripts/demo/seed.ts`: fake projects
+`demo-alpha`, `demo-beta`, `demo-gamma`) served by the packaged binary.
+No model call was made. Regenerate with `scripts/demo/capture-media.mjs`.
 
-![Control Center Overview: tiles for Verified, Running and Review counts, a dependency-flow strip (Plan, Implement, Review), the three demo tasks in Ready state, and a Needs-attention panel](docs/assets/readme/control-center-overview-1440-dark.png)
+| | |
+|---|---|
+| ![Project overview: state tiles for running, in review, blocked and done, recent tasks with state chips, and a Needs attention rail](docs/media/web-overview.png) | ![Task list: fourteen demo tasks with state, attempt count and last update](docs/media/web-tasks.png) |
+| **Overview**: what needs you, at a glance | **Tasks**: every task with its state and attempts |
+| ![Task page, Changes tab: lifecycle stepper from Draft to Integrated, a one-file diff, and Pass review, Fail review and Request changes buttons](docs/media/web-task-changes.png) | ![Task page, Activity tab: the task's conversation and lifecycle events](docs/media/web-task-activity.png) |
+| **Task review**: the real diff, then pass or fail | **Task activity**: every step the agent and controller took |
+| ![Reviews: tasks awaiting review, ready to integrate, and waiting for merge](docs/media/web-reviews.png) | ![Chat and spec: a new chat with prompts that turn an idea into requirements, an OpenSpec change and tasks](docs/media/web-chat-spec.png) |
+| **Reviews**: one queue for review, integrate and merge | **Chat & spec**: idea → requirements → OpenSpec → tasks |
+| ![Learn: a guided mission card and learning paths with install and goal buttons](docs/media/web-learn.png) | ![Device settings: CPU, RAM, swap, memory pressure, load, disk and the recommended worker count](docs/media/web-device.png) |
+| **Learn**: guided missions for new developers | **Device**: workers sized to your machine, held under memory pressure |
 
-![Control Center Tasks: the three demo tasks (t1, t2, t3) listed as Ready with attempt 0, under Tasks & reviews tabs with an Approvals tab beside them](docs/assets/readme/control-center-tasks-1440-dark.png)
+Light theme and phone layout:
 
-![Control Center Approvals (the review view): explains that protected-branch merges are owner actions with git (ADR-028) and that nothing is awaiting review](docs/assets/readme/control-center-review-1440-dark.png)
+<p>
+  <img src="docs/media/web-overview-light.png" alt="Project overview in the light theme" width="66%">
+  <img src="docs/media/web-task-changes-mobile.png" alt="Task diff on a phone-width screen with the bottom navigation bar" width="24%">
+</p>
 
-Mission Control (the terminal UI, `devweft tui`) at wide and narrow widths.
-The TUI shots are faithful renders of the real PTY screen text captured
-with the evidence harness (`docs/research/evidence/tui-mission-control-2026-12-13/`),
-so the layout, counters and event lines are the product's own output.
+The terminal UI (`devweft tui`), rendered from its real terminal output
+(`scripts/demo/tui-capture.py` + `tui-render.mjs`):
 
-![Mission Control wide layout (140 columns): project tree, architect-session overview with scheduler events, next-action panel, providers and resource bars, and the eight-view list from Overview to Settings](docs/assets/readme/mission-control-wide-140.png)
+![Terminal UI, Agents screen: project tree with task states, the selected task's chat, Ponytail bar, task stats, and computer gauges for cpu, memory, swap, disk and network](docs/media/tui-agents.png)
 
-![Mission Control narrow layout (70 columns): single-pane overview with abbreviated view tabs (Ovw, Tsk, Agt, Prv, Rev, Act, Set, Cfg) and the compact key footer](docs/assets/readme/mission-control-narrow-70.png)
+![Terminal UI, Command Center: KPI tiles, the task table, Needs you actions, live activity, providers, specs and the quality stack](docs/media/tui-command-center.png)
 
 ## Learn / Build / Engineer
 
@@ -168,6 +181,23 @@ reviewed overlay evidence; quotas, plan terms and provider availability
 remain yours to verify.
 
 ## Quick start
+
+### Install the release binary (Linux x64)
+
+```bash
+# Download devweft-linux-x64 and SHA256SUMS from the latest release, then:
+sha256sum -c SHA256SUMS --ignore-missing
+chmod +x devweft-linux-x64
+./devweft-linux-x64 upgrade ./devweft-linux-x64 --prefix ~/.devweft   # ~/.devweft/bin/devweft; undo: devweft upgrade --rollback
+export PATH="$HOME/.devweft/bin:$PATH"   # add to your shell profile
+devweft doctor        # paths, sandbox levels, what is missing
+devweft serve         # leave running; then open the link from: devweft ui
+```
+
+The binary is unsigned (code signing is a later release). It embeds the
+web UI; Git is still required, and bubblewrap for L1 isolation.
+
+### Run from source
 
 Prerequisites: Node.js 24, Git, bubblewrap on Linux for L1.
 

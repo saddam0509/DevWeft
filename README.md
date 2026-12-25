@@ -7,7 +7,7 @@
 **Many agents. One mission.**
 
 <p align="center">
-  <a href="https://saddam0509.github.io/DevWeft/"><b>Website</b></a> ·
+  <a href="https://devweft.pages.dev/"><b>Website</b></a> ·
   <a href="https://github.com/saddam0509/DevWeft/releases/latest"><b>Download</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="docs/operations/FIRST-10-MINUTES.md"><b>First 10 minutes</b></a>

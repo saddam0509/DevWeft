@@ -6,7 +6,7 @@
 - **Done:** memory-pressure-gate integrated and archived; six OpenSpec changes archived; README release media (`docs/media/`, regenerate with `scripts/demo/capture-media.mjs`, `frames-to-gif.py`, `tui-capture.py` + `tui-render.mjs` against a home seeded by `scripts/demo/seed.ts`).
 - **Media rule:** capture only the seeded demo home. The Agents and Connections pages show the capturing machine's real CLIs and gateways, so they are left out.
 - **Next:** owner go/no-go for the first release: fast-forward `main` to `docs/foundation` (never force) and tag `v0.1.0`, which runs `.github/workflows/release.yml` (unsigned SEA binary, tarball, SBOM, SHA256SUMS). Then update the `website` branch (worktree `/home/sadi/Projects/DevWeft-worktrees/website-v3`, branch `website-v3-work` from `origin/website`) with current features and screenshots.
-- **README website link** assumes GitHub Pages at `https://saddam0509.github.io/DevWeft/`; change it if the owner publishes elsewhere.
+- **README website link** assumes GitHub Pages at `https://devweft.pages.dev/`; change it if the owner publishes elsewhere.
 
 ## 2026-12-25 (morning) handover: web UX pass and route sweep (read first)
 

@@ -184,7 +184,11 @@ function SessionTerminal(props: SessionTerminalProps) {
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
 import { MergeStep } from './merge-step.tsx';
-import { IdeationPanel } from './ideation-panel.tsx';
+// Chat & spec loads on first visit, keeping the entry chunk under its size budget.
+const LazyIdeationPanel = lazy(() => import('./ideation-panel.tsx').then((m) => ({ default: m.IdeationPanel })));
+function IdeationPanel(props: Parameters<typeof import('./ideation-panel.tsx').IdeationPanel>[0]): ReactNode {
+  return <Suspense fallback={<SkeletonRows count={4} label="Loading chat" />}><LazyIdeationPanel {...props} /></Suspense>;
+}
 import { AgentsPage, ProjectsPage } from './projects-agents-pages.tsx';
 import { SettingsView } from './settings-view.tsx';
 import { SecurityView } from './security-view.tsx';

@@ -1,0 +1,9 @@
+# The maintainer reviews every change. Sensitive areas are listed explicitly so
+# they stay owned even if the default line changes later.
+*                                   @saddam0509
+/.github/                           @saddam0509
+/scripts/                           @saddam0509
+/package.json                       @saddam0509
+/package-lock.json                  @saddam0509
+/packages/devweft/src/sandbox/      @saddam0509
+/packages/devweft/src/vault/        @saddam0509

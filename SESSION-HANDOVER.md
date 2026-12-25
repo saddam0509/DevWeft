@@ -1,5 +1,11 @@
 # DevWeft — session handover
 
+## 2026-12-25 (evening): 0.1.0 released (read first)
+
+- `main` = 3d5fb4e6; `v0.1.0` tag at e4947709 (the tag predates the release-workflow permission fix; the release was created by a manual `release.yml` run with `tag=v0.1.0`, which builds the tag's code).
+- Website: Cloudflare Pages project `devweft` builds `website` from `site/`; the Astro config uses base `/` when `CF_PAGES=1`.
+- Next releases: tag `vX.Y.Z` on a commit that already has the fixed workflow. Owner-only still open: macOS/Windows real runs, signing (OA-9), npm (OA-11).
+
 ## 2026-12-25 (afternoon) handover: 0.1.0 release preparation (read first)
 
 - **Lease:** Claude, epoch 25.

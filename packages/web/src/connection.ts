@@ -4,6 +4,8 @@
 // stopped. Stream error → Reconnecting at once; no reopen within
 // RECONNECT_GRACE_MS, or a failed probe → Offline; reopen → Connected.
 
+import { classifyFailure, type FailureState } from './failure.ts';
+
 export type ConnectionState = 'checking' | 'online' | 'reconnecting' | 'unreachable';
 
 export type ConnectionEvent =
@@ -51,4 +53,12 @@ export function connectionCopy(state: ConnectionState): ConnectionCopy {
     case 'checking':
       return { label: 'Connecting', tone: 'neutral', detail: 'Connecting to the controller…' };
   }
+}
+
+/**
+ * WUX-14: while the controller is unreachable the page shows this one failure
+ * (one Retry) instead of each panel's own error; null otherwise.
+ */
+export function pageLevelFailure(state: ConnectionState): FailureState | null {
+  return state === 'unreachable' ? classifyFailure({ kind: 'network' }) : null;
 }

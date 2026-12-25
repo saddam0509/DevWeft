@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { formatRoute, parseRoute, samePage } from '../src/router.ts';
 import { parseInstalledMissions } from '../src/learning-paths-view.ts';
-import { nextConnection, type ConnectionEvent, type ConnectionState } from '../src/connection.ts';
+import { nextConnection, pageLevelFailure, type ConnectionEvent, type ConnectionState } from '../src/connection.ts';
 import { highlightLine, parseDiffFiles } from '../src/diff-files.ts';
 import { SECTION_IDS } from '../src/sections.ts';
 
@@ -96,4 +96,11 @@ test('the open Learn mission lives in the URL, so reload and back keep it', () =
 test('the installed-mission list narrows to catalogue entries', () => {
   assert.deepEqual(parseInstalledMissions({ missions: [{ id: 'm', title: 'M', chapters: [{ id: 'c', title: 'C', checks: ['file-exists'] }] }, { id: 1 }] }).map((m) => [m.id, m.chapters]), [['m', [{ id: 'c', title: 'C', checks: ['file-exists'] }]]]);
   assert.deepEqual(parseInstalledMissions(null), []);
+});
+
+// WUX-14: one page-level failure (one Retry) only while the controller is unreachable.
+test('pageLevelFailure: only the unreachable state replaces the page', () => {
+  assert.equal(pageLevelFailure('unreachable')?.kind, 'unreachable');
+  assert.equal(pageLevelFailure('unreachable')?.retryable, true);
+  for (const s of ['online', 'checking', 'reconnecting'] as const) assert.equal(pageLevelFailure(s), null);
 });

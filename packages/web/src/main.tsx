@@ -170,7 +170,7 @@ import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts } from './shell.tsx';
-import { nextConnection, RECONNECT_GRACE_MS, type ConnectionState } from './connection.ts';
+import { nextConnection, pageLevelFailure, RECONNECT_GRACE_MS, type ConnectionState } from './connection.ts';
 import { formatRoute, parseRoute, type Route, type TaskTab } from './router.ts';
 import type { SidebarCounts } from './nav.ts';
 import { TaskPage } from './task-page.tsx';
@@ -2977,6 +2977,16 @@ function App() {
     go({ section: 'tasks', taskId, taskTab: known === 'awaiting-review' ? 'changes' : 'overview' });
   }, [go, knownTasks]);
 
+  const offlineFailure = pageLevelFailure(connection);
+  // WUX-14: back online after an outage → refetch the page, unless a dialog holds unsaved input.
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (connection === 'unreachable') { wasOffline.current = true; return; }
+    if (connection === 'online' && wasOffline.current) {
+      wasOffline.current = false;
+      if (!document.querySelector('[role="dialog"]')) setReloadNonce((n) => n + 1);
+    }
+  }, [connection]);
   const retryView = useCallback(() => {
     setReloadNonce((n) => n + 1);
     retryConnection();
@@ -3217,9 +3227,13 @@ function App() {
         counts={counts}
         bareHeader={section === 'tasks' && route.taskId !== undefined}
       >
-        <ErrorBoundary label={`${section} page`} key={`${section}-${route.taskId ?? ''}`}>
-          {view}
-        </ErrorBoundary>
+        {offlineFailure ? <FailureView failure={offlineFailure} onRetry={retryView} /> : null}
+        {/* WUX-14: hidden, not unmounted, so a half-typed dialog survives the outage */}
+        <div hidden={offlineFailure !== null} className="page-body">
+          <ErrorBoundary label={`${section} page`} key={`${section}-${route.taskId ?? ''}`}>
+            {view}
+          </ErrorBoundary>
+        </div>
         {section === 'logs' ? <p className="sr-only" role="status" aria-live="polite">{summary}</p> : null}
       </AppShell>
       <CommandPalette

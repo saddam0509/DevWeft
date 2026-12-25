@@ -4161,3 +4161,6 @@ pre code, .diff-code code { color: inherit; background: none; }
 .wp-entry-chips { display: flex; gap: var(--space-1); align-items: center; flex-shrink: 0; }
 .wp-use { margin-top: var(--space-3); }
 .wp-entry-name .chip { margin-left: var(--space-1); }
+
+/* web-premium-shell 4.4 WUX-14: the page wrapper must not change layout */
+.page-body:not([hidden]) { display: contents; }

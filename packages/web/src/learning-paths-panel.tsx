@@ -104,7 +104,7 @@ function PathCard({
         )}
         <button
           type="button"
-          className="btn lp-goal-btn"
+          className="btn btn-secondary btn-sm lp-goal-btn"
           aria-pressed={selected}
           onClick={onSelect}
         >

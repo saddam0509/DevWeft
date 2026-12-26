@@ -65,6 +65,23 @@ merge, and the task stayed `integrated` with no note.
 - **`merge-step.tsx`** shows the skipped task ids and reason as a note, not an
   error, and still refreshes the task.
 
+## Fourth fix: startup `opencode models` listing times out on Windows
+
+On the same Windows run the controller recorded one `listing-failed` event at
+startup (`opencode listing failed (exit 124)`) although `opencode models` takes
+about 0.3–1.6 s in a terminal. OpenCode v2.4.4 runs a background service; its
+log shows the first CLI call waited 23.5 s for that service to initialize the
+workspace and connect its MCP servers (`mcp connected server=pencil
+http.span=23551`). DevWeft's 10 s listing timeout killed the CLI before the
+service answered. Later calls were fast and needed no change.
+
+- **`DEFAULT_TIMEOUT_MS` in `src/listing/listing.ts`** rises from 10 s to 30 s,
+  which covers the observed 23.5 s cold start and matches discovery's 20 s
+  `opencode models` probe with margin. The failure path is unchanged: a real
+timeout still records `listing-failed` and lists nothing.
+- **Test.** `listing.test.ts` asserts the adapter passes a 30 s timeout to the
+  runner by default.
+
 ## Second fix impact
 
 - Code: `packages/devweft/src/execution/quality-tools.ts`. The existing

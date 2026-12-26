@@ -55,6 +55,19 @@ test('malformed output gives an error result (scenario: Listing source failure l
   assert.match(result.error, /malformed/);
 });
 
+test('default runner timeout allows a slow first listing (30 s, not 10 s)', async () => {
+  let seen: number | undefined;
+  const listing = createOpenCodeListing({
+    runner: async (_binary, _args, options) => {
+      seen = options?.timeoutMs;
+      return { status: 0, stdout: 'acme/model-a\n', stderr: '' };
+    },
+  });
+  const result = await listing();
+  assert.equal(seen, 30_000);
+  assert.deepEqual(result, { models: ['acme/model-a'], source: 'runner' });
+});
+
 test('runner throwing gives an error result, not a rejection', async () => {
   const listing = createOpenCodeListing({
     runner: async () => {

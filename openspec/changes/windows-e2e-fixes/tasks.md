@@ -31,3 +31,10 @@
 ## 5. Documentation
 
 - [x] 5.1 Record the fixes in PROJECT-STATUS.md and SESSION-HANDOVER.md
+
+## 6. Startup listing timeout fix
+
+- [x] 6.1 Investigate: OpenCode v2.4.4 background service log shows the first `opencode models` waited 23.5 s for workspace init / MCP connect; controller killed it at 10 s (exit 124); warm calls take 0.3–1.6 s
+- [x] 6.2 `listing.ts` default timeout is 30 s; proof: new test in `listing.test.ts` asserts the runner receives `timeoutMs: 30_000`
+- [x] 6.3 `openspec/changes/windows-e2e-fixes/specs/provider-eligibility/spec.md` delta states the 30 s bound and the slow-first-listing scenario
+- [x] 6.4 Targeted `listing.test.ts`, typecheck and `openspec validate --all --strict` pass

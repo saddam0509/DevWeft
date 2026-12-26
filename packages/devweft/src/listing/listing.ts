@@ -28,7 +28,12 @@ export interface ListingRunOptions {
 /** Injectable runner; the default spawns the binary with an argument array and no shell. */
 export type ListingRunner = (binary: string, args: string[], options?: ListingRunOptions) => Promise<ListingRunResult>;
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+// Windows OpenCode v2.x runs a background service; the first `opencode models`
+// call can wait ~20 s while that service initializes a workspace and its MCP
+// servers (observed 23.5 s on a cold workspace), then later calls take <1 s.
+// 10 s cut that first call off (exit 124) and dropped runner listing evidence.
+// 30 s matches discovery's 20 s probe with margin for the cold start.
+const DEFAULT_TIMEOUT_MS = 30_000;
 
 function defaultRunner(binary: string, args: string[], options?: ListingRunOptions): Promise<ListingRunResult> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -53,7 +58,7 @@ function defaultRunner(binary: string, args: string[], options?: ListingRunOptio
 export interface OpenCodeListingOptions {
   /** Binary on PATH. Default `opencode` (on Windows the adapter retries `opencode.cmd`). */
   binary?: string;
-  /** Per-call timeout in milliseconds. Default 10_000. */
+  /** Per-call timeout in milliseconds. Default 30_000 (covers a cold OpenCode service start on Windows). */
   timeoutMs?: number;
   /** Injectable runner for tests. Default: `execFile` with an argv array, no shell. */
   runner?: ListingRunner;
@@ -77,7 +82,7 @@ export function parseModelLines(stdout: string): string[] {
 }
 
 /**
- * OpenCode listing adapter: runs `opencode models` (no shell) with a 10 s
+ * OpenCode listing adapter: runs `opencode models` (no shell) with a 30 s
  * timeout and parses one `provider/model` per line. Timeout, non-zero exit
  * and malformed output each give an error result; nothing is listed.
  */

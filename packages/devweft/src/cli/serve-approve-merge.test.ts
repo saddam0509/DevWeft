@@ -111,3 +111,42 @@ test('one-click-merge: a local human merges ai/integration into main and integra
     store.close();
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('one-click-merge: a merged task whose linked change is archived is skipped, not a failed request', { skip: gitMissing }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devweft-oneclick-skip-'));
+  try {
+    const repo = join(root, 'repo');
+    mkdirSync(repo);
+    const g = (...a: string[]) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    g('commit', '-q', '--allow-empty', '-m', 'a');
+    g('checkout', '-q', '-b', 'ai/integration');
+    writeFileSync(join(repo, 'f.txt'), 'x\n');
+    g('add', '.');
+    g('commit', '-q', '-m', 'task work');
+    const sha = g('rev-parse', 'HEAD').stdout.trim();
+    g('checkout', '-q', 'main');
+    // The task's linked change is archived: only the archive copy exists.
+    mkdirSync(join(repo, 'openspec', 'changes', 'archive', '2026-12-26-demo'), { recursive: true });
+    writeFileSync(join(repo, 'openspec', 'changes', 'archive', '2026-12-26-demo', 'tasks.md'), '- [x] M1 t1\n');
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1' }));
+    const store = openStore(join(root, 'devweft.db'));
+    store.addProject({ id: 'p1', repositoryPath: repo, targetBranch: 'main' });
+    store.insertTask({ id: 't1', projectId: 'p1', title: null, objective: 'o', sourceRequirement: null, scopeIn: null, scopeOut: null, acceptanceCriteria: 'a', expectedTests: null, dependencies: null, selectedSkills: null, status: 'integrated', branch: 'task/t1-t1', baseRef: null, costCeiling: null, attempt: 0, role: 'worker', minContext: null, requireReasoning: null, changeName: 'demo', specItemId: 'M1', agentId: null, model: null });
+    const handler = new ServeHandler(store, loadConfig({ userFile: join(root, 'config.json') }), 'cli', root, root);
+    store.appendEvent({ projectId: 'p1', taskId: 't1', kind: 'integration-recorded', actor: 'cli', payload: { mergeSha: sha } });
+    const res = await handler.handleCommand({
+      method: 'POST', path: '/v1/projects/p1/merge-integration', principal: { kind: 'cli', id: 'cli', scopes: ['local', 'approve'] }, scopes: ['local', 'approve'], body: {},
+    } as never);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const body = res.body as { approved: string[]; skipped?: Array<{ taskId: string; reason: string }> };
+    assert.deepEqual(body.approved, []);
+    assert.equal(body.skipped?.[0]?.taskId, 't1');
+    assert.match(body.skipped?.[0]?.reason ?? '', /archived change/);
+    assert.equal(commitIsInBranch(repo, sha, 'main'), true, 'the merge still landed');
+    assert.equal(store.getTask('t1')?.status, 'integrated');
+    store.close();
+  } finally {
+    try { rmSync(root, { recursive: true, force: true }); } catch { /* Windows may keep the sqlite handle briefly; the OS temp cleaner removes it */ }
+  }
+});

@@ -45,7 +45,15 @@ export function MergeStep({ taskId, projectId, onDone }: { taskId: string; proje
     setConfirming(false);
     const r = await postJson(`/v1/projects/${encodeURIComponent(projectId)}/merge-integration`, {});
     setBusy(false);
-    if (r.ok) { setMessage(null); onDone(); } else setMessage(r.serverMessage ?? r.failure.message);
+    if (r.ok) {
+      const skipped = (r.value as { skipped?: Array<{ taskId: string; reason: string }> }).skipped ?? [];
+      if (skipped.length > 0) {
+        setMessage(`Merged into ${target}. Not approved: ${skipped.map((s) => s.taskId).join(', ')} — ${skipped[0]?.reason ?? ''}`);
+      } else {
+        setMessage(null);
+      }
+      onDone();
+    } else setMessage(r.serverMessage ?? r.failure.message);
   };
 
   return (

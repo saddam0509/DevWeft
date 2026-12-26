@@ -251,3 +251,10 @@ test('idle timeout: model-backed chat POSTs wait 5 minutes; other requests keep 
   assert.equal(idleTimeoutMs('GET', '/v1/ideation/sessions'), 10_000);
   assert.equal(idleTimeoutMs('POST', '/v1/tasks/t/commands'), 10_000);
 });
+
+test('idle timeout: vault key writes wait 60 s for slow Windows DPAPI writes', async () => {
+  const { idleTimeoutMs } = await import('./client.ts');
+  assert.equal(idleTimeoutMs('POST', '/v1/vault/keys'), 60_000);
+  assert.equal(idleTimeoutMs('POST', '/v1/vault/keys/k1/commands'), 60_000);
+  assert.equal(idleTimeoutMs('GET', '/v1/vault/keys'), 10_000);
+});

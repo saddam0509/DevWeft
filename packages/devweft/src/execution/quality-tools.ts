@@ -8,14 +8,21 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { writePonytail, type PonytailLevel } from './ponytail.ts';
 
 export function findOnPath(name: string): string | null {
+  // On Windows, npm installs a POSIX shell shim without an extension beside
+  // the runnable `<name>.cmd`; only the PATHEXT variants can be spawned.
+  const exts = process.platform === 'win32'
+    ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter((e) => e !== '')
+    : [''];
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
     if (dir === '') continue;
-    const file = join(dir, name);
-    try {
-      accessSync(file, constants.X_OK);
-      if (statSync(file).isFile()) return file;
-    } catch {
-      // not here
+    for (const ext of exts) {
+      const file = join(dir, name + ext);
+      try {
+        accessSync(file, constants.X_OK);
+        if (statSync(file).isFile()) return file;
+      } catch {
+        // not here
+      }
     }
   }
   return null;
@@ -25,7 +32,12 @@ interface RunResult { ok: boolean; output: string }
 
 function run(file: string, args: string[], cwd: string | undefined, timeout: number): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = execFile(file, args, { cwd, timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, OPENSPEC_TELEMETRY: '0' } }, (err, stdout, stderr) => {
+    // Windows resolves npm's .cmd/.bat shims only through cmd.exe; pass an argv
+    // array with shell:false so no DEP0190 warning is emitted.
+    const script = process.platform === 'win32' && /\.(cmd|bat)$/i.test(file);
+    const command = script ? 'cmd.exe' : file;
+    const argv = script ? ['/d', '/s', '/c', file, ...args] : args;
+    const child = execFile(command, argv, { cwd, timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, OPENSPEC_TELEMETRY: '0' } }, (err, stdout, stderr) => {
       const output = `${stdout}${stderr}${err && `${stdout}${stderr}` === '' ? err.message : ''}`.trim().slice(-800);
       resolve({ ok: err === null, output });
     });

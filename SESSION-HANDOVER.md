@@ -1,5 +1,18 @@
 # DevWeft — session handover
 
+## 2026-12-26: Windows 11 E2E run and fixes (read first)
+
+- **Run:** fresh source install on this Windows machine, scratch home `D:\Temp\dw-verify`, scratch repos `D:\Temp\dw-verify-repo` and `D:\Temp\dw-web-project` (web-created), `D:\Temp\dw-verify-repo2` (shim check). Real OpenCode worker on `omniroute/auto/pro-coding` via overlay `secretEnv` (key id in the scratch vault).
+- **Passed:** controller start/stop/status, doctor, web UI register project (new folder), CLI project add + task plan, worker attempt → awaiting-review, web diff + Pass review, CLI integrate, web Merge into main, TUI non-TTY replay. Worker attempt 1 exited without `task_complete` (retryable by design); attempt 2 reached awaiting-review. MCP `devweft` tools connected in the worker.
+- **OpenSpec:** `overlay-secret-env` delta spec added (strict now passes); new change `windows-e2e-fixes` (proposal, design in proposal, deltas for `cli`, `platform`, `web-ui`, tasks ticked) covers three bugs found live:
+  1. vault key writes 60 s idle timeout (`cli/client.ts` + test) — Windows DPAPI first write took >10 s.
+  2. Windows npm shim lookup: PATHEXT variants + `.cmd` via `cmd.exe` (`execution/quality-tools.ts`); verified live.
+  3. one-click merge reports merged-but-skipped task instead of 409 (`cli/serve.ts`, `web/src/merge-step.tsx` + test); verified in Chrome.
+  Also fixed the `serve.ts` `providerRow.name` typecheck error from `2c3b2270`.
+- **Checks:** typecheck 0; oxlint 0 on changed files; targeted tests: client 9/9, quality-stack 4/4, serve-approve-merge 5/5, review-workflow 10/10; web:build ok; `openspec validate --all --strict` 73/73. Full `npm test` not run on Windows.
+- **Not verified:** interactive Ink TUI in a TTY; `opencode models` listing timed out once at startup (exit 124 at 10 s; recorded `listing-failed`); Windows SEA/signing/npm remain owner-held.
+- **Pushed:** `main` and `dev` (same commit) with the fixes.
+
 ## 2026-12-25 (late evening): branch model and repo settings (read first)
 
 - **Integration branch is now `dev`** (renamed from `docs/foundation`). `main` = releases, `website` = site. Tooling (`devweft_lease_git`, watchdog, CI) uses `dev`; the installed `~/.local/bin/devweft-lease-git` was refreshed.

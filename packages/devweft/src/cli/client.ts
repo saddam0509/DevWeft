@@ -142,7 +142,11 @@ interface RawResult<T> {
  * more, so ideation POSTs get 5 minutes; everything else keeps the short loopback limit.
  */
 export function idleTimeoutMs(method: string, path: string): number {
-  return method === 'POST' && path.startsWith('/v1/ideation/') ? 300_000 : 10_000;
+  if (method === 'POST' && path.startsWith('/v1/ideation/')) return 300_000;
+  // Windows DPAPI writes a key file through PowerShell and can take longer
+  // than the 10 s loopback limit; vault key writes get a 60 s idle window.
+  if (method === 'POST' && (path === '/v1/vault/keys' || path.startsWith('/v1/vault/keys/'))) return 60_000;
+  return 10_000;
 }
 
 async function rawRequest<T>(

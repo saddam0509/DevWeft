@@ -5227,6 +5227,7 @@ export class ServeHandler implements TaskCommandHandler {
         this.store.appendEvent({ projectId, kind: 'integration-merged', actor: this.actor, payload: { ...merged } });
         this.refreshGraph(projectId);
         const approved: string[] = [];
+        const skipped: Array<{ taskId: string; reason: string }> = [];
         for (const task of this.store.listTasks(projectId)) {
           if (task.status !== 'integrated') continue;
           let sha: string | null = null;
@@ -5235,11 +5236,22 @@ export class ServeHandler implements TaskCommandHandler {
             if (e.kind === 'integration-recorded' && typeof p.mergeSha === 'string') sha = p.mergeSha;
           }
           if (sha !== null && commitIsInBranch(project.repositoryPath, sha, project.targetBranch)) {
-            this.controller.approveMerge(task.id, this.actor, true);
-            approved.push(task.id);
+            try {
+              this.controller.approveMerge(task.id, this.actor, true);
+              approved.push(task.id);
+            } catch (err) {
+              // The merge into the target already happened: one task that cannot
+              // advance (e.g. its linked change is archived) must not turn the
+              // whole request into an error or hide the merge. Report it as skipped.
+              if (err instanceof Error && err.name === 'IllegalTransitionError') {
+                skipped.push({ taskId: task.id, reason: err.message });
+                continue;
+              }
+              throw err;
+            }
           }
         }
-        return { status: 200, body: { ...merged, approved } };
+        return { status: 200, body: { ...merged, approved, ...(skipped.length > 0 ? { skipped } : {}) } };
       }
 
       const approveMatch = /^\/v1\/tasks\/([^/]+)\/approve-merge$/.exec(request.path);
@@ -6840,7 +6852,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           const apiKeyValue = Object.values(vars)[0];
           overlayProviderBlock[accountId] = {
             [entry.provider]: {
-              name: providerRow.name ?? entry.provider,
+              name: providerRow.displayName ?? entry.provider,
               npm: '@ai-sdk/openai-compatible',
               options: { baseURL: providerRow.baseUrl, apiKey: apiKeyValue },
               models: { [entry.model]: { name: entry.model, tool_call: entry.toolCall ?? true, limit: entry.limit ?? { context: 128000 } } },

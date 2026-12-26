@@ -43,3 +43,7 @@
 ## 7. Spec update
 
 - [x] 7.1 Update `openspec/specs/worker-execution/spec.md` to document that overlay entries may carry `secretEnv`
+
+## 8. Delta spec (2026-12-26 Windows E2E recheck)
+
+- [x] 8.1 Add `specs/worker-execution/spec.md` delta so `openspec validate --all --strict` passes (was failing with "Change must have at least one delta")

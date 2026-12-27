@@ -27,7 +27,7 @@ const STATIC: readonly PluginStatic[] = [
       'Installs session hooks (SessionStart, UserPromptSubmit, PostToolUse, PostToolUseFailure, Stop, SessionEnd) that run a local Python dispatcher (Python 3.10+).',
       'Stores learned state in ~/.tokeneconomizer; model calls go through your own agent login, with no outside network use.',
       'DevWeft sets tool pruning to propose-only (toolprune=propose): nothing is hidden until you run te toolprune apply yourself.',
-      'For OpenCode, DevWeft links tokeneconomizer.ts into your OpenCode plugins folder; no other OpenCode configuration is changed.',
+      'For OpenCode, DevWeft links tokeneconomizer.ts into your OpenCode plugins folder, or writes a small pointer file that loads the pinned clone\'s plugin when symlinks are refused; no other OpenCode configuration is changed.',
     ],
   },
   {

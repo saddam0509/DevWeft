@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync, copyFileSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type {
   AgentPluginDiscoveryState,
   AgentPluginsCommandResult,
@@ -11,6 +12,7 @@ import type {
 } from './types.ts';
 import {
   EGM_PINNED_COMMIT,
+  OPENCODE_PLUGIN_POINTER_MARKER,
   TOKENECONOMIZER_PINNED_COMMIT,
   createAgentPluginsService,
   egmCloneDir,
@@ -25,21 +27,24 @@ import {
 const HOME = '/home/tester';
 const DATA = '/data/devweft';
 
-function fakeFs(existing: readonly string[] = [], symlinks: Map<string, string> = new Map()): {
+function fakeFs(existing: readonly string[] = [], symlinks: Map<string, string> = new Map(), files: Map<string, string> = new Map()): {
   fs: AgentPluginsFileSystem;
   created: Array<{ target: string; link: string }>;
+  written: Array<{ path: string; content: string }>;
   dirs: string[];
 } {
   const created: Array<{ target: string; link: string }> = [];
+  const written: Array<{ path: string; content: string }> = [];
   const dirs: string[] = [];
-      const fs: AgentPluginsFileSystem = {
-      exists: (p) => existing.includes(p) || symlinks.has(p),
-      isSymlink: (p) => symlinks.has(p),
-      symlink: (target, link) => { created.push({ target, link }); symlinks.set(link, target); },
-      copyFile: () => {},
-      mkdirp: (p) => { dirs.push(p); },
-    };
-  return { fs, created, dirs };
+  const fs: AgentPluginsFileSystem = {
+    exists: (p) => existing.includes(p) || symlinks.has(p) || files.has(p),
+    isSymlink: (p) => symlinks.has(p),
+    symlink: (target, link) => { created.push({ target, link }); symlinks.set(link, target); },
+    readFile: (p) => files.get(p) ?? null,
+    writeFile: (path, content) => { written.push({ path, content }); files.set(path, content); },
+    mkdirp: (p) => { dirs.push(p); },
+  };
+  return { fs, created, written, dirs };
 }
 
 function scriptedRunner(table: Record<string, AgentPluginsCommandResult | null>): {
@@ -294,7 +299,7 @@ test('opencode install refuses to replace an existing non-symlink file', async (
   assert.deepEqual(created, []);
 });
 
-test('opencode install with a real temp home creates a real symlink', async () => {
+test('opencode install with a real temp home creates a symlink or a pointer when symlinks are refused', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-agentplugins-'));
   try {
     const dataRoot = join(dir, 'data');
@@ -302,12 +307,14 @@ test('opencode install with a real temp home creates a real symlink', async () =
     const cloneDir = tokenEconomizerCloneDir(dataRoot);
     const target = join(cloneDir, 'plugin', 'opencode');
     mkdirSync(target, { recursive: true });
-    writeFileSync(join(target, 'tokeneconomizer.ts'), '// fixture plugin\n', 'utf8');
+    const targetFile = join(target, 'tokeneconomizer.ts');
+    writeFileSync(targetFile, '// fixture plugin\n', 'utf8');
     const realFs: AgentPluginsFileSystem = {
       exists: (p) => existsSync(p),
       isSymlink: (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } },
       symlink: (t, l) => symlinkSync(t, l),
-      copyFile: (s, d) => copyFileSync(s, d),
+      readFile: (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } },
+      writeFile: (p, content) => writeFileSync(p, content, 'utf8'),
       mkdirp: (p) => mkdirSync(p, { recursive: true }),
     };
     const svc = createAgentPluginsService({
@@ -322,62 +329,66 @@ test('opencode install with a real temp home creates a real symlink', async () =
     const link = join(homeDir, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
     const stat = lstatSync(link);
     if (stat.isSymbolicLink()) {
-      assert.equal(readlinkSync(link), join(target, 'tokeneconomizer.ts'));
+      assert.equal(readlinkSync(link), targetFile);
     } else {
-      assert.equal(readFileSync(link, 'utf8'), '// fixture plugin\n');
+      const content = readFileSync(link, 'utf8');
+      assert.ok(content.startsWith(OPENCODE_PLUGIN_POINTER_MARKER), content);
+      assert.ok(content.includes(pathToFileURL(targetFile).href), content);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('opencode install falls back to copy when symlink fails with EPERM', async () => {
+test('opencode install writes a pointer when symlink fails with EPERM', async () => {
   const { runner } = scriptedRunner({
     [`git clone https://github.com/microsoft/TokenEconomizer ${CLONE_DIR}`]: ok(),
     [`git -C ${CLONE_DIR} checkout ${TOKENECONOMIZER_PINNED_COMMIT}`]: ok(),
   });
-  const copied: Array<{ source: string; dest: string }> = [];
-  const fs: AgentPluginsFileSystem = {
-    exists: (p) => p === CLONE_DIR,
-    isSymlink: () => false,
-    symlink: () => {
-      throw Object.assign(new Error('EPERM: operation not permitted, symlink'), { code: 'EPERM' });
-    },
-    copyFile: (source, dest) => {
-      copied.push({ source, dest });
-    },
-    mkdirp: () => {},
+  const { fs, written } = fakeFs([CLONE_DIR], new Map(), new Map());
+  fs.symlink = () => {
+    throw Object.assign(new Error('EPERM: operation not permitted, symlink'), { code: 'EPERM' });
   };
   const svc = service({ runner, fs });
   const res = await svc.install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
   assert.equal(res.ok, true, res.detail);
-  assert.match(res.detail, /copied/);
+  assert.match(res.detail, /pointer/);
   const targetPath = join(CLONE_DIR, 'plugin', 'opencode', 'tokeneconomizer.ts');
   const linkPath = join(HOME, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
-  assert.deepEqual(copied, [{ source: targetPath, dest: linkPath }]);
+  assert.equal(written.length, 1);
+  assert.equal(written[0]?.path, linkPath);
+  assert.ok(written[0]?.content.startsWith(OPENCODE_PLUGIN_POINTER_MARKER));
+  assert.ok(written[0]?.content.includes(pathToFileURL(targetPath).href));
 });
 
-test('opencode install refuses a symlink error other than EPERM and copies nothing', async () => {
+test('opencode install refreshes its own pointer on a second install', async () => {
+  const linkPath = join(HOME, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
+  const files = new Map([[linkPath, `${OPENCODE_PLUGIN_POINTER_MARKER}\nexport { default } from "file:///old";\n`]]);
+  const { fs, created, written } = fakeFs([CLONE_DIR, linkPath], new Map(), files);
+  const { runner } = scriptedRunner({
+    [`git -C ${CLONE_DIR} checkout ${TOKENECONOMIZER_PINNED_COMMIT}`]: ok(),
+  });
+  const res = await service({ runner, fs }).install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
+  assert.equal(res.ok, true, res.detail);
+  assert.match(res.detail, /pointer/);
+  assert.deepEqual(created, []);
+  assert.equal(written.length, 1);
+  assert.ok(written[0]?.content.includes(pathToFileURL(join(CLONE_DIR, 'plugin', 'opencode', 'tokeneconomizer.ts')).href));
+});
+
+test('opencode install refuses a symlink error other than EPERM and writes nothing', async () => {
   const { runner } = scriptedRunner({
     [`git clone https://github.com/microsoft/TokenEconomizer ${CLONE_DIR}`]: ok(),
     [`git -C ${CLONE_DIR} checkout ${TOKENECONOMIZER_PINNED_COMMIT}`]: ok(),
   });
-  const copied: string[] = [];
-  const fs: AgentPluginsFileSystem = {
-    exists: (p) => p === CLONE_DIR,
-    isSymlink: () => false,
-    symlink: () => {
-      throw Object.assign(new Error('EIO: i/o error, symlink'), { code: 'EIO' });
-    },
-    copyFile: (_source, dest) => {
-      copied.push(dest);
-    },
-    mkdirp: () => {},
+  const { fs, written } = fakeFs([CLONE_DIR]);
+  fs.symlink = () => {
+    throw Object.assign(new Error('EIO: i/o error, symlink'), { code: 'EIO' });
   };
   const res = await service({ runner, fs }).install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
   assert.equal(res.ok, false);
   assert.match(res.detail, /EIO/);
-  assert.deepEqual(copied, [], 'a non-EPERM error never falls back to copy');
+  assert.deepEqual(written, [], 'a non-EPERM error never falls back to the pointer');
 });
 
 // -------------------------------------------------------------------- report

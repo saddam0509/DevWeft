@@ -26,9 +26,11 @@ export {
   INSTALL_TIMEOUT_MS,
   TOKENECONOMIZER_PINNED_COMMIT,
   TOKENECONOMIZER_REPO_URL,
+  OPENCODE_PLUGIN_POINTER_MARKER,
   egmCloneDir,
   ensureEgmClone,
   installAgentPlugin,
+  opencodePluginPointerContent,
   tokenEconomizerCloneDir,
 } from './install.ts';
 export type { InstallDeps } from './install.ts';

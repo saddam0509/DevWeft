@@ -41,14 +41,16 @@ export interface AgentPluginsCommandRunner {
   run(command: string, args: readonly string[], opts: { timeoutMs: number }): Promise<AgentPluginsCommandResult | null>;
 }
 
-/** File-system seam: existence, symlink creation and copy fallback for OpenCode. */
+/** File-system seam: existence, symlink creation and pointer fallback for OpenCode. */
 export interface AgentPluginsFileSystem {
   exists(path: string): boolean;
   isSymlink(path: string): boolean;
   /** Create `linkPath` → `targetPath`; throws when refused. */
   symlink(targetPath: string, linkPath: string): void;
-  /** Copy `sourcePath` to `destPath` when symlink creation is refused (EPERM). */
-  copyFile(sourcePath: string, destPath: string): void;
+  /** Read a UTF-8 file, or null when it cannot be read. */
+  readFile(path: string): string | null;
+  /** Write UTF-8 text to `path` (used for the symlink-refused pointer module). */
+  writeFile(path: string, content: string): void;
   mkdirp(path: string): void;
 }
 

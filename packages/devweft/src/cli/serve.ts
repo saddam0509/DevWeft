@@ -11,7 +11,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { createLearningPathService } from '../learning/index.ts';
@@ -4325,7 +4325,8 @@ export class ServeHandler implements TaskCommandHandler {
         exists: (p) => { try { return existsSync(p); } catch { return false; } },
         isSymlink: (p) => tokenEconomizerPathIsSymlink(p),
         symlink: (target, link) => symlinkSync(target, link),
-        copyFile: (source, dest) => copyFileSync(source, dest),
+        readFile: (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } },
+        writeFile: (p, content) => writeFileSync(p, content, 'utf8'),
         mkdirp: (p) => mkdirSync(p, { recursive: true }),
       },
       dataRoot: this.dataRootPath,

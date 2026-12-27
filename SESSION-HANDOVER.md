@@ -1,3 +1,11 @@
+## 2026-12-27: OpenCode pointer fallback for symlink-refused installs (read first)
+
+- **OpenSpec:** `opencode-plugin-pointer-fallback` proposed, applied, validated strict and archived (`openspec/changes/archive/2026-12-27-opencode-plugin-pointer-fallback`); main spec `agent-plugins` modified; `openspec validate --all --strict` 73/73.
+- **Code:** `packages/devweft/src/agentplugins/install.ts` writes a pointer module re-exporting the pinned clone plugin via `file:///` URL when OpenCode symlink creation throws EPERM. `AgentPluginsFileSystem` gains `readFile`/`writeFile` (replacing `copyFile`); `serve.ts` binds `readFileSync`/`writeFileSync`; `egmreview/runner.ts` stub updated; catalogue text updated.
+- **Tests:** `agentplugins.test.ts` 21/21 (pointer fallback, idempotent refresh, non-EPERM refusal, real temp home); typecheck 0; oxlint 0 on changed files.
+- **Live verified:** pointer loads in OpenCode v2.4.4 (paths with spaces ok) and a hook runs (sessions/state files created, no missing-core error).
+- **Git:** committed and pushed to `origin/dev` (913dabf1). Left uncommitted local files: `.claude/settings.json` edit and untracked `WINDOWS-TEST-PROMPT.md` (not part of this change).
+
 # DevWeft — session handover
 
 ## 2026-12-27: symlink copy fallback and doctor checks (read first)

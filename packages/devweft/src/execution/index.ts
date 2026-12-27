@@ -1594,7 +1594,10 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     if (routerProviders !== undefined) opencodeCfg.provider = routerProviders;
     // Overlay provider: inject registered provider config so the worker can reach it.
     const overlayBlock = accountId !== undefined ? options.overlayProviderBlock?.[accountId] : undefined;
-    if (overlayBlock !== undefined) opencodeCfg.provider = { ...(opencodeCfg.provider as Record<string, unknown> ?? {}), ...overlayBlock };
+    if (overlayBlock !== undefined) {
+      const baseProvider = (opencodeCfg.provider ?? {}) as Record<string, unknown>;
+      opencodeCfg.provider = { ...baseProvider, ...overlayBlock };
+    }
     if (Object.keys(opencodeCfg).length > 0) {
       env.OPENCODE_CONFIG_CONTENT = JSON.stringify(opencodeCfg);
     }

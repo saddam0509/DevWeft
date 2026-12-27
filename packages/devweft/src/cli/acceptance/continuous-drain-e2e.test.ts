@@ -4,6 +4,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../../platform/index.ts';
 
 // Continuous drain E2E (G01-G03) with a STAND-IN agent (not a real agent CLI):
@@ -13,7 +14,7 @@ import { Platform } from '../../platform/index.ts';
 // test acts as reviewer; it never resumes, retries or relaunches a task.
 // Ordering and overlap are proven from controller events only.
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const skip = process.platform !== 'linux' || spawnSync('git', ['--version']).error !== undefined;
 

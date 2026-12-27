@@ -8,7 +8,7 @@ import { MergeIntegrationError, mergeIntegrationIntoTarget } from './merge-integ
 
 function repo(): { root: string; git: (...a: string[]) => string; done: () => void } {
   const root = mkdtempSync(join(tmpdir(), 'dw-merge-integ-'));
-  const git = (...a: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=T', '-c', 'user.email=t@localhost', ...a], { encoding: 'utf8' }).trim();
+  const git = (...a: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=T', '-c', 'user.email=t@localhost', '-c', 'core.autocrlf=false', ...a], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   writeFileSync(join(root, 'a.txt'), 'one\n');
   git('add', '.'); git('commit', '-qm', 'init');

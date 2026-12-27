@@ -229,8 +229,13 @@ test('assessment records survive a store reopen with evidence links intact', () 
     })));
     first.close();
 
-    const reopened = createLearningAssessments(openStore(file));
-    assert.deepEqual(okValue(reopened.get('assess-1')), record);
+    const second = openStore(file);
+    try {
+      const reopened = createLearningAssessments(second);
+      assert.deepEqual(okValue(reopened.get('assess-1')), record);
+    } finally {
+      second.close();
+    }
   } finally {
     cleanup(dir);
   }

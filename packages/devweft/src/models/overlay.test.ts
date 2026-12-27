@@ -36,6 +36,8 @@ function loadFromText(text: string, stat = statOk) {
   return loadReviewedOverlay('/reviewed-overlay.json', {
     stat: (() => stat()) as never,
     read: (() => text) as never,
+    // Fake POSIX path/fixture: keep the ownership rule under test on any host.
+    platform: 'linux',
   });
 }
 const ctx = (over: Partial<EligibilityContext> = {}): EligibilityContext => ({
@@ -139,7 +141,7 @@ test('zero-cost local entry passes eligible() under free-only', () => {
   assert.deepEqual(eligible(candidates[0] as never, ctx()), { eligible: true, reasons: [] });
 });
 
-test('real temporary file with chmod 600 loads; 0644 is refused', () => {
+test('real temporary file with chmod 600 loads; 0644 is refused', { skip: process.platform === 'win32' ? 'POSIX mode bits are not enforced on Windows' : false }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-overlay-'));
   try {
     const path = join(dir, 'reviewed-overlay.json');
@@ -231,6 +233,7 @@ test('correction: EACCES read refuses with overlay-file-unreadable', () => {
   const result = loadReviewedOverlay('/reviewed-overlay.json', {
     stat: (() => statOk()) as never,
     read: (() => { throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); }) as never,
+    platform: 'linux',
   });
   assert.equal(result.entries.length, 0);
   assert.equal(result.refused?.reason, 'overlay-file-unreadable');
@@ -240,6 +243,7 @@ test('correction: ENOENT read gives no candidates and no error', () => {
   const result = loadReviewedOverlay('/reviewed-overlay.json', {
     stat: (() => { throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); }) as never,
     read: (() => { throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); }) as never,
+    platform: 'linux',
   });
   assert.deepEqual(result.entries, []);
   assert.equal(result.refused, undefined);
@@ -365,6 +369,7 @@ test('correction: ownership is checked before reading (bad mode, read throws)', 
   const result = loadReviewedOverlay('/reviewed-overlay.json', {
     stat: (() => ({ uid: process.getuid?.() ?? 0, mode: 0o100644 })) as never,
     read: (() => { readCalled = true; return overlayText([validEntry()]); }) as never,
+    platform: 'linux',
   });
   assert.equal(result.entries.length, 0);
   assert.equal(result.refused?.reason, 'overlay-file-mode-not-owner-only');

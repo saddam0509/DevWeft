@@ -21,15 +21,20 @@ import { ServeHandler } from './serve.ts';
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 const dirs: string[] = [];
+const stores: Store[] = [];
 
 afterEach(() => {
+  // Windows keeps an open SQLite file locked, so close before removing.
+  for (const s of stores.splice(0)) s.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
 function freshStore(): Store {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-candidates-'));
   dirs.push(dir);
-  return openStore(join(dir, 'devweft.db'), { now: () => NOW });
+  const store = openStore(join(dir, 'devweft.db'), { now: () => NOW });
+  stores.push(store);
+  return store;
 }
 
 function makeConfig(runners: string[]): Config {

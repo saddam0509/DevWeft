@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSbom, renderSbom } from './sbom.ts';
 import type { SbomComponent } from './sbom.ts';
@@ -60,18 +60,24 @@ const NOTICE_BASENAMES = new Set(['notice', 'notice.md', 'notice.txt']);
  * NOTICE file must resolve inside the workspace root, so a lockfile path or
  * symlink escaping the tree is refused.
  */
+/** True when `target` is `base` or below it, using the platform path rules. */
+function isWithin(base: string, target: string): boolean {
+  const rel = relative(base, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
 function defaultNoticeReader(root: string): NoticeReader {
   const rootReal = realpathSync(root);
   return (componentPath) => {
     const dir = resolve(root, componentPath);
-    if (dir !== rootReal && !dir.startsWith(`${rootReal}/`)) return undefined;
+    if (!isWithin(root, dir)) return undefined;
     let realDir: string;
     try {
       realDir = realpathSync(dir);
     } catch {
       return undefined;
     }
-    if (realDir !== rootReal && !realDir.startsWith(`${rootReal}/`)) return undefined;
+    if (!isWithin(rootReal, realDir)) return undefined;
     const entries = readdirSync(realDir);
     // Deterministic choice when several variants exist: plain NOTICE first.
     const found = entries
@@ -86,7 +92,7 @@ function defaultNoticeReader(root: string): NoticeReader {
     } catch {
       return undefined;
     }
-    if (realTarget !== rootReal && !realTarget.startsWith(`${rootReal}/`)) return undefined;
+    if (!isWithin(rootReal, realTarget)) return undefined;
     if (!statSync(realTarget).isFile()) return undefined;
     return readFileSync(realTarget, 'utf8');
   };

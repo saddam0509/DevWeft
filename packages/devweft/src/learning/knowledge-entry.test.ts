@@ -207,7 +207,8 @@ test('knowledge survives pack removal and reinstall at the same version (AC-13)'
     mkdirSync(packDir, { recursive: true });
     writeFileSync(join(packDir, 'pack.json'), '{"id":"git-basics","version":"1.2.0"}\n');
 
-    const reopened = createLearningKnowledgeEntries(openStore(file));
+    const second = openStore(file);
+    const reopened = createLearningKnowledgeEntries(second);
     const restored = okValue(reopened.get(savedId));
     assert.ok(restored);
     assert.equal(restored.entryId, savedId);
@@ -216,7 +217,7 @@ test('knowledge survives pack removal and reinstall at the same version (AC-13)'
     assert.equal(restored.createdAt, savedCreatedAt);
     assert.equal(restored.body, 'Stage only the files the commit needs.');
     assert.deepEqual(reopened.listForProject('proj-a').map((e) => e.entryId), [savedId]);
-    void reopened;
+    second.close();
   } finally {
     cleanup(dir);
   }

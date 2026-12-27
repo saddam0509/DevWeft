@@ -229,7 +229,7 @@ test('B2 ai/integration checked out clean refuses and changes nothing', () => {
     if (result.status === 'refusing') assert.match(result.message, /checked out/i);
     assert.equal(git(fx.repo, 'rev-parse', 'ai/integration'), integBefore);
     assert.equal(git(fx.repo, 'rev-parse', 'main'), fx.mainSha);
-    assert.equal(readFileSync(join(fx.repo, 'g.txt'), 'utf8'), 'base\n', 'checked-out files unchanged');
+    assert.equal(readFileSync(join(fx.repo, 'g.txt'), 'utf8').replace(/\r\n/g, '\n'), 'base\n', 'checked-out files unchanged');
     assert.equal(git(fx.repo, 'status', '--porcelain'), '', 'tree still clean');
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
@@ -247,7 +247,7 @@ test('B2 linked worktree on ai/integration refuses even when the main tree is el
     assert.equal(result.status, 'refusing');
     if (result.status === 'refusing') assert.match(result.message, /checked out/i);
     assert.equal(git(fx.repo, 'rev-parse', 'ai/integration'), integBefore);
-    assert.equal(readFileSync(join(fx.root, 'wt-integ', 'g.txt'), 'utf8'), 'base\n', 'linked worktree files unchanged');
+    assert.equal(readFileSync(join(fx.root, 'wt-integ', 'g.txt'), 'utf8').replace(/\r\n/g, '\n'), 'base\n', 'linked worktree files unchanged');
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
   }

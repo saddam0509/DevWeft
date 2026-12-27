@@ -2,6 +2,7 @@
 
 ## 2026-12-26: Windows 11 E2E run and fixes (read first)
 
+- **Full suite:** devweft 4542 total, 4289 pass, 105 fail (environment-dependent), 148 skip; scripts 93/0/3; web 1001/0/5. Report: `docs/research/evidence/windows-test-suite-2026-12-26/REPORT.md`.
 - **Run:** fresh source install on this Windows machine, scratch home `D:\Temp\dw-verify`, scratch repos `D:\Temp\dw-verify-repo` and `D:\Temp\dw-web-project` (web-created), `D:\Temp\dw-verify-repo2` (shim check). Real OpenCode worker on `omniroute/auto/pro-coding` via overlay `secretEnv` (key id in the scratch vault).
 - **Passed:** controller start/stop/status, doctor, web UI register project (new folder), CLI project add + task plan, worker attempt → awaiting-review, web diff + Pass review, CLI integrate, web Merge into main, TUI non-TTY replay. Worker attempt 1 exited without `task_complete` (retryable by design); attempt 2 reached awaiting-review. MCP `devweft` tools connected in the worker.
 - **OpenSpec:** `overlay-secret-env` delta spec added (strict now passes); new change `windows-e2e-fixes` (proposal, design in proposal, deltas for `cli`, `platform`, `web-ui`, tasks ticked) covers three bugs found live:
@@ -9,9 +10,11 @@
   2. Windows npm shim lookup: PATHEXT variants + `.cmd` via `cmd.exe` (`execution/quality-tools.ts`); verified live.
   3. one-click merge reports merged-but-skipped task instead of 409 (`cli/serve.ts`, `web/src/merge-step.tsx` + test); verified in Chrome.
   4. startup `opencode models` listing timeout raised from 10 s to 30 s (`listing/listing.ts` + test). OpenCode v2.4.4's background service took 23.5 s to initialize the workspace and connect MCP servers on the first call; later calls take <1 s.
+  5. Windows NOTICE detection in `scripts/release.ts`: containment now uses `path.relative` (`isWithin()`), with a `third-party-transparency` delta spec.
   Also fixed the `serve.ts` `providerRow.name` typecheck error from `2c3b2270`.
-- **Checks:** typecheck 0; oxlint 0 on changed files; targeted tests: client 9/9, quality-stack 4/4, serve-approve-merge 5/5, review-workflow 10/10; web:build ok; `openspec validate --all --strict` 73/73. Full `npm test` not run on Windows.
-- **Not verified:** interactive Ink TUI in a TTY; the 30 s listing timeout has not been re-tested from a cold OpenCode service; Windows SEA/signing/npm remain owner-held.
+- **Test-suite portability (tests only):** `fileURLToPath` for `REPO_ROOT` (16 files), store/knowledge-index close before `rmSync`, retry teardown while background graphify holds the repo, pid-matched `livedata.json` readiness, 45 s `startServe` wait, `join()` fake paths, CRLF normalisation, POSIX-only skips, `os.tmpdir()`.
+- **Checks:** typecheck 0; oxlint 0 on changed files; targeted tests: client 9/9, quality-stack 4/4, serve-approve-merge 5/5, review-workflow 10/10; web:build ok; `openspec validate --all --strict` 73/73. Full suite on Windows recorded in the report above.
+- **Not verified:** interactive Ink TUI in a TTY; the 30 s listing timeout has not been re-tested from a cold OpenCode service; Windows SEA/signing/npm remain owner-held; 105 environment-dependent test failures stay on a native Windows host.
 - **Pushed:** `main` and `dev` (same commit) with the fixes.
 
 ## 2026-12-25 (late evening): branch model and repo settings (read first)

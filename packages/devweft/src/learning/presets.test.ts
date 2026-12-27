@@ -185,6 +185,7 @@ test('QA-15: switching Learn to Engineer keeps mission progress byte-identical',
   assert.equal(JSON.stringify(after), beforeJson, 'progress is unchanged by a preset switch');
   // The same next chapter, the same evidence, the same verified chapters.
   assert.deepEqual(after, before as MissionProgressSnapshot);
+  store.close();
 });
 
 test('QA-01: a project with no preset configured gets null — no forced mission, task flow untouched', () => {

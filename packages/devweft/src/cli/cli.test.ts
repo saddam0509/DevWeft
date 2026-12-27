@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import type { CliIo } from './index.ts';
 import { runCli as runCliInProcess } from './index.ts';
 
@@ -12,7 +13,7 @@ import { runCli as runCliInProcess } from './index.ts';
 // (also a child process) on an ephemeral loopback port, with DEVWEFT_HOME in
 // a temp folder — never the real data root.
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 
 interface RunResult {
@@ -113,7 +114,9 @@ async function startServe(home: string, extraArgs: string[] = []): Promise<Serve
   child.stdout?.on('data', (c: Buffer) => { out += c.toString('utf8'); });
   child.stderr?.on('data', (c: Buffer) => { err += c.toString('utf8'); });
   const livePath = join(home, 'data', 'livedata.json');
-  const deadline = Date.now() + 15000;
+  // Booting a fresh TypeScript source tree is slow on Windows under load;
+  // 45 s avoids a spurious "serve did not start" while still bounding a hang.
+  const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
     if (existsSync(livePath)) {
       try {

@@ -38,3 +38,11 @@
 - [x] 6.2 `listing.ts` default timeout is 30 s; proof: new test in `listing.test.ts` asserts the runner receives `timeoutMs: 30_000`
 - [x] 6.3 `openspec/changes/windows-e2e-fixes/specs/provider-eligibility/spec.md` delta states the 30 s bound and the slow-first-listing scenario
 - [x] 6.4 Targeted `listing.test.ts`, typecheck and `openspec validate --all --strict` pass
+
+## 7. Full test suite on Windows
+
+- [x] 7.1 Run the full suites on Windows 11 (devweft, web, scripts); record all failures in `docs/research/evidence/windows-test-suite-2026-12-26/REPORT.md`
+- [x] 7.2 `scripts/release.ts` NOTICE containment uses `path.relative`; proof: `scripts/*.test.ts` 93 pass / 0 fail on Windows (was 4 fail)
+- [x] 7.3 Test-only portability fixes: `fileURLToPath` for `REPO_ROOT` (16 files), close stores/knowledge index before `rmSync`, retry repo removal while background graphify exits, pid-matched `livedata.json` readiness, 45 s `startServe` readiness wait, `join()` fake paths, CRLF normalisation, POSIX-only mode assertions
+- [x] 7.4 Document the failures that remain on a native Windows host (symlink privilege, POSIX mode/ownership bits and NTFS ACL fixtures, Windows SIGINT behaviour) with cause and re-run notes
+- [x] 7.5 Re-run the full devweft suite after the fixes and record the final counts in PROJECT-STATUS.md and SESSION-HANDOVER.md

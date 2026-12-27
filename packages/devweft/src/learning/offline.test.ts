@@ -26,8 +26,11 @@ import {
 
 const SCHEMA = 'urn:devweft:schema:config:v1';
 const dirs: string[] = [];
+const indexes: Array<ReturnType<typeof createKnowledgeIndex>> = [];
 
 afterEach(() => {
+  // Windows keeps open SQLite index files locked, so close before removing.
+  for (const k of indexes.splice(0)) k.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -74,6 +77,7 @@ function learningWith(userFile: string, dir: string, model?: ExplanationModel, n
     dataRoot: join(dir, 'data'),
     projectRoot: (projectId) => (projectId === 'p1' ? join(dir, 'repo') : undefined),
   });
+  indexes.push(knowledge);
   const learning = createLearning({ config, knowledge, ...(model ? { explanation: model } : {}), now });
   return { learning, knowledge, config };
 }

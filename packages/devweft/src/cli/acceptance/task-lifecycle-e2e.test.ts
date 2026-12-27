@@ -4,6 +4,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../../platform/index.ts';
 
 // Task lifecycle E2E (catalogue D02, D03, D04, D07) with a STAND-IN agent (not a
@@ -13,7 +14,7 @@ import { Platform } from '../../platform/index.ts';
 // taken from controller events, CLI --json output and git state only (workers
 // run sandboxed). Linux only; skipped when git is missing. Loopback only.
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const gitMissing = spawnSync('git', ['--version'], { encoding: 'utf8' }).error !== undefined;
 const OPTS = { skip: process.platform !== 'linux' || gitMissing, timeout: 180000 };

@@ -63,7 +63,7 @@ const CLONE_DIR = tokenEconomizerCloneDir(DATA);
 const EGM_CLONE_DIR = egmCloneDir(DATA);
 const EGM_REPO_URL = 'https://github.com/google/elephant-goldfish-model';
 const TE_SCRIPT = join(CLONE_DIR, 'plugin', 'scripts', 'te');
-const TE_INSTALLED = `${HOME}/.tokeneconomizer/bin/te`;
+const TE_INSTALLED = join(HOME, '.tokeneconomizer', 'bin', 'te');
 
 function state(over: Partial<Record<'claude-code' | 'codex' | 'opencode', AgentPluginDiscoveryState['plugins']>> = {}): AgentPluginDiscoveryState[] {
   return (['claude-code', 'codex', 'opencode'] as const).map((agent) => ({
@@ -276,15 +276,15 @@ test('opencode TokenEconomizer install creates only the symlink, after confirmat
   const svc = service({ runner, fs });
   const res = await svc.install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
   assert.equal(res.ok, true, res.detail);
-  const linkPath = `${HOME}/.config/opencode/plugins/tokeneconomizer.ts`;
+  const linkPath = join(HOME, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
   const targetPath = join(CLONE_DIR, 'plugin', 'opencode', 'tokeneconomizer.ts');
   assert.deepEqual(created, [{ target: targetPath, link: linkPath }]);
-  assert.deepEqual(dirs, [`${HOME}/.config/opencode/plugins`]);
+  assert.deepEqual(dirs, [join(HOME, '.config', 'opencode', 'plugins')]);
   assert.deepEqual(res.commands, calls, 'only the clone argv ran; the link itself is not a command');
 });
 
 test('opencode install refuses to replace an existing non-symlink file', async () => {
-  const linkPath = `${HOME}/.config/opencode/plugins/tokeneconomizer.ts`;
+  const linkPath = join(HOME, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
   const { fs, created } = fakeFs([CLONE_DIR, linkPath]); // exists, and isSymlink => false
   const svc = service({ fs });
   const res = await svc.install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });

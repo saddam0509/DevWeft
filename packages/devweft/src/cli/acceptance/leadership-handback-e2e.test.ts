@@ -4,6 +4,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../../platform/index.ts';
 import { LoopbackClient } from '../client.ts';
 
@@ -18,7 +19,7 @@ import { LoopbackClient } from '../client.ts';
 // Linux only; skipped when git is missing. Loopback only; no credentials;
 // no real provider calls.
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const gitMissing = spawnSync('git', ['--version'], { encoding: 'utf8' }).error !== undefined;
 const linuxOnly = process.platform === 'linux' && !gitMissing;

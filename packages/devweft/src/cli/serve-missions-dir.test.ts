@@ -13,11 +13,12 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 import { buildApartmentFixturePack } from '../learning/index.ts';
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const APARTMENT_MISSION = 'apartment-maintenance-001';
 
@@ -42,19 +43,33 @@ async function bootCliServe(home: string): Promise<BootedCli> {
   while (Date.now() < deadline) {
     if (existsSync(livePath)) {
       try {
-        port = (JSON.parse(readFileSync(livePath, 'utf8')) as { port: number }).port;
+        const live = JSON.parse(readFileSync(livePath, 'utf8')) as { port: number; pid?: number };
+        // Readiness means THIS child wrote the file (pid match): after a
+        // restart in the same home, the previous instance's livedata.json
+        // still names a now-dead port.
+        if (live.pid === child.pid) port = live.port;
       } catch { /* serve still writing */ }
     }
     if (port > 0) break;
+    if (child.exitCode !== null) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  assert.ok(port > 0, `CLI serve did not publish livedata.json: ${text}`);
+  if (!(port > 0)) {
+    child.kill('SIGKILL');
+    assert.fail(`CLI serve did not publish livedata.json: ${text}`);
+  }
   const token = readFileSync(join(roots.config, 'api-token'), 'utf8').trim();
-  assert.ok(token.length > 0, 'serve wrote its api-token');
+  if (token.length === 0) {
+    child.kill('SIGKILL');
+    assert.fail('serve wrote its api-token');
+  }
   // livedata.json can land before the listener accepts connections under load: wait until it answers.
   for (;;) {
     try { await fetch(`http://127.0.0.1:${port}/v1/version`, { headers: { authorization: `Bearer ${token}` } }); break; } catch {
-      if (Date.now() > deadline) throw new Error(`CLI serve never answered on ${port}: ${text}`);
+      if (Date.now() > deadline) {
+        child.kill('SIGKILL');
+        throw new Error(`CLI serve never answered on ${port}: ${text}`);
+      }
       await new Promise((r) => setTimeout(r, 100));
     }
   }

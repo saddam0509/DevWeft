@@ -52,6 +52,7 @@ interface Fixture {
   roots: DataRoots;
   handler: ServeHandler;
   server: ApiServer;
+  store: ReturnType<typeof openStore>;
 }
 
 async function setupLive(): Promise<Fixture> {
@@ -75,12 +76,15 @@ async function setupLive(): Promise<Fixture> {
   });
   const { port } = await server.listen();
   writeFileSync(join(roots.data, 'livedata.json'), JSON.stringify({ port, pid: process.pid }) + '\n', { mode: 0o600 });
-  return { home, roots, handler, server };
+  return { home, roots, handler, server, store };
 }
 
 async function teardown(f: Fixture): Promise<void> {
   await f.server.close();
-  rmSync(f.home, { recursive: true, force: true });
+  // Windows keeps open SQLite files locked, so close before removing.
+  f.handler.closeKnowledgeIndex();
+  f.store.close();
+  rmSync(f.home, { recursive: true, force: true, maxRetries: 40, retryDelay: 100 });
 }
 
 const ADD_ARGS = [

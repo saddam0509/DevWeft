@@ -4,6 +4,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../../platform/index.ts';
 
 // Stopped routes E2E (F04, F09) with a STAND-IN agent (not a real agent CLI):
@@ -11,7 +12,7 @@ import { Platform } from '../../platform/index.ts';
 // `account pause`; everything is proven from controller events and CLI --json.
 // Linux only; skipped when git is missing. Loopback only; no provider calls.
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const skip = process.platform !== 'linux' || spawnSync('git', ['--version']).error !== undefined;
 

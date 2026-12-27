@@ -17,7 +17,7 @@ import { gatewayTokenDoctorInfo } from './doctor.ts';
 const dirs: string[] = [];
 
 afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 40, retryDelay: 100 });
 });
 
 function tempDir(prefix: string): string {
@@ -184,4 +184,6 @@ test('startup-seeded candidates are not pinned: a later rebuild replaces them (s
   handler.seedCandidates(seeded);
   const rebuilt = await handler.rebuildCandidates();
   assert.deepEqual(rebuilt.map((c) => `${c.provider}/${c.model}`), ['acme/model-a']);
+  handler.closeKnowledgeIndex();
+  store.close();
 });

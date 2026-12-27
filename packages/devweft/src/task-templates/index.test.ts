@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   BUNDLED_TEMPLATE_IDS,
   fillTemplate,
@@ -81,7 +82,7 @@ test('fill: fillTemplate does not mutate the template or input', () => {
 });
 
 test('catalogue: every bundled JSON on disk validates and matches the embedded copy', () => {
-  const dir = new URL('./bundled/', import.meta.url).pathname;
+  const dir = fileURLToPath(new URL('./bundled/', import.meta.url));
   for (const id of BUNDLED_TEMPLATE_IDS) {
     const onDisk = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8')) as TaskTemplate;
     assert.deepEqual(validateTemplate(onDisk), [], `${id} must validate`);

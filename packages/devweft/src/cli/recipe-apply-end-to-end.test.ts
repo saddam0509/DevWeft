@@ -16,8 +16,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const gitMissing = spawnSync('git', ['--version'], { encoding: 'utf8' }).error !== undefined;
 

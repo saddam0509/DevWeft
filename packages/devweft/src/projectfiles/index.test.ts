@@ -80,6 +80,7 @@ test('listing: tracked + untracked listed, ignored .env absent; dirty file badge
     const untracked = result.entries.find((e) => e.path === 'untracked.txt');
     assert.equal(untracked?.gitStatus, 'untracked');
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -119,6 +120,7 @@ test('preview: ignored .env refused; secret on context line refused whole; named
     assert.equal(text.kind, 'text');
     if (text.kind === 'text') assert.equal(text.content, 'hello\n');
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -137,6 +139,7 @@ test('preview: traversal refused, symlink escape refused as not-found', async ()
     await assert.rejects(port.preview('p1', 'escape.txt'), /not found/);
     rmSync(outside, { force: true });
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -154,6 +157,7 @@ test('preview: FIFO refused (regular-file check on the opened handle)', async ()
     makeFifo(target);
     await assert.rejects(port.preview('p1', 'tracked.txt'), /not found/);
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -163,7 +167,9 @@ test('touchedBy: merged task still linked after its branch is deleted; diffs cac
   try {
     g(dir, 'checkout', '-qb', 'task/t2-merged');
     writeFileSync(join(dir, 'merged.txt'), 'merged work\n', 'utf8');
-    g(dir, 'add', '-A');
+    // Stage only the task file: the open SQLite store lives in dir and Windows
+    // cannot remove its locked files on checkout, which breaks the later merge.
+    g(dir, 'add', 'merged.txt');
     g(dir, 'commit', '-qm', 'merged work');
     const mergeSha = g(dir, 'rev-parse', 'HEAD').trim();
     g(dir, 'checkout', '-q', 'main');
@@ -197,6 +203,7 @@ test('touchedBy: merged task still linked after its branch is deleted; diffs cac
     assert.equal(diffRuns, afterFirst, 'second page with unchanged heads recomputes no diff');
     void mergeSha;
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -240,6 +247,7 @@ test('openInEditor: unset refuses naming set editor.command (nothing spawned); c
     assert.deepEqual(namedOk, { ok: true });
     assert.equal(spawned.length, 2);
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -303,6 +311,7 @@ test('openInEditor: missing editor binary does not crash; nothing audited as ope
     const failures = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'file-open-failed');
     assert.equal(failures.length, 1, 'the failed start is audited as a failure');
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -321,6 +330,7 @@ test('openInEditor: spawn seam error yields failure, no opened audit (review ite
     assert.equal(store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'file-opened-in-editor').length, 0);
     assert.equal(store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'file-open-failed').length, 1);
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -510,6 +520,7 @@ test('openInEditor: silent child times out, killed, audited as failed (re-review
     assert.equal(store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'file-opened-in-editor').length, 0);
     assert.equal(store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'file-open-failed').length, 1);
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -532,6 +543,7 @@ test('keyset pagination: 200 per page, cursor resumes strictly after last sorted
     const overlap = page2.entries.some((e) => page1.entries.some((a) => a.path === e.path));
     assert.equal(overlap, false);
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

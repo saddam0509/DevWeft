@@ -8,11 +8,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 import { SEED_RESOURCES } from '../resources/index.ts';
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 
 const FORBIDDEN = [

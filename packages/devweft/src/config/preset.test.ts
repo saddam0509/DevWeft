@@ -1,6 +1,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from './index.ts';
 
@@ -18,7 +19,7 @@ afterEach(() => {
 });
 
 function fixture(user?: object, project?: object): { userFile: string; projectFile: string } {
-  const dir = mkdtempSync(join(tmpdirPath(), 'devweft-config-preset-'));
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-config-preset-'));
   dirs.push(dir);
   const userFile = join(dir, 'config', 'config.json');
   const projectFile = join(dir, 'repo', '.devweft', 'config.json');
@@ -31,10 +32,6 @@ function fixture(user?: object, project?: object): { userFile: string; projectFi
     writeFileSync(projectFile, JSON.stringify(project));
   }
   return { userFile, projectFile };
-}
-
-function tmpdirPath(): string {
-  return process.env.TMPDIR ?? '/tmp';
 }
 
 const withSchema = (o: object) => ({ $schema: SCHEMA, ...o });

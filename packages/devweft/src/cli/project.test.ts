@@ -75,8 +75,21 @@ async function setup(): Promise<Fixture> {
 
 async function teardown(f: Fixture): Promise<void> {
   await f.server.close();
+  // Windows keeps open SQLite files locked and cannot remove a directory
+  // that a running process uses as its cwd: project registration starts a
+  // background graphify build that finishes about 2 s later. Close the
+  // index and store, then retry the removal until the build exits.
+  f.handler.closeKnowledgeIndex();
   f.store.close();
-  rmSync(f.home, { recursive: true, force: true });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(f.home, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      if (process.platform !== 'win32' || attempt >= 40) throw err;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
 }
 
 /** A scratch git work tree (one commit on main), or null when git is missing. */

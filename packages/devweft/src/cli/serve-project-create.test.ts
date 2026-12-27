@@ -87,8 +87,19 @@ async function setup(): Promise<Fixture> {
 
 async function teardown(f: Fixture): Promise<void> {
   await f.server.close();
+  // Windows keeps open SQLite files locked and the background graphify build
+  // started at registration keeps the new repo as its cwd for about 2 s.
+  f.handler.closeKnowledgeIndex();
   f.store.close();
-  rmSync(f.home, { recursive: true, force: true });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(f.home, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      if (process.platform !== 'win32' || attempt >= 40) throw err;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
 }
 
 // project-start-from-scratch (DW-009, DW-015): `POST /v1/projects` with
@@ -106,7 +117,7 @@ test('create:true makes the folder, a first commit on the target branch, and reg
   const f = await setup();
   try {
     const path = join(f.home, 'fresh-app');
-    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'fresh', repositoryPath: path, targetBranch: 'trunk', create: true } });
+    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'fresh', repositoryPath: path, targetBranch: 'trunk', create: true, openspec: false } });
     assert.equal(res.status, 201, res.body);
     assert.equal(git(path, 'rev-parse', '--abbrev-ref', 'HEAD'), 'trunk');
     assert.equal(git(path, 'rev-list', '--count', 'HEAD'), '1');
@@ -125,7 +136,7 @@ test('create:true on an existing non-git folder keeps its files and adds only th
     const path = join(f.home, 'old-code');
     mkdirSync(path);
     writeFileSync(join(path, 'main.py'), 'print(1)\n');
-    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'old', repositoryPath: path, create: true } });
+    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'old', repositoryPath: path, create: true, openspec: false } });
     assert.equal(res.status, 201, res.body);
     assert.equal(git(path, 'rev-list', '--count', 'HEAD'), '1');
     assert.equal(git(path, 'status', '--porcelain'), '?? main.py', 'file stays untracked: nothing is staged for the user');
@@ -138,7 +149,7 @@ test('create:true keeps a folder\'s own .gitignore unchanged and unstaged', asyn
     const path = join(f.home, 'own-ignore');
     mkdirSync(path);
     writeFileSync(join(path, '.gitignore'), 'mine\n');
-    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'own', repositoryPath: path, create: true } });
+    const res = await request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'own', repositoryPath: path, create: true, openspec: false } });
     assert.equal(res.status, 201, res.body);
     assert.equal(readFileSync(join(path, '.gitignore'), 'utf8'), 'mine\n');
     assert.equal(git(path, 'status', '--porcelain'), '?? .gitignore');

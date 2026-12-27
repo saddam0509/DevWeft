@@ -48,6 +48,8 @@ to `openspec.cmd`, and `execFile` cannot start it.
 - `cli`: loopback client idle timeouts name the slow vault key write path.
 - `platform`: Windows npm CLI shims resolve to their PATHEXT variant.
 - `web-ui`: one-click merge reports merged-but-skipped tasks honestly.
+- `provider-eligibility`: the runner listing has a 30 s bounded timeout.
+- `third-party-transparency`: NOTICE detection uses platform path rules on Windows.
 
 ## Third fix: one-click merge reports a merged task as an error when its change is archived
 
@@ -81,6 +83,34 @@ service answered. Later calls were fast and needed no change.
 timeout still records `listing-failed` and lists nothing.
 - **Test.** `listing.test.ts` asserts the adapter passes a 30 s timeout to the
   runner by default.
+
+## Fifth fix: Windows NOTICE detection in the release gate
+
+Running the full test suite on Windows (`node --test "packages/devweft/src/**/*.test.ts"`
+and `scripts/*.test.ts`) showed four failures in `scripts/release.test.ts`:
+NOTICE text was never found for fixture components. `defaultNoticeReader`
+checked workspace containment with `${rootReal}/` string prefixes, which never
+match Windows paths (`\` separators), so every component directory counted as
+outside the root.
+
+- **`scripts/release.ts`** now checks containment with `path.relative` and
+  `path.isAbsolute` (`isWithin`), so the same rule works with either separator.
+  Refusal of paths and symlinks outside the workspace root is unchanged.
+- **Test.** The existing `scripts/release.test.ts` NOTICE cases pass on
+  Windows; they stay green on POSIX.
+
+## Test-suite portability fixes (tests only)
+
+- `REPO_ROOT` built from `new URL('.', import.meta.url).pathname` broke on
+  Windows (`/D:/...`); 16 test files now use `fileURLToPath`.
+- Test teardown closes SQLite stores and the handler's knowledge index before
+  `rmSync`, retries removal while a background graphify build still holds the
+  repo directory on Windows, and waits for the child's own `livedata.json` pid.
+- Test fixtures use `join()` for POSIX-style fake paths, normalise CRLF in git
+  fixtures, and skip POSIX mode-bit checks on Windows.
+- Environment-dependent failures that remain on a native Windows host without
+  symlink privilege or POSIX mode bits are recorded in
+  `docs/research/evidence/windows-test-suite-2026-12-26/REPORT.md`.
 
 ## Second fix impact
 

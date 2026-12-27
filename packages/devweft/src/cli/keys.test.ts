@@ -239,7 +239,8 @@ test('key export asks for a passphrase and writes the encrypted bundle to --out'
     assert.equal(code, EXIT_OK);
     assert.deepEqual(calls[0]?.body, { passphrase: 'bundle-passphrase' });
     assert.equal(readFileSync(out, 'utf8'), 'base64-bundle-bytes');
-    assert.equal(statSync(out).mode & 0o777, 0o600);
+    // Windows has no POSIX mode bits (it reports 0666), so check them on POSIX only.
+    if (process.platform !== 'win32') assert.equal(statSync(out).mode & 0o777, 0o600);
     assert.match(stdout.join(''), /exported/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

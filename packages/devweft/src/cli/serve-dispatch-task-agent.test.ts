@@ -139,8 +139,9 @@ test('discovered agent rows stored as ~/… are migrated to absolute paths; cust
   try {
     store.insertAgent({ id: 'claude-code', kind: 'discovered', command: ['~/.local/bin/claude'], sandboxLevel: 'L1', enabled: true });
     store.insertAgent({ id: 'mine', kind: 'custom-cli', command: ['/opt/mine'], sandboxLevel: 'L1', enabled: true });
-    assert.deepEqual(migrateTildeAgentCommands(store, '/home/u'), ['claude-code']);
-    assert.deepEqual(store.getAgent('claude-code')?.command, ['/home/u/.local/bin/claude']);
+    const home = join('/home', 'u');
+    assert.deepEqual(migrateTildeAgentCommands(store, home), ['claude-code']);
+    assert.deepEqual(store.getAgent('claude-code')?.command, [join(home, '.local/bin/claude')]);
     assert.deepEqual(store.getAgent('mine')?.command, ['/opt/mine']);
     assert.deepEqual(migrateTildeAgentCommands(store, '/home/u'), [], 'idempotent');
   } finally {

@@ -12,10 +12,11 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
 
-const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
 const PTY_HELPER = join(REPO_ROOT, 'packages/devweft/test/helpers/pty-drive.py');
 const pythonMissing = spawnSync('python3', ['--version'], { encoding: 'utf8' }).error !== undefined;

@@ -1,5 +1,14 @@
 # DevWeft — session handover
 
+## 2026-12-27: symlink copy fallback and doctor checks (read first)
+
+- **OpenSpec:** `windows-symlink-fallback-doctor-checks` proposed, applied, validated strict and archived (`openspec/changes/archive/2026-12-27-windows-symlink-fallback-doctor-checks`); main specs `agent-plugins` (+1 requirement) and `platform` (+2 requirements) updated; `openspec validate --all --strict` 73/73.
+- **Code:** `packages/devweft/src/agentplugins/install.ts` copies the TokenEconomizer plugin file when OpenCode symlink creation throws `code === 'EPERM'`; other errors refuse and copy nothing. `AgentPluginsFileSystem.copyFile` added; `serve.ts` binds `copyFileSync`, `egmreview/runner.ts` adds a stub. `packages/devweft/src/execution/doctor-check.ts` adds `windows-dev-mode` (symlink probe in a temp folder, cleaned up, Developer Mode warning on EPERM) and `quality-tools` (`findOnPath` for `openspec` and `graphify`, real install hints), registered once from `execution/index.ts`.
+- **Tests:** `agentplugins.test.ts` 20/20 (EPERM copy + non-EPERM refusal), `doctor-check.test.ts` 2/2, `platform/doctor.test.ts` 20/20; typecheck 0; boundaries ok; oxlint 0 on changed/new files (pre-existing error in `execution/index.ts` line 1597 remains); 3 `cli/doctor.test.ts` overlay ACL cases fail on this Windows host (known environment issue).
+- **Live:** doctor on this Windows 11 host reports `quality-tools` ok and `windows-dev-mode` warn (EPERM; Developer Mode off).
+- **Not verified:** a real OpenCode plugin install on a restricted Windows account; full test suite not rerun.
+- **Git:** local `dev` created from `origin/dev` (`main` at 026ebc8d, same commit); committed and pushed to `origin/dev`; `main` untouched. Left uncommitted local files: `.claude/settings.json` edit and untracked `WINDOWS-TEST-PROMPT.md` (not part of this change).
+
 ## 2026-12-26: Windows 11 E2E run and fixes (read first)
 
 - **Full suite:** devweft 4542 total, 4289 pass, 105 fail (environment-dependent), 148 skip; scripts 93/0/3; web 1001/0/5. Report: `docs/research/evidence/windows-test-suite-2026-12-26/REPORT.md`.

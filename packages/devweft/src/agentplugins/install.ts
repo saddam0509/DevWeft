@@ -169,15 +169,27 @@ export async function installAgentPlugin(input: AgentPluginInstallInput, deps: I
     const clone = await ensureTokenEconomizerClone(deps, commands);
     if (!clone.ok) return refused(clone.detail, commands);
     const targetPath = join(clone.dir, 'plugin', 'opencode', 'tokeneconomizer.ts');
+    let copied = false;
     try {
       deps.fileSystem.mkdirp(pluginsDir);
-      if (!deps.fileSystem.exists(linkPath)) deps.fileSystem.symlink(targetPath, linkPath);
+      if (!deps.fileSystem.exists(linkPath)) {
+        try {
+          deps.fileSystem.symlink(targetPath, linkPath);
+        } catch (symErr) {
+          // Windows without Developer Mode or admin refuses symlinks with EPERM.
+          if ((symErr as NodeJS.ErrnoException).code !== 'EPERM') throw symErr;
+          deps.fileSystem.copyFile(targetPath, linkPath);
+          copied = true;
+        }
+      }
     } catch (err) {
-      return refused(`could not create the OpenCode plugin symlink: ${(err as Error).message}`, commands);
+      return refused(`could not create the OpenCode plugin file: ${(err as Error).message}`, commands);
     }
     return {
       ok: true,
-      detail: `TokenEconomizer linked for OpenCode (${linkPath} → ${targetPath}).`,
+      detail: copied
+        ? `TokenEconomizer copied for OpenCode (symlink refused with EPERM; ${linkPath} copied from ${targetPath}).`
+        : `TokenEconomizer linked for OpenCode (${linkPath} → ${targetPath}).`,
       commands,
     };
   }

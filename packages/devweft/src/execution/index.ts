@@ -19,6 +19,7 @@ import type { Logger, WorkerStream } from '../log/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { Platform } from '../platform/index.ts';
 import { buildQualityStack, type QualityStackInput } from './quality-stack.ts';
+import { registerExecutionDoctorChecks } from './doctor-check.ts';
 import { expandHome } from './cli-adapters.ts';
 import { isRouterCandidate } from '../router/index.ts';
 export { CLI_ADAPTERS, adapterDefinition, cliAdapter, expandHome } from './cli-adapters.ts';
@@ -1864,3 +1865,4 @@ export type {
   AgentManagerCliRunner,
   AgentManagerCliResult,
 } from './agentmanager/index.ts';
+registerExecutionDoctorChecks();

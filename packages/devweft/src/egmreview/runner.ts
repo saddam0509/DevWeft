@@ -217,6 +217,7 @@ export async function runEgmReview(input: EgmReviewInput, deps: EgmReviewDeps): 
         exists: (p) => deps.fileSystem.exists(p),
         isSymlink: () => false,
         symlink: () => { throw new Error('symlink not used by the EGM clone'); },
+        copyFile: () => { throw new Error('copyFile not used by the EGM clone'); },
         mkdirp: (p) => deps.fileSystem.mkdirp(p),
       },
       dataRoot: deps.dataRoot,

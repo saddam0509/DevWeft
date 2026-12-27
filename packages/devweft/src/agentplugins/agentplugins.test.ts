@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync, copyFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -32,12 +32,13 @@ function fakeFs(existing: readonly string[] = [], symlinks: Map<string, string> 
 } {
   const created: Array<{ target: string; link: string }> = [];
   const dirs: string[] = [];
-  const fs: AgentPluginsFileSystem = {
-    exists: (p) => existing.includes(p) || symlinks.has(p),
-    isSymlink: (p) => symlinks.has(p),
-    symlink: (target, link) => { created.push({ target, link }); symlinks.set(link, target); },
-    mkdirp: (p) => { dirs.push(p); },
-  };
+      const fs: AgentPluginsFileSystem = {
+      exists: (p) => existing.includes(p) || symlinks.has(p),
+      isSymlink: (p) => symlinks.has(p),
+      symlink: (target, link) => { created.push({ target, link }); symlinks.set(link, target); },
+      copyFile: () => {},
+      mkdirp: (p) => { dirs.push(p); },
+    };
   return { fs, created, dirs };
 }
 
@@ -306,6 +307,7 @@ test('opencode install with a real temp home creates a real symlink', async () =
       exists: (p) => existsSync(p),
       isSymlink: (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } },
       symlink: (t, l) => symlinkSync(t, l),
+      copyFile: (s, d) => copyFileSync(s, d),
       mkdirp: (p) => mkdirSync(p, { recursive: true }),
     };
     const svc = createAgentPluginsService({
@@ -318,11 +320,64 @@ test('opencode install with a real temp home creates a real symlink', async () =
     const res = await svc.install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
     assert.equal(res.ok, true, res.detail);
     const link = join(homeDir, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
-    assert.ok(lstatSync(link).isSymbolicLink());
-    assert.equal(readlinkSync(link), join(target, 'tokeneconomizer.ts'));
+    const stat = lstatSync(link);
+    if (stat.isSymbolicLink()) {
+      assert.equal(readlinkSync(link), join(target, 'tokeneconomizer.ts'));
+    } else {
+      assert.equal(readFileSync(link, 'utf8'), '// fixture plugin\n');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('opencode install falls back to copy when symlink fails with EPERM', async () => {
+  const { runner } = scriptedRunner({
+    [`git clone https://github.com/microsoft/TokenEconomizer ${CLONE_DIR}`]: ok(),
+    [`git -C ${CLONE_DIR} checkout ${TOKENECONOMIZER_PINNED_COMMIT}`]: ok(),
+  });
+  const copied: Array<{ source: string; dest: string }> = [];
+  const fs: AgentPluginsFileSystem = {
+    exists: (p) => p === CLONE_DIR,
+    isSymlink: () => false,
+    symlink: () => {
+      throw Object.assign(new Error('EPERM: operation not permitted, symlink'), { code: 'EPERM' });
+    },
+    copyFile: (source, dest) => {
+      copied.push({ source, dest });
+    },
+    mkdirp: () => {},
+  };
+  const svc = service({ runner, fs });
+  const res = await svc.install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
+  assert.equal(res.ok, true, res.detail);
+  assert.match(res.detail, /copied/);
+  const targetPath = join(CLONE_DIR, 'plugin', 'opencode', 'tokeneconomizer.ts');
+  const linkPath = join(HOME, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
+  assert.deepEqual(copied, [{ source: targetPath, dest: linkPath }]);
+});
+
+test('opencode install refuses a symlink error other than EPERM and copies nothing', async () => {
+  const { runner } = scriptedRunner({
+    [`git clone https://github.com/microsoft/TokenEconomizer ${CLONE_DIR}`]: ok(),
+    [`git -C ${CLONE_DIR} checkout ${TOKENECONOMIZER_PINNED_COMMIT}`]: ok(),
+  });
+  const copied: string[] = [];
+  const fs: AgentPluginsFileSystem = {
+    exists: (p) => p === CLONE_DIR,
+    isSymlink: () => false,
+    symlink: () => {
+      throw Object.assign(new Error('EIO: i/o error, symlink'), { code: 'EIO' });
+    },
+    copyFile: (_source, dest) => {
+      copied.push(dest);
+    },
+    mkdirp: () => {},
+  };
+  const res = await service({ runner, fs }).install({ pluginId: 'tokeneconomizer', agent: 'opencode', confirm: true, ...human });
+  assert.equal(res.ok, false);
+  assert.match(res.detail, /EIO/);
+  assert.deepEqual(copied, [], 'a non-EPERM error never falls back to copy');
 });
 
 // -------------------------------------------------------------------- report

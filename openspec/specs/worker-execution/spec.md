@@ -458,7 +458,7 @@ A worker still running 10 seconds after a successful `task_complete` SHALL be st
 - **THEN** it is stopped after the grace period and the task stays `awaiting-review`
 
 ### Requirement: Unreported work goes to review only for this attempt's commits
-A clean exit without `task_complete` SHALL go to `awaiting-review` with a `completed-without-report` event only when this attempt added commits; otherwise it is worker loss. When the attempt added no commit but left uncommitted changes, DevWeft SHALL first commit them (hooks disabled, DevWeft identity, no signing) and then apply this rule. The leak scan still applies. (DW-010; ADR-014, ADR-028)
+A clean exit without `task_complete` SHALL go to `awaiting-review` with a `completed-without-report` event only when this attempt added commits; otherwise it is worker loss. When the attempt added no commit but left uncommitted changes, DevWeft SHALL first commit them (hooks disabled, DevWeft identity, no signing, without its own activated skill copies; never when checkout config defines a filter driver) and then apply this rule. The leak scan still applies. (DW-010; ADR-014, ADR-028)
 
 #### Scenario: Earlier partial commit, idle retry
 - **WHEN** an attempt adds no commit on a checkout holding an earlier attempt's commit
@@ -470,6 +470,14 @@ A clean exit without `task_complete` SHALL go to `awaiting-review` with a `compl
 
 #### Scenario: A clean checkout is still worker loss
 - **WHEN** a worker exits cleanly without `task_complete`, adds no commit and leaves no change
+- **THEN** no commit is made and the task becomes `retryable`
+
+#### Scenario: A checkout-defined filter driver is never run
+- **WHEN** a worker exits cleanly without `task_complete`, adds no commit, leaves changes, and checkout config defines `filter.<name>.clean`
+- **THEN** DevWeft does not stage or commit, the filter command does not run, and the task becomes `retryable`
+
+#### Scenario: Activated skill copies are not committed
+- **WHEN** the only uncommitted changes are the skill copies DevWeft activated for the attempt
 - **THEN** no commit is made and the task becomes `retryable`
 
 ### Requirement: Finished checkouts are pruned without losing work

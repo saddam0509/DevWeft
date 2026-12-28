@@ -8,7 +8,7 @@
 import { MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from '../checkout/index.ts';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -585,13 +585,19 @@ export function commitsAheadOfBase(checkoutPath: string, base: string | null): b
  * signing) so ORC-15 sends it to review instead of re-running the task.
  * True only when a commit was made.
  */
-export function commitLeftoverWork(checkoutPath: string, taskId: string): boolean {
+export function commitLeftoverWork(checkoutPath: string, taskId: string, skillPaths: readonly string[] = []): boolean {
   const git = (args: string[]): string => execFileSync('git', hardenedGitArgs(['-C', checkoutPath, ...args]), {
     encoding: 'utf8', env: hardenedGitEnv(), stdio: ['ignore', 'pipe', 'ignore'],
   });
   try {
-    if (git(['status', '--porcelain']).trim() === '') return false;
-    git(['add', '-A']);
+    // `git add` runs filter drivers, which a worker can define in checkout config: never stage then.
+    try {
+      if (git(['config', '--get-regexp', '^filter\\.']).trim() !== '') return false;
+    } catch { /* exit 1: no filter configured */ }
+    // DevWeft's own activated skill copies are not the worker's work.
+    const skip = skillPaths.map((p) => `:(exclude,top)${relative(checkoutPath, p).split(sep).join('/')}`);
+    if (git(['status', '--porcelain', '--', '.', ...skip]).trim() === '') return false;
+    git(['add', '-A', '--', '.', ...skip]);
     git(['-c', 'user.name=DevWeft', '-c', 'user.email=devweft@localhost.invalid', '-c', 'commit.gpgsign=false',
       'commit', '-q', '-m', `DevWeft: commit work task ${taskId} left uncommitted (no task_complete)`]);
     return true;
@@ -1050,6 +1056,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // never calls `backend.start`. Tasks without selected skills are
     // unchanged.
     const selectedSkills = Array.isArray(row.selectedSkills) ? (row.selectedSkills as string[]) : [];
+    let activatedSkillPaths: string[] = [];
     // live-agent-sessions: a task may name its agent CLI and model; unset
     // keeps the selection chain below (default: the OpenCode free route).
     const taskAgentId = typeof row.agentId === 'string' && row.agentId !== '' ? row.agentId : undefined;
@@ -1110,6 +1117,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         blockOnSkillRefusal();
         return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'skill-refused' };
       }
+      activatedSkillPaths = activation.activated.map((a) => a.path);
     }
 
     // M7-04 (DW-025): specialist activation. After the lease exists and
@@ -1479,7 +1487,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         // `reported` can be a false positive (any output line naming task_complete), so it
         // does not gate this; the controller only looks while the task is still running.
         let commitsAhead = reason === 'completed' && commitsAheadOfBase(checkout.path, startHead);
-        if (reason === 'completed' && !commitsAhead && !reported && commitLeftoverWork(checkout.path, taskId)) {
+        if (reason === 'completed' && !commitsAhead && !reported && commitLeftoverWork(checkout.path, taskId, activatedSkillPaths)) {
           commitsAhead = commitsAheadOfBase(checkout.path, startHead);
         }
         controller.applyAttemptExit({

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServeDispatcher } from './serve.ts';
+import { commitLeftoverWork, createServeDispatcher } from './serve.ts';
 import { openStore } from '../store/index.ts';
 import { createController } from '../controller/index.ts';
 import { createLogger } from '../log/index.ts';
@@ -151,4 +151,33 @@ test('ORC-13: the sweep ages a cancelled clone from the cancel event, not the cl
     await f.dispatcher.supervise();
     assert.ok(existsSync(clone), 'cancelled a moment ago: kept');
   } finally { await f.cleanup(); }
+});
+
+test('commit-leftover-work: a checkout-defined filter driver never runs on the host; activated skills are not committed', { skip: gitMissing }, () => {
+  const repo = mkdtempSync(join(tmpdir(), 'dw-leftover-'));
+  try {
+    git(repo, 'init', '-q');
+    git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base');
+    const marker = join(repo, '..', `${repo.split(/[\\/]/).pop()}-ran`);
+    git(repo, 'config', 'filter.x.clean', `node -e "require('fs').writeFileSync(process.argv[1],'')" ${JSON.stringify(marker)}`);
+    writeFileSync(join(repo, '.gitattributes'), '* filter=x\n');
+    writeFileSync(join(repo, 'work.txt'), 'hi\n');
+    assert.equal(commitLeftoverWork(repo, 't1'), false);
+    assert.equal(existsSync(marker), false, 'filter driver must not run');
+    rmSync(marker, { force: true });
+
+    git(repo, 'config', '--unset', 'filter.x.clean');
+    const skill = join(repo, '.opencode', 'skills', 'demo');
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, 'SKILL.md'), 'x\n');
+    assert.equal(commitLeftoverWork(repo, 't1', [skill]), true);
+    const files = git(repo, 'show', '--name-only', '--format=', 'HEAD');
+    assert.match(files, /work\.txt/);
+    assert.doesNotMatch(files, /SKILL\.md/);
+    rmSync(join(repo, 'work.txt')); rmSync(join(repo, '.gitattributes'));
+    git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'clean');
+    assert.equal(commitLeftoverWork(repo, 't1', [skill]), false, 'only skill copies left: nothing to commit');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

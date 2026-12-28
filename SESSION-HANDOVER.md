@@ -1,3 +1,9 @@
+## 2026-12-29: Linux re-check after the Windows work (read first)
+
+- All suites green on Linux except one load-timing test that passes alone (details in PROJECT-STATUS). Live CLI smoke ok; no real worker run (OpenCode inactive).
+- Fixed and archived `leftover-commit-hardening`: filter-driver guard and skill-copy exclusion in `commitLeftoverWork`.
+- Next: a real-worker Linux run once OpenCode/a runner is configured; the two nits in PROJECT-STATUS.
+
 ## 2026-12-28 (afternoon): Windows open items closed (read first)
 
 - **Archived today:** `worker-memory-budget`, `graphify-empty-repo`, `watchdog-windows-lease` (plus `windows-e2e-fixes`, `overlay-secret-env` this morning). `tui-windows-truecolor` archived after green CI. `openspec validate --all --strict` 72/72.

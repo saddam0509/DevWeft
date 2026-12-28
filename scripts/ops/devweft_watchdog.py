@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -41,12 +40,44 @@ import signal
 import subprocess
 import sys
 import time
+
+try:
+    import fcntl
+except ImportError:  # native Windows: msvcrt byte-range lock instead of flock
+    fcntl = None
+    import msvcrt
+
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 GIB = 1024 ** 3
-CLK_TCK = os.sysconf("SC_CLK_TCK")
+CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100  # /proc stat ticks; unused on Windows
+
+
+def _flock(fd: int, blocking: bool = True) -> None:
+    """Exclusive lock on fd; BlockingIOError when non-blocking and held."""
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return
+    os.lseek(fd, 0, os.SEEK_SET)
+    while True:
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            if not blocking:
+                raise BlockingIOError("lock held") from None
+            time.sleep(0.05)
+
+
+def _funlock(fd: int) -> None:
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return
+    os.lseek(fd, 0, os.SEEK_SET)
+    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
 
 DEFAULTS = {
     "mode": "observe",            # observe | active
@@ -422,10 +453,10 @@ def _lease_lock():
     lock_path = home() / "architect-lease.lock"
     fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        _flock(fd)
         yield
     finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        _funlock(fd)
         os.close(fd)
 
 
@@ -5354,7 +5385,7 @@ def cmd_run(_args) -> int:
         return 2
     lock = open(h / "watchdog.lock", "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _flock(lock.fileno(), blocking=False)
     except BlockingIOError:
         print("devweft-watchdog: already running", file=sys.stderr)
         return 3
@@ -5394,7 +5425,7 @@ def cmd_run(_args) -> int:
             (h / "watchdog.pid").unlink()
         except OSError:
             pass
-        fcntl.flock(lock, fcntl.LOCK_UN)
+        _funlock(lock.fileno())
     return 0
 
 

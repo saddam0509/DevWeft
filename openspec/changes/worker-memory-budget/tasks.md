@@ -8,5 +8,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Live Windows check: two real workers run in parallel on the 16 GB host
+- [x] 2.1 Live Windows check: two real workers run in parallel on the 16 GB host; proof: 2026-12-28 13:21 tb (pid 2624) and td (pid 14220) running together, concurrent=2
 - [ ] 2.2 `openspec validate worker-memory-budget --strict`; update PROJECT-STATUS.md and SESSION-HANDOVER.md

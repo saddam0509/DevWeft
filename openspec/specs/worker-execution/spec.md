@@ -458,11 +458,19 @@ A worker still running 10 seconds after a successful `task_complete` SHALL be st
 - **THEN** it is stopped after the grace period and the task stays `awaiting-review`
 
 ### Requirement: Unreported work goes to review only for this attempt's commits
-A clean exit without `task_complete` SHALL go to `awaiting-review` with a `completed-without-report` event only when this attempt added commits; otherwise it is worker loss. The leak scan still applies. (DW-010; ADR-014)
+A clean exit without `task_complete` SHALL go to `awaiting-review` with a `completed-without-report` event only when this attempt added commits; otherwise it is worker loss. When the attempt added no commit but left uncommitted changes, DevWeft SHALL first commit them (hooks disabled, DevWeft identity, no signing) and then apply this rule. The leak scan still applies. (DW-010; ADR-014, ADR-028)
 
 #### Scenario: Earlier partial commit, idle retry
 - **WHEN** an attempt adds no commit on a checkout holding an earlier attempt's commit
 - **THEN** the task becomes `retryable`
+
+#### Scenario: Uncommitted finished work goes to review
+- **WHEN** a worker exits cleanly without `task_complete`, adds no commit, and leaves a new or modified file in its checkout
+- **THEN** DevWeft commits the change with a message naming the task, and the task becomes `awaiting-review` with a `completed-without-report` event
+
+#### Scenario: A clean checkout is still worker loss
+- **WHEN** a worker exits cleanly without `task_complete`, adds no commit and leaves no change
+- **THEN** no commit is made and the task becomes `retryable`
 
 ### Requirement: Finished checkouts are pruned without losing work
 An integrated task's clone SHALL be removed only after its diff is saved. A cancelled or rejected clone SHALL be kept 7 days from the cancel or reject event, and kept when that time is unknown. Live attempts and other statuses are never touched. (DW-010; ADR-022, ADR-028)

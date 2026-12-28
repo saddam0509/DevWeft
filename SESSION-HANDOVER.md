@@ -1,6 +1,6 @@
 ## 2026-12-28 (afternoon): Windows open items closed (read first)
 
-- **Archived today:** `worker-memory-budget`, `graphify-empty-repo`, `watchdog-windows-lease` (plus `windows-e2e-fixes`, `overlay-secret-env` this morning). **Open:** `tui-windows-truecolor` (code done, CI pending; archive after green). `openspec validate --all --strict` 72/72.
+- **Archived today:** `worker-memory-budget`, `graphify-empty-repo`, `watchdog-windows-lease` (plus `windows-e2e-fixes`, `overlay-secret-env` this morning). `tui-windows-truecolor` archived after green CI. `openspec validate --all --strict` 72/72.
 - **Commits on `dev`:** 48107d2f (worker memory), e38305a8 (graphify), 70a9b4e3 (watchdog), 81814b1f (Windows run records + graph), 520958ea (TUI truecolor). `main` is fast-forwarded to `dev` at each checkpoint at the owner's request.
 - **Lease on Windows:** `python scripts/ops/devweft_watchdog.py lease check` now works (no lease file on this machine).
 - **Testing note:** shells started by Claude Code carry `NO_COLOR=1`; remove it (`Remove-Item Env:NO_COLOR`) before judging TUI colours.

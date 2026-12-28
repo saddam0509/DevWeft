@@ -585,8 +585,23 @@ export function commitsAheadOfBase(checkoutPath: string, base: string | null): b
  * signing) so ORC-15 sends it to review instead of re-running the task.
  * True only when a commit was made.
  */
+/** The host user's own `core.excludesFile` (global config only, read outside any checkout), or null. */
+function hostExcludesFile(): string | null {
+  try {
+    const out = execFileSync('git', ['config', '--global', '--path', '--get', 'core.excludesFile'], {
+      encoding: 'utf8', cwd: homedir(), stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return out === '' ? null : out;
+  } catch {
+    return null;
+  }
+}
+
 export function commitLeftoverWork(checkoutPath: string, taskId: string, skillPaths: readonly string[] = []): boolean {
-  const git = (args: string[]): string => execFileSync('git', hardenedGitArgs(['-C', checkoutPath, ...args]), {
+  // Hardened env drops global config; keep the user's global ignore list so files they ignore stay out.
+  const excludes = hostExcludesFile();
+  const keep = excludes === null ? [] : ['-c', `core.excludesFile=${excludes}`];
+  const git = (args: string[]): string => execFileSync('git', hardenedGitArgs(['-C', checkoutPath, ...keep, ...args]), {
     encoding: 'utf8', env: hardenedGitEnv(), stdio: ['ignore', 'pipe', 'ignore'],
   });
   try {

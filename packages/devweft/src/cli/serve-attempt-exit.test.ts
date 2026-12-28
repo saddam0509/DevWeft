@@ -181,3 +181,29 @@ test('commit-leftover-work: a checkout-defined filter driver never runs on the h
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('commit-leftover-work: the host user\'s global core.excludesFile still keeps ignored files out', { skip: gitMissing }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leftover-x-'));
+  const repo = join(root, 'repo');
+  const prevHome = process.env.HOME;
+  const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
+  try {
+    mkdirSync(repo);
+    git(repo, 'init', '-q');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'base');
+    writeFileSync(join(root, 'ignore-list'), 'secret.env\n');
+    writeFileSync(join(root, '.gitconfig'), `[core]\n\texcludesFile = ${join(root, 'ignore-list')}\n`);
+    process.env.HOME = root;
+    delete process.env.GIT_CONFIG_GLOBAL;
+    writeFileSync(join(repo, 'secret.env'), 'TOKEN=x\n');
+    writeFileSync(join(repo, 'work.txt'), 'hi\n');
+    assert.equal(commitLeftoverWork(repo, 't1'), true);
+    const files = git(repo, 'show', '--name-only', '--format=', 'HEAD');
+    assert.match(files, /work\.txt/);
+    assert.doesNotMatch(files, /secret\.env/);
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
+    rmSync(root, { recursive: true, force: true });
+  }
+});

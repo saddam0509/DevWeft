@@ -458,7 +458,7 @@ A worker still running 10 seconds after a successful `task_complete` SHALL be st
 - **THEN** it is stopped after the grace period and the task stays `awaiting-review`
 
 ### Requirement: Unreported work goes to review only for this attempt's commits
-A clean exit without `task_complete` SHALL go to `awaiting-review` with a `completed-without-report` event only when this attempt added commits; otherwise it is worker loss. When the attempt added no commit but left uncommitted changes, DevWeft SHALL first commit them (hooks disabled, DevWeft identity, no signing, without its own activated skill copies; never when checkout config defines a filter driver) and then apply this rule. The leak scan still applies. (DW-010; ADR-014, ADR-028)
+A clean exit without `task_complete` SHALL go to `awaiting-review` with a `completed-without-report` event only when this attempt added commits; otherwise it is worker loss. If it added none but left changes, DevWeft SHALL first commit them (hooks off, DevWeft identity, unsigned, without its own skill copies, honouring the user's global `core.excludesFile`; never when checkout config defines a filter driver) and then apply this rule. The leak scan still applies. (DW-010; ADR-014, ADR-028)
 
 #### Scenario: Earlier partial commit, idle retry
 - **WHEN** an attempt adds no commit on a checkout holding an earlier attempt's commit
@@ -479,6 +479,10 @@ A clean exit without `task_complete` SHALL go to `awaiting-review` with a `compl
 #### Scenario: Activated skill copies are not committed
 - **WHEN** the only uncommitted changes are the skill copies DevWeft activated for the attempt
 - **THEN** no commit is made and the task becomes `retryable`
+
+#### Scenario: A file the user ignores globally is not committed
+- **WHEN** the host user's global `core.excludesFile` lists `secret.env` and a worker leaves `secret.env` and `work.txt` uncommitted
+- **THEN** the leftover commit contains `work.txt` and not `secret.env`
 
 ### Requirement: Finished checkouts are pruned without losing work
 An integrated task's clone SHALL be removed only after its diff is saved. A cancelled or rejected clone SHALL be kept 7 days from the cancel or reject event, and kept when that time is unknown. Live attempts and other statuses are never touched. (DW-010; ADR-022, ADR-028)

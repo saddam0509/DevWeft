@@ -9,7 +9,7 @@ import { busyState } from './fixture.test-helper.ts';
 import { createWorkspaceClient } from './client.ts';
 import { flatten, setupRows, vaultRows } from './tables.ts';
 import { parseCpu, parseMem, parseNet } from './sysinfo.ts';
-import { PONYTAIL_PROMPTS, chatRoutes, unknownChatCommand } from './app.ts';
+import { PONYTAIL_PROMPTS, chatRoutes, mergeToast, unknownChatCommand } from './app.ts';
 import { installFnKeyFilter, streamChatFor } from '../../cli/index.ts';
 import { EventEmitter } from 'node:events';
 
@@ -205,4 +205,13 @@ test('KEY-05 the Diff tab owns n/N hunk and ]/[ file jumps; elsewhere n is still
   assert.equal(resolveKey(s, 'n')?.id, 'diff.nextHunk');
   assert.equal(resolveKey(s, ']')?.id, 'diff.nextFile');
   assert.equal(resolveKey(busyState({ agentFocus: 'list', agentTab: 'chat' }), 'n')?.id, 'agents.newTask');
+});
+
+test('one-click merge toast names tasks left unapproved', () => {
+  assert.equal(mergeToast({ status: 'up-to-date', approved: [], skipped: [] }, 'main'), 'already merged');
+  assert.equal(mergeToast({ status: 'merged', approved: ['a'], skipped: [] }, 'main'), 'merged into main; approved 1 task(s)');
+  assert.equal(
+    mergeToast({ status: 'merged', approved: ['a'], skipped: [{ taskId: 'b', reason: 'illegal-transition' }] }, 'main'),
+    'merged into main; approved 1 task(s). Not approved: b — illegal-transition',
+  );
 });

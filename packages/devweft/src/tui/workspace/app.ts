@@ -71,6 +71,13 @@ export const PONYTAIL_PROMPTS: Record<'pt.review' | 'pt.audit' | 'pt.debt', stri
 
 /** Chat routes from the provider and agent registries (as the web's chat-routes.ts). */
 /** A chat message that looks like a mistyped command (`/zzz`), which must not reach the model. */
+/** One-click merge toast; names tasks the server merged but left unapproved (same wording as the web merge step). */
+export function mergeToast(v: { status: string; approved: string[]; skipped: Array<{ taskId: string; reason: string }> }, target: string): string {
+  if (v.status === 'up-to-date') return 'already merged';
+  const base = `merged into ${target}; approved ${v.approved.length} task(s)`;
+  return v.skipped.length === 0 ? base : `${base}. Not approved: ${v.skipped.map((s) => s.taskId).join(', ')} — ${v.skipped[0]?.reason ?? ''}`;
+}
+
 export function unknownChatCommand(text: string): string | null {
   const cmd = text.trim().split(/\s+/)[0]!.toLowerCase();
   return /^\/[a-z][\w-]*$/.test(cmd) && !['/brs', '/spec', '/tasks', '/model'].includes(cmd) ? cmd : null;
@@ -355,7 +362,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       void loadProjectsAndTasks();
     } else if (a.cmd === 'merge') {
       const r = await client.mergeIntegration(a.args.projectId as string);
-      toast(r.ok ? (r.value.status === 'up-to-date' ? 'already merged' : `merged into ${a.args.target}; approved ${r.value.approved.length} task(s)`) : r.message, r.ok ? 'ok' : 'err');
+      toast(r.ok ? mergeToast(r.value, String(a.args.target)) : r.message, r.ok ? 'ok' : 'err');
       void loadProjectsAndTasks();
     } else if (a.cmd === 'session-kill') {
       const r = await client.sessionVerb(a.args.id as string, 'kill');

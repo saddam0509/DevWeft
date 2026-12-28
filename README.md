@@ -199,7 +199,7 @@ web UI; Git is still required, and bubblewrap for L1 isolation.
 
 ### Run from source
 
-Prerequisites: Node.js 24, Git, bubblewrap on Linux for L1.
+Prerequisites: Node.js 24, Git, bubblewrap on Linux for L1. On Windows, use the PowerShell steps in [site/src/content/docs/docs/install.mdx](site/src/content/docs/docs/install.mdx) (Windows (PowerShell) tab); `devweft doctor` warns when symlinks need Developer Mode.
 
 ```bash
 # In the DevWeft repository

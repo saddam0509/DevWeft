@@ -363,7 +363,7 @@ test('opencode install writes a pointer when symlink fails with EPERM', async ()
 
 test('opencode install refreshes its own pointer on a second install', async () => {
   const linkPath = join(HOME, '.config', 'opencode', 'plugins', 'tokeneconomizer.ts');
-  const files = new Map([[linkPath, `${OPENCODE_PLUGIN_POINTER_MARKER}\nexport { default } from "file:///old";\n`]]);
+  const files = new Map([[linkPath, `${OPENCODE_PLUGIN_POINTER_MARKER}\nexport { default } from ${JSON.stringify('file:///old')};\n`]]); // not a literal `from "..."`: check-boundaries would read it as an import
   const { fs, created, written } = fakeFs([CLONE_DIR, linkPath], new Map(), files);
   const { runner } = scriptedRunner({
     [`git -C ${CLONE_DIR} checkout ${TOKENECONOMIZER_PINNED_COMMIT}`]: ok(),

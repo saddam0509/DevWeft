@@ -44,7 +44,8 @@ branch; the owner's Windows and macOS run stays open.
 - [x] 6.3 The full controller suite 132/132 and the serve dispatch/lifecycle/device/recovery suites 15/15 pass
 - [x] 6.4 `oxlint --deny-warnings` clean: 0 warnings, 0 errors on 826 files
 - [x] 6.5 `openspec validate parallel-worker-guard --strict` valid; `--all --strict` 68/68
-- [ ] 6.6 Owner Windows and macOS run
+- [x] 6.6 Windows run (2026-12-28, Windows 11): workers, controller, serve dispatch/lifecycle/device/recovery suites 160 pass / 0 fail / 5 skip; live: two real OpenCode workers ran in parallel on one project
+- [ ] 6.6b macOS run (owner)
 
 ## Follow-ups (out of scope here)
 

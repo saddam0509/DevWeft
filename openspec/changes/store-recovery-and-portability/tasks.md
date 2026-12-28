@@ -42,7 +42,8 @@ Implemented in the same session as this proposal (chat branch, then
 
 - [x] 6.1 `npm run typecheck` exit 0; `oxlint --deny-warnings packages/devweft/src packages/web/src scripts` → 0 warnings, 0 errors on 754 files; store suite 167/167; targeted suites 25/25; TUI 275/275; Web 791 pass / 5 skip
 - [x] 6.2 `openspec validate store-recovery-and-portability --strict` valid; `--all --strict` 66/66
-- [ ] 6.3 Windows and macOS runs: the user will test; the CI job now runs the same suites on real runners (no result yet)
+- [x] 6.3 Windows run (2026-12-28, Windows 11, Node 24): store suites + `cli/store-recovery.test.ts` 176/0; live `store check`, `backup create/verify/restore --force`, `store export`, `backup rehearse` all ok on a scratch home
+- [ ] 6.3b macOS run (owner)
 - [x] 6.4 Record results in PROJECT-STATUS.md and SESSION-HANDOVER.md
 
 ## Out of scope (blocked by owner decision)

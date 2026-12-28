@@ -87,7 +87,8 @@ and macOS runs are open.
 - [x] 10.2 `node --test` for `architect/architect.test.ts`, `store/recovery.test.ts`, `cli/store-recovery.test.ts`, `cli/serve-recovery-start.test.ts`, `cli/serve-dispatch.test.ts`
 - [x] 10.3 `openspec validate architect-tiers --strict` valid; `--all --strict` 68/68
 - [x] 10.4 Lint: `oxlint --deny-warnings packages/*/src scripts` 0 warnings, 0 errors on 826 files
-- [ ] 10.5 Windows and macOS run by the owner (no result yet)
+- [x] 10.5 Windows run (2026-12-28, Windows 11): `architect.test.ts`, `store/recovery.test.ts`, `cli/store-recovery.test.ts`, `cli/serve-recovery-start.test.ts`, `cli/serve-dispatch.test.ts` 29 pass / 0 fail / 5 skip
+- [ ] 10.5b macOS run (owner)
 - [ ] 10.6 Owner confirms or edits the ladder model keys in `architecture.json`
 
 ## 11. Dispatch uses the plan (follow-up, 2026-12-20)

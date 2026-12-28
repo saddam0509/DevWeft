@@ -579,6 +579,27 @@ export function commitsAheadOfBase(checkoutPath: string, base: string | null): b
   }
 }
 
+/**
+ * commit-leftover-work: a worker that exited cleanly without reporting may
+ * leave finished work uncommitted. Commit it (hooks off, DevWeft identity, no
+ * signing) so ORC-15 sends it to review instead of re-running the task.
+ * True only when a commit was made.
+ */
+export function commitLeftoverWork(checkoutPath: string, taskId: string): boolean {
+  const git = (args: string[]): string => execFileSync('git', hardenedGitArgs(['-C', checkoutPath, ...args]), {
+    encoding: 'utf8', env: hardenedGitEnv(), stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  try {
+    if (git(['status', '--porcelain']).trim() === '') return false;
+    git(['add', '-A']);
+    git(['-c', 'user.name=DevWeft', '-c', 'user.email=devweft@localhost.invalid', '-c', 'commit.gpgsign=false',
+      'commit', '-q', '-m', `DevWeft: commit work task ${taskId} left uncommitted (no task_complete)`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function headOf(checkoutPath: string): string | null {
   try {
     return execFileSync('git', hardenedGitArgs(['-C', checkoutPath, 'rev-parse', 'HEAD']), {
@@ -1457,7 +1478,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         // ORC-15: a clean unreported exit that committed work goes to review.
         // `reported` can be a false positive (any output line naming task_complete), so it
         // does not gate this; the controller only looks while the task is still running.
-        const commitsAhead = reason === 'completed' && commitsAheadOfBase(checkout.path, startHead);
+        let commitsAhead = reason === 'completed' && commitsAheadOfBase(checkout.path, startHead);
+        if (reason === 'completed' && !commitsAhead && !reported && commitLeftoverWork(checkout.path, taskId)) {
+          commitsAhead = commitsAheadOfBase(checkout.path, startHead);
+        }
         controller.applyAttemptExit({
           taskId,
           owner: lease.owner,

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServeDispatcher } from './serve.ts';
@@ -93,6 +93,27 @@ test('ORC-15: a do-nothing attempt is not sent to review for an earlier attempt\
     f.finish();
     await done;
     assert.equal(f.store.getTask('t1')?.status, 'retryable');
+  } finally { await f.cleanup(); }
+});
+
+test('commit-leftover-work: uncommitted finished work is committed and sent to review (scenario: Uncommitted finished work goes to review)', { skip: gitMissing }, async () => {
+  const f = fixture(false);
+  try {
+    f.controller.createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    f.controller.tick();
+    const done = f.dispatcher.dispatchLeased();
+    await f.launched();
+    const lease = f.store.currentLease('t1');
+    assert.ok(lease);
+    f.controller.markRunning('t1', lease.owner, lease.token);
+    const checkout = join(f.dir, 'checkouts', 'p1', 't1');
+    writeFileSync(join(checkout, 'greet.txt'), 'hi\n');
+    f.finish();
+    await done;
+    assert.equal(f.store.getTask('t1')?.status, 'awaiting-review');
+    assert.ok(f.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'completed-without-report'));
+    assert.match(git(checkout, 'log', '-1', '--format=%an %s'), /^DevWeft DevWeft: commit work task t1 left uncommitted/);
+    assert.equal(git(checkout, 'status', '--porcelain'), '');
   } finally { await f.cleanup(); }
 });
 

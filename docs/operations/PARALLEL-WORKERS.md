@@ -8,7 +8,9 @@ page states the rules and what each part of the system is allowed to do.
 The controller asks the device on every tick and leases only below the result:
 
 - the `maxWorkers` config cap;
-- free RAM minus a 2048 MB reserve, at 2048 MB per worker;
+- the workers already running plus free RAM minus a 2048 MB reserve, at
+  `workerMemoryMb` (default 1024 MB) per worker; a shortfall below the reserve
+  lowers the count;
 - at most `cpus - 1` workers;
 - a load cap that engages after sustained high load (about 0.9 per CPU for 30 s)
   and releases below 0.75. It caps new leases at what already runs, never

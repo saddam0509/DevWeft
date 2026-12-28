@@ -2605,6 +2605,7 @@ export class ServeHandler implements TaskCommandHandler {
       const memoryPressureEngaged = this.pressureCapTracker.observe(probe.memory?.pressure ?? 'unknown');
       const rec = recommendWorkers({
         maxWorkers,
+        perWorkerMb: this.config.get('workerMemoryMb') as number,
         freeRamMb: probe.freeRamMb,
         cpus: probe.cpus,
         load1: probe.load1,
@@ -3754,6 +3755,7 @@ export class ServeHandler implements TaskCommandHandler {
     const running = this.liveAttemptCount();
     const base = recommendWorkers({
       maxWorkers,
+      perWorkerMb: this.config.get('workerMemoryMb') as number,
       freeRamMb: profile.freeRamMb.value,
       cpus: profile.cpus.value,
       load1: profile.load1.value,

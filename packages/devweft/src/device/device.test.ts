@@ -138,9 +138,20 @@ test('ample RAM recommends the capped maximum (scenario: Ample RAM recommends th
 });
 
 test('low RAM lowers the worker count below the cap (scenario: Low RAM lowers the worker count below the cap)', () => {
-  const rec = recommendWorkers({ maxWorkers: 4, freeRamMb: 6144, cpus: 8, load1: 0.5, running: 0 });
+  const rec = recommendWorkers({ maxWorkers: 4, freeRamMb: 4096, cpus: 8, load1: 0.5, running: 0 });
   assert.equal(rec.workers, 2);
   assert.ok(rec.reasons.some((r) => /free RAM/i.test(r)), rec.reasons.join('; '));
+});
+
+test('running workers are not counted twice (scenario: Running workers are not counted twice)', () => {
+  const rec = recommendWorkers({ maxWorkers: 2, freeRamMb: 6100, cpus: 8, load1: 0.5, running: 1 });
+  assert.equal(rec.workers, 2);
+});
+
+test('a configured budget changes the RAM bound (scenario: A configured budget changes the RAM bound)', () => {
+  const rec = recommendWorkers({ maxWorkers: 4, freeRamMb: 6144, cpus: 8, load1: 0.5, running: 0, perWorkerMb: 2048 });
+  assert.equal(rec.workers, 2);
+  assert.ok(rec.reasons.some((r) => /2048 MB per worker/.test(r)), rec.reasons.join('; '));
 });
 
 test('cap of one is never exceeded (scenario: Cap of one is never exceeded)', () => {

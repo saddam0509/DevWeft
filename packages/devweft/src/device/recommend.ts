@@ -16,7 +16,7 @@ import type {
 /** RAM reserved for the system and controller, MB (design decision 4). */
 export const DEFAULT_RESERVE_MB = 2048;
 /** RAM budgeted per worker, MB (design decision 4). */
-export const DEFAULT_PER_WORKER_MB = 2048;
+export const DEFAULT_PER_WORKER_MB = 1024;
 /** Free-disk threshold (MB) at/below which the data root reads nearly full. */
 export const NEARLY_FULL_DISK_MB = 1024;
 /** Default instantaneous high-load threshold, per CPU (M9-07 fallback). */
@@ -24,8 +24,10 @@ export const DEFAULT_LOAD_HIGH_PER_CPU = 0.9;
 
 /**
  * Recommend a worker count (design decision 2). Defaults: reserve 2048 MB
- * for the system/controller, 2048 MB per worker — 16384 MB free with cap 4
- * gives 4; 6144 MB free gives 2. CPU bound: at most `cpus - 1`, minimum 1.
+ * for the system/controller, 1024 MB per worker (worker-memory-budget). Free
+ * RAM is room for workers beyond those already running, so the RAM bound is
+ * `running + floor((free - reserve) / perWorker)`, minimum 1: 4096 MB free
+ * with none running gives 2. CPU bound: at most `cpus - 1`, minimum 1.
  * Load bound: an engaged load cap (tracker-fed `loadCapEngaged`, or the
  * instantaneous `load1 / cpus >= loadHighPerCpu` fallback) caps the result
  * at `max(running, 1)` — never 0, so one attempt always runs (M9-07).
@@ -46,7 +48,8 @@ export function recommendWorkers(input: RecommendWorkersInput): WorkerRecommenda
     workers = Math.min(workers, 1);
     reasons.push('free RAM unknown; falling back to 1 worker');
   } else {
-    const ramWorkers = Math.floor(Math.max(0, input.freeRamMb - reserveMb) / perWorkerMb);
+    // A shortfall below the reserve subtracts, so a memory collapse lowers the count below what runs.
+    const ramWorkers = running + Math.floor((input.freeRamMb - reserveMb) / perWorkerMb);
     const bounded = Math.max(1, ramWorkers);
     if (bounded < workers) {
       workers = bounded;

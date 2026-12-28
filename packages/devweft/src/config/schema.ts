@@ -28,6 +28,7 @@ export type ConfigKey =
   | 'executionBackend'
   | 'stallMinutes'
   | 'maxWorkers'
+  | 'workerMemoryMb'
   | 'discoveryOmniroutePort'
   | 'discoveryMagpiePort'
   | 'discoveryOllamaPort'
@@ -99,6 +100,9 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M6-01: parallel-worker hard cap (DW-021, ADR-031). Positive integer,
   // default 2; a repository file may only lower it (max-number).
   { key: 'maxWorkers', kind: 'number', minimum: 1, default: 2, trust: { kind: 'max-number' } },
+  // worker-memory-budget: RAM budgeted per worker. user-only: a repository
+  // file lowering it would raise parallelism.
+  { key: 'workerMemoryMb', kind: 'number', minimum: 256, default: 1024, trust: { kind: 'user-only' } },
   // M9-03 (ADR-041 decision 5): loopback discovery probe ports. user-only so
   // a repository file can never redirect probing; the integer/range rule is
   // enforced in validate.ts beside stallMinutes.

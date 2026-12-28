@@ -73,3 +73,17 @@ test('user file value applies when set above the default', () => {
   assert.equal(cfg.get('maxWorkers'), 6);
   assert.equal(cfg.explain('maxWorkers').source, 'user');
 });
+
+// worker-memory-budget: per-worker RAM budget, default 1024 MB, user-only.
+test('workerMemoryMb defaults to 1024; a repository file cannot lower it (scenario: A repository file cannot lower the per-worker budget)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-worker-mem-'));
+  dirs.push(dir);
+  const userFile = join(dir, 'config.json');
+  const projectFile = join(dir, 'project.json');
+  assert.equal(loadConfig({ userFile, projectFile }).get('workerMemoryMb'), 1024);
+  writeFileSync(projectFile, JSON.stringify({ $schema: SCHEMA, workerMemoryMb: 256 }));
+  const cfg = loadConfig({ userFile, projectFile });
+  assert.equal(cfg.get('workerMemoryMb'), 1024);
+  assert.ok(cfg.widenings.some((w) => w.key === 'workerMemoryMb'), 'project value reported');
+  assert.equal(specFor('workerMemoryMb')?.minimum, 256);
+});

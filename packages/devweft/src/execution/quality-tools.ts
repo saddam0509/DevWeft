@@ -135,6 +135,9 @@ export const graphIsTracked = (root: string): boolean => git(root, 'ls-files', '
 
 const builds = new Map<string, Promise<RunResult>>();
 
+/** graphify exits non-zero when a repository has no code yet; that is not a failure. */
+export const emptyRepoIsOk = (r: RunResult): RunResult => (!r.ok && /No code files found/.test(r.output) ? { ok: true, output: r.output } : r);
+
 /** Local graph build (`graphify update .`, AST only); concurrent calls share one run. */
 export function buildGraph(root: string): Promise<RunResult> {
   const running = builds.get(root);
@@ -142,7 +145,7 @@ export function buildGraph(root: string): Promise<RunResult> {
   const bin = findOnPath('graphify');
   if (bin === null) return Promise.resolve({ ok: false, output: 'graphify is not installed' });
   if (!exists(join(root, 'graphify-out'))) excludeLocally(root, ['graphify-out/']);
-  const next = run(bin, ['update', '.'], root, 300_000).finally(() => builds.delete(root));
+  const next = run(bin, ['update', '.'], root, 300_000).then(emptyRepoIsOk).finally(() => builds.delete(root));
   builds.set(root, next);
   return next;
 }

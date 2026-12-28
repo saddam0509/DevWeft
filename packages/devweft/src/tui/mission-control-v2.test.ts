@@ -146,6 +146,9 @@ test('MC2 palette: depth from env (NO_COLOR any value ⇒ none; TERM 256; else 1
   assert.equal(colorDepthFromEnv({ TERM: 'screen' }), '16');
   assert.equal(colorDepthFromEnv({ NO_COLOR: '', COLORTERM: 'truecolor' }), 'none');
   assert.equal(colorDepthFromEnv({ NO_COLOR: '1', TERM: 'xterm-256color' }), 'none');
+  // tui-windows-truecolor: Windows Terminal sets WT_SESSION, not COLORTERM; NO_COLOR still wins.
+  assert.equal(colorDepthFromEnv({ WT_SESSION: 'a1b2' }), 'truecolor');
+  assert.equal(colorDepthFromEnv({ WT_SESSION: 'a1b2', NO_COLOR: '1' }), 'none');
 });
 
 test('MC2 palette: NO_COLOR frame carries zero colour-bearing segments (task 1)', () => {

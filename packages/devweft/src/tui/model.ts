@@ -280,12 +280,14 @@ export const TUI_COLOR_16: Record<TuiColorToken, number> = {
 
 /** Colour depth from the environment (D3): `NO_COLOR` (any value, per the
  * no-color.org spec) forces `none`; `COLORTERM=truecolor|24bit` advertises
- * truecolor; otherwise `TERM` names the 256/16 capability. A TERM that
+ * truecolor, as does Windows Terminal (`WT_SESSION`); otherwise `TERM` names the 256/16 capability. A TERM that
  * mentions `256` is 256-colour; anything else usable is 16-colour. */
 export function colorDepthFromEnv(env: Record<string, string | undefined>): TuiColorDepth {
   if (env.NO_COLOR !== undefined) return 'none';
   const colorTerm = (env.COLORTERM ?? '').toLowerCase();
   if (colorTerm === 'truecolor' || colorTerm === '24bit' || colorTerm === 'yes') return 'truecolor';
+  // Windows Terminal renders 24-bit colour but sets WT_SESSION, not COLORTERM.
+  if (env.WT_SESSION) return 'truecolor';
   if ((env.TERM ?? '').includes('256')) return '256';
   return '16';
 }

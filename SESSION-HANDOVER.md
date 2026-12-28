@@ -1,3 +1,13 @@
+## 2026-12-28 (afternoon): Windows open items closed (read first)
+
+- **Archived today:** `worker-memory-budget`, `graphify-empty-repo`, `watchdog-windows-lease` (plus `windows-e2e-fixes`, `overlay-secret-env` this morning). **Open:** `tui-windows-truecolor` (code done, CI pending; archive after green). `openspec validate --all --strict` 72/72.
+- **Commits on `dev`:** 48107d2f (worker memory), e38305a8 (graphify), 70a9b4e3 (watchdog), 81814b1f (Windows run records + graph), 520958ea (TUI truecolor). `main` is fast-forwarded to `dev` at each checkpoint at the owner's request.
+- **Lease on Windows:** `python scripts/ops/devweft_watchdog.py lease check` now works (no lease file on this machine).
+- **Testing note:** shells started by Claude Code carry `NO_COLOR=1`; remove it (`Remove-Item Env:NO_COLOR`) before judging TUI colours.
+- **Decision for the owner:** auto-commit uncommitted work on a clean worker exit (extend ORC-15)? See PROJECT-STATUS 2026-12-28 afternoon.
+- **Scratch:** `D:\Temp\dw-verify` controller may still be running (`devweft stop` with that `DEVWEFT_HOME`); project `par` tasks tb/td/te are test tasks.
+- Left uncommitted on purpose: `.claude/settings.json`, `WINDOWS-TEST-PROMPT.md`.
+
 ## 2026-12-28: Windows takeover check (read first)
 
 - **Lease note:** `devweft_watchdog.py lease check` cannot run on native Windows (`fcntl`); this session was owner-directed on the owner's Windows machine.

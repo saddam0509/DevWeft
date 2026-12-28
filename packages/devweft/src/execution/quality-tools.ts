@@ -4,7 +4,7 @@
 import { execFile, spawnSync } from 'node:child_process';
 import { accessSync, appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { writePonytail, type PonytailLevel } from './ponytail.ts';
 
 export function findOnPath(name: string): string | null {
@@ -106,7 +106,7 @@ export async function initOpenSpec(root: string): Promise<RunResult> {
     // Only the generated files: specs and changes written later stay visible to git.
     excludeLocally(root, readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((e) => e.isFile())
-      .map((e) => join(e.parentPath, e.name).slice(root.length + 1)));
+      .map((e) => relative(root, join(e.parentPath, e.name)).split(sep).join('/'))); // git excludes match `/` only
   }
   return made;
 }

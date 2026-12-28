@@ -46,3 +46,9 @@
 - [x] 7.3 Test-only portability fixes: `fileURLToPath` for `REPO_ROOT` (16 files), close stores/knowledge index before `rmSync`, retry repo removal while background graphify exits, pid-matched `livedata.json` readiness, 45 s `startServe` readiness wait, `join()` fake paths, CRLF normalisation, POSIX-only mode assertions
 - [x] 7.4 Document the failures that remain on a native Windows host (symlink privilege, POSIX mode/ownership bits and NTFS ACL fixtures, Windows SIGINT behaviour) with cause and re-run notes
 - [x] 7.5 Re-run the full devweft suite after the fixes and record the final counts in PROJECT-STATUS.md and SESSION-HANDOVER.md
+
+## 8. OpenSpec init exclude paths on Windows
+
+- [x] 8.1 Reproduce on Windows: `project add --create` then `task plan` refused with "working tree is dirty (openspec/config.yaml, ...)"; `.git/info/exclude` held `/openspec\config.yaml`; proof: live run 2026-12-28
+- [x] 8.2 `initOpenSpec` writes excludes as `path.relative` joined with `/`; proof: new `execution/quality-tools.test.ts` fails before the fix and passes after
+- [x] 8.3 Live Windows re-check: fresh project registered, `git status` clean, `task plan` reaches `ready`

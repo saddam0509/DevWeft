@@ -1,3 +1,12 @@
+## 2026-12-28: Windows takeover check (read first)
+
+- **Lease note:** `devweft_watchdog.py lease check` cannot run on native Windows (`fcntl`); this session was owner-directed on the owner's Windows machine.
+- **Commits on `dev`:** `77d40ae3` (CI boundary fix), `0151089c` + `8adf679b` (Windows openspec-init exclude paths + test), archive commit for `windows-e2e-fixes` and `overlay-secret-env`; `main` fast-forwarded to `dev` at the owner's request (main and dev kept level).
+- **Evidence:** suites and live run recorded in PROJECT-STATUS 2026-12-28. Scratch homes: `D:\Temp\dw-verify` (project `par`, repo `D:\Temp\dw-par-repo`), `D:\Temp\dw-takeover-home`.
+- **Open for Windows:** parallel workers need a host with ≥6.2 GB free RAM (or a configurable per-worker budget — would need an OpenSpec change); interactive TUI check: in PowerShell run `devweft tui --project <id>`; watchdog portability (ops). Owner-held: signed Windows binary (OA-9), npm (OA-11).
+- **Open OpenSpec changes (not Windows):** website-v2-story 14/16, website-visual-review 16/18, website-guided-walkthroughs 7/8, store-recovery-and-portability 23/24, parallel-worker-guard 24/25, architect-tiers 65/67.
+- Left uncommitted on purpose: `.claude/settings.json` (owner's local permissions), `WINDOWS-TEST-PROMPT.md`.
+
 ## 2026-12-27: OpenCode pointer fallback for symlink-refused installs (read first)
 
 - **OpenSpec:** `opencode-plugin-pointer-fallback` proposed, applied, validated strict and archived (`openspec/changes/archive/2026-12-27-opencode-plugin-pointer-fallback`); main spec `agent-plugins` modified; `openspec validate --all --strict` 73/73.

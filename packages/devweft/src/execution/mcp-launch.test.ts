@@ -145,7 +145,7 @@ test('the written launch command spawns and answers MCP initialize (scenario: Re
     assert.equal(reply.error, undefined, `well-formed result, no error: ${line}`);
     assert.equal(reply.result?.serverInfo?.name, 'devweft');
     assert.equal(reply.result?.serverInfo?.version, VERSION);
-    assert.equal(VERSION, '0.1.0');
+    assert.equal(VERSION, '0.1.1');
   } finally {
     child.stdin?.end();
     child.kill('SIGTERM');

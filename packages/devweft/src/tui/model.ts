@@ -1896,7 +1896,7 @@ export function createTuiModel(): TuiModelState {
     awayClock: null,
     awaySnapshot: null,
     awayLine: null,
-    version: '0.1.0',
+    version: '0.1.1',
     learningAids: null,
     learningExplanations: [],
     learningTaskId: null,

@@ -11,7 +11,7 @@ Relies on ADR-046, ADR-027 (transport, pairing, sessions), ADR-018 (one admissio
 
 ## 2. Passkey re-confirm
 
-- Routes flagged `reconfirm: true` (merge-integration, approve-merge, project remove). For a remote principal they need header `X-DevWeft-Reconfirm: <assertion id>`, naming an assertion verified in the last 2 minutes for this session and this route. Local principals are unaffected.
+- Gated routes: merge-integration, approve-merge, project remove and live session merge (`reconfirmRouteFor` in `api/api.ts`). For a remote principal they need header `X-DevWeft-Reconfirm: <assertion id>`, naming an assertion verified in the last 2 minutes for this session and this route. Local principals are unaffected.
 - Registration: `POST /v1/remote/passkey/options` and `.../register`, only for the session's own device. Attestation `none`; store the credential id and COSE public key (ES256, with RS256 as fallback) per remote session.
 - Assertion: `.../challenge` (single-use, 2 min), `.../assert` verifies rpId hash = allowed host, the UV flag, signature and counter.
 - Code: a small CBOR decoder for `attestationObject` and COSE keys plus `crypto.verify`. Test vectors are generated in tests with `crypto.generateKeyPairSync`.
@@ -19,7 +19,7 @@ Relies on ADR-046, ADR-027 (transport, pairing, sessions), ADR-018 (one admissio
 
 ## 3. Web Push
 
-- VAPID key pair generated on first use and kept through the key-vault port (DPAPI, Keychain or libsecret as today).
+- VAPID key pair generated on first use and kept in the store (`web_push_keys`, migration 35). Not the key vault: the vault can be locked, and the key only lets its holder push to this controller's own subscriptions.
 - `POST /v1/remote/push/subscribe` stores `{endpoint, p256dh, auth}` against the remote session. Endpoint host must be on the allowlist (`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`) over `https://`; anything else gets 400 and is not stored, so a client cannot make the controller call arbitrary hosts.
 - Sender: aes128gcm (RFC 8291) with ECDH P-256 and HKDF from `node:crypto`, VAPID JWT ES256 (RFC 8292), TTL 1 day, urgency normal. A 404 or 410 deletes the subscription; other errors are logged and not retried in a loop.
 - Triggers come from store events: `awaiting-review`, `failed`, `stalled`, merge-ready (integrated), worker question. Payload: `{kind, projectId, taskId}`. Titles and diffs are never sent.
@@ -31,6 +31,11 @@ Relies on ADR-046, ADR-027 (transport, pairing, sessions), ADR-018 (one admissio
 - CSP gains `manifest-src 'self'` and `worker-src 'self'`.
 - The service worker precaches the hashed build assets and `index.html` and bypasses `/v1/*`. A new build replaces the cache on activate.
 - Embedded in the SEA like the rest of the UI.
+
+## 4b. Pairing page
+
+- An unpaired request on an allowed remote Host gets a script-free page (CSP `default-src 'none'`, hashed style, `form-action 'self'`) whose form posts the code to `/v1/remote/pair`. A form post answers 303 to `/` with the session cookie; JSON callers are unchanged.
+- The static UI admission accepts a paired remote session (remote hosts plus session resolver), so a phone can load the app.
 
 ## 5. Phone views
 
@@ -45,4 +50,4 @@ Relies on ADR-046, ADR-027 (transport, pairing, sessions), ADR-018 (one admissio
 
 ## Open questions
 
-- None blocking. The architect added isolation-weakening settings and skill/plugin approval to the local-only list; the owner may veto.
+- None blocking. The architect added isolation-weakening settings and skill/plugin approval to the local-only list; the owner may veto. After security review, adding projects and browsing host folders are local too (a registered folder exposes its files to the phone).

@@ -757,7 +757,8 @@ const ROUTES: readonly Route[] = [
   // store-backed; writes are local-scope and delegate to the handler
   // (validation, git work-tree check and live dispatch maps live there).
   { method: 'GET', segments: ['v1', 'projects'], scope: 'read', kind: 'project-list' },
-  { method: 'POST', segments: ['v1', 'projects'], scope: 'operate', kind: 'command' },
+  // ADR-046: registering a folder exposes its files to the phone, so it stays at the computer.
+  { method: 'POST', segments: ['v1', 'projects'], scope: 'local', kind: 'command' },
   { method: 'DELETE', segments: ['v1', 'projects', ':id'], scope: 'operate', kind: 'command' },
   // default-quality-stack: OpenSpec/Graphify/Ponytail per project.
   { method: 'GET', segments: ['v1', 'projects', ':id', 'quality'], scope: 'read', kind: 'command' },
@@ -914,7 +915,7 @@ const ROUTES: readonly Route[] = [
   // architect (primary or backup), the model step and the hand-back time.
   { method: 'GET', segments: ['v1', 'architecture'], scope: 'read', kind: 'architecture' },
   // Local-scope directory browser for opening existing projects (project-open-and-workspace-resume).
-  { method: 'GET', segments: ['v1', 'fs', 'browse'], scope: 'operate', kind: 'fs-browse' },
+  { method: 'GET', segments: ['v1', 'fs', 'browse'], scope: 'local', kind: 'fs-browse' },
   // Ideation chat + spec pipeline (ai-requirements-chat-and-spec-pipeline).
   { method: 'GET', segments: ['v1', 'ideation', 'sessions'], scope: 'operate', kind: 'ideation-sessions-list' },
   { method: 'POST', segments: ['v1', 'ideation', 'sessions'], scope: 'operate', kind: 'ideation-session-create' },
@@ -2853,7 +2854,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         const { principal, scopes } = result;
 
         // ADR-046: a remote session must re-confirm with its passkey before a merge into the target branch or a project removal.
-        const reconfirm = reconfirmRouteFor(req.method ?? 'GET', url.pathname);
+        const reconfirm = reconfirmRouteFor(req.method ?? 'GET', `/${segments.join('/')}`) // routing ignores empty segments, so the gate must too;
         if (reconfirm !== null && principal.kind === 'remote') {
           const header = req.headers['x-devweft-reconfirm'];
           if (!internals.phone.consumeReconfirm(principal, reconfirm, typeof header === 'string' ? header : undefined)) {

@@ -28,6 +28,10 @@ C. Hosted relay. Rejected: it reverses ADR-027 alternative D, adds a public logi
 
 - A lost phone holds a session for up to 12 h; local revoke ends it at once, and merges and project removal still need the phone owner's passkey.
 - iPhone push works only for the home-screen-installed app (iOS 16.4+). Service workers, passkeys and `__Host-` cookies need HTTPS, which Tailscale Serve provides.
+- `operate` includes typing into live agent sessions, and those agent CLIs run on the host. A stolen phone cookie is therefore close to command execution on the computer until it is revoked or expires; the passkey gate covers only merges and project removal. Accepted for a single-owner private network; revoke a lost phone at once.
+- Registering a project and browsing host folders stay local, so a phone can reach only files of projects the computer added.
+- A passkey can be enrolled only within 10 minutes of pairing, so a cookie stolen later cannot enrol its own.
+- The VAPID private key is stored in the controller store; anyone who can read the store can only send pushes to this controller's own subscriptions.
 - Not verified until the change ships: a real phone over Tailscale.
 
 ## Reversal

@@ -245,6 +245,8 @@ async function confirm(f: Fixture, sid: string, key: ReturnType<typeof authentic
 }
 
 const LOCAL_ONLY = [
+  'POST /v1/projects',
+  'GET /v1/fs/browse',
   'POST /v1/setup/quality/graphify/install',
   'POST /v1/setup/quality/openspec/install',
   'POST /v1/ui/bootstrap',
@@ -520,9 +522,11 @@ test('a live session merge from a phone needs a fresh passkey assertion', async 
   try {
     const { sid } = await pairAndRedeem(f);
     f.commands.length = 0;
-    const res = await phoneCall(f, sid, 'POST', '/v1/sessions/s1/merge', { target: 'main' });
-    assert.equal(res.status, 403, res.body);
-    assert.equal(code(res), 'reconfirm-required');
+    for (const path of ['/v1/sessions/s1/merge', '/v1/sessions/s1/merge/', '/v1//sessions/s1/merge']) {
+      const res = await phoneCall(f, sid, 'POST', path, { target: 'main' });
+      assert.equal(res.status, 403, `${path}: ${res.body}`);
+      assert.equal(code(res), 'reconfirm-required', path);
+    }
     assert.equal(f.commands.length, 0);
   } finally { await teardown(f); }
 });
@@ -533,4 +537,28 @@ test('requireOperator admits a local person and a phone with operate, never an o
   assert.throws(() => requireOperator({ kind: 'remote', id: 'h', scopes: ['read', 'approve'] }));
   assert.throws(() => requireOperator(undefined));
   assert.throws(() => requireHumanPrincipal({ kind: 'remote', id: 'h', scopes: ['read', 'approve', 'operate'] }), 'computer-only checks still refuse phones');
+});
+
+test('a passkey can be enrolled only within 10 minutes of pairing', async () => {
+  const f = await setup();
+  try {
+    const { sid } = await pairAndRedeem(f);
+    f.setNow(T0 + 11 * 60_000);
+    const options = await phoneCall(f, sid, 'POST', '/v1/remote/passkey/options', {});
+    assert.equal(options.status, 409, options.body);
+    assert.equal(code(options), 'passkey-window-closed');
+  } finally { await teardown(f); }
+});
+
+test('a phone cannot register a host folder as a project or browse host folders', async () => {
+  const f = await setup();
+  try {
+    const { sid } = await pairAndRedeem(f);
+    f.commands.length = 0;
+    const add = await phoneCall(f, sid, 'POST', '/v1/projects', { repositoryPath: '/home/user/.aws', create: true });
+    assert.equal(add.status, 403, add.body);
+    const browse = await phoneCall(f, sid, 'GET', '/v1/fs/browse?path=/');
+    assert.equal(browse.status, 403, browse.body);
+    assert.equal(f.commands.length, 0);
+  } finally { await teardown(f); }
 });

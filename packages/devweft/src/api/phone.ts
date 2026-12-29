@@ -15,6 +15,7 @@ export type ReconfirmRoute = 'merge-integration' | 'approve-merge' | 'project-re
 export const RECONFIRM_ROUTES: readonly ReconfirmRoute[] = ['merge-integration', 'approve-merge', 'project-remove', 'session-merge'];
 export type PushKind = 'awaiting-review' | 'failed' | 'stalled' | 'merge-ready' | 'worker-question';
 
+const PASSKEY_ENROL_WINDOW_MS = 10 * 60_000;
 const CHALLENGE_TTL_MS = 2 * 60_000;
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
@@ -69,6 +70,8 @@ export function createPhone(deps: PhoneDeps) {
       if (row === null) return notRemote();
       // One passkey per paired device: replacing it would let a stolen cookie bypass re-confirm.
       if (row.passkeyJson !== null) return fail(409, 'passkey-exists', 'This phone already has a passkey. Revoke and pair again to change it.');
+      // Enrolment only right after pairing, so a cookie stolen later cannot enrol its own passkey.
+      if (deps.now() - row.createdAt > PASSKEY_ENROL_WINDOW_MS) return fail(409, 'passkey-window-closed', 'Set up the passkey within 10 minutes of pairing. Revoke and pair again.');
       const challenge = newChallenge();
       challenges.set(row.idHash, { challenge, purpose: 'register', expiresAt: deps.now() + CHALLENGE_TTL_MS });
       return { status: 200, body: { challenge, rpId: rpIdOf(host), rpName: 'DevWeft', user: { id: Buffer.from(row.idHash.slice(0, 32)).toString('base64url'), name: 'DevWeft phone' } } };
@@ -78,6 +81,7 @@ export function createPhone(deps: PhoneDeps) {
       const row = session(principal);
       if (row === null) return notRemote();
       if (row.passkeyJson !== null) return fail(409, 'passkey-exists', 'This phone already has a passkey.');
+      if (deps.now() - row.createdAt > PASSKEY_ENROL_WINDOW_MS) return fail(409, 'passkey-window-closed', 'Set up the passkey within 10 minutes of pairing.');
       const expected = takeChallenge(row.idHash, 'register');
       const attestationObject = str(body.attestationObject);
       const clientDataJSON = str(body.clientDataJSON);

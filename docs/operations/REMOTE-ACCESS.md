@@ -74,8 +74,8 @@ devweft remote-access pair
 # enter it on the remote device by <time> (5 minutes; single-use)
 ```
 
-On the remote device, redeem the code at the proxied endpoint — the web
-UI/storefront does this for you; the raw call is:
+On the remote device, open `https://<host>/`: an unpaired device gets a
+pairing page that redeems the code. The raw call is:
 
 ```http
 POST https://<host>/v1/remote/pair
@@ -92,11 +92,25 @@ restart until then.
 
 ## What a remote session can and cannot do
 
-- **Can:** read status/logs (read scope) and approve/reject gates
-  (approve scope), with an `https://<exact host>` Origin on every change.
-- **Cannot:** anything local-scope — terminal input, settings, accounts
-  and secrets, skill approval, pairing issuance, revocation. Pairing
-  codes are issued locally only.
+Phones paired after [ADR-046](../decisions/ADR-046-PHONE-CONTROL.md) get the
+`read`, `approve` and `operate` scopes. The step-by-step phone setup is in
+[PHONE.md](PHONE.md).
+
+- **Can:** read status and logs, approve or reject gates, and everything
+  `operate` covers: plan and edit tasks, chat, review, retry, live agent
+  sessions (including typing), learning, and ordinary settings. Every change
+  needs an `https://<exact host>` Origin.
+- **Needs a passkey re-confirm** (fresh, single use, 2 minutes): one-click
+  merge, approve-merge, live session merge, project removal.
+- **Cannot (local only):** adding projects and browsing host folders; keys,
+  secrets and accounts; pairing, revocation,
+  remote settings and scope grants; settings that weaken isolation, spend
+  money, skip review or run host commands (`allowedRunners`, `egressAllowlist`,
+  `sandboxToolchainPaths`, `gatewayBaseUrl`, `executionBackend`,
+  `agyTrustSessionWorktrees`, `budgetCeiling`, `spendPolicy`, `approvalMode`,
+  `testCommand`, `editor.command`); approving skills, plugins and packs;
+  installing tools.
+- Sessions paired before ADR-046 keep `read` and `approve` only.
 - The bearer token file is **never** accepted through a remote Host,
   even when correct. The remote cookie is useless on the loopback Host.
 - Unlisted hosts are refused while remote mode is on (403), and any

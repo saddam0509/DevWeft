@@ -70,7 +70,10 @@ try {
   });
   if (!versionRes.ok) fail(`version route returned HTTP ${versionRes.status}`);
   const versionBody = await versionRes.text();
-  if (!/"devweft"\s*:\s*"0\.1\.0"/.test(versionBody)) fail(`version route body unexpected: ${versionBody.slice(0, 200)}`);
+  const expected = JSON.parse(readFileSync(new URL('../packages/devweft/package.json', import.meta.url), 'utf8')).version;
+  let got = null;
+  try { got = JSON.parse(versionBody).devweft; } catch { /* not JSON: reported below */ }
+  if (got !== expected) fail(`version route body unexpected: ${versionBody.slice(0, 200)}`);
 
   const rootRes = await fetch(`${base}/`, {
     headers: { cookie: sessionCookie },

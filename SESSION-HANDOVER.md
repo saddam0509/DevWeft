@@ -1,3 +1,10 @@
+## 2026-12-29 (evening): phone control (read first)
+
+- `phone-control` applied on `dev` (9cf16874, 7f34c128); 11/13 tasks. Do not archive until 6.2 passes.
+- Owner action: try it on a real phone per docs/operations/PHONE.md (Tailscale Serve, pair, install, passkey, notifications) and report.
+- Accepted risk, recorded in ADR-046: `operate` can type into live agent sessions. A stolen cookie gives near host command execution until revoked.
+- Not done: Graphify refresh; assertion binding to the merge target (accepted low).
+
 ## 2026-12-29: Linux re-check after the Windows work (read first)
 
 - All suites green on Linux except one load-timing test that passes alone (details in PROJECT-STATUS). Live CLI smoke ok; no real worker run (OpenCode inactive).

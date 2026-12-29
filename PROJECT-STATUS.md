@@ -1,5 +1,7 @@
 # DevWeft — project status
 
+**Released (2026-12-29): DevWeft 0.1.1.** `main` fast-forwarded to `dev` (449e84d2); tag `v0.1.1`; GitHub Release https://github.com/saddam0509/DevWeft/releases/tag/v0.1.1 (binary checksum and `--version` verified). CI green on all 8 jobs. The SEA smoke now reads the expected version from package.json.
+
 **Latest (2026-12-29 — Linux re-check after the Windows work, Claude):**
 - **Linux (Ubuntu, Node 24.21, git 2.53, `dev` at `bbcad09d`):** typecheck, lint, boundaries 0; `openspec validate --all --strict` 71/71; devweft 4554 total, 4526 pass, 1 fail, 27 skip. The failure (`bundled-packs.test.ts`, "serve did not start" at 30 s) came while the web suite ran in parallel and passes 3/3 alone. Web 1001/0/5; scripts 93/0/3; e2e 27/27; `web:build` and size gate ok.
 - **Live (scratch home):** `serve`, `status`, `doctor` (quality-tools ok, tmux ok, windows-dev-mode n/a), `project add --create` (tree clean, the Windows exclude fix holds), `task plan` → `ready`, TUI non-TTY replay exit 0, `stop`. No real worker run: no runner configured and OpenCode not active.

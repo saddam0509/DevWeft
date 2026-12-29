@@ -23,7 +23,7 @@ of you for review before it reaches your branch.
 
 <sub>Tour recorded from a seeded demo home (fake projects and tasks, no model calls). Full-quality video: [web-tour.webm](docs/media/web-tour.webm).</sub>
 
-> **Status: 0.1.2.** Linux verified end to end on real
+> **Status: 0.1.3.** Linux verified end to end on real
 > hardware, including a packaged-binary fresh install and a real free-model
 > task run. Windows 11 verified from a source build with real workers at L0
 > (reduced isolation) only. macOS has CI evidence only. Binaries are unsigned and checksummed. See
@@ -171,7 +171,7 @@ not claimed as complete.
 | Packaged SEA binary with embedded web UI | Supported, unsigned | Linux x64 binary on [GitHub Releases](https://github.com/saddam0509/DevWeft/releases/latest) with `SHA256SUMS` and an SBOM; build your own with `npm run sea` on Node 26 | [SEA packaging](docs/operations/SEA-PACKAGING.md) |
 | Backup, verify, restore and event retention | Supported | Local CLI; `backup restore` needs the controller stopped; covers the store, not evidence files or keys | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
 | Store recovery and portability | Supported | Automatic snapshot before every upgrade, plus `backup snapshots\|prune\|rehearse\|recover`, `store check\|compact\|export\|import`; one controller per home; read-only recovery view in Web and TUI; restore needs the controller stopped | [Backup and restore](docs/operations/BACKUP-RESTORE.md) |
-| Phone control (installable web app) | Supported, not yet tried on a real phone | Over a private network (Tailscale); pair once, install from the browser; passkey for merges; opt-in notifications; keys, secrets and isolation settings stay on the computer | ADR-046, [Use DevWeft from your phone](docs/operations/PHONE.md) |
+| Phone control (installable web app) | Supported; tested on a real Android phone, not yet on iPhone | Over a private network (Tailscale); pair once, install from the browser; passkey for merges; opt-in notifications; keys, secrets and isolation settings stay on the computer | ADR-046, [Use DevWeft from your phone](docs/operations/PHONE.md) |
 | Learning missions, mentor hints, BYOP planning | Available (source build) / planned (Build, hosted pilot) | Local-first; no upload; provider-backed explanations need your eligible model; story text awaits owner approval | [Learning experience](#learning-experience), `PROJECT-STATUS.md` |
 | Optional design companions (e.g. OpenDesign) | Available (source build) | Catalogue, manual import, MCP specialist gate and TUI palette; no automatic install adapter | [Expansion plan](docs/planning/LEARNING-EXPANSION-PLAN.md) |
 
@@ -277,7 +277,7 @@ fallback and no automatic account or provider switching.
 
 ## Roadmap
 
-**0.1.2 is released** ([release notes and downloads](https://github.com/saddam0509/DevWeft/releases/tag/v0.1.2)):
+**0.1.3 is released** ([release notes and downloads](https://github.com/saddam0509/DevWeft/releases/tag/v0.1.3)):
 an unsigned Linux x64 binary, the source tarball, an SBOM and SHA256SUMS.
 Next: signed binaries for macOS and Windows, a real macOS acceptance
 run, and the guided Build path. The learning expansion is specified in the
@@ -287,7 +287,8 @@ the [roadmap](ROADMAP.md).
 - [x] Controller, task lifecycle, sandbox levels, web UI and terminal UI
 - [x] First release, 0.1.0: unsigned Linux x64 binary
 - [x] 0.1.1: Windows 11 fixes from a real source-build run, worker auto-commit hardening
-- [x] 0.1.2: phone control (installable web app over Tailscale, passkey for merges, notifications; real-phone check pending)
+- [x] 0.1.2: phone control (installable web app over Tailscale, passkey for merges, notifications)
+- [x] 0.1.3: fixes from a real Android phone run (stays signed in when launched from the home screen, clearer pairing errors, passkey timeout, solid phone top bar)
 - [ ] Signed macOS and Windows binaries, npm package (OA-9/OA-11)
 - [x] Learning missions, free-resource catalogue and optional design companions (source build)
 - [ ] Guided Build path and hosted learning pilot (planned, specified)

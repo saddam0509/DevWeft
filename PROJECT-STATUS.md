@@ -1,5 +1,7 @@
 # DevWeft — project status
 
+**Released (2026-12-29): DevWeft 0.1.2 (phone control).** `main` fast-forwarded to 231ec965; tag `v0.1.2`; https://github.com/saddam0509/DevWeft/releases/tag/v0.1.2 . CI green on all jobs; release workflow passed; binary checksum ok, `--version` = `devweft 0.1.2 (231ec96)`. Real-phone check still pending (owner).
+
 **Phone control on `dev` (2026-12-29, ADR-046, OpenSpec `phone-control` 11/13):** pair a phone over Tailscale, install from the browser, `operate` scope, passkey re-confirm for merges and project removal, opt-in Web Push, script-free pairing page. Commits 9cf16874 and 7f34c128. Full devweft suite 4586 tests (0 fail, 27 skipped), web 1012/0, API+serve 534/0, typecheck, lint, boundaries and openspec 72/72 clean. Opus security review: 2 high and 1 medium fixed (re-confirm path normalisation, project add and folder browse local, 10-minute passkey enrolment). Live check: pairing page, form pairing, manifest and sw.js served after pairing. Open: 6.2 real phone over Tailscale (owner), 6.3 archive. Guide: docs/operations/PHONE.md.
 
 **Released (2026-12-29): DevWeft 0.1.1.** `main` fast-forwarded to `dev` (449e84d2); tag `v0.1.1`; GitHub Release https://github.com/saddam0509/DevWeft/releases/tag/v0.1.1 (binary checksum and `--version` verified). CI green on all 8 jobs. The SEA smoke now reads the expected version from package.json.

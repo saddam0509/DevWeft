@@ -1,5 +1,7 @@
 # DevWeft — project status
 
+**Released (2026-12-29): DevWeft 0.1.3 (real-phone fixes).** `main` fast-forwarded to f7c2028a; tag `v0.1.3`; https://github.com/saddam0509/DevWeft/releases/tag/v0.1.3 . CI and release workflow green; binary checksum ok, `--version` = `devweft 0.1.3 (f7c2028)`.
+
 **Real-phone run done (2026-12-29, Android 17 / Chrome 159 over USB; test TLS front in place of Tailscale):** pair, install, passkey, merge re-confirm, push and revoke all pass. Five fixes on `dev` after 0.1.2 (Lax cookie for installed-app launch, pairing-page errors, 5-minute passkey challenge, solid phone top bar, Installed row). `phone-control` archived. Evidence: docs/research/evidence/phone-control-real-phone-2026-12-29.md. Not tested: Tailscale itself, iPhone.
 
 **Released (2026-12-29): DevWeft 0.1.2 (phone control).** `main` fast-forwarded to 231ec965; tag `v0.1.2`; https://github.com/saddam0509/DevWeft/releases/tag/v0.1.2 . CI green on all jobs; release workflow passed; binary checksum ok, `--version` = `devweft 0.1.2 (231ec96)`. Real-phone check still pending (owner).

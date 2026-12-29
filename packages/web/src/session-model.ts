@@ -56,6 +56,18 @@ export function keyInput(data: string): InputBody | null {
   return text === '' ? null : { text };
 }
 
+/** Phone key bar: keys a touch keyboard lacks, as the bytes xterm would emit. */
+export const PHONE_KEYS: ReadonlyArray<{ label: string; name: string; data: string }> = [
+  { label: 'Esc', name: 'Escape', data: '\x1b' },
+  { label: 'Tab', name: 'Tab', data: '\t' },
+  { label: 'Ctrl-C', name: 'Ctrl-C', data: '\x03' },
+  { label: '↑', name: 'Up arrow', data: '\x1b[A' },
+  { label: '↓', name: 'Down arrow', data: '\x1b[B' },
+  { label: '←', name: 'Left arrow', data: '\x1b[D' },
+  { label: '→', name: 'Right arrow', data: '\x1b[C' },
+  { label: 'Enter', name: 'Enter', data: '\r' },
+];
+
 /**
  * Queue a body behind the ones still waiting to be sent. The server sends
  * `text` before `keys`, so merging keeps the typed order.

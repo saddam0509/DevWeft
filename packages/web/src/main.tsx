@@ -14,6 +14,7 @@
 // bootstrap unchanged, SSE retained.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerServiceWorker } from './pwa.ts';
 import {
   applyRecipe,
   getDiscoveryModels,
@@ -3273,4 +3274,5 @@ if (rootEl) {
       <App />
     </ErrorBoundary>,
   );
+  registerServiceWorker();
 }

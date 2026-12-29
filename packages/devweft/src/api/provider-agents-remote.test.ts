@@ -8,6 +8,7 @@
 // them). Real store + api server + pairing flow; fakes only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -151,7 +152,6 @@ const MUTATIONS: Array<{ name: string; method: string; path: string; body?: stri
   { name: 'provider delete', method: 'DELETE', path: '/v1/providers/acme' },
   { name: 'provider enable', method: 'POST', path: '/v1/providers/offp/enable' },
   { name: 'provider disable', method: 'POST', path: '/v1/providers/acme/disable' },
-  { name: 'provider test', method: 'POST', path: '/v1/providers/acme/test', body: '{}' },
   { name: 'agent create', method: 'POST', path: '/v1/agents', body: JSON.stringify({ id: 'evil-cli', kind: 'custom-cli', command: ['/bin/true'], sandboxLevel: 'L1' }) },
   { name: 'agent update', method: 'PUT', path: '/v1/agents/on-cli', body: JSON.stringify({ displayName: 'Hacked' }) },
   { name: 'agent delete', method: 'DELETE', path: '/v1/agents/on-cli' },
@@ -178,6 +178,22 @@ test('remote paired session gets 403 on every provider/agent mutation route (rev
       });
       assert.equal(res.status, 403, `${mut.name}: expected 403, got ${res.status} ${res.body}`);
     }
+
+    // ADR-046: provider test is `operate`, not a registry mutation. A read/approve
+    // session is refused; a freshly paired one is admitted.
+    const probe = () => request(w.port, 'POST', '/v1/providers/acme/test', {
+      hostHeader: REMOTE_HOST,
+      headers: w.remoteHeaders,
+      body: '{}',
+    });
+    const admitted = await probe();
+    assert.equal(admitted.status, 200, admitted.body);
+    const sid = (w.remoteHeaders['cookie'] as string).split('=')[1] as string;
+    const idHash = createHash('sha256').update(sid).digest('hex');
+    const paired = w.store.getRemoteSession(idHash);
+    assert.ok(paired);
+    w.store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: ['read', 'approve'] });
+    assert.equal((await probe()).status, 403);
 
     // Nothing mutated, nothing audited.
     assert.equal(w.store.getProvider('newp'), null);

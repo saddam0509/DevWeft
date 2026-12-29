@@ -1014,6 +1014,8 @@ export async function sendJson(
 
   body?: unknown,
 
+  headers?: Record<string, string>,
+
 ): Promise<ApiResult<unknown> & { serverMessage?: string | undefined; status?: number | undefined; code?: string | undefined }> {
 
   let res: Response;
@@ -1024,7 +1026,7 @@ export async function sendJson(
 
       method,
 
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      headers: { accept: 'application/json', 'content-type': 'application/json', ...headers },
 
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
 
@@ -1106,9 +1108,11 @@ export async function postJson(
 
   body: unknown,
 
+headers?: Record<string, string>,
+
 ): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
 
-  return sendJson(path, 'POST', body);
+  return sendJson(path, 'POST', body, headers);
 
 }
 

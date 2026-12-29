@@ -4,6 +4,7 @@
 // credential-free); writes reuse api.ts `sendJson` so envelope
 // refusals ride along verbatim. Push and GitHub refusals are HTTP 200
 // domain outcomes (`ok:false`) — mapped to values, not failures.
+import { withReconfirm } from './phone.ts';
 import { classifyFailure } from './failure.ts';
 import { sendJson, type ApiResult } from './api.ts';
 import {
@@ -206,7 +207,7 @@ export async function runOnboarding(
 export async function removeProject(
   projectId: string,
 ): Promise<ApiResult<{ id: string }> & { serverMessage?: string | undefined }> {
-  const result = await sendJson(`/v1/projects/${encodeURIComponent(projectId)}`, 'DELETE');
+  const result = await withReconfirm('project-remove', (h) => sendJson(`/v1/projects/${encodeURIComponent(projectId)}`, 'DELETE', undefined, h));
   if (!result.ok) return withServerMessage(result);
   const project = (result.value as { project?: { id?: unknown } }).project;
   return { ok: true, value: { id: typeof project?.id === 'string' ? project.id : projectId } };

@@ -3343,6 +3343,12 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus, main[
 .st-screen .xterm { height: 100%; }
 .st-ended, .st-hint { margin: 0; }
 
+/* Phone key bar for live sessions (phone-control). */
+.st-keys { display: none; }
+@media (width < 768px) {
+  .st-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); position: sticky; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 1; padding: var(--space-1) 0; background: var(--bg-surface); }
+}
+
 /* web-only-journey: merge step, run settings, vault unlock. */
 .merge-step { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .merge-step .note { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }

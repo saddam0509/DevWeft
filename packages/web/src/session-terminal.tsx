@@ -9,7 +9,7 @@ import '@xterm/xterm/css/xterm.css';
 import { getJsonShared, postJson } from './api.ts';
 import { btnClass, ModalDialog } from './primitives-view.ts';
 import { StatusBadge } from './state-chip.ts';
-import { NewSessionForm, SessionList, type NewSessionValues } from './session-view.ts';
+import { KeyBar, NewSessionForm, SessionList, type NewSessionValues } from './session-view.ts';
 import { enqueueInput, isLive, keyInput, screenBytes, sortSessions, type CliOption, type InputBody, type SessionRow } from './session-model.ts';
 import { applyXtermStyles } from './xterm-csp.ts';
 
@@ -267,6 +267,7 @@ function SessionPane({ sessionId, onBack }: { sessionId: string; onBack: () => v
         </p>
       ) : null}
       <div className="st-screen" ref={host} />
+      <KeyBar disabled={ended} onKey={(data) => terminal.current?.input(data)} />
       <p className="gp-muted st-hint">Keys go to the session. Shift+Escape leaves the terminal.</p>
       {confirming && row ? <KillDialog row={row} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void act('/kill'); }} /> : null}
     </>

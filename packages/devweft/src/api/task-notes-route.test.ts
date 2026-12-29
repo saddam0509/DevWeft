@@ -1,6 +1,7 @@
 // R-H13: POST /v1/tasks/:id/notes + GET /v1/tasks/:id/conversation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,10 +86,19 @@ test('note security: read-scope remote session refused, cross-origin refused, no
       req.end(JSON.stringify({ code: pairing.json.code }));
     });
     assert.ok(cookie);
+    // ADR-046: a session paired before phone-control keeps read/approve only.
+    const idHash = createHash('sha256').update(cookie).digest('hex');
+    const paired = f.store.getRemoteSession(idHash);
+    assert.ok(paired);
+    f.store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: ['read', 'approve'] });
     const remote = await request(f.port, 'POST', '/v1/tasks/run/notes', { origin: 'https://phone.test', cookie: `__Host-dw_remote=${cookie}`, 'content-type': 'application/json' }, '{"text":"hi"}', 'phone.test');
     assert.equal(remote.status, 403);
     assert.equal((remote.json.error as { code: string }).code, 'insufficient-scope');
     assert.equal(f.store.listEvents().filter((e) => e.kind === 'operator-note').length, 0);
+    // A freshly paired (operate) session may write.
+    f.store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: paired.scopes });
+    const operate = await request(f.port, 'POST', '/v1/tasks/run/notes', { origin: 'https://phone.test', cookie: `__Host-dw_remote=${cookie}`, 'content-type': 'application/json' }, '{"text":"hi"}', 'phone.test');
+    assert.equal(operate.status, 201);
   });
 });
 

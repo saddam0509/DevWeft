@@ -14,6 +14,7 @@
 // mutations are local-scope server-side and the issued code is never
 // stored.
 import { Cpu, FolderGit2, FolderTree, Globe, Stethoscope } from 'lucide-react';
+import { PhonePanel } from './phone-view.tsx';
 import { RunSettings } from './run-settings.tsx';
 import { QualityStack } from './quality-stack.ts';
 import { sessionScopes } from './api.ts';
@@ -169,6 +170,8 @@ export function SettingsView({
           </div>
         </>
       )}
+
+      <PhonePanel />
 
       <RunSettings canWrite={canWrite} />
       {projectId !== '' ? <QualityStack projectId={projectId} canWrite={canWrite} /> : null}

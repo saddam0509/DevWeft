@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +21,7 @@ import type { ApiServer } from './index.ts';
 //  - a projectId that is not a registered project is refused 404 before the
 //    seam runs (another project's progress is never served);
 //  - bad token / bad Host / foreign Origin are refused at admit();
-//  - a read-scope remote principal cannot mutate (local scope on writes);
+//  - a read-scope remote principal cannot mutate (operate scope on writes);
 //  - refusals from the progress port map to the error envelope, never 200.
 
 interface Resp {
@@ -219,7 +220,7 @@ test('QA-24: admission refuses bad token, bad Host and foreign Origin before any
   }
 });
 
-test('writes are local-scope: a read-scope remote principal cannot mutate mission progress', async () => {
+test('writes need operate: a read-scope remote principal cannot mutate mission progress', async () => {
   const f = await setup({ remote: true });
   try {
     // Enrol locally so there is real progress to protect.
@@ -242,13 +243,18 @@ test('writes are local-scope: a read-scope remote principal cannot mutate missio
     const sid = /__Host-dw_remote=([^;]+)/.exec(cookieHeader)?.[1] as string;
     assert.ok(sid, `expected remote cookie in: ${cookieHeader}`);
     const cookie = `__Host-dw_remote=${sid}`;
+    // ADR-046: a session paired before phone-control keeps read/approve only.
+    const idHash = createHash('sha256').update(sid).digest('hex');
+    const paired = f.store.getRemoteSession(idHash);
+    assert.ok(paired);
+    f.store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: ['read', 'approve'] });
 
     // The remote principal may READ progress (read scope)…
     const remoteRead = await request(f.port, 'GET', '/v1/learning/projects/proj-1/missions/test-mission-001/progress', { host: 'remote.example', cookie });
     assert.equal(remoteRead.status, 200, JSON.stringify(remoteRead.json));
 
-    // …but can never mutate it: writes declare `local` scope, which
-    // admission strips from remote principals (403 insufficient-scope).
+    // …but cannot mutate it: writes declare `operate` scope, which an
+    // older session does not hold (403 insufficient-scope).
     const remoteWrite = await request(f.port, 'POST', '/v1/learning/projects/proj-1/missions/test-mission-001/chapters/discovery/start', {
       host: 'remote.example',
       origin: 'https://remote.example',

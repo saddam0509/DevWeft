@@ -133,6 +133,12 @@ export function accountStateFor(store: Store, id: string): AccountState | null {
  * kind check is defence in depth. Policy changes (spend, consent,
  * lists, approvals) are human-only at this same boundary (ADR-021).
  */
+/** ADR-046: a person at this computer, or a paired phone holding the `operate` scope. */
+export function requireOperator(principal: Principal | undefined): void {
+  if (principal !== undefined && principal.kind === 'remote' && principal.scopes.includes('operate')) return;
+  requireHumanPrincipal(principal);
+}
+
 export function requireHumanPrincipal(principal: Principal | undefined): void {
   if (principal === undefined) {
     throw new AccountsError('a human principal is required');

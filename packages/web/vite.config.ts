@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { swSource } from './src/sw-policy.ts';
 
 // M5-01 (ADR-019): strict-CSP build — external hashed assets only, no
 // inline script/style, no eval. Served same-origin by the controller.
@@ -70,8 +72,31 @@ function bundledPackages(): import('vite').Plugin {
   };
 }
 
+// ADR-046: sw.js precaches exactly this build's assets; its cache name
+// changes with them, so a new build replaces the old shell.
+function serviceWorker(): import('vite').Plugin {
+  return {
+    name: 'devweft-service-worker',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const assets = Object.keys(bundle).filter((f) => f.startsWith('assets/') && !f.endsWith('.map')).sort();
+        const hash = createHash('sha256').update(assets.join('\n'));
+        const index = bundle['index.html'];
+        if (index?.type === 'asset') hash.update(index.source);
+        this.emitFile({
+          type: 'asset',
+          fileName: 'sw.js',
+          source: swSource(hash.digest('hex').slice(0, 16), assets.map((f) => `/${f}`)),
+        });
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), bundledPackages()],
+  plugins: [react(), bundledPackages(), serviceWorker()],
   base: '/',
   server: process.env.DEVWEFT_CONTROLLER_URL
     ? {

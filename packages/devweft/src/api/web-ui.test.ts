@@ -444,6 +444,32 @@ test('explicit on-disk uiDistDir still wins over the embedded source (scenario: 
   } finally { rmSync(fx.dir, { recursive: true, force: true }); }
 });
 
+test('manifest and service worker are served with their types, the PWA CSP sources and no-cache (ADR-046)', async () => {
+  const fx = makeFixtureDist();
+  const files = new Map([['index.html', EMBEDDED_INDEX], ['manifest.webmanifest', '{}'], ['sw.js', '//sw\n']]);
+  for (const [name, body] of files) writeFileSync(join(fx.dist, name), body);
+  const embedded: UiAssetSource = {
+    has: (key) => files.has(key),
+    assetKeys: () => [...files.keys()],
+    read: (key) => (files.has(key) ? Buffer.from(files.get(key) as string) : null),
+  };
+  try {
+    for (const source of [{ dist: fx.dist }, { uiAssets: embedded }]) {
+      await withServer(async ({ port, auth }) => {
+        for (const [path, type] of [['/manifest.webmanifest', 'application/manifest+json'], ['/sw.js', 'text/javascript; charset=utf-8']] as const) {
+          const res = await request(port, 'GET', path, auth);
+          assert.equal(res.status, 200, path);
+          assert.equal(res.headers['content-type'], type);
+          assert.equal(res.headers['cache-control'], 'no-cache', path);
+          const csp = res.headers['content-security-policy'] as string;
+          assert.match(csp, /manifest-src 'self'/);
+          assert.match(csp, /worker-src 'self'/);
+        }
+      }, source);
+    }
+  } finally { rmSync(fx.dir, { recursive: true, force: true }); }
+});
+
 test('a source without embedded index.html keeps the 404 envelope (scenario: Asset-less binary answers the envelope, not a fake shell)', async () => {
   const noIndex: UiAssetSource = {
     has: (key) => key === 'assets/only.js',

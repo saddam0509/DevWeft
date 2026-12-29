@@ -6,7 +6,7 @@ import { TerminalSquare } from 'lucide-react';
 import { btnClass, EmptyStateView } from './primitives-view.ts';
 import { StatusBadge } from './state-chip.ts';
 import { relativeTime } from './time.ts';
-import { isLive, type CliOption, type SessionRow } from './session-model.ts';
+import { isLive, PHONE_KEYS, type CliOption, type SessionRow } from './session-model.ts';
 
 const h = createElement;
 
@@ -64,4 +64,15 @@ export function NewSessionForm({ projectId, clis, values, busy, onChange, onSubm
     shell ? null : h('datalist', { id: 'st-models' }, (chosen?.models ?? []).map((m) => h('option', { key: m, value: m }))),
     shell ? null : field('st-prompt', 'First prompt (optional)', h('textarea', { id: 'st-prompt', rows: 3, value: values.prompt, onChange: (e: Change) => onChange({ ...values, prompt: e.target.value }) })),
     h('button', { type: 'submit', className: btnClass('primary'), disabled: busy }, busy ? 'Starting…' : 'Start session'));
+}
+
+/** Shown at phone width only (styles.css). Pointer-down keeps the terminal focused. */
+export function KeyBar({ disabled, onKey }: { disabled: boolean; onKey: (data: string) => void }): ReactElement {
+  return createElement('div', { className: 'st-keys', role: 'group', 'aria-label': 'Terminal keys' },
+    PHONE_KEYS.map((k) => createElement('button', {
+      key: k.label, type: 'button', className: btnClass('secondary'), disabled,
+      'aria-label': `Send ${k.name}`,
+      onPointerDown: (e: { preventDefault: () => void }) => e.preventDefault(),
+      onClick: () => onKey(k.data),
+    }, k.label)));
 }

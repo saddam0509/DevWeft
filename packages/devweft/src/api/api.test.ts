@@ -346,7 +346,7 @@ test('spec change list and sync sit behind admission (scenario: Change list read
 // (read scope, `local` stripped at admission) before the seam runs —
 // same posture as the project-files routes. Pair locally, redeem on the
 // remote host, then POST both spec routes with the remote cookie.
-test('spec sync/link refuse a remote principal with 403 before the seam runs (R-U03b review)', async () => {
+test('spec sync/link refuse a read/approve remote principal with 403 before the seam runs (R-U03b review)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-api-spec-remote-'));
   const tokenFile = join(dir, 'config', 'api-token');
   const token = requireBearerToken(tokenFile);
@@ -394,6 +394,11 @@ test('spec sync/link refuse a remote principal with 403 before the seam runs (R-
       cookie: `__Host-dw_remote=${sid}`,
       'content-type': 'application/json',
     };
+    // ADR-046: a session paired before phone-control keeps read/approve only.
+    const idHash = createHash('sha256').update(sid).digest('hex');
+    const paired = store.getRemoteSession(idHash);
+    assert.ok(paired);
+    store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: ['read', 'approve'] });
     const syncRes = await request(port, 'POST', '/v1/spec/sync', {
       hostHeader: REMOTE_HOST,
       headers: remoteHeaders,
@@ -408,6 +413,15 @@ test('spec sync/link refuse a remote principal with 403 before the seam runs (R-
     });
     assert.equal(linkRes.status, 403, linkRes.body);
     assert.equal(linkCalls, 0, 'link seam must not run for a remote principal');
+    // A freshly paired (operate) session is admitted.
+    store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: paired.scopes });
+    const operate = await request(port, 'POST', '/v1/spec/sync', {
+      hostHeader: REMOTE_HOST,
+      headers: remoteHeaders,
+      body: '{"projectId":"p1","changeName":"alpha"}',
+    });
+    assert.equal(operate.status, 200, operate.body);
+    assert.equal(syncCalls, 1);
   } finally {
     await server.close();
     store.close();

@@ -12,6 +12,7 @@ export {
   accountStatus,
   accountStateFor,
   requireHumanPrincipal,
+  requireOperator,
 } from './accounts.ts';
 export type { AccountStatus, AccountState } from './accounts.ts';
 export { buildQuotaView } from './quota.ts';

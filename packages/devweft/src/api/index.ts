@@ -4,6 +4,8 @@
 // file. Node built-ins only; no packages. Remote access (M7), the web UI
 // (M5) and CLI/controller wiring (M1-11) are later tasks.
 export { createApiServer } from './api.ts';
+export { createPhone, pushAlertFor } from './phone.ts';
+export type { Phone } from './phone.ts';
 export { createSeaUiAssetSource } from './sea-assets.ts';
 export type { SeaUiAssetSourceDeps } from './sea-assets.ts';
 export type { KnowledgeSearchSeam, GlobalSearchSeam, QuotaSeam, DeviceSeam, DeviceMemoryView, LocalModelsSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, OverviewView, ProjectFilesSeam, ConnectionTestSeam, DoctorSeam, RecoverySeam, ArchitectureSeam, FsBrowseSeam, IdeationSeam, ReadinessSeam, SeamOutcome, TaskDiffSeam, RolesSeam, VaultSeam, RecipesSeam, TaskTemplatesSeam, PacksSeam, LearningPathsSeam, SpecSyncSeam, AgentPluginsSeam, ProviderAgentsSeam, CompanionsSeam, MissionProgressApiSeam, MissionProgressRequest, MissionProgressResult, PlaygroundFrameSeam, PlaygroundFrameRequest, PlaygroundFrameResult } from './api.ts';

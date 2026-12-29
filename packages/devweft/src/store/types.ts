@@ -617,6 +617,10 @@ export interface StoredRemoteSession {
   createdAt: number;
   expiresAt: number;
   scopes: readonly string[];
+  /** ADR-046: the device's passkey credential (JSON), or null. Deleted with the session. */
+  passkeyJson: string | null;
+  /** ADR-046: the device's Web Push subscription (JSON), or null. Deleted with the session. */
+  pushJson: string | null;
 }
 
 /** Input for `addRemoteSession` (M7-03). */

@@ -21,7 +21,7 @@ import { createApiServer, requireBearerToken } from './index.ts';
 import type { ApiServer, PlaygroundFrameSeam, PlaygroundFrameRequest } from './index.ts';
 
 const FRAME_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'";
-const MAIN_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const MAIN_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Playground</title></head><body><script src="./runtime.js"></script></body></html>\n';
 const RUNTIME_JS = '/* self-hosted fixture runtime */\nconsole.log("playground runtime");\n';

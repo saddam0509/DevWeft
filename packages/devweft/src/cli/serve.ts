@@ -68,7 +68,8 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
     return false;
   }
 }
-import { createApiServer, createSeaUiAssetSource } from '../api/index.ts';
+import { createApiServer, createPhone, createSeaUiAssetSource, pushAlertFor } from '../api/index.ts';
+import type { Phone } from '../api/index.ts';
 import {
   applyPackClean,
   applyPackInstall,
@@ -159,6 +160,7 @@ import {
   accountStatus,
   accountStateFor,
   requireHumanPrincipal,
+  requireOperator,
 } from '../accounts/index.ts';
 import type { QuotaReader, QuotaViewRow } from '../accounts/index.ts';
 import { rank } from '../ranking/index.ts';
@@ -3273,7 +3275,7 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private handleRolesPut(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
     } catch (err) {
       if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
       throw err;
@@ -3338,7 +3340,7 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private async handleConfigPut(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
     } catch (err) {
       return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
     }
@@ -4222,7 +4224,7 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private async handleLearningExplain(request: TaskCommandRequest): Promise<TaskCommandResult> {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
     } catch (err) {
       if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
       throw err;
@@ -5041,7 +5043,7 @@ export class ServeHandler implements TaskCommandHandler {
             // reviewer is not Claude Code the runner answers
             // unavailable synchronously with the reason.
             try {
-              requireHumanPrincipal(request.principal);
+              requireOperator(request.principal);
             } catch (err) {
               if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
               throw err;
@@ -5135,7 +5137,7 @@ export class ServeHandler implements TaskCommandHandler {
             // integration-conflict-redo: keep the conflicted work on a backup
             // branch, restart the task from the current ai/integration tip.
             try {
-              requireLocalScope(request.principal);
+              requireOperator(request.principal);
             } catch (err) {
               return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
             }
@@ -5258,7 +5260,7 @@ export class ServeHandler implements TaskCommandHandler {
         // integrated tasks whose merge is now in it are approved.
         const projectId = decodeURIComponent(mergeMatch[1] as string);
         try {
-          requireHumanPrincipal(request.principal);
+          requireOperator(request.principal);
         } catch (err) {
           return envelope(403, 'human-approval-required', err instanceof Error ? err.message : String(err));
         }
@@ -5326,7 +5328,7 @@ export class ServeHandler implements TaskCommandHandler {
           return envelope(status, code, message);
         };
         try {
-          requireHumanPrincipal(request.principal);
+          requireOperator(request.principal);
         } catch (err) {
           return refuse(403, 'human-approval-required', err instanceof Error ? err.message : String(err));
         }
@@ -5770,7 +5772,7 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private handleLeadershipCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
 
       const match = /^\/v1\/projects\/([^/]+)\/leadership$/.exec(request.path);
       const projectId = match ? decodeURIComponent(match[1] as string) : '';
@@ -6010,7 +6012,7 @@ export class ServeHandler implements TaskCommandHandler {
 
   private async handleProjectAdd(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
     } catch (err) {
       if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
       throw err;
@@ -6114,7 +6116,7 @@ export class ServeHandler implements TaskCommandHandler {
   private async handleQuality(request: TaskCommandRequest, projectId: string, body: Record<string, unknown>): Promise<TaskCommandResult> {
     if (request.method !== 'GET') {
       try {
-        requireHumanPrincipal(request.principal);
+        requireOperator(request.principal);
       } catch (err) {
         if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
         throw err;
@@ -6261,7 +6263,7 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private handleProjectRemove(request: TaskCommandRequest): TaskCommandResult {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
     } catch (err) {
       if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
       throw err;
@@ -6284,7 +6286,7 @@ export class ServeHandler implements TaskCommandHandler {
 
   private async handleOnboardingCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
     try {
-      requireHumanPrincipal(request.principal);
+      requireOperator(request.principal);
 
       const match = /^\/v1\/projects\/([^/]+)\/onboarding$/.exec(request.path);
       const projectId = match ? decodeURIComponent(match[1] as string) : '';
@@ -7078,6 +7080,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     : join(roots.data, options.missionPacksDir ?? DEFAULT_MISSION_PACKS_DIR);
   let reloadMissions = (): void => {};
   let server: ApiServer;
+  let phone: Phone | undefined;
   try {
     // --- M5-01 UI serving block (ADR-019) + sea-embed-web-ui-assets
     // (ADR-020): explicit uiDistDir > on-disk default dist > embedded
@@ -7090,11 +7093,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     const uiDistDir = options.uiDistDir === null
       ? undefined
       : (options.uiDistDir ?? (existsSync(join(defaultUiDist, 'index.html')) ? defaultUiDist : undefined));
+    phone = createPhone({ store, now: () => Date.now() });
     const embeddedUiAssets = options.uiDistDir === null || uiDistDir !== undefined
       ? undefined
       : (createSeaUiAssetSource() ?? undefined);
     server = createApiServer({
       store,
+      phone,
       tokenFile: join(roots.config, 'api-token'),
       handlers: activeHandler,
       // M3-02: read-scope knowledge search over the handler's index.
@@ -7585,6 +7590,32 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     logger.log(started.ok ? 'info' : 'warn', 'serve', started.ok ? 'router started' : 'router not started', { port: routerPort(), ...(started.ok ? {} : { reason: started.reason }) });
   }
 
+  // ADR-046: alert subscribed phones about tasks that need the owner. Only with remote mode on; follows the event log like SSE does.
+  let pushTimer: NodeJS.Timeout | undefined;
+  if (phone !== undefined && options.remoteHosts !== undefined && options.remoteHosts.length > 0) {
+    const notifier = phone;
+    let pushAfter = store.listEvents({ newestFirst: true, limit: 1 })[0]?.id ?? 0;
+    let pushBusy = false;
+    pushTimer = setInterval(() => {
+      if (pushBusy) return;
+      pushBusy = true;
+      void (async () => {
+        try {
+          for (const e of store.listEvents({ afterId: pushAfter, limit: 200 })) {
+            pushAfter = e.id;
+            const alert = pushAlertFor(e);
+            if (alert !== null) await notifier.notify(alert);
+          }
+        } catch (err) {
+          logger.log('warn', 'serve', 'phone alert failed', { reason: err instanceof Error ? err.message : String(err) });
+        } finally {
+          pushBusy = false;
+        }
+      })();
+    }, 5000);
+    pushTimer.unref();
+  }
+
   const tickMs = options.tickMs ?? 1000;
   const timer = setInterval(() => {
     void (async () => {
@@ -7614,6 +7645,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   });
 
   clearInterval(timer);
+  if (pushTimer !== undefined) clearInterval(pushTimer);
   if (dispatcher) await dispatcher.shutdown().catch(() => {});
   activeHandler.closeKnowledgeIndex();
   gateway?.close();

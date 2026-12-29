@@ -61,7 +61,7 @@ export const PLAYGROUND_FRAME_CSP = "default-src 'none'; script-src 'self' 'wasm
  * value reads as "changed" via `isMainUiCspUnchanged`.
  */
 export const PLAYGROUND_MAIN_UI_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /** Dedicated loopback route prefix serving the frame document (never srcdoc). */
 export const PLAYGROUND_FRAME_ROUTE_PREFIX = '/playground-frame/';

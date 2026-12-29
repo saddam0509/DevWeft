@@ -4,8 +4,8 @@
 import type { Store } from '../store/index.ts';
 import type { Redactor } from '../log/index.ts';
 
-/** Route scopes (ADR-018). `local` covers every scope. */
-export type Scope = 'read' | 'approve' | 'local';
+/** Route scopes (ADR-018, ADR-046). `local` covers every scope; `operate` is what a phone paired after ADR-046 may do beyond read and approve. */
+export type Scope = 'read' | 'approve' | 'operate' | 'local';
 
 /** An admitted principal (ADR-018). `remote` is granted by M7 only. */
 export interface Principal {
@@ -155,6 +155,8 @@ export interface ApiServerOptions {
    * listener still binds loopback only either way.
    */
   remoteAccess?: { allowedHosts?: readonly string[] | undefined } | undefined;
+  /** ADR-046: shared passkey/push service (serve passes one so it can send alerts); created internally when absent. */
+  phone?: import('./phone.ts').Phone | undefined;
 }
 
 /** A running api server. */

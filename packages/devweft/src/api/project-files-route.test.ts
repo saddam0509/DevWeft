@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,9 +13,9 @@ import { createApiServer, requireBearerToken } from './index.ts';
 import type { ApiServer } from './index.ts';
 
 // project-files-and-overview (D3–D6, client-api delta): the three files
-// routes behind admit() at LOCAL scope. A remote principal (read scope,
-// local stripped) is refused 403 before any listing or read, and no path
-// or content is returned. Open is local-scope too.
+// routes behind admit() at OPERATE scope (ADR-046). A read/approve remote
+// principal is refused 403 before any listing or read, and no path or
+// content is returned.
 
 interface Resp { status: number; json: Record<string, unknown>; }
 
@@ -133,12 +134,12 @@ test('files routes: read-scope principal refused 403 before any content', async 
   }
 });
 
-test('files routes: remote principal (read, local stripped) refused 403, no content', async () => {
+test('files routes: remote principal (read/approve) refused 403, no content', async () => {
   const fx = await fixture();
   try {
     // Pair locally, redeem on the remote host, then call the files routes
-    // with the remote session cookie. Admission strips `local` from the
-    // remote principal, so both GETs must answer 403 before any read.
+    // with the remote session cookie. A read/approve session lacks
+    // `operate`, so both GETs must answer 403 before any read.
     const pairing = await request(fx.port, 'POST', '/v1/remote/pairing', fx.token, {});
     assert.equal(pairing.status, 201, JSON.stringify(pairing.json));
     const code = (pairing.json as { code?: string }).code;
@@ -187,6 +188,12 @@ test('files routes: remote principal (read, local stripped) refused 403, no cont
       req.end();
     });
 
+    // ADR-046: a session paired before phone-control keeps read/approve only.
+    const idHash = createHash('sha256').update(sid).digest('hex');
+    const paired = fx.store.getRemoteSession(idHash);
+    assert.ok(paired);
+    fx.store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: ['read', 'approve'] });
+
     const list = await remoteReq('GET', '/v1/projects/p1/files');
     assert.equal(list.status, 403, JSON.stringify(list.json));
     const preview = await remoteReq('GET', '/v1/projects/p1/files/preview?path=hello.txt');
@@ -195,6 +202,11 @@ test('files routes: remote principal (read, local stripped) refused 403, no cont
     assert.ok(!('entries' in list.json), 'no listing for a remote principal');
     const open = await remoteReq('POST', '/v1/projects/p1/files/open', { path: 'hello.txt' });
     assert.equal(open.status, 403);
+    // A freshly paired (operate) session may list; ignored files stay hidden.
+    fx.store.addRemoteSession(idHash, { expiresAt: paired.expiresAt, scopes: paired.scopes });
+    const operate = await remoteReq('GET', '/v1/projects/p1/files');
+    assert.equal(operate.status, 200, JSON.stringify(operate.json));
+    assert.ok(!(operate.json.entries as Array<{ path: string }>).some((e) => e.path === '.env'));
   } finally {
     await fx.cleanup();
   }

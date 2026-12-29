@@ -238,7 +238,7 @@ test('pairing redemption sets a __Host- Secure HttpOnly SameSite=Strict cookie a
     const sid = cookieValue(res);
     const row = f.store.getRemoteSession(hashOf(sid));
     assert.ok(row, 'hashed remote_sessions row stored');
-    assert.deepEqual(row.scopes, ['read', 'approve']);
+    assert.deepEqual(row.scopes, ['read', 'approve', 'operate']);
     assert.equal(row.expiresAt, T0 + TWELVE_H);
     // Plaintext session id is never stored in the session row or events.
     assert.ok(!JSON.stringify(row).includes(sid));
@@ -335,15 +335,22 @@ test('remote approve route admitted with https Origin; handler sees the remote p
   try {
     const { sid } = await pairAndRedeem(f);
     f.commands.length = 0;
-    const res = await request(f.port, 'POST', '/v1/tasks/task-1/approve-merge', {
+    const post = (path: string) => request(f.port, 'POST', path, {
       hostHeader: REMOTE_HOST,
       headers: { origin: REMOTE_ORIGIN, cookie: `__Host-dw_remote=${sid}`, 'content-type': 'application/json' },
       body: '{}',
     });
+    // ADR-046: merge approval also needs a passkey re-confirm.
+    const merge = await post('/v1/tasks/task-1/approve-merge');
+    assert.equal(merge.status, 403, merge.body);
+    assert.equal((merge.json.error as Record<string, unknown>).code, 'reconfirm-required');
+    assert.equal(f.commands.length, 0, 'handler must not run');
+
+    const res = await post('/v1/tasks/task-1/approve-reject');
     assert.equal(res.status, 200, res.body);
     assert.equal(f.commands.length, 1);
     assert.equal(f.commands[0]?.principal.kind, 'remote');
-    assert.deepEqual(f.commands[0]?.principal.scopes, ['read', 'approve']);
+    assert.deepEqual(f.commands[0]?.principal.scopes, ['read', 'approve', 'operate']);
   } finally { await teardown(f); }
 });
 
@@ -353,17 +360,22 @@ test('remote principal refused on local-scope routes with no state change (scena
     const { sid } = await pairAndRedeem(f);
     f.commands.length = 0;
     const eventsBefore = f.store.listEvents().length;
-    for (const path of ['/v1/tasks', '/v1/accounts', '/v1/catalogue/refresh']) {
-      const res = await request(f.port, 'POST', path, {
-        hostHeader: REMOTE_HOST,
-        headers: { origin: REMOTE_ORIGIN, cookie: `__Host-dw_remote=${sid}`, 'content-type': 'application/json' },
-        body: '{}',
-      });
+    const post = (path: string, body = '{}') => request(f.port, 'POST', path, {
+      hostHeader: REMOTE_HOST,
+      headers: { origin: REMOTE_ORIGIN, cookie: `__Host-dw_remote=${sid}`, 'content-type': 'application/json' },
+      body,
+    });
+    for (const path of ['/v1/accounts', '/v1/vault/keys', '/v1/remote/pairing']) {
+      const res = await post(path);
       assert.equal(res.status, 403, `${path}: ${res.body}`);
       assert.equal((res.json.error as Record<string, unknown>).code, 'insufficient-scope');
     }
     assert.equal(f.commands.length, 0, 'handler must not run');
     assert.equal(f.store.listEvents().length, eventsBefore, 'no state change');
+    // ADR-046: task creation is `operate`, so a newly paired session is admitted.
+    const task = await post('/v1/tasks', '{"changeName":"alpha"}');
+    assert.equal(task.status, 200, task.body);
+    assert.equal(f.commands.length, 1);
   } finally { await teardown(f); }
 });
 

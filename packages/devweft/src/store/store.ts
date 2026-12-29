@@ -1126,6 +1126,14 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 33, sql: MIGRATION_33_SQL },
   // provider-eligibility "consent asked once at project setup": per-project training consent (migration 34).
   { version: 34, sql: 'ALTER TABLE projects ADD COLUMN training_consent INTEGER NOT NULL DEFAULT 0;' },
+  // ADR-046 (phone-control): a paired device's passkey and push subscription live on its session row, so revoke removes them; one VAPID key pair.
+  { version: 35, sql: `ALTER TABLE remote_sessions ADD COLUMN passkey_json TEXT;
+ALTER TABLE remote_sessions ADD COLUMN push_json TEXT;
+CREATE TABLE web_push_keys (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  public_key TEXT NOT NULL,
+  private_jwk TEXT NOT NULL
+) STRICT;` },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1535,6 +1543,8 @@ interface RemoteSessionDbRow {
   created_at: number;
   expires_at: number;
   scopes_json: string;
+  passkey_json: string | null;
+  push_json: string | null;
 }
 
 interface ProjectDbRow {
@@ -1967,6 +1977,12 @@ export interface Store {
   deleteRemoteSession(idHash: string): boolean;
   /** Delete every remote session; returns how many rows were removed. */
   deleteAllRemoteSessions(): number;
+  /** ADR-046: set or clear a session's passkey credential JSON; `false` when no such session. */
+  setRemoteSessionPasskey(idHash: string, passkeyJson: string | null): boolean;
+  /** ADR-046: set or clear a session's Web Push subscription JSON; `false` when no such session. */
+  setRemoteSessionPush(idHash: string, pushJson: string | null): boolean;
+  /** ADR-046: the VAPID key pair, created once with `create` when absent. */
+  webPushKeys(create: () => { publicKey: string; privateJwk: string }): { publicKey: string; privateJwk: string };
   /**
    * Insert or update an account's identity reference (id + provider).
    * Never touches sign-in state or pauses; stores no credential material
@@ -2923,6 +2939,8 @@ function toRemoteSession(row: RemoteSessionDbRow): StoredRemoteSession {
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     scopes: JSON.parse(row.scopes_json) as string[],
+    passkeyJson: row.passkey_json ?? null,
+    pushJson: row.push_json ?? null,
   };
 }
 
@@ -3905,6 +3923,32 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       };
       if (db.isTransaction) return apply();
       return withTransaction(apply);
+    },
+
+    setRemoteSessionPasskey(idHash: string, passkeyJson: string | null): boolean {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(idHash)) return false;
+      const apply = (): boolean => db.prepare('UPDATE remote_sessions SET passkey_json = ? WHERE id_hash = ?').run(passkeyJson, idHash).changes > 0;
+      return db.isTransaction ? apply() : withTransaction(apply);
+    },
+
+    setRemoteSessionPush(idHash: string, pushJson: string | null): boolean {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(idHash)) return false;
+      const apply = (): boolean => db.prepare('UPDATE remote_sessions SET push_json = ? WHERE id_hash = ?').run(pushJson, idHash).changes > 0;
+      return db.isTransaction ? apply() : withTransaction(apply);
+    },
+
+    webPushKeys(create: () => { publicKey: string; privateJwk: string }): { publicKey: string; privateJwk: string } {
+      assertOpen();
+      const apply = (): { publicKey: string; privateJwk: string } => {
+        const row = db.prepare('SELECT public_key, private_jwk FROM web_push_keys WHERE id = 1').get() as { public_key: string; private_jwk: string } | undefined;
+        if (row) return { publicKey: row.public_key, privateJwk: row.private_jwk };
+        const made = create();
+        db.prepare('INSERT INTO web_push_keys(id, public_key, private_jwk) VALUES (1, ?, ?)').run(made.publicKey, made.privateJwk);
+        return made;
+      };
+      return db.isTransaction ? apply() : withTransaction(apply);
     },
 
     upsertAccount(input: UpsertAccountInput): void {

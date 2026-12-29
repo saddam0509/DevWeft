@@ -4,6 +4,7 @@
 // git command stays available to run by hand in the web terminal.
 import { useEffect, useState } from 'react';
 import { getJsonShared, postJson } from './api.ts';
+import { withReconfirm } from './phone.ts';
 import { btnClass } from './primitives-view.ts';
 
 export const mergeCommand = (target: string): string => `git checkout ${target} && git merge --ff-only ai/integration`;
@@ -35,7 +36,7 @@ export function MergeStep({ taskId, projectId, onDone }: { taskId: string; proje
   };
   const approve = async () => {
     setBusy(true);
-    const r = await postJson(`/v1/tasks/${encodeURIComponent(taskId)}/approve-merge`, {});
+    const r = await withReconfirm('approve-merge', (h) => postJson(`/v1/tasks/${encodeURIComponent(taskId)}/approve-merge`, {}, h));
     setBusy(false);
     if (r.ok) { setMessage(null); onDone(); } else setMessage(r.serverMessage ?? r.failure.message);
   };
@@ -43,7 +44,7 @@ export function MergeStep({ taskId, projectId, onDone }: { taskId: string; proje
   const mergeNow = async () => {
     setBusy(true);
     setConfirming(false);
-    const r = await postJson(`/v1/projects/${encodeURIComponent(projectId)}/merge-integration`, {});
+    const r = await withReconfirm('merge-integration', (h) => postJson(`/v1/projects/${encodeURIComponent(projectId)}/merge-integration`, {}, h));
     setBusy(false);
     if (r.ok) {
       const skipped = (r.value as { skipped?: Array<{ taskId: string; reason: string }> }).skipped ?? [];

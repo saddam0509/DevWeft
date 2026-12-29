@@ -25,6 +25,8 @@ import { serializeVaultKey, VaultError } from '../vault/index.ts';
 import { isSecretName } from '../projectfiles/index.ts';
 import type { VaultStatus } from '../vault/index.ts';
 import { admit } from './admit.ts';
+import { createPhone } from './phone.ts';
+import type { Phone, ReconfirmRoute } from './phone.ts';
 import { handleProviderAgentsRequest } from './provider-agents.ts';
 import type { ProviderAgentsSeam } from './provider-agents.ts';
 import { requireBearerToken } from './token.ts';
@@ -746,7 +748,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript' | 'router';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript' | 'router' | 'phone';
 }
 
 const ROUTES: readonly Route[] = [
@@ -755,11 +757,11 @@ const ROUTES: readonly Route[] = [
   // store-backed; writes are local-scope and delegate to the handler
   // (validation, git work-tree check and live dispatch maps live there).
   { method: 'GET', segments: ['v1', 'projects'], scope: 'read', kind: 'project-list' },
-  { method: 'POST', segments: ['v1', 'projects'], scope: 'local', kind: 'command' },
-  { method: 'DELETE', segments: ['v1', 'projects', ':id'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects'], scope: 'operate', kind: 'command' },
+  { method: 'DELETE', segments: ['v1', 'projects', ':id'], scope: 'operate', kind: 'command' },
   // default-quality-stack: OpenSpec/Graphify/Ponytail per project.
   { method: 'GET', segments: ['v1', 'projects', ':id', 'quality'], scope: 'read', kind: 'command' },
-  { method: 'PUT', segments: ['v1', 'projects', ':id', 'quality'], scope: 'local', kind: 'command' },
+  { method: 'PUT', segments: ['v1', 'projects', ':id', 'quality'], scope: 'operate', kind: 'command' },
   { method: 'POST', segments: ['v1', 'setup', 'quality', 'graphify', 'install'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'setup', 'quality', 'openspec', 'install'], scope: 'local', kind: 'command' },
   // Fresh UI bootstrap (M8-04, ADR-018; DW-003): authenticated local-only
@@ -790,12 +792,12 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'model-verdicts'], scope: 'read', kind: 'model-verdicts' },
   // Opt-in catalogue refresh (ADR-017 single writer, M2-01 correction): a
   // write, so `local` scope; delegated to the handler serve supplies.
-  { method: 'POST', segments: ['v1', 'catalogue', 'refresh'], scope: 'local', kind: 'catalogue-refresh' },
+  { method: 'POST', segments: ['v1', 'catalogue', 'refresh'], scope: 'operate', kind: 'catalogue-refresh' },
   // Free-resource catalogue (R-P04b, ADR-017/021/031/035): read-only list
   // (read scope, no credentials) + opt-in refresh (local scope, controller-
   // mediated via the command handler).
   { method: 'GET', segments: ['v1', 'resources'], scope: 'read', kind: 'resources' },
-  { method: 'POST', segments: ['v1', 'resources', 'refresh'], scope: 'local', kind: 'resources-refresh' },
+  { method: 'POST', segments: ['v1', 'resources', 'refresh'], scope: 'operate', kind: 'resources-refresh' },
   // Design companions (R-P01d, DW-025; ADR-017/018/028): read-only
   // catalogue + probe-status + owner-run guidance. Read scope, served
   // from the injected companions seam (serve binds the companions port);
@@ -807,7 +809,7 @@ const ROUTES: readonly Route[] = [
   // Pre-dispatch model-route gate (R-P01e, DW-025; ADR-021; QA-07): local
   // scope like every other action route. The gate only decides — nothing is
   // launched or written; an unknown or paid route is refused here.
-  { method: 'POST', segments: ['v1', 'design-companions', ':id', 'route-check'], scope: 'local', kind: 'companions-route-check' },
+  { method: 'POST', segments: ['v1', 'design-companions', ':id', 'route-check'], scope: 'operate', kind: 'companions-route-check' },
   // Explicit-action launch (R-P01h, DW-025; ADR-017/018/021; design D3):
   // local scope like route-check. This POST *is* the explicit user action —
   // the seam binds explicitAction (never a body flag) and the R-P01e gate
@@ -818,37 +820,37 @@ const ROUTES: readonly Route[] = [
   // call with apply=false, then apply=true).
   { method: 'GET', segments: ['v1', 'packs'], scope: 'read', kind: 'packs-list' },
   { method: 'POST', segments: ['v1', 'packs', 'install'], scope: 'local', kind: 'packs-install' },
-  { method: 'POST', segments: ['v1', 'packs', 'remove'], scope: 'local', kind: 'packs-remove' },
-  { method: 'POST', segments: ['v1', 'packs', 'clean'], scope: 'local', kind: 'packs-clean' },
+  { method: 'POST', segments: ['v1', 'packs', 'remove'], scope: 'operate', kind: 'packs-remove' },
+  { method: 'POST', segments: ['v1', 'packs', 'clean'], scope: 'operate', kind: 'packs-clean' },
   { method: 'POST', segments: ['v1', 'packs', 'state'], scope: 'local', kind: 'packs-state' },
   { method: 'GET', segments: ['v1', 'packs', 'profiles'], scope: 'read', kind: 'packs-profiles' },
   { method: 'GET', segments: ['v1', 'packs', 'profiles', ':id'], scope: 'read', kind: 'packs-profile-get' },
-  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'plan'], scope: 'local', kind: 'packs-profile-plan' },
+  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'plan'], scope: 'operate', kind: 'packs-profile-plan' },
   { method: 'POST', segments: ['v1', 'packs', 'profiles', 'apply'], scope: 'local', kind: 'packs-profile-apply' },
   { method: 'POST', segments: ['v1', 'packs', 'profiles', 'edit'], scope: 'local', kind: 'packs-profile-edit' },
-  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'preview'], scope: 'local', kind: 'packs-profile-preview' },
+  { method: 'POST', segments: ['v1', 'packs', 'profiles', 'preview'], scope: 'operate', kind: 'packs-profile-preview' },
   { method: 'POST', segments: ['v1', 'packs', 'grant'], scope: 'local', kind: 'packs-grant' },
   { method: 'POST', segments: ['v1', 'packs', 'tier'], scope: 'local', kind: 'packs-tier' },
   { method: 'POST', segments: ['v1', 'packs', 'quarantine'], scope: 'local', kind: 'packs-quarantine' },
-  { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
-  { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'tasks'], scope: 'operate', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'operate', kind: 'command' },
   // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
   // every UI write) and the merged task conversation (read scope).
-  { method: 'POST', segments: ['v1', 'tasks', ':id', 'notes'], scope: 'local', kind: 'task-note' },
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'notes'], scope: 'operate', kind: 'task-note' },
   { method: 'GET', segments: ['v1', 'tasks', ':id', 'conversation'], scope: 'read', kind: 'task-conversation' },
   { method: 'GET', segments: ['v1', 'tasks', ':id', 'transcript'], scope: 'read', kind: 'task-transcript' },
   // live-agent-sessions (ADR-044): list/get are read; the screen (it may show
   // secrets), input and every mutation need the local human scope.
   { method: 'GET', segments: ['v1', 'sessions'], scope: 'read', kind: 'sessions-list' },
-  { method: 'POST', segments: ['v1', 'sessions'], scope: 'local', kind: 'session-create' },
+  { method: 'POST', segments: ['v1', 'sessions'], scope: 'operate', kind: 'session-create' },
   { method: 'GET', segments: ['v1', 'sessions', ':id'], scope: 'read', kind: 'session-get' },
-  { method: 'GET', segments: ['v1', 'sessions', ':id', 'screen'], scope: 'local', kind: 'session-screen' },
-  { method: 'GET', segments: ['v1', 'sessions', ':id', 'stream'], scope: 'local', kind: 'session-stream' },
-  { method: 'POST', segments: ['v1', 'sessions', ':id', 'input'], scope: 'local', kind: 'session-input' },
-  { method: 'POST', segments: ['v1', 'sessions', ':id', 'resize'], scope: 'local', kind: 'session-resize' },
-  { method: 'POST', segments: ['v1', 'sessions', ':id', 'kill'], scope: 'local', kind: 'session-kill' },
-  { method: 'POST', segments: ['v1', 'sessions', ':id', 'revive'], scope: 'local', kind: 'session-revive' },
-  { method: 'POST', segments: ['v1', 'sessions', ':id', 'merge'], scope: 'local', kind: 'session-merge' },
+  { method: 'GET', segments: ['v1', 'sessions', ':id', 'screen'], scope: 'operate', kind: 'session-screen' },
+  { method: 'GET', segments: ['v1', 'sessions', ':id', 'stream'], scope: 'operate', kind: 'session-stream' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'input'], scope: 'operate', kind: 'session-input' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'resize'], scope: 'operate', kind: 'session-resize' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'kill'], scope: 'operate', kind: 'session-kill' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'revive'], scope: 'operate', kind: 'session-revive' },
+  { method: 'POST', segments: ['v1', 'sessions', ':id', 'merge'], scope: 'operate', kind: 'session-merge' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'merge-integration'], scope: 'approve', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-reject'], scope: 'approve', kind: 'command' },
@@ -885,7 +887,7 @@ const ROUTES: readonly Route[] = [
   // local-scope and rescans. Both are served from the injected
   // controller-owned discovery seam — the api module probes nothing itself.
   { method: 'GET', segments: ['v1', 'setup', 'discovery'], scope: 'read', kind: 'discovery' },
-  { method: 'POST', segments: ['v1', 'setup', 'discovery', 'refresh'], scope: 'local', kind: 'discovery-refresh' },
+  { method: 'POST', segments: ['v1', 'setup', 'discovery', 'refresh'], scope: 'operate', kind: 'discovery-refresh' },
   // Dashboard summary (M9-03, DW-003/DW-006): read scope, built read-only
   // from the store, supervision view and quota view by the injected seam.
   { method: 'GET', segments: ['v1', 'dashboard'], scope: 'read', kind: 'dashboard' },
@@ -893,9 +895,9 @@ const ROUTES: readonly Route[] = [
   // admission strips `local` from remote principals, so a read-scope route
   // would serve file content to remote sessions. Delegated to the injected
   // project-files seam; absent ⇒ 501.
-  { method: 'GET', segments: ['v1', 'projects', ':id', 'files'], scope: 'local', kind: 'project-files' },
-  { method: 'GET', segments: ['v1', 'projects', ':id', 'files', 'preview'], scope: 'local', kind: 'project-files-preview' },
-  { method: 'POST', segments: ['v1', 'projects', ':id', 'files', 'open'], scope: 'local', kind: 'project-files-open' },
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'files'], scope: 'operate', kind: 'project-files' },
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'files', 'preview'], scope: 'operate', kind: 'project-files-preview' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'files', 'open'], scope: 'operate', kind: 'project-files-open' },
   // --- Doctor report (m12-tui-setup-web-settings-doctor, DW-002/DW-023/
   // DW-024; ADR-018/032/035) ---
   // Read-scope `GET /v1/doctor` serves the injected DoctorSeam's
@@ -912,17 +914,17 @@ const ROUTES: readonly Route[] = [
   // architect (primary or backup), the model step and the hand-back time.
   { method: 'GET', segments: ['v1', 'architecture'], scope: 'read', kind: 'architecture' },
   // Local-scope directory browser for opening existing projects (project-open-and-workspace-resume).
-  { method: 'GET', segments: ['v1', 'fs', 'browse'], scope: 'local', kind: 'fs-browse' },
+  { method: 'GET', segments: ['v1', 'fs', 'browse'], scope: 'operate', kind: 'fs-browse' },
   // Ideation chat + spec pipeline (ai-requirements-chat-and-spec-pipeline).
-  { method: 'GET', segments: ['v1', 'ideation', 'sessions'], scope: 'local', kind: 'ideation-sessions-list' },
-  { method: 'POST', segments: ['v1', 'ideation', 'sessions'], scope: 'local', kind: 'ideation-session-create' },
-  { method: 'GET', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'local', kind: 'ideation-session-get' },
-  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'route'], scope: 'local', kind: 'ideation-session-route' },
-  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'title'], scope: 'local', kind: 'ideation-session-title' },
-  { method: 'DELETE', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'local', kind: 'ideation-session-delete' },
-  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'messages'], scope: 'local', kind: 'ideation-message' },
-  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'export'], scope: 'local', kind: 'ideation-export' },
-  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'draft-openspec'], scope: 'local', kind: 'ideation-draft-openspec' },
+  { method: 'GET', segments: ['v1', 'ideation', 'sessions'], scope: 'operate', kind: 'ideation-sessions-list' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions'], scope: 'operate', kind: 'ideation-session-create' },
+  { method: 'GET', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'operate', kind: 'ideation-session-get' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'route'], scope: 'operate', kind: 'ideation-session-route' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'title'], scope: 'operate', kind: 'ideation-session-title' },
+  { method: 'DELETE', segments: ['v1', 'ideation', 'sessions', ':id'], scope: 'operate', kind: 'ideation-session-delete' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'messages'], scope: 'operate', kind: 'ideation-message' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'export'], scope: 'operate', kind: 'ideation-export' },
+  { method: 'POST', segments: ['v1', 'ideation', 'sessions', ':id', 'draft-openspec'], scope: 'operate', kind: 'ideation-draft-openspec' },
   // Read-only release/deploy readiness (default-quality-stack-and-deploy-lifecycle).
   { method: 'GET', segments: ['v1', 'projects', ':id', 'readiness'], scope: 'read', kind: 'readiness' },
   // Agent plugin catalogue + consent-gated install (M10-01, ADR-042;
@@ -934,7 +936,7 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'setup', 'plugins', ':id', 'install'], scope: 'local', kind: 'agent-plugin-install' },
   // Provider connection test (M9-03, ADR-041 decision 5): local scope; one
   // minimal list-models call through the injected tester seam.
-  { method: 'POST', segments: ['v1', 'providers', ':id', 'test'], scope: 'local', kind: 'provider-test' },
+  { method: 'POST', segments: ['v1', 'providers', ':id', 'test'], scope: 'operate', kind: 'provider-test' },
   // --- R-U02b provider/agent registry (ADR-017/018/041; DW-005/006/022) ---
   // Reads are read-scope and store-backed (metadata only — no key material
   // ever leaves on these routes); writes are local-scope and delegate to
@@ -956,9 +958,9 @@ const ROUTES: readonly Route[] = [
   // scope, and key attach, consent, token reveal and rotation also need a human principal.
   { method: 'GET', segments: ['v1', 'router', 'sources'], scope: 'read', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'sources', ':id'], scope: 'read', kind: 'router' },
-  { method: 'PUT', segments: ['v1', 'router', 'sources', ':id'], scope: 'local', kind: 'router' },
-  { method: 'PUT', segments: ['v1', 'router', 'order'], scope: 'local', kind: 'router' },
-  { method: 'POST', segments: ['v1', 'router', 'test', ':id'], scope: 'local', kind: 'router' },
+  { method: 'PUT', segments: ['v1', 'router', 'sources', ':id'], scope: 'operate', kind: 'router' },
+  { method: 'PUT', segments: ['v1', 'router', 'order'], scope: 'operate', kind: 'router' },
+  { method: 'POST', segments: ['v1', 'router', 'test', ':id'], scope: 'operate', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'explain'], scope: 'read', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'usage'], scope: 'read', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'endpoint'], scope: 'read', kind: 'router' },
@@ -977,12 +979,12 @@ const ROUTES: readonly Route[] = [
   // privileged-principal check and stores the labelled record as an event.
   { method: 'GET', segments: ['v1', 'learning', 'paths'], scope: 'read', kind: 'learning-paths' },
   // learning-path-packs: copy bundled packs into the data folder (local only).
-  { method: 'POST', segments: ['v1', 'learning', 'paths', 'install'], scope: 'local', kind: 'learning-install' },
+  { method: 'POST', segments: ['v1', 'learning', 'paths', 'install'], scope: 'operate', kind: 'learning-install' },
   // Learner goal record (learning-path-catalogue): the goal-only career-paths
   // selection record. The read is read-scope; the write is local-scope and
   // changes nothing except that goal (never progress, evidence or packs).
   { method: 'GET', segments: ['v1', 'learning', 'goal'], scope: 'read', kind: 'learning-goal' },
-  { method: 'POST', segments: ['v1', 'learning', 'goal'], scope: 'local', kind: 'learning-goal' },
+  { method: 'POST', segments: ['v1', 'learning', 'goal'], scope: 'operate', kind: 'learning-goal' },
   { method: 'GET', segments: ['v1', 'learning', 'project', ':projectId', 'aids'], scope: 'read', kind: 'learning-aids' },
   { method: 'GET', segments: ['v1', 'learning', 'explanations'], scope: 'read', kind: 'learning-explanations' },
   // Mission progress (learning-paths task 1.4, DW-026, QA-24; ADR-017/018/
@@ -994,20 +996,20 @@ const ROUTES: readonly Route[] = [
   // (`progress`, `enrol`, chapter actions) keep the param routes exact.
   { method: 'GET', segments: ['v1', 'learning', 'missions'], scope: 'read', kind: 'mission-progress' },
   { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'progress'], scope: 'read', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'enrol'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'start'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'enrol'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'start'], scope: 'operate', kind: 'mission-progress' },
   // learn-chapter-content: lesson text, local research notes, seeded chats.
   { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'content'], scope: 'read', kind: 'mission-progress' },
   { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'notes'], scope: 'read', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'notes'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chat'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'block'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'verify'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'complete'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'reopen'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'reset'], scope: 'local', kind: 'mission-progress' },
-  { method: 'POST', segments: ['v1', 'learning', 'tasks', ':taskId', 'explain'], scope: 'local', kind: 'command' },
-  { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'notes'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chat'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'block'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'verify'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'complete'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'reopen'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'reset'], scope: 'operate', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'tasks', ':taskId', 'explain'], scope: 'operate', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'operate', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
   // store; writes (connect, scope changes, push, GitHub ops) are local-scope
   // and delegate to the handler — connecting/changing scopes require the
@@ -1051,7 +1053,7 @@ const ROUTES: readonly Route[] = [
   // Project onboarding (DW-015; M4-02): a write, so `local` scope; delegated
   // to the handler, which additionally gates it with the human-principal
   // check (ADR-017). Nothing runs without an explicit choice in the body.
-  { method: 'POST', segments: ['v1', 'projects', ':id', 'onboarding'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'onboarding'], scope: 'operate', kind: 'command' },
   // --- M7-03 remote access (ADR-027, DW-019): pairing codes are issued
   // locally only (`local` scope, loopback Host); redemption happens on an
   // allowed remote Host (read scope via the pairing credential); revoke and
@@ -1060,6 +1062,15 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'remote', 'pair'], scope: 'read', kind: 'pair-redeem' },
   { method: 'POST', segments: ['v1', 'remote', 'revoke'], scope: 'local', kind: 'remote-revoke' },
   { method: 'GET', segments: ['v1', 'remote', 'access'], scope: 'local', kind: 'remote-access' },
+  // ADR-046: a paired phone manages only its own passkey and push subscription (read scope; handlers require a remote session).
+  { method: 'GET', segments: ['v1', 'remote', 'me'], scope: 'read', kind: 'phone' },
+  { method: 'POST', segments: ['v1', 'remote', 'passkey', 'options'], scope: 'read', kind: 'phone' },
+  { method: 'POST', segments: ['v1', 'remote', 'passkey', 'register'], scope: 'read', kind: 'phone' },
+  { method: 'POST', segments: ['v1', 'remote', 'passkey', 'challenge'], scope: 'read', kind: 'phone' },
+  { method: 'POST', segments: ['v1', 'remote', 'passkey', 'assert'], scope: 'read', kind: 'phone' },
+  { method: 'GET', segments: ['v1', 'remote', 'push', 'key'], scope: 'read', kind: 'phone' },
+  { method: 'POST', segments: ['v1', 'remote', 'push', 'subscribe'], scope: 'read', kind: 'phone' },
+  { method: 'POST', segments: ['v1', 'remote', 'push', 'unsubscribe'], scope: 'read', kind: 'phone' },
   // --- M9-02 key vault (ADR-041 decision 2; DW-006/DW-023) ---
   // Status and list are read-scope and store-backed (metadata only — the
   // secret value never enters the store); every mutation is local-scope and
@@ -1082,11 +1093,11 @@ const ROUTES: readonly Route[] = [
   // write path (ADR-017 single writer).
   { method: 'GET', segments: ['v1', 'roles'], scope: 'read', kind: 'roles-get' },
   { method: 'GET', segments: ['v1', 'roles', 'preview'], scope: 'read', kind: 'roles-preview' },
-  { method: 'PUT', segments: ['v1', 'roles'], scope: 'local', kind: 'command' },
+  { method: 'PUT', segments: ['v1', 'roles'], scope: 'operate', kind: 'command' },
   // WFN-01/ORC-12: write one validated user config key; the handler gates
   // to a local human and reloads the running controller.
   { method: 'GET', segments: ['v1', 'config'], scope: 'read', kind: 'command' },
-  { method: 'PUT', segments: ['v1', 'config', ':key'], scope: 'local', kind: 'command' },
+  { method: 'PUT', segments: ['v1', 'config', ':key'], scope: 'operate', kind: 'command' },
   // --- M9-05 starter recipes + confirmed overlay writes (ADR-041
   // decisions 3–4; DW-005) ---
   // The literal `import` segment is declared before `:id` so it cannot
@@ -1104,19 +1115,19 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'task-templates'], scope: 'read', kind: 'task-templates-list' },
   { method: 'GET', segments: ['v1', 'task-templates', ':id'], scope: 'read', kind: 'task-templates-get' },
   // custom-task-templates (DW-009, DW-021): user templates; local scope.
-  { method: 'POST', segments: ['v1', 'task-templates'], scope: 'local', kind: 'task-templates-write' },
-  { method: 'PUT', segments: ['v1', 'task-templates', ':id'], scope: 'local', kind: 'task-templates-write' },
-  { method: 'DELETE', segments: ['v1', 'task-templates', ':id'], scope: 'local', kind: 'task-templates-write' },
+  { method: 'POST', segments: ['v1', 'task-templates'], scope: 'operate', kind: 'task-templates-write' },
+  { method: 'PUT', segments: ['v1', 'task-templates', ':id'], scope: 'operate', kind: 'task-templates-write' },
+  { method: 'DELETE', segments: ['v1', 'task-templates', ':id'], scope: 'operate', kind: 'task-templates-write' },
   // OpenSpec change metadata + explicit sync (R-U03b, DW-003/DW-004/DW-024;
   // ADR-018/036): the list is read scope and served from the injected
   // spec-sync seam (metadata read from the project tree); the sync is a
   // write, so `local` scope, behind the same admission. No watcher is
   // started by either route — sync is explicit only.
   { method: 'GET', segments: ['v1', 'spec', 'changes'], scope: 'read', kind: 'spec-changes-list' },
-  { method: 'POST', segments: ['v1', 'spec', 'sync'], scope: 'local', kind: 'spec-sync' },
-  { method: 'POST', segments: ['v1', 'spec', 'link'], scope: 'local', kind: 'spec-link' },
+  { method: 'POST', segments: ['v1', 'spec', 'sync'], scope: 'operate', kind: 'spec-sync' },
+  { method: 'POST', segments: ['v1', 'spec', 'link'], scope: 'operate', kind: 'spec-link' },
   { method: 'POST', segments: ['v1', 'recipes', 'import'], scope: 'local', kind: 'command' },
-  { method: 'POST', segments: ['v1', 'recipes', ':id', 'plan'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'recipes', ':id', 'plan'], scope: 'operate', kind: 'command' },
   { method: 'POST', segments: ['v1', 'recipes', ':id', 'apply'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'overlay', 'entries'], scope: 'local', kind: 'command' },
 ];
@@ -1334,6 +1345,27 @@ function serializeAccount(store: Store, row: StoredAccount): Record<string, unkn
   };
 }
 
+/** ADR-046: the remote actions that need a fresh passkey assertion. */
+function reconfirmRouteFor(method: string, path: string): ReconfirmRoute | null {
+  if (method === 'POST' && /^\/v1\/projects\/[^/]+\/merge-integration$/.test(path)) return 'merge-integration';
+  if (method === 'POST' && /^\/v1\/tasks\/[^/]+\/approve-merge$/.test(path)) return 'approve-merge';
+  if (method === 'DELETE' && /^\/v1\/projects\/[^/]+$/.test(path)) return 'project-remove';
+  // A live session merge names its own target branch, so it is a merge too.
+  if (method === 'POST' && /^\/v1\/sessions\/[^/]+\/merge$/.test(path)) return 'session-merge';
+  return null;
+}
+
+/** ADR-046: settings a phone may not change (isolation, spend, review bypass, host commands, routing to new endpoints). */
+const REMOTE_LOCAL_CONFIG_KEYS = new Set([
+  'allowedRunners', 'egressAllowlist', 'sandboxToolchainPaths', 'gatewayBaseUrl', 'executionBackend',
+  'agyTrustSessionWorktrees', 'budgetCeiling', 'spendPolicy', 'approvalMode', 'testCommand', 'editor.command',
+]);
+
+/** A malformed key fails closed (treated as local-only). */
+function remoteLocalConfigKey(raw: string): boolean {
+  try { return REMOTE_LOCAL_CONFIG_KEYS.has(decodeURIComponent(raw)); } catch { return true; }
+}
+
 function hashId(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -1490,6 +1522,8 @@ interface ApiInternals {
   remoteHosts: ReadonlySet<string>;
   /** Live SSE responses per remote session hash (M7-03 revocation). */
   remoteStreams: Map<string, Set<http.ServerResponse>>;
+  /** ADR-046: passkey re-confirm and Web Push for paired phones. */
+  phone: Phone;
 }
 
 const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
@@ -1673,7 +1707,7 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
 
 // --- M5-01 web UI static serving (ADR-019): built SPA behind admit(). ---
 
-const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /**
  * Frame CSP for the dedicated playground-frame route ONLY
@@ -1692,6 +1726,7 @@ const UI_CONTENT_TYPES: Record<string, string> = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -1700,6 +1735,12 @@ const UI_CONTENT_TYPES: Record<string, string> = {
   '.map': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+/** Hashed assets are immutable; the shell, manifest and service worker must revalidate. */
+function uiCacheControl(key: string): string {
+  const revalidate = /(\.html|\.webmanifest|(^|[\\/])sw\.js)$/i.test(key);
+  return revalidate ? 'no-cache' : 'public, max-age=31536000, immutable';
+}
 
 /** Resolve a request path under the dist dir; null ⇒ refuse (traversal/unsafe). */
 function resolveUiPath(distDir: string, pathname: string): string | null {
@@ -1775,7 +1816,7 @@ function serveUiFile(
     'content-type': contentType,
     'content-security-policy': UI_CSP,
     'x-content-type-options': 'nosniff',
-    'cache-control': extname(filePath).toLowerCase() === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    'cache-control': uiCacheControl(filePath),
     'content-length': String(body.length),
   });
   res.end(method === 'HEAD' ? undefined : body);
@@ -1852,7 +1893,7 @@ function serveUiAsset(
     'content-type': contentType,
     'content-security-policy': UI_CSP,
     'x-content-type-options': 'nosniff',
-    'cache-control': extname(servedKey).toLowerCase() === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    'cache-control': uiCacheControl(servedKey),
     'content-length': String(body.length),
   });
   res.end(method === 'HEAD' ? undefined : body);
@@ -1863,6 +1904,10 @@ function serveUiAsset(
 // tokens, no external asset; the CSP admits exactly this style by hash.
 const EXPIRED_STYLE = 'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090e1c;color:#f1f5ff;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}main{max-width:28rem;margin:1rem;padding:2rem;background:#111a2c;border-radius:10px}h1{font-size:1.25rem;margin:0 0 .75rem}code{font-family:ui-monospace,monospace;background:#090e1c;padding:.1em .4em;border-radius:4px}';
 const EXPIRED_STYLE_HASH = `sha256-${createHash('sha256').update(EXPIRED_STYLE).digest('base64')}`;
+// ADR-046: the page a phone sees before it is paired. No script; the form posts the code to the pairing route.
+const PAIR_STYLE = `${EXPIRED_STYLE}label{display:block;margin:1rem 0 .25rem}input{box-sizing:border-box;width:100%;font:inherit;padding:.75rem;border-radius:8px;border:1px solid #33405c;background:#090e1c;color:inherit}button{margin-top:1rem;width:100%;min-height:44px;font:inherit;font-weight:600;border:0;border-radius:8px;background:#4c7dff;color:#fff}`;
+const PAIR_STYLE_HASH = `sha256-${createHash('sha256').update(PAIR_STYLE).digest('base64')}`;
+const PAIR_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair this phone with DevWeft</title><style>${PAIR_STYLE}</style></head><body><main><h1>Pair this phone with DevWeft</h1><p>On the computer running DevWeft, run <code>devweft remote-access pair</code> or open Settings, Security, and create a pairing code. Codes work once, for 5 minutes.</p><form method="post" action="/v1/remote/pair"><label for="code">Pairing code</label><input id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required><button type="submit">Pair</button></form></main></body></html>\n`;
 
 export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; modelVerdicts?: (() => unknown[]) | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined;   doctor?: DoctorSeam | undefined;
   /** Injected store-recovery seam; absent ⇒ route answers 501. */
@@ -1935,6 +1980,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       .map((h) => h.trim().toLowerCase())
       .filter((h) => h !== '')),
     remoteStreams: new Map(),
+    phone: options.phone ?? createPhone({ store: options.store, now }),
   };
 
   const host = options.host ?? '127.0.0.1';
@@ -1995,6 +2041,12 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         writeEnvelope(res, 400, 'bad-request', 'specItemId must match ^[0-9]+(\\.[0-9]+)*$', redactor);
         return;
       }
+    }
+    // ADR-046: a phone may change ordinary settings, never isolation, spend, review bypass or host commands.
+    if (principal.kind === 'remote' && method === 'PUT' && path.startsWith('/v1/config/')
+      && remoteLocalConfigKey(path.slice('/v1/config/'.length))) {
+      writeEnvelope(res, 403, 'insufficient-scope', 'This setting can only be changed at the computer running DevWeft.', redactor);
+      return;
     }
     const command: TaskCommandRequest = { method, path, principal, scopes, body };
     try {
@@ -2170,7 +2222,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       return null;
     }
     const scopes = row.scopes.filter(
-      (s): s is Scope => s === 'read' || s === 'approve' || s === 'local',
+      (s): s is Scope => s === 'read' || s === 'approve' || s === 'operate' || s === 'local',
     );
     return { id: idHash, scopes };
   }
@@ -2664,9 +2716,23 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               origins,
               bearerToken: token,
               hasUiSession: (id) => options.store.hasUiSession(hashId(id)),
+              // ADR-046: a paired phone loads the app through its allowed remote Host.
+              remoteHosts: internals.remoteHosts,
+              resolveRemoteSession: (sid) => resolveRemoteSession(sid),
             },
             { scope: 'read' },
           );
+          if (!uiResult.ok && uiResult.code === 'unauthenticated' && method === 'GET'
+            && internals.remoteHosts.has((req.headers.host ?? '').toLowerCase())) {
+            res.writeHead(200, {
+              'content-type': 'text/html; charset=utf-8',
+              'content-security-policy': `default-src 'none'; style-src '${PAIR_STYLE_HASH}'; form-action 'self'; frame-ancestors 'none'`,
+              'x-content-type-options': 'nosniff',
+              'cache-control': 'no-store',
+            });
+            res.end(method === 'GET' ? PAIR_PAGE : '');
+            return;
+          }
           if (!uiResult.ok) {
             // A browser page load with no session (cookie expired, cleared, or another
             // instance on this host replaced it) gets the guidance page, not raw JSON.
@@ -2723,6 +2789,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         let pairBody: unknown = null;
         let pairExpired = false;
         let pairOverride: Principal | undefined;
+        let pairForm = false;
         if (route.kind === 'pair-redeem') {
           let raw = '';
           try {
@@ -2730,7 +2797,11 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           } catch {
             raw = '';
           }
-          if (raw.trim() !== '') {
+          pairForm = (req.headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded');
+          if (pairForm) {
+            // ADR-046: the pre-pairing page posts a plain HTML form.
+            pairBody = { code: new URLSearchParams(raw).get('code')?.trim() ?? '' };
+          } else if (raw.trim() !== '') {
             try {
               pairBody = JSON.parse(raw) as unknown;
             } catch {
@@ -2780,6 +2851,16 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           return;
         }
         const { principal, scopes } = result;
+
+        // ADR-046: a remote session must re-confirm with its passkey before a merge into the target branch or a project removal.
+        const reconfirm = reconfirmRouteFor(req.method ?? 'GET', url.pathname);
+        if (reconfirm !== null && principal.kind === 'remote') {
+          const header = req.headers['x-devweft-reconfirm'];
+          if (!internals.phone.consumeReconfirm(principal, reconfirm, typeof header === 'string' ? header : undefined)) {
+            writeEnvelope(res, 403, 'reconfirm-required', 'Confirm this on your phone with your passkey first.', redactor);
+            return;
+          }
+        }
 
         switch (route.kind) {
           case 'version': {
@@ -4017,7 +4098,8 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const expiresAt = createdAt + REMOTE_SESSION_TTL_MS;
             internals.store.addRemoteSession(idHash, {
               expiresAt,
-              scopes: ['read', 'approve'],
+              // ADR-046: phones paired from now on may operate; secrets, pairing and isolation stay local.
+              scopes: ['read', 'approve', 'operate'],
               createdAt,
             });
             internals.store.appendEvent({
@@ -4026,12 +4108,14 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               payload: { sessionId: idHash.slice(0, 12), expiresAt },
             });
             const body = JSON.stringify({ session: { expiresAt } });
-            res.writeHead(200, {
-              'content-type': 'application/json',
-              'cache-control': 'no-store',
-              'set-cookie': `${REMOTE_COOKIE_NAME}=${sid}; Secure; HttpOnly; SameSite=Strict; Path=/`,
-            });
-            res.end(redactor.redact(body));
+            const cookie = `${REMOTE_COOKIE_NAME}=${sid}; Secure; HttpOnly; SameSite=Strict; Path=/`;
+            if (pairForm) {
+              res.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': cookie });
+              res.end();
+            } else {
+              res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'set-cookie': cookie });
+              res.end(redactor.redact(body));
+            }
             redactor.registerSecret(presentedCode);
             redactor.registerSecret(sid);
             return;
@@ -4077,6 +4161,30 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               payload: { sessionId: idHash.slice(0, 12), revoked },
             });
             writeJson(res, 200, { revoked: revoked ? 1 : 0 }, redactor);
+            return;
+          }
+          case 'phone': {
+            let body: Record<string, unknown> = {};
+            if (req.method === 'POST') {
+              const parsed = await readJsonObjectBody(req);
+              if (!parsed.ok) {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+              body = parsed.value;
+            }
+            const host = req.headers.host ?? '';
+            const p = internals.phone;
+            const action = url.pathname.slice('/v1/remote/'.length);
+            const out = action === 'me' ? p.me(principal)
+              : action === 'passkey/options' ? p.passkeyOptions(principal, host)
+              : action === 'passkey/register' ? p.passkeyRegister(principal, host, body)
+              : action === 'passkey/challenge' ? p.passkeyChallenge(principal, host, body)
+              : action === 'passkey/assert' ? p.passkeyAssert(principal, host, body)
+              : action === 'push/key' ? p.pushKey()
+              : action === 'push/subscribe' ? p.pushSubscribe(principal, body)
+              : p.pushUnsubscribe(principal);
+            writeJson(res, out.status, out.body, redactor);
             return;
           }
           case 'remote-access': {

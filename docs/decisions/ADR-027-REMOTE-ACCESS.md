@@ -1,6 +1,6 @@
 # ADR-027 — Remote access: loopback listener behind a user-chosen private network, paired and scoped remote sessions
 
-Date: 2026-12-08 | Status: **Accepted** (recorded as proposed while the owner was away; owner ratified 2026-12-08: "Ratify all"; resolves the remote-networking part of DW-ADR-011; extends ADR-018 admission) | Decision owner: DevWeft product owner.
+Date: 2026-12-08 | Status: **Accepted** (recorded as proposed while the owner was away; owner ratified 2026-12-08: "Ratify all"; resolves the remote-networking part of DW-ADR-011; extends ADR-018 admission) | Decision owner: DevWeft product owner. **Remote scopes amended by [ADR-046](ADR-046-PHONE-CONTROL.md) (2026-12-29).**
 
 ## Context
 

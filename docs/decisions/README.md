@@ -47,5 +47,6 @@
 | DW-ADR-043 | Confirmed | [Freeze the `pack.json` envelope (v1) and folder-only import](ADR-043-PACK-FORMAT-FREEZE.md) |
 | DW-ADR-044 | Confirmed | [Live agent sessions on a private tmux server](ADR-044-LIVE-AGENT-SESSIONS.md) |
 | DW-ADR-045 | Confirmed | [DevWeft owns a local free-model router: Kilo built in after consent, OpenCode Zen only via OpenCode, DSH opt-in, no impersonation or account pooling](ADR-045-FREE-MODEL-ROUTER.md) |
+| DW-ADR-046 | Confirmed | [Phone control: installable web app, operate scope, passkey re-confirm, Web Push (amends ADR-027)](ADR-046-PHONE-CONTROL.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

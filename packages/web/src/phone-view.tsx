@@ -49,7 +49,7 @@ export function PhonePanel() {
         <dl className="settings-paths">
           <div>
             <dt>Install</dt>
-            <dd>Android: choose “Install app” in the browser menu. iPhone: tap Share, then “Add to Home Screen”.</dd>
+            <dd>{typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches ? 'Installed' : 'Android: choose “Install app” in the browser menu. iPhone: tap Share, then “Add to Home Screen”.'}</dd>
           </div>
           <div>
             <dt>Passkey</dt>

@@ -13,7 +13,7 @@ DW-019: optional remote access, private and authenticated, low-cost, no public d
 - [Remote gate](../research/evidence/remote_gate.mjs), 2026-12-08, Node v24.21.0, no installs, loopback only: 19/19 checks, 7/7 mutants killed (remote host accepted by default, bearer through remote host, terminal scope, revoke not closing streams, http origin, missing `Secure`, no expiry).
   - Default: a remote Host is refused even with the bearer token; an SSH forward on a different local port is refused; on the same port it works; the listener refused connections on the LAN address.
   - Remote host configured: still needs auth; bearer token refused through it; pairing codes issued only locally, single use, refused after 5 minutes.
-  - Pairing sets a `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`.
+  - Pairing sets a `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict` (ADR-046 changes it to `SameSite=Lax` with a 12 h `Max-Age`; writes stay Origin-checked).
   - Remote session: may read status and approve with an `https://` Origin of the allowed host; refused without Origin or with `http://`; refused on the terminal endpoint; its cookie is useless on the loopback host.
   - Revoke closed an open event stream at once and later requests got 401; sessions expire after 12 h.
 - Not tested: a real private network (Tailscale, Headscale, WireGuard) or SSH session; each needs an install or account.

@@ -84,7 +84,8 @@ Origin: https://<host>
 ```
 
 Redemption sets a `__Host-dw_remote` cookie (`Secure`, `HttpOnly`,
-`SameSite=Strict`) and is refused after 5 minutes or on second use.
+`SameSite=Lax`, 12 hours; Lax so an installed app launched from the home
+screen stays signed in, while every change still needs the exact Origin) and is refused after 5 minutes or on second use.
 Codes and sessions are stored hashed (SHA-256) in the controller store;
 plaintext codes/session ids are never stored or written to events.
 Sessions expire 12 hours after creation and survive a controller

@@ -70,6 +70,7 @@ export async function registerPasskey(): Promise<void> {
   const o = await post<{ challenge: string; rpId: string; rpName: string; user: { id: string; name: string } }>('/v1/remote/passkey/options', {});
   const credential = await navigator.credentials.create({
     publicKey: {
+      timeout: 300_000,
       rp: { id: o.rpId, name: o.rpName },
       user: { id: fromBase64url(o.user.id), name: o.user.name, displayName: o.user.name },
       challenge: fromBase64url(o.challenge),
@@ -94,6 +95,7 @@ export async function reconfirm(route: ReconfirmRoute): Promise<string> {
   if (c.credentialIds.length === 0) throw new Error('No passkey yet. Register one in Settings.');
   const credential = await navigator.credentials.get({
     publicKey: {
+      timeout: 300_000,
       challenge: fromBase64url(c.challenge),
       rpId: c.rpId,
       allowCredentials: c.credentialIds.map((id) => ({ type: 'public-key' as const, id: fromBase64url(id) })),

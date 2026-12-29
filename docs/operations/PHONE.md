@@ -3,7 +3,8 @@
 DevWeft runs on your computer. Your phone reaches it through a private network
 (Tailscale), installs it from the browser like an app, and can do almost
 everything the computer can ([ADR-046](../decisions/ADR-046-PHONE-CONTROL.md)).
-Nothing is exposed to the internet and nothing costs money.
+Nothing is exposed to the internet and nothing costs money. Tested on a real
+Android phone (Chrome); not yet on an iPhone.
 
 ## 1. One-time setup
 

@@ -226,7 +226,7 @@ test('pairing issued locally returns a code expiring in 5 minutes; only its hash
   } finally { await teardown(f); }
 });
 
-test('pairing redemption sets a __Host- Secure HttpOnly SameSite=Strict cookie and a hashed session (scenario: Pairing code redeemed for a session)', async () => {
+test('pairing redemption sets a __Host- Secure HttpOnly SameSite=Lax 12 h cookie and a hashed session (scenario: Pairing code redeemed for a session)', async () => {
   const f = await setup();
   try {
     const { code } = await issuePairing(f);
@@ -234,7 +234,7 @@ test('pairing redemption sets a __Host- Secure HttpOnly SameSite=Strict cookie a
     assert.equal(res.status, 200, res.body);
     const setCookie = res.headers['set-cookie'];
     const header = Array.isArray(setCookie) ? (setCookie[0] ?? '') : (setCookie ?? '');
-    assert.match(header, /^__Host-dw_remote=[A-Za-z0-9_-]+; Secure; HttpOnly; SameSite=Strict; Path=\/$/);
+    assert.match(header, /^__Host-dw_remote=[A-Za-z0-9_-]+; Secure; HttpOnly; SameSite=Lax; Max-Age=43200; Path=\/$/);
     const sid = cookieValue(res);
     const row = f.store.getRemoteSession(hashOf(sid));
     assert.ok(row, 'hashed remote_sessions row stored');

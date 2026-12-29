@@ -1908,7 +1908,16 @@ const EXPIRED_STYLE_HASH = `sha256-${createHash('sha256').update(EXPIRED_STYLE).
 // ADR-046: the page a phone sees before it is paired. No script; the form posts the code to the pairing route.
 const PAIR_STYLE = `${EXPIRED_STYLE}label{display:block;margin:1rem 0 .25rem}input{box-sizing:border-box;width:100%;font:inherit;padding:.75rem;border-radius:8px;border:1px solid #33405c;background:#090e1c;color:inherit}button{margin-top:1rem;width:100%;min-height:44px;font:inherit;font-weight:600;border:0;border-radius:8px;background:#4c7dff;color:#fff}`;
 const PAIR_STYLE_HASH = `sha256-${createHash('sha256').update(PAIR_STYLE).digest('base64')}`;
-const PAIR_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair this phone with DevWeft</title><style>${PAIR_STYLE}</style></head><body><main><h1>Pair this phone with DevWeft</h1><p>On the computer running DevWeft, run <code>devweft remote-access pair</code> or open Settings, Security, and create a pairing code. Codes work once, for 5 minutes.</p><form method="post" action="/v1/remote/pair"><label for="code">Pairing code</label><input id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required><button type="submit">Pair</button></form></main></body></html>\n`;
+const pairPage = (error = ''): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair this phone with DevWeft</title><style>${PAIR_STYLE}</style></head><body><main><h1>Pair this phone with DevWeft</h1><p>On the computer running DevWeft, run <code>devweft remote-access pair</code> or open Settings, Security, and create a pairing code. Codes work once, for 5 minutes.</p>${error === '' ? '' : `<p role="alert"><strong>${error}</strong></p>`}<form method="post" action="/v1/remote/pair"><label for="code">Pairing code</label><input id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required><button type="submit">Pair</button></form></main></body></html>\n`;
+function writePairPage(res: http.ServerResponse, error = '', status = error === '' ? 200 : 401): void {
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': `default-src 'none'; style-src '${PAIR_STYLE_HASH}'; form-action 'self'; frame-ancestors 'none'`,
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+  });
+  res.end(pairPage(error));
+}
 
 export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined;   taskTemplates?: TaskTemplatesSeam | undefined; packs?: PacksSeam | undefined; learningPaths?: LearningPathsSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; modelVerdicts?: (() => unknown[]) | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined;   doctor?: DoctorSeam | undefined;
   /** Injected store-recovery seam; absent ⇒ route answers 501. */
@@ -2725,13 +2734,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           );
           if (!uiResult.ok && uiResult.code === 'unauthenticated' && method === 'GET'
             && internals.remoteHosts.has((req.headers.host ?? '').toLowerCase())) {
-            res.writeHead(200, {
-              'content-type': 'text/html; charset=utf-8',
-              'content-security-policy': `default-src 'none'; style-src '${PAIR_STYLE_HASH}'; form-action 'self'; frame-ancestors 'none'`,
-              'x-content-type-options': 'nosniff',
-              'cache-control': 'no-store',
-            });
-            res.end(method === 'GET' ? PAIR_PAGE : '');
+            writePairPage(res);
             return;
           }
           if (!uiResult.ok) {
@@ -2844,7 +2847,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         };
         const result = admit(admitInput, routeDecl);
         if (!result.ok) {
-          if (route.kind === 'pair-redeem' && pairExpired && result.status === 401) {
+          if (route.kind === 'pair-redeem' && pairForm && result.status === 401) {
+            writePairPage(res, pairExpired ? 'That code has expired. Create a new one on the computer.' : 'That code did not work. Check it, or create a new one on the computer.');
+          } else if (route.kind === 'pair-redeem' && pairExpired && result.status === 401) {
             writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
           } else {
             writeAdmitRefusal(res, result.status, result.code, redactor);
@@ -2854,7 +2859,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         const { principal, scopes } = result;
 
         // ADR-046: a remote session must re-confirm with its passkey before a merge into the target branch or a project removal.
-        const reconfirm = reconfirmRouteFor(req.method ?? 'GET', `/${segments.join('/')}`) // routing ignores empty segments, so the gate must too;
+        const reconfirm = reconfirmRouteFor(req.method ?? 'GET', `/${segments.join('/')}`); // routing ignores empty segments, so the gate must too
         if (reconfirm !== null && principal.kind === 'remote') {
           const header = req.headers['x-devweft-reconfirm'];
           if (!internals.phone.consumeReconfirm(principal, reconfirm, typeof header === 'string' ? header : undefined)) {
@@ -4080,18 +4085,21 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               ? (pairBody as { code?: unknown }).code
               : undefined;
             if (typeof presentedCode !== 'string' || presentedCode === '') {
-              writeEnvelope(res, 400, 'bad-request', 'code is required', redactor);
+              if (pairForm) writePairPage(res, 'Enter the pairing code.', 400);
+              else writeEnvelope(res, 400, 'bad-request', 'code is required', redactor);
               return;
             }
             const codeHash = hashId(presentedCode);
             const row = internals.store.consumePairingCode(codeHash);
             if (row === null || !secretEqual(codeHash, row.codeHash)) {
-              writeAdmitRefusal(res, 401, 'unauthenticated', redactor);
+              if (pairForm) writePairPage(res, 'That code did not work. Check it, or create a new one on the computer.');
+              else writeAdmitRefusal(res, 401, 'unauthenticated', redactor);
               return;
             }
             const createdAt = now();
             if (row.expiresAt <= createdAt) {
-              writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
+              if (pairForm) writePairPage(res, 'That code has expired. Create a new one on the computer.');
+              else writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
               return;
             }
             const sid = randomId();
@@ -4109,7 +4117,8 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               payload: { sessionId: idHash.slice(0, 12), expiresAt },
             });
             const body = JSON.stringify({ session: { expiresAt } });
-            const cookie = `${REMOTE_COOKIE_NAME}=${sid}; Secure; HttpOnly; SameSite=Strict; Path=/`;
+            // Lax, not Strict: Android launches an installed app as a cross-site navigation, so Strict would drop it. Writes are still Origin-checked.
+            const cookie = `${REMOTE_COOKIE_NAME}=${sid}; Secure; HttpOnly; SameSite=Lax; Max-Age=${REMOTE_SESSION_TTL_MS / 1000}; Path=/`;
             if (pairForm) {
               res.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': cookie });
               res.end();

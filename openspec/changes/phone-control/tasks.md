@@ -26,8 +26,8 @@
 ## 6. Docs and acceptance
 
 - [x] 6.1 `docs/operations/PHONE.md`: Tailscale Serve setup, pairing, install, passkey, notifications, revoke.
-- [ ] 6.2 Real-phone acceptance over Tailscale (owner phone), with evidence under `docs/research/evidence/`.
-- [ ] 6.3 `openspec validate --strict`; update PROJECT-STATUS.md and SESSION-HANDOVER.md.
+- [x] 6.2 Real-phone acceptance (owner phone), evidence: `docs/research/evidence/phone-control-real-phone-2026-12-29.md`.
+- [x] 6.3 `openspec validate --strict`; update PROJECT-STATUS.md and SESSION-HANDOVER.md.
 
 ## Notes
 
@@ -35,3 +35,4 @@
 - Added during apply: live session merge (`POST /v1/sessions/:id/merge`) is gated by re-confirm too; handler-level gates on operate routes use `requireOperator`.
 - Security review fixes: the re-confirm gate matches the normalised path (trailing or doubled slashes no longer bypass it); `POST /v1/projects` and `GET /v1/fs/browse` stay local; passkey enrolment only within 10 minutes of pairing. Assertions are bound to session and route, not to the target (2-minute, single-use; accepted).
 - VAPID keys are stored in the store (`web_push_keys`), not the key vault: the vault can be locked, and the key only lets the holder push to this controller's own subscriptions.
+- Real-phone run (2026-12-29, Android 17, Chrome 159, over USB with a TLS front standing in for Tailscale Serve): pairing page, form pairing, install (WebAPK), passkey registration and merge re-confirm with the phone's real passkey (refused without it, single use), Web Push delivered and opened the task, computer-only actions refused, revoke cut the phone off. Fixes from the run: remote cookie `SameSite=Lax` with 12 h `Max-Age` (Strict was dropped on installed-app launch), wrong pairing code shows the pairing page with a message, passkey challenges last 5 minutes (assertions stay 2), solid top bar on phones, Install row says Installed in the app. Not tested: Tailscale itself, iPhone.

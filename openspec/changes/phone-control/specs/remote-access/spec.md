@@ -4,6 +4,27 @@
 **Reason**: ADR-046 lets paired phones operate DevWeft; terminal input and most settings are no longer local-only.
 **Migration**: replaced by "Remote sessions get read, approve and operate". Sessions paired earlier keep `read` and `approve`.
 
+## MODIFIED Requirements
+
+### Requirement: Pairing codes are local, single-use, 5-minute
+Pairing codes SHALL be issued only locally (CLI/TUI/UI), be single-use, and expire 5 minutes after issue; redemption creates a remote session whose cookie is `SameSite=Lax` with a 12 h `Max-Age`, so an installed app launched from the home screen stays signed in (ADR-027, ADR-046; DW-019).
+
+#### Scenario: Pairing code redeemed for a session
+- **WHEN** a remote client presents a fresh, unused pairing code on an allowed host
+- **THEN** it receives a `__Host-` `Secure` `HttpOnly` `SameSite=Lax` cookie with `Max-Age=43200` and a hashed `remote_sessions` row is stored
+
+#### Scenario: Pairing code is single-use
+- **WHEN** an already-redeemed pairing code is presented again
+- **THEN** redemption is refused with 401 and no second session is created
+
+#### Scenario: Pairing code expires after 5 minutes
+- **WHEN** a pairing code is presented after its 5-minute validity has elapsed
+- **THEN** redemption is refused with 401 and no session is created
+
+#### Scenario: Cross-site change still refused with a Lax cookie
+- **WHEN** a page on another site makes the phone send a state-changing request carrying the remote cookie
+- **THEN** admission refuses it because the Origin is not `https://<exact host>`
+
 ## ADDED Requirements
 
 ### Requirement: Remote sessions get read, approve and operate

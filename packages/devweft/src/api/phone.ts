@@ -16,7 +16,9 @@ export const RECONFIRM_ROUTES: readonly ReconfirmRoute[] = ['merge-integration',
 export type PushKind = 'awaiting-review' | 'failed' | 'stalled' | 'merge-ready' | 'worker-question';
 
 const PASSKEY_ENROL_WINDOW_MS = 10 * 60_000;
-const CHALLENGE_TTL_MS = 2 * 60_000;
+// A person needs time to reach the fingerprint prompt (WebAuthn's own default is 5 minutes); the proof they get is short-lived.
+const CHALLENGE_TTL_MS = 5 * 60_000;
+const ASSERTION_TTL_MS = 2 * 60_000;
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
 export interface PhoneResponse { status: number; body: unknown }
@@ -129,7 +131,7 @@ export function createPhone(deps: PhoneDeps) {
       if (!r.ok) return fail(403, 'reconfirm-failed', r.reason);
       deps.store.setRemoteSessionPasskey(row.idHash, JSON.stringify({ ...cred, signCount: r.signCount }));
       const assertionId = randomBytes(24).toString('base64url');
-      assertions.set(assertionId, { sessionHash: row.idHash, route: purpose, expiresAt: deps.now() + CHALLENGE_TTL_MS });
+      assertions.set(assertionId, { sessionHash: row.idHash, route: purpose, expiresAt: deps.now() + ASSERTION_TTL_MS });
       return { status: 200, body: { assertionId } };
     },
 

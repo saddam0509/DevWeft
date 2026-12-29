@@ -505,6 +505,9 @@ test('an unpaired phone gets the pairing page; a form pairing lands in the app (
       body: `code=${encodeURIComponent(code)}`,
     });
     assert.equal(reused.status, 401, 'a pairing code works once');
+    assert.match(reused.body, /That code did not work/, 'a form post gets the pairing page back, not JSON');
+    assert.match(String(reused.headers['content-type']), /text\/html/);
+    assert.match(String(paired.headers['set-cookie']), /SameSite=Lax; Max-Age=43200/);
   } finally { await teardown(f); }
 });
 

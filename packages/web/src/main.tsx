@@ -2907,15 +2907,22 @@ function App() {
   const [setupStepRequest, setSetupStepRequest] = useState<SetupStepId | null>(null);
   const stableRolesDirty = useCallback((dirty: boolean) => setRolesDirty(dirty), []);
 
+  const { toasts, push: pushToast, pause: pauseToast, resume: resumeToast, dismiss: dismissToast } = useToasts();
   const go = useCallback((next: Partial<Route> & { section: SectionId }, opts?: { replace?: boolean }) => {
     const target = { projectId, ...next };
+    // A project page with no project used to fall back to '#/' silently (menus looked dead): open Projects and say why.
+    if (!target.projectId && target.section !== 'logs' && target.section !== 'dashboard' && formatRoute({ section: target.section, projectId: 'x' }).startsWith('#/p/')) {
+      pushToast('Add or select a project first. Tasks, Reviews and Chat belong to a project.');
+      navigate({ section: 'projects' });
+      return;
+    }
     if (section === 'roles' && rolesGuardNeeded(next.section, rolesDirty)) {
       setPendingRoute(target);
       setRolesGuardOpen(true);
       return;
     }
     navigate(target, opts);
-  }, [navigate, projectId, rolesDirty, section]);
+  }, [navigate, projectId, pushToast, rolesDirty, section]);
   // Browser Back away from a dirty Roles draft: put Roles back and ask.
   const lastSection = useRef(section);
   useEffect(() => {
@@ -2930,7 +2937,6 @@ function App() {
   }, [section]);
 
   const selectSection = useCallback((id: SectionId) => go({ section: id }), [go]);
-  const { toasts, push: pushToast, pause: pauseToast, resume: resumeToast, dismiss: dismissToast } = useToasts();
   const { theme, toggle: toggleTheme } = useTheme();
 
   const stableSummary = useCallback((text: string) => setSummary(text), []);

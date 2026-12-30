@@ -14,6 +14,11 @@ on:
         description: 'Existing v* tag to build and release (re-runs a tag whose release step failed)'
         required: false
         default: ''
+      windows_only:
+        description: 'Only build and attach the Windows binary to an existing release'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +27,7 @@ jobs:
   release:
     name: release (unsigned, checksummed)
     runs-on: ubuntu-latest
+    if: ${{ !inputs.windows_only }}
     # Creating the GitHub Release needs write access to contents (job only).
     permissions:
       contents: write
@@ -76,3 +82,50 @@ jobs:
           gh release create "${RELEASE_TAG}" dist/release/* --verify-tag \
             --title "DevWeft ${RELEASE_TAG} (unsigned)" \
             --notes "Unsigned build. Verify files with: sha256sum -c SHA256SUMS. Code signing (OA-9) and npm publication are not part of this workflow."
+
+  # Windows SEA binary (unsigned). Runs after the Linux job has created the
+  # release and adds its own line to the release's SHA256SUMS. Uses gh (on
+  # the runner) instead of a new artefact action.
+  windows:
+    name: windows binary (unsigned, checksummed)
+    needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Build SEA binary
+        run: npm run sea
+      - name: SEA smoke tests
+        run: |
+          ./dist/devweft.exe --version
+          ./dist/devweft.exe doctor --json
+          node scripts/sea-smoke.mjs ./dist/devweft.exe
+      - name: Attach to the GitHub Release with an updated SHA256SUMS
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.tag, 'v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p out && cp dist/devweft.exe out/devweft-windows-x64.exe
+          cd out
+          gh release download "${RELEASE_TAG}" -p SHA256SUMS
+          grep -v ' devweft-windows-x64.exe$' SHA256SUMS > sums.tmp || true
+          sha256sum devweft-windows-x64.exe >> sums.tmp
+          sort -k2 sums.tmp > SHA256SUMS && rm sums.tmp
+          sha256sum -c --ignore-missing SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "${RELEASE_TAG}" devweft-windows-x64.exe SHA256SUMS --clobber

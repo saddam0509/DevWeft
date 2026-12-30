@@ -653,7 +653,7 @@ function scopeProps(limits: SandboxLimits): string[] {
  * cannot start them with shell:false. Returns the original command when no
  * candidate is found, letting spawn report ENOENT normally.
  */
-function resolveWindowsSpawn(
+export function resolveWindowsSpawn(
   command: string,
   args: readonly string[],
   env: Record<string, string>,

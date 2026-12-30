@@ -57,6 +57,8 @@ export interface AgentPluginsFileSystem {
 /** One agent's detected plugin states, fed from the latest discovery scan. */
 export interface AgentPluginDiscoveryState {
   agent: AgentPluginAgent;
+  /** False when discovery found no CLI for this agent on this computer. */
+  agentInstalled?: boolean;
   plugins: Array<{ id: AgentPluginId; installed: boolean | null }> | undefined;
 }
 

@@ -4318,7 +4318,7 @@ export class ServeHandler implements TaskCommandHandler {
    * parser and never stored. Non-loopback baseURLs never become candidates.
    */
   private openCodeDiscoveredEndpoints(): { omniroute?: string | undefined; magpie?: string | undefined; ollama?: string | undefined; lmstudio?: string | undefined } {
-    const configBase = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config');
+    const configBase = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
     for (const name of ['opencode.jsonc', 'opencode.json']) {
       const path = join(configBase, 'opencode', name);
       try {
@@ -4340,7 +4340,7 @@ export class ServeHandler implements TaskCommandHandler {
         commandRunner: createProcessCommandRunner(),
         httpProbe: createLoopbackHttpProbe(),
         env: process.env,
-        homeDir: process.env.HOME ?? '',
+        homeDir: homedir(),
         fileExists: (p: string) => { try { return existsSync(p); } catch { return false; } },
         // CORRECTION 1: OpenCode's config text for endpoint discovery. The
         // scanner extracts only ids/names/baseURLs and drops all secrets.
@@ -4381,13 +4381,14 @@ export class ServeHandler implements TaskCommandHandler {
         mkdirp: (p) => mkdirSync(p, { recursive: true }),
       },
       dataRoot: this.dataRootPath,
-      homeDir: process.env.HOME ?? '',
+      homeDir: homedir(),
       ...(process.env.XDG_CONFIG_HOME ? { xdgConfigHome: process.env.XDG_CONFIG_HOME } : {}),
       discoveryState: () => {
         const report = this.discoveryService().cached();
         if (!report) return [];
         return report.agents.map((a) => ({
           agent: a.id as 'claude-code' | 'codex' | 'opencode',
+          agentInstalled: a.installed,
           plugins: (a.plugins ?? []) as Array<{ id: 'tokeneconomizer' | 'egm'; installed: boolean | null }>,
         }));
       },
@@ -7211,7 +7212,10 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           principalScopes: readonly string[];
         }) => {
           await activeHandler.discoveryService().scan(false);
-          return activeHandler.agentPluginsService().install(input);
+          const result = await activeHandler.agentPluginsService().install(input);
+          // Re-scan so the catalogue shows the new state instead of the pre-install cache.
+          if (result.ok) await activeHandler.discoveryService().scan(true);
+          return result;
         },
       },
       connectionTest: {

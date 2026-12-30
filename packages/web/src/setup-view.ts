@@ -723,7 +723,7 @@ function pluginStep(props: SetupWizardViewProps): ReactElement {
         ),
       ];
       for (const row of offer.agents) {
-        const state = row.installed === true ? 'Installed' : row.installed === false ? 'Not installed' : 'State unknown';
+        const state = row.installed === true ? 'Installed' : row.installed === false ? 'Not installed' : 'Could not check (the agent CLI did not answer)';
         cardChildren.push(
           h(
             'p',

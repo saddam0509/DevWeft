@@ -154,7 +154,7 @@ jobs:
         run: node --test packages/devweft/src/vault/vault-real-os.test.ts
       - name: Windows owner-only ACL tests (real Windows guards run here)
         if: runner.os == 'Windows'
-        run: node --test packages/devweft/src/platform/acl.test.ts packages/devweft/src/platform/roots.test.ts packages/devweft/src/cli/doctor.test.ts
+        run: node --test packages/devweft/src/platform/acl.test.ts packages/devweft/src/platform/roots.test.ts packages/devweft/src/cli/doctor.test.ts packages/devweft/src/discovery/process-runner-windows.test.ts
       # Store paths, the controller lock, snapshots and export/import are
       # platform-sensitive (file modes, pid liveness, path rules). Run the
       # real-OS suites so Windows and macOS are tested, not assumed.

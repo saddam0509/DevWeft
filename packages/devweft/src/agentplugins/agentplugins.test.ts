@@ -138,6 +138,20 @@ test('catalogue lists exact effects and honest per-agent state', async () => {
   assert.match(egmOc?.reason ?? '', /marker/);
 });
 
+test('catalogue says an agent missing from this computer is not installed, not unknown', async () => {
+  const svc = service({
+    agents: [
+      { agent: 'claude-code', agentInstalled: false, plugins: undefined },
+      { agent: 'opencode', agentInstalled: true, plugins: [{ id: 'tokeneconomizer', installed: false }, { id: 'egm', installed: null }] },
+    ],
+  });
+  const te = (await svc.catalogue()).find((o) => o.id === 'tokeneconomizer');
+  assert.deepEqual(te?.agents.find((a) => a.agent === 'claude-code'), {
+    agent: 'claude-code', installed: false, installable: false, reason: 'claude-code is not installed on this computer',
+  });
+  assert.deepEqual(te?.agents.find((a) => a.agent === 'opencode'), { agent: 'opencode', installed: false, installable: true, reason: null });
+});
+
 // ------------------------------------------------------------------- install
 
 test('install without confirm is refused and runs nothing', async () => {

@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process';
 import { get as httpGet } from 'node:http';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveWindowsSpawn } from '../sandbox/index.ts';
 import type {
   CommandRunner,
   DiscoveryAgent,
@@ -371,8 +372,12 @@ export function parseOllamaModels(body: unknown): Array<{ id: string; sizeGb: nu
 export function createProcessCommandRunner(): CommandRunner {
   return {
     run(command, args, opts) {
+      // Windows: npm installs agent CLIs as .cmd shims, which execFile cannot start by bare name.
+      const target = process.platform === 'win32'
+        ? resolveWindowsSpawn(command, args, process.env as Record<string, string>)
+        : { file: command, args: [...args] };
       return new Promise((resolve) => {
-        execFile(command, [...args], { timeout: opts.timeoutMs, windowsHide: true, maxBuffer: 1_048_576 }, (err, stdout, stderr) => {
+        execFile(target.file, target.args, { timeout: opts.timeoutMs, windowsHide: true, maxBuffer: 1_048_576 }, (err, stdout, stderr) => {
           if (err) {
             const e = err as NodeJS.ErrnoException & { killed?: boolean; code?: unknown };
             if (e.killed || typeof e.code === 'string') {

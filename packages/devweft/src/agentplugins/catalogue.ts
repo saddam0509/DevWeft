@@ -60,6 +60,9 @@ function agentRow(
 ): AgentPluginOfferAgent {
   const state = input.agents.find((a) => a.agent === agent);
   const entry = state?.plugins?.find((p) => p.id === pluginId);
+  if (state?.agentInstalled === false) {
+    return { agent, installed: false, installable: false, reason: `${agent} is not installed on this computer` };
+  }
   const reason = notInstallableReason(pluginId, agent);
   return {
     agent,

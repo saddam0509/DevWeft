@@ -14,11 +14,6 @@ on:
         description: 'Existing v* tag to build and release (re-runs a tag whose release step failed)'
         required: false
         default: ''
-      windows_only:
-        description: 'Only build and attach the Windows binary to an existing release'
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: read
@@ -27,7 +22,6 @@ jobs:
   release:
     name: release (unsigned, checksummed)
     runs-on: ubuntu-latest
-    if: ${{ !inputs.windows_only }}
     # Creating the GitHub Release needs write access to contents (job only).
     permissions:
       contents: write
@@ -79,17 +73,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "${RELEASE_TAG}" dist/release/* --verify-tag \
+          # Draft first: releases are immutable once published, so the
+          # windows job adds its binary and publishes.
+          gh release create "${RELEASE_TAG}" dist/release/* --verify-tag --draft \
             --title "DevWeft ${RELEASE_TAG} (unsigned)" \
             --notes "Unsigned build. Verify files with: sha256sum -c SHA256SUMS. Code signing (OA-9) and npm publication are not part of this workflow."
 
   # Windows SEA binary (unsigned). Runs after the Linux job has created the
-  # release and adds its own line to the release's SHA256SUMS. Uses gh (on
-  # the runner) instead of a new artefact action.
+  # draft release, adds its own line to SHA256SUMS, then publishes the
+  # release (immutable from then on). Uses gh, not a new artefact action.
+  # If this job fails, the release stays a draft and nothing is published.
   windows:
     name: windows binary (unsigned, checksummed)
     needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     runs-on: windows-latest
     permissions:
       contents: write
@@ -113,7 +109,7 @@ jobs:
           ./dist/devweft.exe --version
           ./dist/devweft.exe doctor --json
           node scripts/sea-smoke.mjs ./dist/devweft.exe
-      - name: Attach to the GitHub Release with an updated SHA256SUMS
+      - name: Attach to the draft release, update SHA256SUMS, publish
         if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.tag, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,3 +125,4 @@ jobs:
           sha256sum -c --ignore-missing SHA256SUMS
           cat SHA256SUMS
           gh release upload "${RELEASE_TAG}" devweft-windows-x64.exe SHA256SUMS --clobber
+          gh release edit "${RELEASE_TAG}" --draft=false

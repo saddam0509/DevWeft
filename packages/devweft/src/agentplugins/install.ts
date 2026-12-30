@@ -215,7 +215,7 @@ export async function installAgentPlugin(input: AgentPluginInstallInput, deps: I
     return {
       ok: true,
       detail: pointer
-        ? `TokenEconomizer installed for OpenCode with a pointer file (symlink refused with EPERM; ${linkPath} loads ${targetPath}).`
+        ? `TokenEconomizer installed for OpenCode. The system refused a link here (Windows needs Developer Mode for links), so a small pointer file at ${linkPath} loads it instead; nothing else to do.`
         : `TokenEconomizer linked for OpenCode (${linkPath} → ${targetPath}).`,
       commands,
     };

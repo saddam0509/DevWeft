@@ -15,8 +15,6 @@
     "web:build": "npm run build --workspace=@devweft/web",
     "web:size": "node scripts/web-bundle-size.ts",
     "web:test": "npm run test --workspace=@devweft/web",
-    "website:build": "npm run build --prefix site",
-    "website:test": "npm run check --prefix site",
     "typecheck": "node scripts/typecheck.ts",
     "lint": "oxlint --deny-warnings packages/*/src scripts",
     "release:check": "node scripts/release.ts check",

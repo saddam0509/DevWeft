@@ -112,13 +112,6 @@ const SIMPLE_SPDX = /^[A-Za-z0-9.+-]+$/;
 /** Workspace whose components ship via the Vite build (ADR-019): bundled only as listed by the build. */
 export const WEB_WORKSPACE_REL_PATH = 'packages/web';
 
-/**
- * Marketing site (`site/`, Astro; replaced packages/website). Its `dist/` output
- * is for free static hosting only and is NEVER selected as SEA/release
- * assets — only `packages/web` ships in the binary.
- */
-export const WEBSITE_WORKSPACE_REL_PATH = 'site';
-
 /** The Vite bundled-packages manifest, written by `packages/web/vite.config.ts` at build. */
 export const WEB_BUNDLED_PACKAGES_REL_PATH = 'packages/web/dist/.vite/bundled-packages.json';
 

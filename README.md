@@ -200,7 +200,7 @@ web UI; Git is still required, and bubblewrap for L1 isolation.
 
 ### Run from source
 
-Prerequisites: Node.js 24, Git, bubblewrap on Linux for L1. On Windows, use the PowerShell steps in [site/src/content/docs/docs/install.mdx](site/src/content/docs/docs/install.mdx) (Windows (PowerShell) tab); `devweft doctor` warns when symlinks need Developer Mode.
+Prerequisites: Node.js 24, Git, bubblewrap on Linux for L1. On Windows, use the PowerShell steps in [the Install page](https://devweft.pages.dev/docs/install/) (Windows (PowerShell) tab); `devweft doctor` warns when symlinks need Developer Mode.
 
 ```bash
 # In the DevWeft repository
@@ -225,7 +225,7 @@ The task stays `ready` until a runner is eligible: add one to `allowedRunners` w
 
 **First 10 minutes:** [docs/operations/FIRST-10-MINUTES.md](docs/operations/FIRST-10-MINUTES.md) walks a fresh clone from a scratch `DEVWEFT_HOME` through `dw serve`, the setup/discovery wizard and one safe fake-runner task — no paid model call needed. Open the web UI with the one-time link from `dw ui`; a reused link shows an expired page, so run `dw ui` again for a fresh one.
 
-![Setup Detect step: detected agent cards with paths, sign-in state and model counts, under the five-step wizard strip](site/src/assets/setup-detect.png)
+![Setup Detect step: detected agent cards with paths, sign-in state and model counts, under the five-step wizard strip](docs/assets/readme/setup-detect.png)
 
 Full walkthrough: [docs/operations/MANUAL-TEST-GUIDE.md](docs/operations/MANUAL-TEST-GUIDE.md).
 Eligibility setup for real agents: [docs/operations/RELEASE-0.1-RUNBOOK.md](docs/operations/RELEASE-0.1-RUNBOOK.md).
@@ -329,7 +329,7 @@ OpenSpec workflow: see [AGENTS.md](AGENTS.md).
 - [Research methodology](docs/research/EVALUATION.md)
 - [Roadmap](ROADMAP.md)
 - [Agent instructions](AGENTS.md)
-- [Website (free static hosting)](site/README.md) — owner-operated; the marketing site (`npm run website:build` → `site/dist/`) is not embedded in the SEA binary
+- [Website](https://devweft.pages.dev/) — its code lives on the [`website` branch](https://github.com/saddam0509/DevWeft/tree/website) (Cloudflare Pages builds it); it is not embedded in the SEA binary
 
 Licence: Apache-2.0 — see [LICENSE](LICENSE). Third-party notices:
 `THIRD-PARTY-NOTICES.md` (run `dw about --licences` for the shipped list).

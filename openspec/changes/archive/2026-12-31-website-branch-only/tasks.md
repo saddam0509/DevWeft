@@ -7,4 +7,4 @@
 ## 2. Verify
 
 - [x] 2.1 Lint, typecheck, boundaries, scripts tests, `openspec validate --all --strict`; no remaining `site/` reference outside history, archives and the website spec
-- [ ] 2.2 CI green on `dev`; live site unchanged after the push
+- [x] 2.2 CI green on `dev` (8/8); live site unchanged after the push (production builds the `website` branch)

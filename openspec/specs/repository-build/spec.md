@@ -6,7 +6,7 @@ How the repository builds, tests and enforces module boundaries: tests run on No
 ## Requirements
 
 ### Requirement: Core tests run on Node 24 with no installed packages
-The repository SHALL run the `packages/devweft` core unit tests (`packages/devweft/src/**/*.test.ts`, plus `scripts/*.test.ts`) with no package installation step on Node 24 or later, by running TypeScript sources directly with `node --test`; workspace package tests (`packages/web`, `site/`, Ink/React surfaces in `packages/devweft`) SHALL require `npm ci` first. (ADR-016; ADR-029; ADR-039; DW-022)
+The repository SHALL run the `packages/devweft` core unit tests (`packages/devweft/src/**/*.test.ts`, plus `scripts/*.test.ts`) with no package installation step on Node 24 or later, by running TypeScript sources directly with `node --test`; workspace package tests (`packages/web`, Ink/React surfaces in `packages/devweft`) SHALL require `npm ci` first. (ADR-016; ADR-029; ADR-039; DW-022)
 
 #### Scenario: Fresh clone runs the tests
 - **WHEN** a contributor runs a `packages/devweft` core unit test directly with `node --test` in a fresh clone on Node 24 without `npm install`
@@ -14,11 +14,11 @@ The repository SHALL run the `packages/devweft` core unit tests (`packages/devwe
 
 #### Scenario: Bare workspace tests skip dependency-backed tests
 - **WHEN** a contributor runs `npm test` or `npm run check` in a fresh clone on Node 24 without `npm install`
-- **THEN** the core unit tests run, and dependency-backed workspace tests (web, website, Ink/React) skip with a clear message naming the missing install, rather than claiming a full workspace pass
+- **THEN** the core unit tests run, and dependency-backed workspace tests (web, Ink/React) skip with a clear message naming the missing install, rather than claiming a full workspace pass
 
 #### Scenario: Installed workspace runs the full suite
 - **WHEN** a contributor runs `npm ci` and then `npm test` on Node 24
-- **THEN** every `*.test.ts` file in the workspace runs, including the web, website and Ink/React-backed tests
+- **THEN** every `*.test.ts` file in the workspace runs, including the web and Ink/React-backed tests
 
 ### Requirement: Modules import each other only through their port file
 The repository SHALL reject, in `npm run check`, any import from one module folder of `packages/devweft/src` into another except through that module's `index.ts`, and any bare package import not declared in the importing package's dependencies. (ADR-029; PRD DW-022)

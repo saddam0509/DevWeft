@@ -1,5 +1,7 @@
 # DevWeft — project status
 
+**Released (2026-12-31): DevWeft 0.1.5 (Windows binary + Windows Setup fixes).** First Windows x64 binary (unsigned; built and smoke-tested on windows-latest; no hands-on Windows run yet). Agent plugin "State unknown" fixed (npm .cmd shims, os.homedir), missing agents say so, state refreshes after install, clearer pointer-file text. OpenSpec `2026-12-31-windows-setup-and-release-fixes` archived; validate --all 71/71. `main` = 6cd9ca2b; tag `v0.1.5`; https://github.com/saddam0509/DevWeft/releases/tag/v0.1.5 . CI 7/8 green; macOS sandbox job never got a GitHub runner (capacity, 3 tries), its tests pass locally. Both binaries checksum ok; `devweft 0.1.5 (6cd9ca2)`. Releases are immutable: the workflow drafts, adds the Windows binary, then publishes.
+
 **Released (2026-12-30): DevWeft 0.1.4 (web nav fix).** Tasks/Reviews/Chat with no project now open Projects with a hint (were a silent no-op; reported on Windows). `main` fast-forwarded to 8c3ef7f3; tag `v0.1.4`; https://github.com/saddam0509/DevWeft/releases/tag/v0.1.4 . CI 8/8 and release workflow green; binary checksum ok, `--version` = `devweft 0.1.4 (8c3ef7f)`.
 
 **Released (2026-12-29): DevWeft 0.1.3 (real-phone fixes).** `main` fast-forwarded to f7c2028a; tag `v0.1.3`; https://github.com/saddam0509/DevWeft/releases/tag/v0.1.3 . CI and release workflow green; binary checksum ok, `--version` = `devweft 0.1.3 (f7c2028)`.

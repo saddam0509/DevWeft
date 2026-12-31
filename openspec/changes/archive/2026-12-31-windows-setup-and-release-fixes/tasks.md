@@ -11,4 +11,4 @@
 ## 2. Verify
 
 - [x] 2.1 Targeted suites, full devweft and web suites, typecheck, lint, boundaries
-- [ ] 2.2 CI green including the Windows job; 0.1.5 release has `devweft-windows-x64.exe` in `SHA256SUMS`
+- [x] 2.2 CI green including the Windows job (macOS sandbox job could not get a GitHub runner on 3 tries; its tests pass locally); 0.1.5 release has `devweft-windows-x64.exe` in `SHA256SUMS`

@@ -1,9 +1,9 @@
 ---
 title: Status and limits
-description: What works in DevWeft 0.1.0, what's planned, and the known limits.
+description: What works in DevWeft 0.1.5, what's planned, and the known limits.
 ---
 
-DevWeft **0.1.0** is the first release. It ships as one self-contained Linux x64 binary (unsigned, with SHA256 checksums) on the [releases page](https://github.com/saddam0509/DevWeft/releases/latest), and still runs from source with Node.js 24.
+DevWeft **0.1.5** is an early release. It ships as self-contained Linux x64 and Windows x64 binaries (unsigned, with SHA256 checksums) on the [releases page](https://github.com/saddam0509/DevWeft/releases/latest), and still runs from source with Node.js 24.
 
 ## Works today
 
@@ -21,14 +21,14 @@ DevWeft **0.1.0** is the first release. It ships as one self-contained Linux x64
 
 ## Planned
 
-- Signed binaries, macOS and Windows downloads, and an npm package
+- Signed binaries, a macOS download, and an npm package
 - The guided **Build** path for your own project ideas
 - A hosted learning pilot for classrooms
 - A network allowlist for the L1 sandbox
 
 ## Known limits
 
-- **Windows** runs at L0 only, with reduced isolation.
+- **Windows** runs at L0 only, with reduced isolation. The Windows binary is built and checked on GitHub's Windows machines; reports from real PCs are welcome.
 - **macOS** sandboxes and memory-pressure readings have been tested on GitHub's build machines, not yet on a real Mac with a real agent.
 - **L1** lets agents reach the internet.
 - Merging into your main branch is a button in the web UI and `M` in the terminal UI, for a person at the machine only. `devweft task approve-merge` records a merge you made yourself with Git.

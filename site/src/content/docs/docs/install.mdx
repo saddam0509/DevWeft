@@ -1,11 +1,11 @@
 ---
 title: Install
-description: Install the DevWeft binary on Linux, or build it from source on Linux, macOS or Windows.
+description: Install the DevWeft binary on Linux or Windows, or build it from source on Linux, macOS or Windows.
 ---
 
 import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
 
-On Linux x64, download the release binary. On macOS and Windows, or to follow the latest code, build from source.
+On Linux x64 and Windows x64, download the release binary. On macOS, or to follow the latest code, build from source.
 
 ## Linux: the release binary
 
@@ -21,6 +21,19 @@ devweft doctor
 ```
 
 The binary includes the web UI, so you don't need Node.js. It is not signed yet; the checksum file is how you check it. A later `devweft upgrade <new-binary> --prefix ~/.devweft` switches versions, and `devweft upgrade --rollback` goes back. You still need Git, and `bubblewrap` for the sandbox.
+
+## Windows: the release binary
+
+```powershell
+# Download devweft-windows-x64.exe and SHA256SUMS from
+# https://github.com/saddam0509/DevWeft/releases/latest
+# Compare this hash with the line for the .exe in SHA256SUMS
+(Get-FileHash .\devweft-windows-x64.exe -Algorithm SHA256).Hash.ToLower()
+.\devweft-windows-x64.exe version
+.\devweft-windows-x64.exe doctor
+```
+
+The binary includes the web UI, so you don't need Node.js; you still need Git. It is not signed yet, so Windows SmartScreen may warn before it runs: the checksum is how you check it. Keep the `.exe` in a folder of its own and run it from there. Agents run with reduced isolation on Windows (see below).
 
 ## Build from source
 
@@ -72,7 +85,7 @@ devweft doctor
 </TabItem>
 </Tabs>
 
-`devweft version` should print `devweft 0.1.0`. `devweft doctor` shows where DevWeft keeps its data, which sandbox levels your machine supports, and the state of your reviewed model list.
+`devweft version` should print the version you downloaded or built, for example `devweft 0.1.5`. `devweft doctor` shows where DevWeft keeps its data, which sandbox levels your machine supports, and the state of your reviewed model list.
 
 The alias lasts only for the current terminal: add the line to your shell profile (for example `~/.bashrc`) to keep it. To build the single-file binary yourself, run `npm run sea` with Node.js 26.
 

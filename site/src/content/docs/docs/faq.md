@@ -25,7 +25,7 @@ DevWeft itself sends nothing: no telemetry and no account. Your agents talk to t
 
 ### Does it work on Windows?
 
-Yes, with reduced isolation (sandbox level L0). For stronger isolation, use Linux or macOS. WSL2 should work but hasn't been tested yet.
+Yes. Download `devweft-windows-x64.exe` from the [releases page](https://github.com/saddam0509/DevWeft/releases/latest), or build from source. Agents run with reduced isolation (sandbox level L0); for stronger isolation, use Linux or macOS. WSL2 should work but hasn't been tested yet.
 
 ### Can I use local models?
 

@@ -182,7 +182,7 @@ export function initHome() {
   platform();
 }
 
-/** Point the hero and install tabs at the visitor's OS; only Linux has a binary today. */
+/** Point the hero and install tabs at the visitor's OS; Linux and Windows have binaries, macOS runs from source. */
 function platform() {
   const pick = (os: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][data-os="${os}"]`)?.click();
   document.querySelectorAll<HTMLAnchorElement>('[data-os-pick]').forEach((a) => a.addEventListener('click', () => pick(a.dataset.osPick!)));
@@ -192,5 +192,6 @@ function platform() {
   if (!os) return;
   pick(os);
   const cta = document.querySelector<HTMLAnchorElement>('[data-os-cta]');
-  if (cta) { cta.textContent = os === 'mac' ? 'Install on macOS' : 'Install on Windows'; cta.href = '#start'; }
+  if (cta && os === 'mac') { cta.textContent = 'Install on macOS'; cta.href = '#start'; }
+  if (cta && os === 'win') cta.textContent = 'Download for Windows';
 }

@@ -55,14 +55,11 @@ npm run web:build
 alias devweft="node $PWD/packages/devweft/src/main.ts"
 devweft doctor
 devweft start`;
-const windows = `git clone https://github.com/saddam0509/DevWeft.git
-cd DevWeft
-npm ci --ignore-scripts
-npm run web:build
-$DevWeftMain = Join-Path $PWD 'packages\\devweft\\src\\main.ts'
-function devweft { node $DevWeftMain @args }
-devweft doctor
-devweft start`;
+const windowsBin = `# Download devweft-windows-x64.exe and SHA256SUMS from the latest release
+# Compare this hash with the line for the .exe in SHA256SUMS
+(Get-FileHash .\\devweft-windows-x64.exe -Algorithm SHA256).Hash.ToLower()
+.\\devweft-windows-x64.exe doctor
+.\\devweft-windows-x64.exe start`;
 ---
 <Landing
   title="DevWeft: your AI coding agents, working as one team"
@@ -73,7 +70,7 @@ devweft start`;
     <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="hero-grid" aria-hidden="true"></div>
     <div class="wrap hero-inner">
-      <p class="hero-pill enter" style="--d:0"><span class="dot"></span>Open source · v0.1.0<span class="pill-extra"> · Runs on your computer</span></p>
+      <p class="hero-pill enter" style="--d:0"><span class="dot"></span>Open source · v0.1.5<span class="pill-extra"> · Runs on your computer</span></p>
       <h1 class="enter" style="--d:1">Your AI coding agents, <span class="grad">working as one team.</span></h1>
       <p class="hero-lead enter" style="--d:2">
         DevWeft turns a goal into a spec and small tasks with checks, runs them in parallel on free, local or paid models,
@@ -83,7 +80,7 @@ devweft start`;
         <a class="btn btn-primary" href="#start">Install DevWeft <Icon name="arrow" size={18} /></a>
         <a class="btn btn-ghost" href={`${repo}/releases/latest`} data-os-cta>Download for Linux</a>
       </div>
-      <p class="hero-platforms enter" style="--d:3">Linux binary · <a href="#start" data-os-pick="mac">macOS</a> and <a href="#start" data-os-pick="win">Windows</a> run from source</p>
+      <p class="hero-platforms enter" style="--d:3">Linux and <a href="#start" data-os-pick="win">Windows</a> binaries · <a href="#start" data-os-pick="mac">macOS</a> runs from source</p>
       <p class="hero-meta enter" style="--d:4"><span>Apache-2.0</span><span>No account</span><span>No telemetry</span><span>Free models first</span></p>
     </div>
     <div class="wrap hero-board enter" style="--d:5">
@@ -525,14 +522,14 @@ tests/         <span class="c-bad">none</span>
       <aside class="status-card glass-card reveal" style="--d:2" aria-labelledby="status-h">
         <div class="status-h">
           <h3 id="status-h">Where it stands today</h3>
-          <span class="pill-warn">First release</span>
+          <span class="pill-warn">Early release</span>
         </div>
         <ul class="status-list">
-          <li><span class="s s-ok">v</span><div><strong>v0.1.0 for Linux x64</strong><span>One self-contained binary, unsigned and checksummed. Or run from source with Node.js 24.</span></div></li>
+          <li><span class="s s-ok">v</span><div><strong>v0.1.5 for Linux and Windows x64</strong><span>One self-contained binary each, unsigned and checksummed. Or run from source with Node.js 24.</span></div></li>
           <li><span class="s s-ok">v</span><div><strong>Linux</strong><span>Tested on real hardware, with the full sandbox.</span></div></li>
           <li><span class="s s-ok">v</span><div><strong>Workers</strong><span>OpenCode on the free router by default; installed coding CLIs and agents you register.</span></div></li>
           <li><span class="s s-part">~</span><div><strong>macOS</strong><span>Sandbox tested in CI only, not yet on a real Mac.</span></div></li>
-          <li><span class="s s-part">~</span><div><strong>Windows</strong><span>Runs with reduced isolation. Use WSL2 for the sandbox.</span></div></li>
+          <li><span class="s s-part">~</span><div><strong>Windows</strong><span>Binary built and checked on GitHub's Windows machines. Runs with reduced isolation; use WSL2 for the sandbox.</span></div></li>
           <li><span class="s s-no">○</span><div><strong>Signed binaries and npm</strong><span>Not yet. Verify downloads with SHA256SUMS.</span></div></li>
         </ul>
         <a class="text-link" href={href('docs/status/')}>Status and known limits <Icon name="arrow" size={16} /></a>
@@ -561,7 +558,7 @@ tests/         <span class="c-bad">none</span>
         </div>
         <div role="tabpanel" id="os-bin" aria-labelledby="os-tab-bin"><pre class="install-code"><code>{binary}</code></pre><p class="install-note">The binary includes the web UI. Add the <code>export PATH</code> line to your shell profile to keep it. Prefer source? The macOS steps work on Linux too.</p></div>
         <div role="tabpanel" id="os-mac" aria-labelledby="os-tab-mac" hidden><pre class="install-code"><code>{linux}</code></pre><p class="install-note">Needs Node.js 24 and Git. The alias gives this terminal the <code>devweft</code> command; add it to your shell profile to keep it. A ready-made macOS binary is planned; the macOS sandbox is tested in CI only.</p></div>
-        <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden><pre class="install-code"><code>{windows}</code></pre><p class="install-note warn">Needs Node.js 24 and Git (PowerShell). Agents run with reduced isolation on Windows; for the sandbox, use WSL2 and the Linux steps. A ready-made Windows binary is planned.</p></div>
+        <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden><pre class="install-code"><code>{windowsBin}</code></pre><p class="install-note warn">PowerShell. The binary includes the web UI; you need Git. It is unsigned, so Windows SmartScreen may warn: check the hash first. Agents run with reduced isolation on Windows; for the sandbox, use WSL2 and the Linux steps. Prefer source? See <a href={href('docs/install/')}>Install</a>.</p></div>
       </div>
       <div class="start-ctas reveal">
         <a class="btn btn-primary" href={href('docs/first-10-minutes/')}>Start your first 10 minutes <Icon name="arrow" size={18} /></a>

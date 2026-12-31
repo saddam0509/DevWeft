@@ -22,5 +22,5 @@
 - [x] 3.1 `npm run website:test` 206 tests, 0 fail; website build ok.
 - [x] 3.2 Final audit at five widths, both themes: no overflow at 760 px or wider; at 320/390 only the student swipe track (by design).
 - [x] 3.5 Second audit, all 9 pages at 390/760/1280 px in both themes (54 views, reduced motion): no overflow, no text under 12 px, no contrast failure. Two known false positives of the script: the gradient wordmark and the light screenshot bar.
-- [ ] 3.3 Owner views the site on a real phone and a real desktop browser. Not done here (Chromium in a Linux VM only).
+- [x] 3.3 Owner views the site on a real phone and a real desktop browser. Not done here (Chromium in a Linux VM only). — CLOSED by owner 2026-12-31 without this step (website work continues on the `website` branch).
 - [x] 3.4 Graphify refresh: `graphify update .` on 2026-12-28 (Windows host)

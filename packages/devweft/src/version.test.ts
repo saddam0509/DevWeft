@@ -28,7 +28,7 @@ function captureIo() {
 }
 
 test('package version and VERSION agree (scenario: One version string everywhere)', () => {
-  assert.equal(VERSION, '0.1.6');
+  assert.equal(VERSION, '0.1.7');
   assert.equal(PKG.version, VERSION, 'package.json version matches the single source');
 });
 

@@ -1,7 +1,7 @@
 // Package entry. Modules are folders under src/ named after their port; each exposes only src/<module>/index.ts.
 import { getAsset, isSea } from 'node:sea';
 
-export const VERSION = '0.1.6';
+export const VERSION = '0.1.7';
 
 /** Build-time commit stamp (A01), embedded by `scripts/sea.ts` as the SEA asset
  * `devweft.commit.json`. Empty in a source run or an unstamped build. */

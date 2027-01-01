@@ -15,4 +15,4 @@
 - [x] 5.1 Website (website branch): new page "Automatic checks before review"; update "Your first project, step by step", "Chat & spec explained", Troubleshooting (`checks-failed`); every UI string grep-checked; site build + link check.
 - [x] 5.2 Wiki: same pages; publish.
 ## 6. Close
-- [ ] 6.1 `openspec validate task-acceptance-gate --strict`; PROJECT-STATUS.md and SESSION-HANDOVER.md.
+- [x] 6.1 `openspec validate task-acceptance-gate --strict`; PROJECT-STATUS.md and SESSION-HANDOVER.md.

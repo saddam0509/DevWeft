@@ -5,9 +5,9 @@
 - [ ] 2.1 Web banner with What's new and How to update; dismiss per version.
 - [ ] 2.2 TUI one-line note; CLI stderr line (not with --json, not when CI is set).
 ## 3. devweft upgrade (no path)
-- [ ] 3.1 Detect install method; npm prints the command; Windows prints the verified copy step.
-- [ ] 3.2 Download the platform asset, SHA256 verify, hand to the existing runUpgradeCommand.
-- [ ] 3.3 Tests: checksum mismatch installs nothing; existing rollback tests still pass.
+- [x] 3.1 Detect install method; npm prints the command; Windows prints the verified copy step.
+- [x] 3.2 Download the platform asset, SHA256 verify, hand to the existing runUpgradeCommand.
+- [x] 3.3 Tests: checksum mismatch installs nothing; existing rollback tests still pass.
 ## 4. Docs
 - [ ] 4.1 Website (website branch): new page "Updating DevWeft" (the notice, `devweft upgrade`, npm and Windows steps, turning the check off); update Install and Troubleshooting. Every UI string grep-checked; site build + link check.
 - [ ] 4.2 Wiki: same pages; publish.

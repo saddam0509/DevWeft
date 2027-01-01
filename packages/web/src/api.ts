@@ -64,6 +64,9 @@ import type {
 
 } from './setup-model.ts';
 
+import type { UpdateInfo } from './update-banner.ts';
+
+
 
 
 export type {
@@ -1702,6 +1705,17 @@ export async function getDiscovery(): Promise<ApiResult<DiscoveryReport>> {
 
   return { ok: true, value: result.value as DiscoveryReport };
 
+}
+
+/** Update check (notices addendum): GET /v1/update returns { current, latest, updateAvailable, url },
+ * or { updateAvailable: false }; 501 when the seam is absent — never shown as a banner. */
+export async function getUpdate(): Promise<ApiResult<UpdateInfo>> {
+
+  const result = await getJsonShared('/v1/update');
+
+  if (!result.ok) return result;
+
+  return { ok: true, value: result.value as UpdateInfo };
 }
 
 

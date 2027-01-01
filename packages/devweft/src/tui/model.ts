@@ -1794,6 +1794,8 @@ export interface TuiModelState {
    *  apply/switch). */
   packsProfileIndex: number;
   learnPathsFailure: string | null;
+  /** Update-check result (notices addendum): latest release info when an update is available. */
+  updateInfo: { current: string; latest: string; url: string } | null;
 }
 
 /** One design-companion row for the palette picker (task 4.2, R-P01k):
@@ -1970,6 +1972,7 @@ export function createTuiModel(): TuiModelState {
     colorDepth: 'truecolor',
     historyFocus: null,
     historyTableOpen: false,
+    updateInfo: null,
   };
 }
 
@@ -4191,6 +4194,18 @@ export function setRuns(state: TuiModelState, runs: TuiRunsReading | null): TuiM
 /** Set the version shown after the wordmark (addendum header). */
 export function setVersion(state: TuiModelState, version: string): TuiModelState {
   return { ...state, version: sanitize(version.slice(0, 24)) };
+}
+
+/** Update info from `/v1/update`; shown once per version in the header note. */
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  updateAvailable: boolean;
+  url: string;
+}
+
+export function setUpdateInfo(state: TuiModelState, info: UpdateInfo | null): TuiModelState {
+  return { ...state, updateInfo: info };
 }
 
 /**
@@ -6626,6 +6641,9 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   const clockSegs: TuiSeg[] = [{ text: ` ${time}`, tone: 'label' }];
   const clockW = segsW(clockSegs);
   const fixturesSegs: TuiSeg[] = state.dashboardUnavailable ? [{ text: ' (fixtures)', tone: 'dim' }] : [];
+  const updateSegs: TuiSeg[] = state.updateInfo === null ? [] : [
+    { text: ` · DevWeft ${state.updateInfo.latest} available: devweft upgrade`, tone: 'dim' },
+  ];
   const wmW = segsW(wordmarkSegs);
   // Centre cluster (C): `Project <name>` then branch, then target branch.
   // Target comes from the held state only when a field carries it; the
@@ -6643,6 +6661,7 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
     ...(archTxt === '' ? [] : [{ text: ` · ${archTxt}`, tone: 'review' as const, bold: true }]),
     ...clockSegs,
     ...fixturesSegs,
+    ...updateSegs,
   ];
   // R-I06 correction 3 (below 140 only): the short counters (`◐ 1 run …`)
   // ride the right cluster at 120; the compact glyph forms (`◐1 ◆1 ●1 ✖1`)
@@ -6659,12 +6678,12 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   const compactRightSegs = (archTxt: string): TuiSeg[] => [
     { text: ' ', tone: 'idle' }, ...compactCounts,
     ...(archTxt === '' ? [] : [{ text: ` · ${archTxt}`, tone: 'review' as const, bold: true }]),
-    { text: ' ', tone: 'idle' }, ...pill, ...clockSegs, ...fixturesSegs,
+    { text: ' ', tone: 'idle' }, ...pill, ...clockSegs, ...fixturesSegs, ...updateSegs,
   ];
   const shortRightSegs = (archTxt: string): TuiSeg[] => [
     { text: ' ', tone: 'idle' }, ...shortCounts,
     ...(archTxt === '' ? [] : [{ text: ` · ${archTxt}`, tone: 'review' as const, bold: true }]),
-    { text: ' ', tone: 'idle' }, ...pill, ...clockSegs, ...fixturesSegs,
+    { text: ' ', tone: 'idle' }, ...pill, ...clockSegs, ...fixturesSegs, ...updateSegs,
   ];
   // Extreme widths: not even the wordmark + longest pill + clock fit. Keep
   // status visible as glyph + word and drop the lower-priority chrome.
@@ -6711,7 +6730,7 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   const fullRightSegs = (archTxt: string): TuiSeg[] => [
     { text: ' ', tone: 'idle' }, ...fullCounts,
     ...(archTxt === '' ? [] : [{ text: ` · ${archTxt}`, tone: 'review' as const, bold: true }]),
-    { text: ' ', tone: 'idle' }, ...pill, ...clockSegs, ...fixturesSegs,
+    { text: ' ', tone: 'idle' }, ...pill, ...clockSegs, ...fixturesSegs, ...updateSegs,
   ];
   // Drop ladder: the count forms (full → short → compact) rank ABOVE the
   // plain pill/clock form at every width — they ride the right cluster

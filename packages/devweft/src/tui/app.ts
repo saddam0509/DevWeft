@@ -183,9 +183,10 @@ import {
   openInfoPanel,
   setInfoPanelContent,
   closeInfoPanel,
+  setUpdateInfo,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiChangeRow, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiOverview, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiChangeRow, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiOverview, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme, UpdateInfo } from './model.ts';
 import { dashboardFromTasks, overviewKpiRowsFromDashboard, taskCountsFromDashboard } from './dashboard.ts';
 
 /**
@@ -234,6 +235,12 @@ export interface TuiSearchSource {
 /** Dashboard source seam (M9-06): read-only aggregate; cli/tui.ts wires it. */
 export interface TuiDashboardSource {
   getDashboard(projectId?: string): Promise<unknown>;
+}
+
+/** Update-check seam (notices addendum): `GET /v1/update` → release info.
+ * Absent ⇒ no update note in the header; failures are silent. */
+export interface TuiUpdateSource {
+  getUpdate(): Promise<{ ok: true; value: UpdateInfo } | { ok: false; message: string }>;
 }
 
 /**
@@ -442,6 +449,8 @@ export interface TuiAppProps {
   approver: TuiApprover;
   /** Dashboard seam (M9-06): absent ⇒ fixtures derived from tasks. */
   dashboard?: TuiDashboardSource | undefined;
+  /** Update-check seam (notices addendum): absent ⇒ no update note. */
+  update?: TuiUpdateSource | undefined;
   /** Machine seam (addendum): absent ⇒ gauges read `—`. */
   machine?: TuiMachineSource | undefined;
   /** Task-command seam (addendum): absent ⇒ tree action keys are no-ops. */
@@ -961,6 +970,20 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           }
         },
         () => { /* other errors keep the last-known values */ },
+      );
+    }
+
+    // Update check (notices addendum): fetch /v1/update once at start;
+    // when updateAvailable, set the state so the header shows the note.
+    // Failures are silent.
+    if (props.update) {
+      void props.update.getUpdate().then(
+        (res) => {
+          if (!res.ok) return;
+          const info = res.value;
+          if (info.updateAvailable) setState((s) => setUpdateInfo(s, info));
+        },
+        () => { /* silent */ },
       );
     }
   };

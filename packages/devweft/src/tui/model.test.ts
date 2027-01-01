@@ -117,6 +117,7 @@ import {
   chooseProjectPicker,
   cancelProjectPicker,
   TREE_OVERLAY_WIDE_HINT,
+  setUpdateInfo,
   openInfoPanel,
   setInfoPanelContent,
   closeInfoPanel,
@@ -577,6 +578,22 @@ test('status glyphs and words: green done, amber running, violet review (scenari
   assert.match(header, /◆ 1 (review|rev)/);
   const at120 = rowText(headerRow(mcState(), 120, NOW));
   assert.match(at120, /◐ 1 running/, '120 cols: full-form counters on the right cluster');
+});
+
+test('headerLine includes update note when state has update info', () => {
+  const state = setUpdateInfo(mcState(), { current: '0.1.0', latest: '0.2.0', updateAvailable: true, url: 'https://example.com' });
+  const header = headerLine(state, NOW);
+  assert.match(header, /DevWeft 0.2.0 available: devweft upgrade/);
+  // On narrow widths the note is absorbed by headerRow's truncation (the
+  // wordmark, counts, pill and clock all survive; a very long note yields
+  // to truncation like any other right-cluster content).
+  const narrow = rowText(headerRow(state, 80, NOW));
+  assert.ok(displayWidth(narrow) <= 80, `narrow header fits: ${JSON.stringify(narrow)}`);
+});
+
+test('headerLine omits update note when state has no update info', () => {
+  const header = headerLine(mcState(), NOW);
+  assert.doesNotMatch(header, /available: devweft upgrade/);
 });
 
 test('agents panel fields and neutral quota (scenario: Agents render their fields)', () => {

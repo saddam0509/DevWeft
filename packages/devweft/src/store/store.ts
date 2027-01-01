@@ -134,6 +134,10 @@ import type {
   StoredKnowledgeEntry,
   StoredKnowledgeEntryRevision,
   StoredKnowledgeIndexRow,
+  // --- task_runs durable rows (migration 37) ---
+  InsertTaskRunInput,
+  TaskRunRow,
+  TaskRunCheck,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -1142,6 +1146,19 @@ CREATE TABLE web_push_keys (
 ALTER TABLE projects ADD COLUMN checks_confirmed_at INTEGER;
 ALTER TABLE projects ADD COLUMN checks_timeout_ms INTEGER NOT NULL DEFAULT 600000;
 ALTER TABLE projects ADD COLUMN ai_review INTEGER NOT NULL DEFAULT 0;` },
+  // task-acceptance-gate: one durable run row per acceptance-seam checks run,
+  // keyed by task, oldest-first reads via the (task_id, id) index (migration 37).
+  { version: 37, sql: `CREATE TABLE task_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  passed INTEGER NOT NULL,
+  level TEXT,
+  failures INTEGER NOT NULL,
+  results_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX task_runs_task ON task_runs(task_id, id);` },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1209,6 +1226,17 @@ interface EventDbRow {
   kind: string;
   actor: string;
   payload_json: string | null;
+  created_at: number;
+}
+
+interface TaskRunDbRow {
+  id: number;
+  task_id: string;
+  project_id: string;
+  passed: number;
+  level: string | null;
+  failures: number;
+  results_json: string;
   created_at: number;
 }
 
@@ -2055,6 +2083,13 @@ export interface Store {
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
   listEvents(input?: ListEventsInput): StoredEvent[];
   /**
+   * Record one acceptance-gate checks run for a task (migration 37). Returns
+   * the inserted run id. Runs inside the caller's transaction when one is open.
+   */
+  insertTaskRun(input: InsertTaskRunInput): number;
+  /** Task-run rows for one task, oldest first (insertion order). */
+  listTaskRuns(taskId: string): TaskRunRow[];
+  /**
    * Retention prune (F11): delete events created before `before` (epoch ms)
    * and append one `events-pruned` audit event when rows were deleted. Returns
    * the number of deleted events. One transaction; callers choose the policy.
@@ -2462,6 +2497,18 @@ function toEvent(row: EventDbRow): StoredEvent {
     kind: row.kind,
     actor: row.actor,
     payload: row.payload_json === null ? null : (JSON.parse(row.payload_json) as unknown),
+    createdAt: row.created_at,
+  };
+}
+
+function toTaskRunRow(row: TaskRunDbRow): TaskRunRow {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    passed: row.passed !== 0,
+    level: row.level,
+    failures: row.failures,
+    results: JSON.parse(row.results_json) as TaskRunCheck[],
     createdAt: row.created_at,
   };
 }
@@ -4766,6 +4813,29 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const order = input.newestFirst === true ? ' ORDER BY id DESC' : ' ORDER BY id';
       const rows = db.prepare(`SELECT * FROM events${where}${order}${limit}`).all(...params) as unknown as EventDbRow[];
       return rows.map(toEvent);
+    },
+
+    insertTaskRun(input: InsertTaskRunInput): number {
+      assertOpen();
+      if (!input.taskId) throw new StoreError('insertTaskRun: task_id is required (NOT NULL)');
+      if (!input.projectId) throw new StoreError('insertTaskRun: project_id is required (NOT NULL)');
+      const ts = input.now !== undefined && Number.isFinite(input.now) ? input.now : now();
+      const insert = (): number => {
+        const info = db
+          .prepare('INSERT INTO task_runs(task_id, project_id, passed, level, failures, results_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(input.taskId, input.projectId, input.passed ? 1 : 0, input.level, input.failures, JSON.stringify(input.results), ts);
+        return Number(info.lastInsertRowid);
+      };
+      if (db.isTransaction) return insert();
+      return withTransaction(insert);
+    },
+
+    listTaskRuns(taskId: string): TaskRunRow[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM task_runs WHERE task_id = ? ORDER BY id')
+        .all(taskId) as unknown as TaskRunDbRow[];
+      return rows.map(toTaskRunRow);
     },
 
     pruneEvents(before: number): number {

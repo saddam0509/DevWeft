@@ -1400,6 +1400,39 @@ export interface StoredPackGrant {
   decidedVia: string;
 }
 
+/** One outcome from a task-run check (acceptance gate, migration 37). */
+export interface TaskRunCheck {
+  name: string;
+  outcome: string;
+  exitCode: number | null;
+  ms: number;
+  tail: string;
+}
+
+/** One durable task-run row (task_runs table, migration 37). */
+export interface TaskRunRow {
+  id: number;
+  taskId: string;
+  passed: boolean;
+  /** Sandbox level the checks ran at; null when no level was available (nothing ran). */
+  level: string | null;
+  failures: number;
+  results: TaskRunCheck[];
+  createdAt: number;
+}
+
+/** Input for `insertTaskRun`. */
+export interface InsertTaskRunInput {
+  taskId: string;
+  projectId: string;
+  passed: boolean;
+  /** Sandbox level the checks ran at; null when no level was available (nothing ran). */
+  level: string | null;
+  failures: number;
+  results: TaskRunCheck[];
+  now: number;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

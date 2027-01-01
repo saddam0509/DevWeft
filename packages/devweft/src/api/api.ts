@@ -749,7 +749,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript' | 'router' | 'phone' | 'update';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'model-verdicts' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' |   'doctor' | 'recovery' | 'architecture' | 'fs-browse' | 'task-note' | 'task-conversation' | 'task-runs' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch' | 'packs-list' | 'packs-install' | 'packs-remove' | 'packs-clean' | 'packs-state' | 'packs-profiles' | 'packs-profile-get' | 'packs-profile-plan' | 'packs-profile-apply' | 'packs-profile-edit' | 'packs-profile-preview' | 'packs-grant' | 'packs-tier' | 'packs-quarantine' | 'learning-paths' | 'learning-install' | 'learning-goal' | 'ideation-sessions-list' | 'ideation-session-create' | 'ideation-session-get' | 'ideation-session-route' | 'ideation-session-title' | 'ideation-session-delete' | 'ideation-message' | 'ideation-export' | 'ideation-draft-openspec' | 'task-templates-write' | 'readiness' | 'sessions-list' | 'session-create' | 'session-get' | 'session-screen' | 'session-input' | 'session-resize' | 'session-kill' | 'session-revive' | 'session-merge' | 'session-stream' | 'agent-clis' | 'task-transcript' | 'router' | 'phone' | 'update';
 }
 
 const ROUTES: readonly Route[] = [
@@ -787,6 +787,8 @@ const ROUTES: readonly Route[] = [
   // Recorded task diff (M5-02, DW-003/DW-024; ADR-019): read scope,
   // store-backed from the latest checkpoint state; read-only.
   { method: 'GET', segments: ['v1', 'tasks', ':id', 'diff'], scope: 'read', kind: 'task-diff' },
+  // Task-acceptance-gate: every recorded checks run for a task, oldest first.
+  { method: 'GET', segments: ['v1', 'tasks', ':id', 'runs'], scope: 'read', kind: 'task-runs' },
   // Licence view entries (M5-02, DW-001; ADR-028): read scope, served
   // from the injected licences seam (same parser as the CLI); absent
   // seam or missing notices file ⇒ 501.
@@ -3143,6 +3145,25 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               } catch { gitDiff = ''; }
             }
             writeJson(res, 200, { taskId: id, diff: gitDiff, source: gitDiff === '' ? 'none' : 'git' }, redactor);
+            return;
+          }
+          case 'task-runs': {
+            const id = decodeURIComponent(params.id as string);
+            const task = internals.store.getTask(id);
+            if (task === null) {
+              writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            const runs = internals.store.listTaskRuns(id).map((r) => ({
+              id: r.id,
+              taskId: r.taskId,
+              passed: r.passed,
+              level: r.level,
+              failures: r.failures,
+              results: r.results,
+              createdAt: r.createdAt,
+            }));
+            writeJson(res, 200, { runs }, redactor);
             return;
           }
           case 'licences': {

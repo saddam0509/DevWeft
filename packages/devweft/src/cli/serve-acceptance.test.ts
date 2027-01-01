@@ -44,7 +44,7 @@ test('unconfirmed or empty checks never run', async () => {
   } finally { w.cleanup(); }
 });
 
-test('failures count per task; the third is final; output stays out of the event', async () => {
+test('failures count per task; the third is final; output stays out of the event; durable run rows keep full tails', async () => {
   const w = world();
   try {
     w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', 'console.error("boom-detail"); process.exit(2)'] }], timeoutMs: 30_000, aiReview: false }, Date.now());
@@ -64,6 +64,32 @@ test('failures count per task; the third is final; output stays out of the event
     assert.ok(first);
     const results = (first.payload as { results: Array<{ name: string; outcome: string; exitCode: number | null; ms: number }> }).results;
     assert.deepEqual(results.map((r) => [r.name, r.outcome, r.exitCode, typeof r.ms]), [['test', 'failed', 2, 'number']]);
+
+    // Durable run rows: 3 rows after 3 failing runs; failures accumulate 1,2,3.
+    const runs = w.store.listTaskRuns('t');
+    assert.equal(runs.length, 3);
+    for (const i of [0, 1, 2]) {
+      const run = runs[i]!;
+      assert.equal(run.passed, false);
+      assert.equal(run.failures, i + 1);
+      assert.deepEqual(run.results, [{ name: 'test', outcome: 'failed', exitCode: 2, ms: typeof run.results[0]?.ms === 'number' ? run.results[0].ms : 0, tail: 'boom-detail\n' }]);
+    }
+    assert.ok(runs.every((r) => r.createdAt !== undefined && r.createdAt > 0));
+  } finally { w.cleanup(); }
+});
+
+test('acceptance run tails longer than 8192 chars are cut keeping the end', async () => {
+  const w = world();
+  try {
+    const long = 'x'.repeat(10_000) + 'boom-detail';
+    w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', `process.stderr.write(${JSON.stringify(long)}); process.exit(2)`] }], timeoutMs: 30_000, aiReview: false }, Date.now());
+    const one = await w.run();
+    assert.equal(one.status, 'failed');
+    const runs = w.store.listTaskRuns('t');
+    assert.equal(runs.length, 1);
+    const tail = runs[0]?.results[0]?.tail ?? '';
+    assert.equal(tail.length, 8192, 'tail capped at 8192 chars');
+    assert.equal(tail.slice(-'boom-detail'.length), 'boom-detail', 'keeps the end of the tail');
   } finally { w.cleanup(); }
 });
 

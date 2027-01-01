@@ -1,0 +1,58 @@
+---
+title: Updating DevWeft
+description: How DevWeft tells you about a new version, and how to update safely.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+DevWeft gets new versions often. It tells you when one is out, and updating takes one command.
+
+## How you find out
+
+DevWeft checks GitHub for the latest release at most once a day. It sends no personal data, and it stays quiet when you are offline.
+
+- **Web UI:** a slim banner at the top says `DevWeft 0.1.6 is available (you have 0.1.5).` with **What's new** (the release notes) and **How to update** (this page). **Dismiss** hides it until the next version.
+- **Terminal UI:** the header line shows `DevWeft 0.1.6 available: devweft upgrade`.
+- **Command line:** after a command finishes, one line is printed:
+
+  ```text
+  DevWeft 0.1.6 is available (you have 0.1.5). Run: devweft upgrade
+  ```
+
+  It is never printed with `--json`, in CI, or when the output is piped to another program.
+
+## Update with one command
+
+Stop DevWeft first if it is running, then update:
+
+```bash
+devweft stop
+devweft upgrade
+devweft start
+```
+
+What `devweft upgrade` does depends on how you installed DevWeft:
+
+| Installed from | What happens |
+|---|---|
+| Linux binary | Downloads the new binary and `SHA256SUMS` from the GitHub release, checks the hash, installs it next to the old version and switches to it. If the new version does not start, it switches back. |
+| npm | Prints the command to run: `npm install -g devweft@latest`. |
+| Windows `.exe` | Downloads and checks the new file, saves it as `devweft-new.exe` next to the current one, and prints the steps: stop DevWeft, replace `devweft.exe` with `devweft-new.exe`, start DevWeft. |
+
+To only see whether a newer version exists, run `devweft upgrade --check`.
+
+<Aside type="caution">
+If the downloaded file does not match `SHA256SUMS`, DevWeft deletes it and installs nothing: `devweft upgrade: download refused: checksum does not match SHA256SUMS`. Try again later, or download the release by hand and check it as shown on [Install](../install/).
+</Aside>
+
+## Going back
+
+On Linux, `devweft upgrade --rollback` switches back to the version you had before. Your projects, tasks and settings stay: DevWeft makes a copy of its data before a new version changes it.
+
+## Turning the check off
+
+```bash
+devweft config set updates.check false
+```
+
+Or set the environment variable `DEVWEFT_NO_UPDATE_CHECK=1`. Turn it back on with `devweft config set updates.check true`.

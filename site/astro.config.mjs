@@ -50,6 +50,7 @@ export default defineConfig({
             { label: 'Your first project, step by step', slug: 'docs/first-project-step-by-step' },
             { label: 'Chat & spec explained', slug: 'docs/chat-spec-explained' },
             { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
+            { label: 'Updating DevWeft', slug: 'docs/updating' },
           ],
         },
         {

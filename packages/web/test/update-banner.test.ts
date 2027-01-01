@@ -17,7 +17,7 @@ import { updateBannerText, bannerDismissed, dismissBanner } from '../src/update-
 
 test('updateBannerText returns correct string', () => {
   const info = { current: '0.1.0', latest: '0.2.0', updateAvailable: true, url: 'http://example.com' };
-  assert.equal(updateBannerText(info), 'DevWeft 0.2.0 is available (you have 0.1.0.)');
+  assert.equal(updateBannerText(info), 'DevWeft 0.2.0 is available (you have 0.1.0).');
 });
 
 test('dismissBanner persists version', () => {

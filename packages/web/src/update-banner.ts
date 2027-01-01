@@ -6,7 +6,7 @@ export interface UpdateInfo {
 }
 
 export function updateBannerText(info: UpdateInfo) {
-  return `DevWeft ${info.latest} is available (you have ${info.current}.)`;
+  return `DevWeft ${info.latest} is available (you have ${info.current}).`;
 }
 
 const DISMISSED_KEY = 'devweft:update-dismissed';

@@ -425,6 +425,11 @@ function checksRunsLines(s: WsState, p: WsPalette, w: number, taskId: string | n
         for (const line of c.tail.replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '').slice(-15)) out.push([{ text: `    ${line}`.slice(0, Math.max(8, w)), fg: p.dim }]);
       }
     }
+    const rv = r.review;
+    if (rv) {
+      out.push([{ text: `  AI review ${rv.status === 'done' ? `(advice only) ${rv.model ?? ''}` : `${rv.status}: ${rv.reason ?? ''}`}`.slice(0, Math.max(8, w)), fg: p.muted }]);
+      if (rv.status === 'done') for (const line of (rv.text ?? '').split('\n').filter((l) => l.trim() !== '').slice(0, 15)) out.push([{ text: `    ${line}`.slice(0, Math.max(8, w)), fg: p.dim }]);
+    }
   });
   return out;
 }

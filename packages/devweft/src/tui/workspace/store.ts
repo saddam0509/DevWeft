@@ -21,7 +21,7 @@ export interface WsCli { id: string; label: string; models: string[]; paid: bool
 export interface WsEvent { id: number; projectId: string | null; taskId: string | null; kind?: string | undefined; text: string; at: number }
 /** One acceptance-gate checks run for a task (GET /v1/tasks/:id/runs). */
 export interface WsRunCheck { name: string; outcome: string; exitCode: number | null; ms: number; tail: string }
-export interface WsRun { id: number; taskId: string; passed: boolean; level: string | null; failures: number; results: WsRunCheck[]; createdAt: number }
+export interface WsRun { id: number; taskId: string; passed: boolean; level: string | null; failures: number; results: WsRunCheck[]; createdAt: number; review?: { status: string; model: string | null; text?: string; reason?: string } | null }
 export interface ChatLine {
   who: string; text: string; tone: 'you' | 'agent' | 'tool' | 'ctrl' | 'error';
   /** Tool turns: name, main argument, result text, failure and edit size. */

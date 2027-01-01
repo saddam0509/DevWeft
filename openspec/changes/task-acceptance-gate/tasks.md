@@ -6,7 +6,7 @@
 - [x] 2.2 Retry: `task_complete` answers the running worker with "Checks failed:" (names, exit codes, output tail); failure counter per task; third failure → `blocked` `checks-failed`; tests.
 - [x] 2.3 Store migration `task_runs` + API `GET /v1/tasks/:id/runs` (test through `createApiServer`); output masking test.
 ## 3. AI review and model report
-- [ ] 3.1 Optional reviewer-role diff review (advisory, free-only respected); tests with a fake adapter.
+- [x] 3.1 Optional reviewer-role diff review (advisory, free-only respected); tests with a fake adapter.
 - [x] 3.2 Model report aggregate + `GET /v1/models/report`; tests.
 ## 4. UI
 - [x] 4.1 Web: Checks section in project settings (confirm/edit), run records on task detail, model report table; web tests.

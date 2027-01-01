@@ -35,7 +35,7 @@ test('client runs() maps GET /v1/tasks/:id/runs body to WsRun[]', async () => {
   const client = createWorkspaceClient(req);
   const r = await client.runs('T-1');
   if (!r.ok) throw new Error('expected ok');
-  assert.deepEqual(r.value, [runA, runB]);
+  assert.deepEqual(r.value, [{ ...runA, review: null }, { ...runB, review: null }]);
   assert.deepEqual(captured, ['/v1/tasks/T-1/runs']);
 });
 
@@ -141,4 +141,12 @@ test('render stays within rows x cols for all sizes with runs expanded', () => {
     assert.equal(lines.length, rows, `${cols}x${rows}`);
     for (const l of lines) assert.ok(displayWidth(l) <= cols, `${cols}x${rows}: ${l}`);
   }
+});
+
+test('expanded record shows the AI review advice', () => {
+  const reviewed: WsRun = { ...runA, review: { status: 'done', model: 'devweft/coding', text: 'Concerns\n- missing test for x' } };
+  const s = reduce(busyState({ cols: 200, rows: 60, screen: 'agents', agentFocus: 'pane', paneKey: 'session:s2', agentTab: 'info', runs: { 'T-1': [reviewed] } }), { type: 'toggleRuns', taskId: 'T-1' });
+  const t = paintWorkspace(s, now).lines().join('\n');
+  assert.ok(t.includes('AI review (advice only) devweft/coding'), t);
+  assert.ok(t.includes('missing test for x'), t);
 });

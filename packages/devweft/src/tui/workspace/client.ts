@@ -410,6 +410,12 @@ export function createWorkspaceClient(req: Req) {
               return { name: str(rc.name) ?? '', outcome: str(rc.outcome) ?? '', exitCode: num(rc.exitCode) ?? null, ms: num(rc.ms) ?? 0, tail: str(rc.tail) ?? '' };
             }) : [],
             createdAt: num(r2.createdAt) ?? 0,
+            review: (() => {
+              const rv = r2.review === null || typeof r2.review !== 'object' ? null : obj(r2.review);
+              if (rv === null) return null;
+              const text = str(rv.text); const reason = str(rv.reason);
+              return { status: str(rv.status) ?? '', model: str(rv.model) ?? null, ...(text !== undefined ? { text } : {}), ...(reason !== undefined ? { reason } : {}) };
+            })(),
           };
         }) : [];
       });

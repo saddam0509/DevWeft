@@ -1,11 +1,18 @@
 // Automatic-check run records for one task (task-acceptance-gate), shown on the
 // Evidence tab. Output tails are text children only: React escapes them.
 import { createElement as h, useEffect, useState, type ReactElement } from 'react';
-import { getModelReport, getTaskRuns, type ModelReportRowView, type TaskRunCheckView, type TaskRunView } from './api.ts';
+import { getModelReport, getTaskRuns, type ModelReportRowView, type TaskRunCheckView, type TaskRunReviewView, type TaskRunView } from './api.ts';
 
 const secs = (ms: number): string => (ms / 1000).toFixed(1);
 export const checkWord = (c: TaskRunCheckView): string =>
   c.outcome === 'passed' ? 'passed' : c.outcome === 'timed-out' ? 'timed out' : c.outcome === 'not-started' ? 'did not start' : `failed (exit ${c.exitCode ?? '?'})`;
+
+/** The advisory AI review line: the note itself, or why it did not run. */
+function reviewLine(r: TaskRunReviewView): ReactElement {
+  const who = r.model ?? 'reviewer';
+  if (r.status === 'done') return h('details', { className: 'ov-entry' }, h('summary', null, `AI review (advice only) · ${who}`), h('pre', null, r.text ?? ''));
+  return h('p', { className: 'ov-muted' }, `AI review ${r.status === 'skipped' ? 'skipped' : 'failed'}: ${r.reason ?? 'no reason given'}`);
+}
 
 export function TaskRunsView({ runs }: { runs: readonly TaskRunView[] }): ReactElement {
   return h('div', { role: 'region', 'aria-label': 'Automatic checks' },
@@ -20,7 +27,8 @@ export function TaskRunsView({ runs }: { runs: readonly TaskRunView[] }): ReactE
           h('p', { className: r.passed ? 'ov-muted' : 'review-refusal' }, `Run ${n} · ${r.passed ? 'passed' : 'failed'} · ${r.level ?? 'no sandbox'} · ${secs(total)} s`),
           h('ul', null, r.results.map((c) => h('li', { key: c.name },
             `${c.name}: ${checkWord(c)} · ${secs(c.ms)} s`,
-            c.tail !== '' ? h('details', null, h('summary', null, 'Output'), h('pre', null, c.tail)) : null))));
+            c.tail !== '' ? h('details', null, h('summary', null, 'Output'), h('pre', null, c.tail)) : null))),
+          r.review ? reviewLine(r.review) : null);
       }));
 }
 

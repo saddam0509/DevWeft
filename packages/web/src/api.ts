@@ -3632,7 +3632,8 @@ export async function getTaskTranscript(taskId: string): Promise<TranscriptResul
 export interface ProjectCheck { name: string; command: string[] }
 export interface ProjectChecksState { checks: ProjectCheck[]; confirmedAt: number | null; timeoutMs: number; aiReview: boolean }
 export interface TaskRunCheckView { name: string; outcome: 'passed' | 'failed' | 'timed-out' | 'not-started'; exitCode: number | null; ms: number; tail: string }
-export interface TaskRunView { id: number; passed: boolean; level: string | null; failures: number; createdAt: number; results: TaskRunCheckView[] }
+export interface TaskRunReviewView { status: 'done' | 'skipped' | 'failed'; model: string | null; text?: string; reason?: string }
+export interface TaskRunView { id: number; passed: boolean; level: string | null; failures: number; createdAt: number; results: TaskRunCheckView[]; review?: TaskRunReviewView | null }
 type Served<T> = ApiResult<T> & { serverMessage?: string | undefined };
 const checksPath = (projectId: string): string => `/v1/projects/${encodeURIComponent(projectId)}/checks`;
 

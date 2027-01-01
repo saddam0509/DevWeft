@@ -8,7 +8,8 @@ import { openStore } from '../store/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend } from '../sandbox/index.ts';
-import { ServeHandler } from './serve.ts';
+import { execFileSync } from 'node:child_process';
+import { diffAgainstBase, ServeHandler } from './serve.ts';
 
 /** The real backend, offering only L0 so the test runs anywhere. */
 function l0Only(): SandboxBackend {
@@ -31,7 +32,7 @@ function world() {
   const checkout = join(data, 'checkouts', 'p', 't');
   mkdirSync(checkout, { recursive: true });
   const run = () => handler.acceptanceSeam().run({ taskId: 't', owner: 'w', token: 1 });
-  return { store, checkout, run, cleanup: () => { store.close(); rmSync(home, { recursive: true, force: true }); } };
+  return { store, checkout, run, handler, cleanup: () => { store.close(); rmSync(home, { recursive: true, force: true }); } };
 }
 
 const node = process.execPath;
@@ -100,4 +101,38 @@ test('passing checks pass and run in the task checkout', async () => {
     w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', 'process.exit(require("fs").existsSync("marker.txt") ? 0 : 5)'] }], timeoutMs: 30_000, aiReview: false }, Date.now());
     assert.deepEqual(await w.run(), { status: 'passed' });
   } finally { w.cleanup(); }
+});
+
+test('AI review: off by default; on with no eligible reviewer model it is skipped and the task still passes', async () => {
+  const w = world();
+  try {
+    let called = 0;
+    w.handler.setReviewCall(async () => { called += 1; return { ok: true, content: 'Looks good' }; });
+    const ok = { checks: [{ name: 'test' as const, command: [node, '-e', 'process.exit(0)'] }], timeoutMs: 30_000 };
+    w.store.setProjectChecks('p', { ...ok, aiReview: false }, Date.now());
+    assert.deepEqual(await w.run(), { status: 'passed' });
+    await Promise.all(w.handler.pendingReviews);
+    assert.equal(w.store.listTaskRuns('t')[0]!.review, null);
+    w.store.setProjectChecks('p', { ...ok, aiReview: true }, Date.now());
+    assert.deepEqual(await w.run(), { status: 'passed' });
+    await Promise.all(w.handler.pendingReviews);
+    const review = w.store.listTaskRuns('t')[1]!.review;
+    assert.equal(review?.status, 'skipped');
+    assert.match(review?.reason ?? '', /no eligible reviewer model/);
+    assert.equal(called, 0, 'no model call without an eligible reviewer model');
+    assert.ok(w.store.listEvents({ taskId: 't' }).some((e) => e.kind === 'ai-review'));
+  } finally { w.cleanup(); }
+});
+
+test('diffAgainstBase: the task commits since its base; empty when the base is unknown', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-diff-'));
+  try {
+    const git = (...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+    git('init', '-q'); writeFileSync(join(dir, 'a.txt'), '1\n'); git('add', '-A'); git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(dir, 'a.txt'), '2\n'); git('commit', '-qam', 'change');
+    assert.match(diffAgainstBase(dir, base), /-1\n\+2/);
+    assert.equal(diffAgainstBase(dir, null), '');
+    assert.equal(diffAgainstBase(dir, 'no-such-ref'), '');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

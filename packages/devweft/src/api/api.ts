@@ -3163,6 +3163,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               failures: r.failures,
               results: r.results,
               createdAt: r.createdAt,
+              review: r.review,
             }));
             writeJson(res, 200, { runs }, redactor);
             return;

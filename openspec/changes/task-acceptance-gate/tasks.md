@@ -1,5 +1,5 @@
 ## 1. Checks
-- [ ] 1.1 `packages/devweft/src/checks/detect.ts`: propose commands from package.json, pytest, go, cargo, Makefile; unit tests per ecosystem.
+- [x] 1.1 `packages/devweft/src/checks/detect.ts`: propose commands from package.json, pytest, go, cargo, Makefile; unit tests per ecosystem.
 - [ ] 1.2 Store migration for per-project checks (commands, confirmedAt, timeoutMs, aiReview default false); `GET/PUT /v1/projects/:id/checks`, `GET /v1/projects/:id/checks/detect` (tests through `createApiServer`).
 ## 2. Gate
 - [ ] 2.1 `acceptanceGuard` in the controller guard chain after the leak guard; sandbox run; refusal reason `checks-failed`; controller tests (pass, fail-then-pass, fail x3 → blocked, no checks).

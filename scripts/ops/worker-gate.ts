@@ -660,27 +660,32 @@ async function check8(args: Args, root: string, findChromium: () => string | nul
 async function visitSections(url: string, executablePath: string): Promise<CheckResult> {
   const { chromium } = createRequire(import.meta.url)('playwright-core');
   const browser = await chromium.launch({ headless: true, executablePath });
-  const page = await browser.newPage();
   let failed = false;
   let firstFail = '';
-  page.on('pageerror', (e: Error) => {
-    if (!failed) { failed = true; firstFail = `pageerror: ${e.message.split('\n')[0]}`; }
-  });
-  page.on('console', (msg: { type: () => string; text: () => string; }) => {
-    if (!failed && msg.type() === 'error') {
-      failed = true;
-      firstFail = `console error: ${msg.text().split('\n')[0]}`;
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(20_000);
+    page.on('pageerror', (e: Error) => {
+      if (!failed) { failed = true; firstFail = `pageerror: ${e.message.split('\n')[0]}`; }
+    });
+    page.on('console', (msg: { type: () => string; text: () => string; }) => {
+      if (!failed && msg.type() === 'error') {
+        failed = true;
+        firstFail = `console error: ${msg.text().split('\n')[0]}`;
+      }
+    });
+    // The sign-in link is single use: open it once, then move between sections by hash like a person does.
+    // 'load' plus a short settle, not 'networkidle': the UI keeps a live event stream open.
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
+    for (const id of SECTION_IDS) {
+      if (failed) break;
+      await page.evaluate((h: string) => { window.location.hash = h; }, `#/${id}`);
+      await page.waitForTimeout(700);
     }
-  });
-  // The sign-in link is single use: open it once, then move between sections by hash like a person does.
-  await page.goto(url, { waitUntil: 'networkidle' });
-  for (const id of SECTION_IDS) {
-    if (failed) break;
-    await page.evaluate((h: string) => { window.location.hash = h; }, `#/${id}`);
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(300);
+  } finally {
+    await browser.close();
   }
-  await browser.close();
   if (failed) return { ok: false, lines: [`FAIL browser: ${firstFail}`] };
   return { ok: true, lines: [`PASS browser (all sections loaded)`] };
 }
@@ -712,7 +717,8 @@ function main(argv: string[]): number {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+  // Exit explicitly: a leftover child or browser handle must never keep the gate alive.
+  main(process.argv.slice(2)).then((code) => process.exit(code));
 }
 
 export { check1, check2, check3, check4, check5, check6, check7, check8, changedFiles, parseAllowedGlobs, matchGlob, routeTablePaths, addedRouteLiterals, addedHeads, testReferencesPath, runAll, type Args };

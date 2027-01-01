@@ -47,6 +47,9 @@ export default defineConfig({
             { label: 'Install', slug: 'docs/install' },
             { label: 'Your first 10 minutes', slug: 'docs/first-10-minutes' },
             { label: 'Run a real agent', slug: 'docs/first-real-agent' },
+            { label: 'Your first project, step by step', slug: 'docs/first-project-step-by-step' },
+            { label: 'Chat & spec explained', slug: 'docs/chat-spec-explained' },
+            { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
           ],
         },
         {

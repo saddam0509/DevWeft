@@ -1,0 +1,51 @@
+---
+title: Your first project, step by step
+description: From install to a merged change, in seven steps.
+---
+
+Follow each step in order. Every button named here is what the web UI shows.
+
+## 1. Install DevWeft
+
+See [Install](../install/) for the Linux and Windows binaries or npm.
+
+## 2. Start DevWeft and open the web UI
+
+```bash
+devweft start
+```
+
+The web UI opens in your browser. Each sign-in link works once; run `devweft ui` for a fresh one.
+
+## 3. Register a project
+
+In the web UI: **Projects → Register project**. Pick an existing Git repository, or let DevWeft create a new folder with `git init`. From the command line:
+
+```bash
+devweft project add demo /path/to/repo           # existing repo
+devweft project add demo /path/to/new --create   # new repo
+```
+
+## 4. Connect models
+
+Go to **Connections → Free router** and connect the free providers you have accounts for. Local servers such as Ollama and LM Studio are found automatically.
+
+## 5. Turn an idea into tasks: Chat & spec
+
+Open **Chat & spec**, pick a route and model under the message box (**Auto** lets DevWeft choose the best free model), and describe what you want. Then use the Spec panel:
+
+1. **Save requirements (BRS)**: writes a requirements document from the conversation.
+2. **Draft OpenSpec change**: drafts the change and validates it.
+3. **Validate & create tasks**: one small task per line of the change.
+
+Tick **Overwrite existing** to redo a step whose file already exists. You can also create a single task with **New task**. See [Chat & spec explained](../chat-spec-explained/).
+
+## 6. Watch and review
+
+- **Overview** shows what is running, what is waiting for you and what is blocked.
+- Open a task, then **Changes** for the real diff: **Pass review**, **Fail review**, **Request changes** or **Redo on latest**.
+- **Reviews** shows what is ready to integrate.
+
+## 7. Merge your change
+
+Integrating a passed review merges it into `ai/integration`. **Merge into main** is a separate step, for a person at the machine only.

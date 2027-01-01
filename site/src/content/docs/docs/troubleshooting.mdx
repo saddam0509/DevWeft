@@ -1,0 +1,106 @@
+---
+title: Troubleshooting
+description: Common problems and fixes, including Windows notes
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page lists the most common problems users encounter with DevWeft and how to fix them. If your problem isn't here, check the [FAQ](../faq/) or [open an issue](https://github.com/saddam0509/DevWeft/issues).
+
+## Task stays at `ready` and never launches
+
+A task that stays `ready` and never launches almost always means the model isn't eligible yet. Check, in order:
+
+1. **`devweft config get allowedRunners`** – does it name the exact model id you expect?
+2. **`devweft doctor`** – look for your overlay entry. It should show a cost of zero (free) or a known price. If the price is unknown, DevWeft counts it as paid and won't run the task.
+3. You **restarted `devweft serve`** after the last change you made to overlay or roles?
+
+If all three look right and the task still waits, please [open an issue](https://github.com/saddam0509/DevWeft/issues) with the output of `devweft doctor --bundle`.
+
+## Windows: unsigned .exe and SmartScreen
+
+On Windows, the release binary is unsigned. When you try to run it, Windows SmartScreen may warn:
+
+> "Windows protected your PC. Running this file might pose a risk to your device."
+
+**To fix it:**
+
+1. Click **More info** → **Run anyway**
+2. Or right-click the .exe → **Properties** → **Unblock** → **OK**
+3. Keep the .exe in a folder of its own and run it from there (recommended)
+
+Agents run with reduced isolation on Windows (sandbox level L0). For stronger isolation, use WSL2 and follow the Linux steps inside it.
+
+## Agent CLI limit messages
+
+When a provider tells an agent it has hit a limit, you'll see a line like:
+
+```
+You've hit your session limit · resets 3:45pm
+```
+
+DevWeft reads these lines for Claude Code, Codex, Gemini CLI, Grok, Cursor and Antigravity. When it sees one, it:
+
+1. Pauses that account until the reset time in the message
+2. Puts the task back to `ready` without using one of its retries
+3. Tries the next allowed model on the role's list
+
+If the message has no reset time, DevWeft records the stop but doesn't guess one. If no backup model can run, the work waits until you intervene.
+
+## Model with unknown price counts as paid
+
+In free-only mode (the default), a model with an unknown price counts as paid and won't run. **To fix it:**
+
+1. Check the provider's own pricing page
+2. Record the model with `devweft overlay add provider/model --access free-tier --cost-input 0 --cost-output 0 --context 32000 --tools --trains-on-prompts unknown --evidence "Provider pricing page checked on 2026-12-22: model listed as free"`
+3. Restart `devweft serve`
+
+## Skills and plugins held back
+
+Skills and plugins you add are held back until you approve them:
+
+```bash
+devweft skill approve <skill-id>
+devweft plugin approve <plugin-id>
+```
+
+A plugin that wants full network access needs a separate acknowledgement. Run `devweft skill list` and `devweft plugin list` to see what's waiting.
+
+## "Expires" web UI link
+
+The web UI link from `devweft ui` works only once. If you see an "expired" page:
+
+1. Run `devweft ui` again for a fresh one-time link
+2. Or run `devweft start` to start the controller and get a new link
+
+## Task asks for a project
+
+If you see this message in the UI:
+
+> Add or select a project first. Tasks, Reviews and Chat belong to a project.
+
+**What this means:**
+
+- DevWeft works in the context of a project. Before you can have tasks, reviews or a chat, you need to pick or create one.
+- The message appears when you try to create a task or go to chat without selecting a project first.
+
+**How to fix it:**
+
+1. In the web UI, go to the **Projects** tab and select a project from the list.
+2. If no project exists, use **Register project** there.
+3. Or from the command line: `devweft project add <name> <path>` (add `--create` for a new folder).
+4. Create a new task or start chatting only after you have a project selected.
+
+
+
+## Common exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | OK |
+| `1` | Failed |
+| `2` | Wrong usage |
+| `3` | Not allowed (for example, `approve-merge`) |
+| `4` | Can't reach the controller |
+
+Run `devweft --help` for the full command list, or `devweft <command> --help` for one command.

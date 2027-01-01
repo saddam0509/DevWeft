@@ -1,0 +1,38 @@
+---
+title: Chat & spec explained
+description: Choosing a route and model, the three spec steps, and what the red messages mean.
+---
+
+**Chat & spec** belongs to a project: select or register one first.
+
+## Choosing a route and model
+
+The picker sits under the message box.
+
+- **Route**: the DevWeft free router, a connected provider, a local server (Ollama, LM Studio), an agent CLI, or **Custom endpoint…**.
+- **Model**: on the free router, **Auto (best available free model)** lets DevWeft choose; you can also pick one of the router's models. Providers with several models list them too.
+- **Cost** and **Policy**: under the default `free-only` policy, paid and unknown-price routes are refused before any call.
+- A change applies to this chat when you send. A new chat starts with the route and model you used last in this project.
+
+Add providers under **Connections** (keys stay with the provider connection, **Connections → Keys**).
+
+## The three spec steps
+
+| Step | What it does |
+|---|---|
+| **Save requirements (BRS)** | Writes a requirements document from the conversation and commits it to `ai/integration`. |
+| **Draft OpenSpec change** | Drafts an OpenSpec change from the conversation and validates it. |
+| **Validate & create tasks** | Validates the change and creates one task per line of its `tasks.md`. |
+
+Tick **Overwrite existing** to save or draft again when the file already exists.
+
+## What the red messages mean
+
+| Message | What to do |
+|---|---|
+| Choose a model first (model picker below). | Pick a model in the picker. |
+| No provider or agent is connected yet | Connect one under **Connections**, or start a local server. |
+| Free-only: paid or unknown-price routes are refused before any call. | Pick a free model, or switch the policy to allow paid routes. |
+| working tree is dirty (… unrelated entries: …) | Other changed files are in the project. Commit or remove the files it names, then save again. DevWeft's own draft for this chat never counts. |
+| OpenSpec change already exists | Tick **Overwrite existing** to draft it again, or use **Validate & create tasks** to continue with it. |
+| OpenSpec validation failed. The lines below say what to fix. | Fix the listed lines in the change's Markdown files, then draft again. |

@@ -52,7 +52,8 @@ import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, Executi
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
 import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
-import type { AttemptSocketServerHandle } from '../mcp/index.ts';
+import type { AttemptSocketServerHandle, McpAcceptanceSeam } from '../mcp/index.ts';
+import { detectChecks, failureReport, runChecks } from '../checks/index.ts';
 import { createKnowledgeIndex } from '../knowledge/index.ts';
 import type { KnowledgeIndex } from '../knowledge/index.ts';
 import { createLearning, createMissionProgress, createMissionProgressSeam, loadMissionPack, type CheckRunContext } from '../learning/index.ts';
@@ -384,6 +385,8 @@ export interface ServeDispatcherOptions {
    * The stdio child never holds it. Absent ⇒ the tool refuses.
    */
   knowledge?: { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }> };
+  /** Acceptance gate (task-acceptance-gate): the project's confirmed checks run before task_complete completes. */
+  acceptance?: McpAcceptanceSeam;
   /**
    * Controller data root: the pinned skills live under it. `serve` passes
    * `roots.data`. Tests may inject `skillRegistry` instead (M3-08).
@@ -1212,6 +1215,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         store,
         ...(options.knowledge ? { knowledge: options.knowledge } : {}),
         ...(options.browser ? { browser: options.browser } : {}),
+        ...(options.acceptance ? { acceptance: options.acceptance } : {}),
         // M7-04b (DW-025): the dispatcher's activator, so this attempt's
         // worker lists this task's active specialist tools and calls them
         // through the fenced path. Absent ⇒ no specialist tool is exposed.
@@ -2301,6 +2305,9 @@ export function load1OverrideFromEnv(env: NodeJS.ProcessEnv = process.env): numb
 /** Config keys `PUT /v1/config/:key` may write; everything else stays CLI-only. */
 // web-only-journey: run settings too; spend, sandbox, egress, gateway and editor keys stay CLI-only.
 const API_WRITABLE_CONFIG_KEYS: ReadonlySet<string> = new Set(['allowedRunners', 'testCommand', 'maxWorkers', 'stallMinutes']);
+
+/** Failed acceptance runs before a task is blocked (owner decision 2027-01-01: retry twice, then the owner). */
+const ACCEPTANCE_MAX_FAILURES = 3;
 
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
@@ -4066,6 +4073,45 @@ export class ServeHandler implements TaskCommandHandler {
    * delegates to the handler's current index on every call, so closing
    * and reopening the index never leaves a consumer holding a dead port.
    */
+  /**
+   * Acceptance gate (task-acceptance-gate 2.1/2.2, DW-022/ADR-023): runs the
+   * project's confirmed checks in the task checkout through the sandbox.
+   * No confirmed checks, or no checkout (the leak guard then refuses), is
+   * `none`. Each run is one `checks-run` event (names, outcomes, exit codes;
+   * never output). The third failed run for a task is final.
+   */
+  acceptanceSeam(): McpAcceptanceSeam {
+    return {
+      run: async ({ taskId }) => {
+        const task = this.store.getTask(taskId);
+        if (!task) return { status: 'none' };
+        const config = this.store.getProjectChecks(task.projectId);
+        if (config.confirmedAt === null || config.checks.length === 0) return { status: 'none' };
+        const cwd = join(this.dataRootPath, 'checkouts', task.projectId, taskId);
+        if (!existsSync(cwd)) return { status: 'none' };
+        // The running Node's install prefix plus the configured toolchain folders, so node/npm under home stay visible at L1.
+        const toolchain = [dirname(dirname(process.execPath)), ...((this.config.get('sandboxToolchainPaths') as string[] | undefined) ?? [])];
+        const run = await runChecks({ checks: config.checks, cwd, timeoutMs: config.timeoutMs, sandbox: this.egmSandbox, readOnlyPaths: [...new Set(toolchain)] });
+        const earlier = this.store.listEvents({ taskId }).filter((e) => e.kind === 'checks-run' && (e.payload as { passed?: unknown }).passed === false).length;
+        const failures = run.passed ? earlier : earlier + 1;
+        this.store.appendEvent({
+          projectId: task.projectId,
+          taskId,
+          kind: 'checks-run',
+          actor: 'controller',
+          payload: {
+            passed: run.passed,
+            level: run.level,
+            failures,
+            results: run.results.map((r) => ({ name: r.name, outcome: r.outcome, exitCode: r.exitCode, ms: r.ms })),
+          },
+        });
+        if (run.passed) return { status: 'passed' };
+        return { status: 'failed', report: failureReport(run.results), failures, final: failures >= ACCEPTANCE_MAX_FAILURES };
+      },
+    };
+  }
+
   knowledgeSearchSeam(): { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }>; synced(projectId: string): boolean; documentCount(projectId: string): number } {
     return {
       search: (input) => this.knowledgeIndex().search(input),
@@ -6226,7 +6272,6 @@ export class ServeHandler implements TaskCommandHandler {
     if (detectMode) {
       const root = project.repositoryPath;
       if (!existsSync(root)) return envelope(409, 'repository-missing', `repository path does not exist: ${root}`);
-      const { detectChecks } = await import('../checks/index.ts');
       return { status: 200, body: { proposed: detectChecks(root) } };
     }
 
@@ -6990,6 +7035,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       opencodeProviders: ({ taskId }) => routerWorkerProviders(activeHandler.trainingConsentForTask(taskId)),
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
+      // task-acceptance-gate: confirmed project checks before completion.
+      acceptance: activeHandler.acceptanceSeam(),
       // M7-04: one plugin host per controller (revocation reaches specialists).
       pluginHost: activeHandler.pluginHostForDispatch(),
       // M3-08: one SkillRegistry over the controller data root, and the

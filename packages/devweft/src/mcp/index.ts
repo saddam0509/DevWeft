@@ -84,12 +84,26 @@ export interface McpSpecialistSeam {
   }): Promise<{ text: string; isError: boolean; structuredContent?: Record<string, unknown> }>;
 }
 
+/**
+ * Acceptance gate seam (task-acceptance-gate 2.1/2.2): runs the project's
+ * confirmed checks for this task before completion. Serve owns it; the stdio
+ * child never holds one. Absent ⇒ completion is unchanged.
+ */
+export interface McpAcceptanceSeam {
+  run(input: { taskId: string; owner: string; token: number }): Promise<
+    | { status: 'none' }
+    | { status: 'passed' }
+    | { status: 'failed'; report: string; failures: number; final: boolean }
+  >;
+}
+
 export interface McpServerOptions extends McpIdentity {
   controller: Controller;
   store: Store;
   knowledge?: McpKnowledgeSeam | undefined;
   browser?: McpBrowserSeam | undefined;
   specialists?: McpSpecialistSeam | undefined;
+  acceptance?: McpAcceptanceSeam | undefined;
   input: Readable;
   output: Writable;
 }
@@ -182,7 +196,7 @@ function resolveSpecialistTool(
 
 /** Apply one tool call through the controller's fenced methods. */
 export async function handleToolCall(
-  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; attemptId?: string | undefined; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined; specialists?: McpSpecialistSeam | undefined },
+  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; attemptId?: string | undefined; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined; specialists?: McpSpecialistSeam | undefined; acceptance?: McpAcceptanceSeam | undefined },
   tool: string,
   args: Record<string, unknown>,
 ): Promise<ToolOutcome> {
@@ -205,6 +219,25 @@ export async function handleToolCall(
         text: 'Owner notes arrived while you worked. Address them, commit, then call task_complete again:\n' + pending.map((n, i) => `${i + 1}. ${n.text}`).join('\n'),
         data: { status: ctx.store.getTask(ctx.taskId)?.status ?? 'running', deferred: true, notes: pending.map((n) => ({ noteId: n.noteId, text: n.text, at: n.at })) },
       };
+    }
+    // Acceptance gate: only the live lease holder's completion runs checks; a stale one falls through to the fence error.
+    if (ctx.acceptance && isLive) {
+      const verdict = await ctx.acceptance.run({ taskId: ctx.taskId, owner: ctx.owner, token: ctx.token });
+      if (verdict.status === 'failed') {
+        if (verdict.final) {
+          ctx.controller.blockTask(ctx.taskId, ctx.owner, ctx.token, 'checks-failed');
+          return {
+            ok: false,
+            text: `Checks failed ${verdict.failures} times, so task ${ctx.taskId} is blocked for the owner (checks-failed). Stop work now.\n${verdict.report}`,
+            data: { status: 'blocked', checksFailed: true, failures: verdict.failures },
+          };
+        }
+        return {
+          ok: false,
+          text: `Checks failed:\n${verdict.report}\nFix these problems, commit, then call task_complete again.`,
+          data: { status: 'running', checksFailed: true, failures: verdict.failures },
+        };
+      }
     }
     ctx.controller.completeTask(ctx.taskId, ctx.owner, ctx.token);
     const row = ctx.store.getTask(ctx.taskId);
@@ -499,7 +532,7 @@ interface JsonRpcRequest {
 
 /** Run the MCP server over the given streams until they close. */
 export function createMcpServer(options: McpServerOptions): McpServerHandle {
-  const { controller, store, taskId, owner, token, knowledge, browser, specialists, input, output } = options;
+  const { controller, store, taskId, owner, token, knowledge, browser, specialists, acceptance, input, output } = options;
   let buffer = '';
   let closed = false;
 
@@ -565,7 +598,7 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
         return;
       }
       try {
-        const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser, specialists }, name, args);
+        const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser, specialists, acceptance }, name, args);
         reply(id, toolResult(outcome.text, !outcome.ok, outcome.data));
       } catch (err) {
         if (err instanceof StaleTokenError) {
@@ -657,6 +690,8 @@ export interface AttemptSocketServerOptions extends McpIdentity {
   browser?: McpBrowserSeam | undefined;
   /** Controller-side specialist activator (M7-04b); the stdio child never holds it. */
   specialists?: McpSpecialistSeam | undefined;
+  /** Controller-side acceptance gate (task-acceptance-gate); the stdio child never holds it. */
+  acceptance?: McpAcceptanceSeam | undefined;
 }
 
 export interface AttemptSocketServerHandle {
@@ -689,7 +724,7 @@ function capabilityBuffer(capability: string): Buffer {
  * socket (attempt end).
  */
 export function createAttemptSocketServer(options: AttemptSocketServerOptions): AttemptSocketServerHandle {
-  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token, knowledge, browser, specialists } = options;
+  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token, knowledge, browser, specialists, acceptance } = options;
   const socketPath = attemptSocketPath(runtimeRoot, attemptId);
   const expected = capabilityBuffer(capability);
   let server: Server | undefined;
@@ -713,7 +748,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
       return { error: `unknown tool: ${tool}` };
     }
     try {
-      const outcome = await handleToolCall({ controller, store, taskId, owner, token, attemptId, knowledge, browser, specialists }, tool, req.args ?? {});
+      const outcome = await handleToolCall({ controller, store, taskId, owner, token, attemptId, knowledge, browser, specialists, acceptance }, tool, req.args ?? {});
       return { result: { ok: outcome.ok, text: outcome.text, data: outcome.data ?? null } };
     } catch (err) {
       if (err instanceof StaleTokenError) {

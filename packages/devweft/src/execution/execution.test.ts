@@ -55,6 +55,7 @@ console.log('env:FOREIGN=' + (process.env.DW_FOREIGN ?? 'ABSENT'));
 console.log('env:NODE=' + (process.env.NODE_OPTIONS ?? 'ABSENT'));
 console.log('env:RUNVAR=' + (process.env.DW_RUNVAR ?? 'ABSENT'));
 if (process.env.OPENCODE_CONFIG_CONTENT) fs.writeFileSync(process.cwd() + '/../occfg.json', process.env.OPENCODE_CONFIG_CONTENT);
+if (process.env.OPENCODE_CONFIG) fs.writeFileSync(process.cwd() + '/../occfg27.json', JSON.stringify({ path: process.env.OPENCODE_CONFIG, file: fs.readFileSync(process.env.OPENCODE_CONFIG, 'utf8'), key0: process.env.DEVWEFT_OC_KEY_0 ?? null, content: process.env.OPENCODE_CONFIG_CONTENT ?? null, task: process.env.DEVWEFT_TASK_ID ?? null }));
 console.log('args:' + args.join(' '));
 console.error('fake-stderr');
 if (process.env.FAKE_TREE === 'yes') {
@@ -216,7 +217,9 @@ test('version parsing and range check', () => {
   assert.equal(versionInRange(null, '>=2.4.0 <2.5.0'), false);
   // 2.6.x verified 2026-12-22 (run flags incl. --standalone; live M01 run).
   assert.equal(versionInRange('2.6.6', opencodeDefinition().testedRange), true);
-  assert.equal(versionInRange('2.7.0', opencodeDefinition().testedRange), false);
+  // 2.7.x verified 2027-01-02 through the 2.7 config file (opencode-2-7-support).
+  assert.equal(versionInRange('2.7.0', opencodeDefinition().testedRange), true);
+  assert.equal(versionInRange('2.8.0', opencodeDefinition().testedRange), false);
 });
 
 test('opencode definition builds the exact headless invocation, no --worktree, no --auto', () => {
@@ -593,6 +596,32 @@ test('free-model-router 8.4: a devweft/* OpenCode worker gets the router provide
     const cfg = JSON.parse(readFileSync(join(w.checkout.path, '..', 'occfg.json'), 'utf8')) as { mcp?: Record<string, unknown>; provider?: unknown };
     assert.deepEqual(cfg.provider, provider);
     assert.ok(cfg.mcp?.devweft, 'the MCP server is still registered beside the provider');
+    assert.equal(existsSync(join(w.checkout.path, 'opencode.json')), false, 'no opencode.json written');
+  } finally { closeWorld(w); }
+});
+
+test('opencode-2-7-support: 2.7 gets a private OPENCODE_CONFIG file in the 2.7 layout, no secret in it, removed after exit', { skip: linuxOnly, timeout: 30000 }, async () => {
+  const fixtureKey = 'router-token-value-1234';
+  const provider = { devweft: { npm: '@ai-sdk/openai-compatible', name: 'DevWeft free router', options: { baseURL: 'http://127.0.0.1:42107/v1', apiKey: fixtureKey }, models: { auto: {}, coding: {} } } };
+  const w = makeWorld({ opencodeProviders: () => provider, fakeVersion: '2.7.0' });
+  try {
+    const serverPath = join(w.dir, 'devweft-mcp');
+    const handle = await leasedStart(w, { mcpServerPath: [serverPath], candidate: freeCandidate({ provider: 'devweft', model: 'auto', overlay: { access: 'free-tier', trainsOnPrompts: false } }) });
+    await handle.exit;
+    const seen = JSON.parse(readFileSync(join(w.checkout.path, '..', 'occfg27.json'), 'utf8')) as { path: string; file: string; key0: string | null; content: string | null; task: string | null };
+    assert.equal(seen.content, null, 'OPENCODE_CONFIG_CONTENT is not used for 2.7');
+    assert.ok(!seen.path.startsWith(w.checkout.path), 'config file is outside the work tree');
+    assert.ok(!seen.file.includes(fixtureKey), 'no secret value in the file');
+    const cfg = JSON.parse(seen.file) as { mcp: { servers: Record<string, { type: string; command: string[]; environment: Record<string, string> }> }; providers: Record<string, { package: string; settings: Record<string, unknown> }> };
+    assert.deepEqual(cfg.mcp.servers.devweft?.command, [serverPath]);
+    assert.equal(cfg.mcp.servers.devweft?.environment.DEVWEFT_TASK_ID, '{env:DEVWEFT_TASK_ID}');
+    for (const [k, v] of Object.entries(cfg.mcp.servers.devweft?.environment ?? {})) assert.equal(v, `{env:${k}}`, 'no task value or fencing token in the file');
+    assert.equal(seen.task, 't1', 'the referenced value is in the worker env');
+    assert.equal(cfg.providers.devweft?.package, '@opencode/ai/providers/openai-compatible');
+    assert.equal(cfg.providers.devweft?.settings.baseURL, 'http://127.0.0.1:42107/v1');
+    assert.equal(cfg.providers.devweft?.settings.apiKey, '{env:DEVWEFT_OC_KEY_0}');
+    assert.equal(seen.key0, fixtureKey);
+    assert.equal(existsSync(seen.path), false, 'file removed when the attempt ends');
     assert.equal(existsSync(join(w.checkout.path, 'opencode.json')), false, 'no opencode.json written');
   } finally { closeWorld(w); }
 });

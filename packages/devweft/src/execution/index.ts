@@ -272,7 +272,7 @@ export function opencodeDefinition(): AgentCliDefinition {
     ],
     versionArgs: ['--version'],
     versionOutput: parseVersionOutput,
-    testedRange: '>=2.4.0 <2.7.0',
+    testedRange: '>=2.4.0 <2.8.0',
     // M8-06 (#80): the agent's sign-in/config folders (ADR-022 L1:
     // "the selected account's sign-in folder writable"). Config stays
     // read-only; data/state/cache writable. Absolute XDG base variables
@@ -1207,6 +1207,45 @@ export interface BuildWorkerEnvInput {
  * selected account's variables plus the attempt's MCP identity. Nothing is
  * inherited beyond the allowlist; another account's variables are never present.
  */
+/**
+ * OpenCode 2.7 config (opencode-2-7-support): the same per-run config in the
+ * 2.7 layout — `mcp.servers` and `providers` (`package`, `settings`). Values
+ * that may be secret never go into the file: the MCP environment becomes
+ * `{env:NAME}` references (those names are already in the worker env), and
+ * each provider `apiKey` becomes `{env:DEVWEFT_OC_KEY_<n>}` with the value
+ * returned in `env` for the caller to add to the worker environment.
+ */
+export function opencode27Config(cfg: Record<string, unknown>): { config: Record<string, unknown>; env: Record<string, string> } {
+  const env: Record<string, string> = {};
+  const out: Record<string, unknown> = {};
+  const mcp = cfg.mcp as Record<string, { command: string[]; environment?: Record<string, string> }> | undefined;
+  if (mcp !== undefined) {
+    const servers: Record<string, unknown> = {};
+    for (const [name, server] of Object.entries(mcp)) {
+      const environment = Object.fromEntries(Object.keys(server.environment ?? {}).map((k) => [k, `{env:${k}}`]));
+      servers[name] = { type: 'local', command: [...server.command], environment };
+    }
+    out.mcp = { servers };
+  }
+  const provider = cfg.provider as Record<string, Record<string, unknown>> | undefined;
+  if (provider !== undefined) {
+    const providers: Record<string, unknown> = {};
+    let n = 0;
+    for (const [id, block] of Object.entries(provider)) {
+      const options = { ...(block.options as Record<string, unknown> | undefined) };
+      if (typeof options.apiKey === 'string' && options.apiKey !== '') {
+        const name = `DEVWEFT_OC_KEY_${n++}`;
+        env[name] = options.apiKey;
+        options.apiKey = `{env:${name}}`;
+      }
+      const { npm: _npm, options: _options, ...rest } = block;
+      providers[id] = { ...rest, package: '@opencode/ai/providers/openai-compatible', settings: options };
+    }
+    out.providers = providers;
+  }
+  return { config: out, env };
+}
+
 export function buildWorkerEnv(input: BuildWorkerEnvInput): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of ENV_ALLOWLIST) {
@@ -1598,9 +1637,25 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       const baseProvider = (opencodeCfg.provider ?? {}) as Record<string, unknown>;
       opencodeCfg.provider = { ...baseProvider, ...overlayBlock };
     }
+    // opencode-2-7-support: 2.7 ignores OPENCODE_CONFIG_CONTENT, so it gets a private
+    // file outside the work tree (mode 600, no secret values) named by OPENCODE_CONFIG.
+    let ocConfigDir: string | undefined;
+    const ocFiles: string[] = [];
     if (Object.keys(opencodeCfg).length > 0) {
-      env.OPENCODE_CONFIG_CONTENT = JSON.stringify(opencodeCfg);
+      if (def.id === 'opencode' && versionInRange(check.foundVersion, '>=2.7.0')) {
+        const built = opencode27Config(opencodeCfg);
+        ocConfigDir = mkdtempSync(join(tmpdir(), 'devweft-oc-'));
+        const file = join(ocConfigDir, 'opencode.json');
+        writeFileSync(file, JSON.stringify(built.config), { mode: 0o600 });
+        Object.assign(env, built.env);
+        for (const v of Object.values(built.env)) if (v.length >= 8) logger.registerSecret(v);
+        env.OPENCODE_CONFIG = file;
+        ocFiles.push(file);
+      } else {
+        env.OPENCODE_CONFIG_CONTENT = JSON.stringify(opencodeCfg);
+      }
     }
+    const dropOcConfig = (): void => { if (ocConfigDir !== undefined) { try { rmSync(ocConfigDir, { recursive: true, force: true }); } catch { /* best effort: owner-only under temp */ } } };
 
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;
     const args = def.buildArgs({ model, title: input.taskId, prompt });
@@ -1704,6 +1759,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       // single-file binds via the ordinary list, applied after the mask at
       // L1 and sealed L2 alike; never a parent directory, never home).
       ...(input.level === 'L1' || input.level === 'L2' ? launch.readOnlyLaunchFiles : []),
+      ...(input.level === 'L1' || input.level === 'L2' ? ocFiles : []),
     ]);
     const writablePaths = dedupe([
       ...input.checkout.writablePaths,
@@ -1722,6 +1778,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       refuseUntrustedExecutable(def, input.taskId);
     } catch (err) {
       if (privateData) removePrivateAgentDataDir(privateData.dir);
+      dropOcConfig();
       throw err;
     }
     let sandboxHandle: SandboxHandle;
@@ -1746,6 +1803,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     } catch (err) {
       // The private dir holds a seeded credential copy; never leak it.
       if (privateData) removePrivateAgentDataDir(privateData.dir);
+      dropOcConfig();
       throw err;
     }
 
@@ -1811,6 +1869,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       // R-M02 (#113): the private agent data dir dies with the attempt.
       // Removal is best-effort: failure retains it owner-only under temp.
       if (privateData) removePrivateAgentDataDir(privateData.dir);
+      dropOcConfig();
       live.delete(handle);
       return exit;
     });

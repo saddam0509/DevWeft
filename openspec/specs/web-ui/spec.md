@@ -2578,3 +2578,10 @@ A new chat SHALL start with the person's last route and model for that project w
 #### Scenario: Stored route gone
 - **WHEN** the stored route is no longer offered
 - **THEN** the new chat uses the first route
+
+### Requirement: Update available banner
+The web UI SHALL show a dismissible banner when a newer DevWeft release is available, with links to the release notes and to update instructions, and SHALL not show it again for that version once dismissed.
+
+#### Scenario: New version
+- **WHEN** `/v1/update` reports a newer version
+- **THEN** the banner shows the version with "What's new" and "How to update"

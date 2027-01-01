@@ -9,5 +9,5 @@
 - [x] 3.2 Download the platform asset, SHA256 verify, hand to the existing runUpgradeCommand.
 - [x] 3.3 Tests: checksum mismatch installs nothing; existing rollback tests still pass.
 ## 4. Docs
-- [ ] 4.1 Website (website branch): new page "Updating DevWeft" (the notice, `devweft upgrade`, npm and Windows steps, turning the check off); update Install and Troubleshooting. Every UI string grep-checked; site build + link check.
-- [ ] 4.2 Wiki: same pages; publish.
+- [x] 4.1 Website (website branch): new page "Updating DevWeft" (the notice, `devweft upgrade`, npm and Windows steps, turning the check off); update Install and Troubleshooting. Every UI string grep-checked; site build + link check.
+- [x] 4.2 Wiki: same pages; publish.

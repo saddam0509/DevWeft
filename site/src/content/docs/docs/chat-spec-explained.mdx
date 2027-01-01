@@ -36,3 +36,7 @@ Tick **Overwrite existing** to save or draft again when the file already exists.
 | working tree is dirty (… unrelated entries: …) | Other changed files are in the project. Commit or remove the files it names, then save again. DevWeft's own draft for this chat never counts. |
 | OpenSpec change already exists | Tick **Overwrite existing** to draft it again, or use **Validate & create tasks** to continue with it. |
 | OpenSpec validation failed. The lines below say what to fix. | Fix the listed lines in the change's Markdown files, then draft again. |
+
+## After the tasks are created
+
+Workers pick up the tasks. If the project has [automatic checks](../automatic-checks/) turned on, each task's tests and lint run before it reaches you, and failures go back to the worker first.

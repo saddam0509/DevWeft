@@ -1,5 +1,6 @@
 ## 2027-01-02: 0.1.7 — automatic checks + OpenCode 2.7 (read first)
 
+- **0.1.7 is live:** tag v0.1.7 = `main` = f248e5e2, 5 assets, Linux binary checksum and `--version` verified; website (devweft.pages.dev) and wiki published; both changes archived. CI fix: worker-gate `docs-strings` checks only added lines (allow-list `*` prefixes).
 - `task-acceptance-gate` done (3.1 AI review, 3.2 model report, 4.1 web, 4.2 TUI, 5.x docs, live E2E). `opencode-2-7-support` done. Both archive after the 0.1.7 website + wiki are published (docs rule).
 - Open follow-ups: (1) a task blocked with `checks-failed` can only be Cancelled then Retried; a one-click resume would be kinder. (2) Verify a `devweft/*` router worker on OpenCode 2.7 (provider block from the config file). (3) Look at the web Settings card and Evidence tab in a real browser. (4) AI review only reaches models the built-in router can serve; with no router source it records `failed` (by design, documented).
 - Workers: both OpenCode workers this round returned broken work (no tests, false DONE claims); web and most TUI code were rewritten by the architect. Keep workers on small, well-fenced tasks.

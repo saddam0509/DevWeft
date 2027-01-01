@@ -404,15 +404,19 @@ A disabled agent record SHALL receive no new lease and `ExecutionBackend.start` 
 - **THEN** the process continues to its normal exit and only new leases are withheld
 
 ### Requirement: Opencode testedRange extended to <2.7.0
-`opencodeDefinition().testedRange` SHALL be `'>=2.4.0 <2.7.0'` (was `'>=2.4.0 <2.6.0'`), reflecting verified opencode 2.6.x compatibility: the run flags DevWeft passes, including `--standalone`, are unchanged in 2.6.6. (DW-024; ADR-020)
+`opencodeDefinition().testedRange` SHALL be `'>=2.4.0 <2.8.0'` (was `'>=2.4.0 <2.7.0'`), reflecting verified opencode 2.7.x compatibility through the 2.7 config file. (DW-024; ADR-020)
 
 #### Scenario: testedRange accepts 2.6.x
 - **WHEN** the opencode eligibility check reads `testedRange`
-- **THEN** it reports opencode 2.6.6 as within the tested range and 2.7.0 as outside it
+- **THEN** it reports opencode 2.6.6 as within the tested range
 
 #### Scenario: testedRange accepts 2.5.x
 - **WHEN** the opencode eligibility check reads `testedRange`
 - **THEN** it reports opencode 2.5.x as within the tested range
+
+#### Scenario: testedRange accepts 2.7.x and stops at 2.8.0
+- **WHEN** the opencode eligibility check reads `testedRange`
+- **THEN** it reports opencode 2.7.0 as within the tested range and 2.8.0 as outside it
 
 ### Requirement: Worker prompts include the default quality stack across providers (DW-008, DW-012, DW-013, DW-022; ADR-036, ADR-037)
 `buildTaskPrompt` SHALL append concise OpenSpec, Graphify, minimal-change (Ponytail), and task-specific approved skill instructions based on detected project capabilities, without modifying global tool configs.
@@ -547,3 +551,18 @@ When `graphify update .` reports that it found no code files, the background gra
 #### Scenario: A real build failure is still reported
 - **WHEN** graphify exits non-zero with any other output
 - **THEN** `buildGraph` returns not ok with that output and the warning is recorded
+
+### Requirement: OpenCode 2.7 config is passed as a private file
+For OpenCode 2.7.0 and later, the system SHALL write the per-run OpenCode config (DevWeft MCP server and any per-run providers) in the 2.7 layout to a private file outside the work tree, SHALL point `OPENCODE_CONFIG` at it, SHALL keep secrets out of the file as `{env:NAME}` references resolved from the worker environment, and SHALL remove the file when the attempt ends. Earlier versions keep `OPENCODE_CONFIG_CONTENT`. (DW-005, DW-024; ADR-014, ADR-020)
+
+#### Scenario: OpenCode 2.7 worker gets the DevWeft tools
+- **WHEN** a worker starts through OpenCode 2.7.0
+- **THEN** `OPENCODE_CONFIG` names a file whose `mcp.servers.devweft` runs the DevWeft MCP server, and `OPENCODE_CONFIG_CONTENT` is not set
+
+#### Scenario: No secret in the file
+- **WHEN** the per-run config includes a provider with an API key
+- **THEN** the file holds `{env:NAME}` for the key and the value is only in the worker environment
+
+#### Scenario: Older OpenCode unchanged
+- **WHEN** a worker starts through OpenCode 2.6.x
+- **THEN** the config is passed in `OPENCODE_CONFIG_CONTENT` exactly as before

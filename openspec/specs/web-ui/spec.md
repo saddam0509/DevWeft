@@ -2585,3 +2585,10 @@ The web UI SHALL show a dismissible banner when a newer DevWeft release is avail
 #### Scenario: New version
 - **WHEN** `/v1/update` reports a newer version
 - **THEN** the banner shows the version with "What's new" and "How to update"
+
+### Requirement: Checks and run records in the web UI
+The web UI SHALL let a person review and confirm detected checks per project, show each task's run records on its detail page, and show per-model first-try pass rate and average retries (DW-024, DW-017).
+
+#### Scenario: Blocked by checks
+- **WHEN** a task is blocked with `checks-failed`
+- **THEN** its detail page shows the failing check and output tail with Retry and Edit checks actions

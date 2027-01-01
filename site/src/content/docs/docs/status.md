@@ -1,9 +1,9 @@
 ---
 title: Status and limits
-description: What works in DevWeft 0.1.5, what's planned, and the known limits.
+description: What works in DevWeft 0.1.6, what's planned, and the known limits.
 ---
 
-DevWeft **0.1.5** is an early release. It ships as self-contained Linux x64 and Windows x64 binaries (unsigned, with SHA256 checksums) on the [releases page](https://github.com/saddam0509/DevWeft/releases/latest), and still runs from source with Node.js 24.
+DevWeft **0.1.6** is an early release. It ships as self-contained Linux x64 and Windows x64 binaries (unsigned, with SHA256 checksums) on the [releases page](https://github.com/saddam0509/DevWeft/releases/latest), and still runs from source with Node.js 24.
 
 ## Works today
 
@@ -17,6 +17,8 @@ DevWeft **0.1.5** is an early release. It ships as self-contained Linux x64 and 
 - The web UI and the terminal UI, with the same projects, tasks and actions
 - Sandbox levels on Linux, tested on real hardware
 - Backups, health checks, export, import, upgrade and rollback
+- An update notice in the web UI, terminal UI and CLI, and one-step `devweft upgrade` that checks the download against the release checksums
+- Choosing the chat model from the free router's list
 - Learning missions and paths
 
 ## Planned

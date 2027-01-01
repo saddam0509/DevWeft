@@ -19,6 +19,9 @@ export interface WsSession {
 }
 export interface WsCli { id: string; label: string; models: string[]; paid: boolean }
 export interface WsEvent { id: number; projectId: string | null; taskId: string | null; kind?: string | undefined; text: string; at: number }
+/** One acceptance-gate checks run for a task (GET /v1/tasks/:id/runs). */
+export interface WsRunCheck { name: string; outcome: string; exitCode: number | null; ms: number; tail: string }
+export interface WsRun { id: number; taskId: string; passed: boolean; level: string | null; failures: number; results: WsRunCheck[]; createdAt: number }
 export interface ChatLine {
   who: string; text: string; tone: 'you' | 'agent' | 'tool' | 'ctrl' | 'error';
   /** Tool turns: name, main argument, result text, failure and edit size. */
@@ -107,6 +110,8 @@ export interface WsState {
   events: WsEvent[];
   agents: WsAgent[] | null; activity: Record<string, string>;
   quality: Record<string, { level: Level; local: boolean }>;
+  runs: Record<string, WsRun[]>;
+  expandedRuns: string[];
   sys: SysInfo | null; version: string; config: Record<string, unknown> | null; dash: Dash | null; readiness: Record<string, Readiness>;
   // F2 Command Center
   centerSel: number;
@@ -127,7 +132,7 @@ export function createWsState(init: Partial<WsState> = {}): WsState {
     projects: null, tasks: null, sessions: null, sessionsNote: null, clis: null, scope: null, screen: 'agents',
     agentFocus: 'list', agentSel: null, paneKey: null, expanded: [], agentTab: 'chat', paneScroll: 0,
     filter: '', filtering: false, input: '', sent: {}, detail: {}, events: [], agents: null, activity: {}, quality: {},
-    sys: null, version: '', config: null, dash: null, readiness: {}, centerSel: 0,
+    sys: null, version: '', config: null, dash: null, readiness: {}, runs: {}, expandedRuns: [], centerSel: 0,
     chats: null, chatSel: null, chatFocus: 'list', chatMsgs: {}, chatInput: '', streaming: null, chatBusy: false, chatRoute: null, routes: [], steps: {}, chatScroll: 0,
     connTab: 'providers', setTab: 'settings', tables: {}, tableSel: {},
     overlay: null, toast: null, clock: '',
@@ -325,6 +330,9 @@ export function centerTasks(s: WsState): WsTask[] {
 export const missingDetail = (t: WsTask): boolean => t.status === 'draft' && (!t.objective || !t.acceptance);
 export const selectedTask = (s: WsState): WsTask | null => centerTasks(s)[Math.min(s.centerSel, centerTasks(s).length - 1)] ?? null;
 
+export const taskRuns = (s: WsState, taskId: string): WsRun[] => s.runs[taskId] ?? [];
+export const isRunsExpanded = (s: WsState, taskId: string): boolean => s.expandedRuns.includes(taskId);
+
 /** Counts over the current project's tasks: the one source for every count. */
 export function counts(s: WsState): { running: number; review: number; blocked: number; failed: number; ready: number; draft: number; needsInput: number; integrated: number; done: number; total: number } {
   const c = { running: 0, review: 0, blocked: 0, failed: 0, ready: 0, draft: 0, needsInput: 0, integrated: 0, done: 0, total: 0 };
@@ -399,7 +407,9 @@ export type WsAction =
   | { type: 'overlay'; overlay: Overlay | null }
   | { type: 'toast'; text: string; tone: 'ok' | 'err' | 'info'; now: number }
   | { type: 'upsertTask'; task: WsTask }
-  | { type: 'table'; tab: TableTab; data: TableData };
+  | { type: 'table'; tab: TableTab; data: TableData }
+  | { type: 'runs'; taskId: string; runs: WsRun[] }
+  | { type: 'toggleRuns'; taskId: string };
 
 export const EVENTS_MAX = 500;
 
@@ -478,5 +488,7 @@ export function reduce(s: WsState, a: WsAction): WsState {
       return { ...next, centerSel: Math.max(0, centerTasks(next).findIndex((t) => t.id === a.task.id)) };
     }
     case 'table': return { ...s, tables: { ...s.tables, [a.tab]: a.data } };
+    case 'runs': return { ...s, runs: { ...s.runs, [a.taskId]: a.runs } };
+    case 'toggleRuns': return { ...s, expandedRuns: s.expandedRuns.includes(a.taskId) ? s.expandedRuns.filter((x) => x !== a.taskId) : [...s.expandedRuns, a.taskId] };
   }
 }

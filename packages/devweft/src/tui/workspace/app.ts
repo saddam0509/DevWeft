@@ -284,6 +284,10 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const r = await client.chat(paneTask.id);
         const data = r.ok ? { status: 'ready' as const, lines: r.value.lines, ...(r.value.note ? { note: r.value.note } : {}) } : { status: 'error' as const, message: r.message };
         if (alive && !same(data, ref.current.detail[k])) dispatch({ type: 'detail', key: k, data });
+      }
+      if (tab === 'info') {
+        const r = await client.runs(paneTask.id);
+        if (r.ok && !same(r.value, ref.current.runs[paneTask.id])) dispatch({ type: 'runs', taskId: paneTask.id, runs: r.value });
       } else if (tab === 'diff') {
         const k = `diff|${paneTask.id}`;
         if (first && !s.detail[k]) dispatch({ type: 'detail', key: k, data: { status: 'loading' } });
@@ -577,6 +581,11 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       }
       case 'agents.diff': patch({ agentTab: s.agentTab === 'diff' ? 'chat' : 'diff', paneScroll: 0 }); return;
       case 'agents.info': patch({ agentTab: s.agentTab === 'info' ? 'chat' : 'info', paneScroll: 0 }); return;
+      case 'agents.runs': {
+        const t = paneAgent(s)?.task ?? null;
+        if (t !== null) dispatch({ type: 'toggleRuns', taskId: t.id });
+        return;
+      }
       case 'agents.ponytail': { const cur = levelFor(s, a?.projectId ?? currentProject(s)).level; void setLevel(LEVELS[(LEVELS.indexOf(cur) + 1) % LEVELS.length]!); return; }
       case 'agents.review':
         if (a?.task && a.task.status === 'awaiting-review') { approveConfirm(a.task); return; }

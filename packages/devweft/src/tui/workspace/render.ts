@@ -4,7 +4,7 @@
 import type { AgentRow, ChatLine, ListItem, WsState } from './store.ts';
 import {
   LEVEL_NOTES, TAB_TITLES, agentCounts, agentCursor, agentItems, centerTasks, chatSession, counts, currentProject, levelFor, needsYou,
-  paneAgent, scopedEvents, scopedTasks, sessionForTask, statusGlyph, statusLabel, tableCursor, tableRows, tableTab, visibleChats,
+  paneAgent, scopedEvents, scopedTasks, sessionForTask, statusGlyph, statusLabel, tableCursor, tableRows, tableTab, taskRuns, visibleChats, isRunsExpanded,
 } from './store.ts';
 import type { WsPalette } from './theme.ts';
 import { WS_TRUECOLOR, statusRole, wsPalette } from './theme.ts';
@@ -379,6 +379,7 @@ function paneContent(ctx: Ctx, g: PaneGeo, a: AgentRow): void {
       ...kv('agent', a.name), ...kv('state', STATE_WORD[a.state], stateFg(p, a.state)), ...kv('cli', a.cli), ...kv('model', a.model), ...kv('project', a.projectId),
       ...(t ? [...kv('task', t.id), ...kv('title', t.title), ...kv('status', statusLabel(t.status), p[statusRole(t.status)]), ...kv('branch', t.branch), ...kv('attempt', t.attempt), ...kv('objective', t.objective), ...kv('acceptance', t.acceptance)] : []),
       ...(x2 ? [...kv('session', `${x2.name} (${x2.id})`), ...kv('status', `${x2.status}${x2.exitCode !== null ? ` · exit ${x2.exitCode}` : ''}`), ...kv('cwd', x2.cwd), ...kv('worktree', x2.worktree), ...kv('sandbox', 'unsandboxed (L0) — host level', p.waiting)] : []),
+      ...checksRunsLines(s, p, w, a.task?.id ?? null),
     ];
   }
   const maxTop = Math.max(0, lines.length - h);
@@ -389,6 +390,43 @@ function paneContent(ctx: Ctx, g: PaneGeo, a: AgentRow): void {
     const t = ` ${start + 1}-${Math.min(lines.length, start + h)}/${lines.length} `;
     c.text(g.rect.x + g.rect.w - 2 - t.length, (g.ptY ?? g.inputY) - 1, t, { fg: p.faint });
   }
+}
+
+/** Check outcome in words, the same wording as the web UI. */
+function checkWord(c: { outcome: string; exitCode: number | null }): string {
+  if (c.outcome === 'passed') return 'passed';
+  if (c.outcome === 'timed-out') return 'timed out';
+  if (c.outcome === 'not-started') return 'did not start';
+  return `exit ${c.exitCode ?? '?'}`;
+}
+
+/** Automatic checks for the info tab: one summary line; ctrl-e expands it to the full run record. */
+function checksRunsLines(s: WsState, p: WsPalette, w: number, taskId: string | null): Run[][] {
+  if (taskId === null) return [];
+  const runs = taskRuns(s, taskId);
+  const last = runs[runs.length - 1];
+  const label = { text: 'checks'.padEnd(13), fg: p.muted };
+  if (last === undefined) return [[label, { text: ' none ran', fg: p.muted }]];
+  const firstBad = last.results.find((c) => c.outcome !== 'passed');
+  const summary = last.passed
+    ? ` passed · ${runs.length} run(s)`
+    : ` failed ${last.failures}x · ${firstBad ? `${firstBad.name}: ${checkWord(firstBad)}` : 'no check ran'}`;
+  const expanded = isRunsExpanded(s, taskId);
+  const out: Run[][] = [[label, { text: summary, fg: last.passed ? p.done : p.failed }, { text: expanded ? '  (ctrl-e hide)' : '  (ctrl-e details)', fg: p.faint }]];
+  if (!expanded) return out;
+  runs.forEach((_, i) => {
+    const n = runs.length - i;
+    const r = runs[n - 1]!;
+    out.push([], [{ text: `Run ${n} · ${r.passed ? 'passed' : 'failed'} · ${r.level ?? 'no sandbox'}`, fg: r.passed ? p.done : p.failed, bold: true }]);
+    for (const c of r.results) {
+      out.push([{ text: `  ${c.name}  `, fg: p.text }, { text: checkWord(c), fg: c.outcome === 'passed' ? p.done : p.failed }, { text: `  ${(c.ms / 1000).toFixed(1)}s`, fg: p.muted }]);
+      if (c.outcome !== 'passed' && c.tail.trim() !== '') {
+        // Tails are the redacted end of the output; show its last 15 lines, cut to the pane width.
+        for (const line of c.tail.replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '').slice(-15)) out.push([{ text: `    ${line}`.slice(0, Math.max(8, w)), fg: p.dim }]);
+      }
+    }
+  });
+  return out;
 }
 
 function ponytailBar(ctx: Ctx, g: PaneGeo, projectId: string | null): void {

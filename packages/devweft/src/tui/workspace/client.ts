@@ -2,7 +2,7 @@
 // transcript and agent-CLI routes come from ADR-044 (task/live-agent-sessions);
 // until they are integrated a 404/501 reads as "not available on this
 // controller", never as an error that breaks the other panes.
-import type { ChatLine, ChatMsg, ChatSession, Dash, Level, Readiness, TableRow, TableTab, WsAgent, WsCli, WsProject, WsSession, WsTask } from './store.ts';
+import type { ChatLine, ChatMsg, ChatSession, Dash, Level, Readiness, TableRow, TableTab, WsAgent, WsCli, WsProject, WsRun, WsSession, WsTask } from './store.ts';
 import { aboutRows, accountRows, qualityRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, routerSourceRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
 import type { DiffFile } from './diff.ts';
 import { parseUnifiedDiff } from './diff.ts';
@@ -392,6 +392,28 @@ export function createWorkspaceClient(req: Req) {
         const o = obj(v);
         return str(o.source) === 'none' ? [] : parseUnifiedDiff(str(o.diff) ?? '');
       });
+    },
+    /** Acceptance-gate check runs for a task; absent route ⇒ unavailable. */
+    async runs(taskId: string): Promise<Result<WsRun[]>> {
+      const r = await call(req, 'GET', `/v1/tasks/${enc(taskId)}/runs`, undefined, (v) => {
+        const o = obj(v);
+        return Array.isArray(o.runs) ? (o.runs as unknown[]).map((x) => {
+          const r2 = obj(x);
+          return {
+            id: num(r2.id) ?? 0,
+            taskId: str(r2.taskId) ?? '',
+            passed: r2.passed === true,
+            level: str(r2.level) ?? null,
+            failures: num(r2.failures) ?? 0,
+            results: Array.isArray(r2.results) ? (r2.results as unknown[]).map((c) => {
+              const rc = obj(c);
+              return { name: str(rc.name) ?? '', outcome: str(rc.outcome) ?? '', exitCode: num(rc.exitCode) ?? null, ms: num(rc.ms) ?? 0, tail: str(rc.tail) ?? '' };
+            }) : [],
+            createdAt: num(r2.createdAt) ?? 0,
+          };
+        }) : [];
+      });
+      return r;
     },
     async screen(sessionId: string): Promise<Result<string>> {
       const r = await call(req, 'GET', `/v1/sessions/${enc(sessionId)}/screen`, undefined, (v) => str(obj(v).screen) ?? '');

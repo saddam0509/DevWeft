@@ -1,0 +1,54 @@
+---
+title: Automatic checks before review
+description: DevWeft runs your project's tests and lint before a task reaches you, and sends failures back to the worker.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+When a worker says a task is finished, DevWeft can first run your project's own checks in the task's folder: tests, lint, build or typecheck. If a check fails, the worker gets the output and tries again. You only review work that already passes.
+
+## Turn it on for a project
+
+Nothing runs until you confirm the commands.
+
+1. Select the project, then open **Settings**. The card is for the project shown under **Project**.
+2. Find the **Automatic checks** card and press **Detect checks**. DevWeft reads your project files (for example the `scripts` in `package.json`) and fills in the commands it found. Detecting does not save anything.
+3. Check each command. Edit the text box (**Command for test**, and so on) or press **Remove** to drop one.
+4. Set **Time limit per check (minutes)**. A check that runs longer is stopped and counts as failed.
+5. Press **Save and confirm**. The card then shows `Confirmed` with the date and time.
+
+If you change a command later, press **Save and confirm** again. Until then the card says `Unsaved changes.`
+
+<Aside>
+A read-only session cannot change checks. The card says `Your session is read-only — changing checks needs operate scope.`
+</Aside>
+
+## What happens when a worker finishes
+
+1. The worker reports the task as complete.
+2. DevWeft runs each confirmed check in the task's folder, inside the sandbox, with no network access.
+3. **All pass:** the task goes to review as usual.
+4. **One fails:** the worker gets the last lines of the failing output and the message `Checks failed:`, fixes the problem and tries again.
+5. **Third failure:** the task stops and waits for you. It shows as **Blocked** with the reason `checks-failed`.
+
+So a worker gets two retries, then it is your turn.
+
+## See the results
+
+- **Web:** open the task, then the **Evidence** tab. **Automatic checks** lists every run, newest first, for example `Run 2 · passed · L1 · 4.5 s`. Each check shows `passed`, `failed (exit 1)`, `timed out` or `did not start`; open **Output** to read the end of its output.
+- **Terminal UI:** open the agent's **info** tab. The `checks` line sums up the latest run, for example `failed 2x · test: exit 1`. Press `ctrl-e` to show every run and the last 15 output lines of each failure; press it again to hide them.
+- **Which models pass first time:** **Connections → Models** has a **Check results by model** table: tasks, **Passed first try** and **Average retries** for each model and role.
+
+## Optional: a second opinion from the reviewer model
+
+Tick **Also ask the reviewer model for a second opinion (off by default)** on the card, then press **Save and confirm**.
+
+After the checks pass, the reviewer role's model reads the change and writes a short note. It is advice only: it never blocks the task, and you still do the real review. The note appears in the run record as **AI review (advice only)**.
+
+It follows your spend policy. If no free reviewer model is available, the review is skipped and the run record says why (`AI review skipped: …`). The review goes through DevWeft's built-in router, which uses free sources only.
+
+## When a task is blocked by checks
+
+1. Open the run record and read the failing output.
+2. Fix the cause: a wrong command on the **Automatic checks** card, a flaky test, or a task that needs a clearer description.
+3. To run the task again, press **Cancel task**, then **Retry task**. The retry is a new follow-up task, so it gets its two retries again.

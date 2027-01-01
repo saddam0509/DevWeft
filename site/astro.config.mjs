@@ -49,6 +49,7 @@ export default defineConfig({
             { label: 'Run a real agent', slug: 'docs/first-real-agent' },
             { label: 'Your first project, step by step', slug: 'docs/first-project-step-by-step' },
             { label: 'Chat & spec explained', slug: 'docs/chat-spec-explained' },
+            { label: 'Automatic checks before review', slug: 'docs/automatic-checks' },
             { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
             { label: 'Updating DevWeft', slug: 'docs/updating' },
           ],

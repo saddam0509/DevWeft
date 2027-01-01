@@ -17,6 +17,14 @@ A task that stays `ready` and never launches almost always means the model isn't
 
 If all three look right and the task still waits, please [open an issue](https://github.com/saddam0509/DevWeft/issues) with the output of `devweft doctor --bundle`.
 
+## Task is blocked with `checks-failed`
+
+The project's automatic checks failed three times, so DevWeft stopped the worker and handed the task to you. Open the task's **Evidence** tab and read the failing output under **Automatic checks**. Fix the command on the **Automatic checks** card in **Settings**, or the cause in the code, then press **Cancel task** and **Retry task**. See [Automatic checks before review](../automatic-checks/).
+
+## AI review skipped
+
+The run record says `AI review skipped:` with the reason. Usually no free reviewer model is available under your spend policy. Pick a free reviewer model (see [Roles, models and fallback](../roles-and-fallback/)), or turn the option off. The review is advice only, so the task still reaches you.
+
 ## Windows: unsigned .exe and SmartScreen
 
 On Windows, the release binary is unsigned. When you try to run it, Windows SmartScreen may warn:

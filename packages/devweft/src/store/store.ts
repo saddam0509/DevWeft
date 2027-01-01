@@ -138,6 +138,7 @@ import type {
   InsertTaskRunInput,
   TaskRunRow,
   ModelReportRow,
+  TaskRunReview,
   TaskRunCheck,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
@@ -1160,6 +1161,8 @@ ALTER TABLE projects ADD COLUMN ai_review INTEGER NOT NULL DEFAULT 0;` },
   created_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX task_runs_task ON task_runs(task_id, id);` },
+  // task-acceptance-gate 3.1: advisory AI review attached to a passing run.
+  { version: 38, sql: 'ALTER TABLE task_runs ADD COLUMN review_json TEXT;' },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1239,6 +1242,7 @@ interface TaskRunDbRow {
   failures: number;
   results_json: string;
   created_at: number;
+  review_json: string | null;
 }
 
 interface ReviewDbRow {
@@ -2090,6 +2094,8 @@ export interface Store {
   insertTaskRun(input: InsertTaskRunInput): number;
   /** Task-run rows for one task, oldest first (insertion order). */
   listTaskRuns(taskId: string): TaskRunRow[];
+  /** Attach the advisory AI review to a run row (task-acceptance-gate 3.1). */
+  setTaskRunReview(id: number, review: TaskRunReview): void;
   /** Per model and role: tasks with check runs, first-try passes and average retries. */
   modelReport(): ModelReportRow[];
   /**
@@ -2513,6 +2519,7 @@ function toTaskRunRow(row: TaskRunDbRow): TaskRunRow {
     failures: row.failures,
     results: JSON.parse(row.results_json) as TaskRunCheck[],
     createdAt: row.created_at,
+    review: row.review_json === null || row.review_json === undefined ? null : (JSON.parse(row.review_json) as TaskRunReview),
   };
 }
 
@@ -4839,6 +4846,11 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         .prepare('SELECT * FROM task_runs WHERE task_id = ? ORDER BY id')
         .all(taskId) as unknown as TaskRunDbRow[];
       return rows.map(toTaskRunRow);
+    },
+
+    setTaskRunReview(id: number, review: TaskRunReview): void {
+      assertOpen();
+      db.prepare('UPDATE task_runs SET review_json = ? WHERE id = ?').run(JSON.stringify(review), id);
     },
 
     modelReport(): ModelReportRow[] {

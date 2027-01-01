@@ -53,7 +53,8 @@ import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
 import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
 import type { AttemptSocketServerHandle, McpAcceptanceSeam } from '../mcp/index.ts';
-import { detectChecks, failureReport, runChecks } from '../checks/index.ts';
+import { aiReview, detectChecks, failureReport, runChecks, REVIEW_DIFF_MAX } from '../checks/index.ts';
+import type { ReviewCall } from '../checks/index.ts';
 import { createKnowledgeIndex } from '../knowledge/index.ts';
 import type { KnowledgeIndex } from '../knowledge/index.ts';
 import { createLearning, createMissionProgress, createMissionProgressSeam, loadMissionPack, type CheckRunContext } from '../learning/index.ts';
@@ -98,7 +99,7 @@ import {
   setPackTrustTier,
 } from '../packs/index.ts';
 import { browseLocalDirectories, createProjectFiles } from '../projectfiles/index.ts';
-import { createIdeationSeam } from '../ideation/index.ts';
+import { createIdeationSeam, requestIdeationReply } from '../ideation/index.ts';
 import { buildReadiness } from '../readiness/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceMemoryView, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
@@ -569,6 +570,18 @@ export function commitIsInBranch(repositoryPath: string, sha: string, branch: st
     return true;
   } catch {
     return false;
+  }
+}
+
+/** The task's change as a diff against its base, capped; '' when unknown. */
+export function diffAgainstBase(checkoutPath: string, base: string | null): string {
+  if (base === null || base === '') return '';
+  try {
+    return execFileSync('git', hardenedGitArgs(['-C', checkoutPath, 'diff', '--no-color', `${base}...HEAD`]), {
+      encoding: 'utf8', env: hardenedGitEnv(), stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024,
+    }).slice(0, REVIEW_DIFF_MAX + 1);
+  } catch {
+    return '';
   }
 }
 
@@ -2349,6 +2362,10 @@ export class ServeHandler implements TaskCommandHandler {
   private reviewOverlayEntries: ReviewedOverlayEntry[];
   /** free-model-router 8.4: built-in evidence for `devweft/*` while the router runs (never stored). */
   private routerEvidence: () => Promise<ReviewedOverlayEntry[]> = async () => [];
+  /** AI review transport (task-acceptance-gate 3.1): the built-in free router, set by serve once it starts. */
+  private reviewCall: ReviewCall = async () => ({ ok: false, message: 'the DevWeft router is not running' });
+  /** Background AI reviews in flight (tests await them). */
+  readonly pendingReviews = new Set<Promise<void>>();
   /** M9-05: injectable clock (epoch ms) for review stamps and plan expiry. */
   private readonly nowFn: () => number;
   /**
@@ -2613,6 +2630,28 @@ export class ServeHandler implements TaskCommandHandler {
   trainingConsentForTask(taskId: string): boolean {
     const projectId = this.store.getTask(taskId)?.projectId;
     return projectId !== undefined && this.store.getTrainingConsent(projectId);
+  }
+
+  setReviewCall(call: ReviewCall): void {
+    this.reviewCall = call;
+  }
+
+  /** Advisory AI review of a passing run; never throws, never blocks the task. */
+  private startAiReview(runId: number, task: NonNullable<ReturnType<Store['getTask']>>, cwd: string): void {
+    const reviewer = this.rolesPreview().roles.find((r) => r.role === 'reviewer');
+    const job = aiReview({
+      model: reviewer?.active ?? null,
+      skipReason: reviewer?.reason ? `no eligible reviewer model: ${reviewer.reason}` : 'no eligible reviewer model under the spend policy',
+      title: task.title ?? task.id,
+      objective: task.objective ?? '',
+      acceptance: task.acceptanceCriteria ?? '',
+      diff: diffAgainstBase(cwd, task.baseRef ?? null),
+      call: this.reviewCall,
+    }).then((review) => {
+      this.store.setTaskRunReview(runId, review);
+      this.store.appendEvent({ projectId: task.projectId, taskId: task.id, kind: 'ai-review', actor: 'controller', payload: { status: review.status, model: review.model } });
+    }).catch(() => undefined).finally(() => { this.pendingReviews.delete(job); });
+    this.pendingReviews.add(job);
   }
 
   setRouterEvidence(source: () => Promise<ReviewedOverlayEntry[]>): void {
@@ -4112,7 +4151,7 @@ export class ServeHandler implements TaskCommandHandler {
         // Task-acceptance-gate: durable run row (migration 37) keeps full
         // results including output tails, each tail capped at 8192 chars
         // (keep the end). The checks-run event holds no output.
-        this.store.insertTaskRun({
+        const runId = this.store.insertTaskRun({
           taskId,
           projectId: task.projectId,
           passed: run.passed,
@@ -4121,6 +4160,7 @@ export class ServeHandler implements TaskCommandHandler {
           results: run.results.map((r) => ({ ...r, tail: tailCap(r.tail ?? '') })),
           now: Date.now(),
         });
+        if (run.passed && config.aiReview) this.startAiReview(runId, task, cwd);
         if (run.passed) return { status: 'passed' };
         return { status: 'failed', report: failureReport(run.results), failures, final: failures >= ACCEPTANCE_MAX_FAILURES };
       },
@@ -7147,6 +7187,17 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     const token = routerHandle?.token() ?? null;
     return routerHandle === null || token === null ? null : opencodeRouterProvider({ baseUrl: `http://${ROUTER_HOST}:${routerHandle.port}/v1`, token, noTraining: !trainingConsent });
   };
+  // task-acceptance-gate 3.1: the AI review goes through the built-in router, which only uses free sources.
+  activeHandler.setReviewCall(async (model, system, user) => {
+    const token = routerHandle?.token() ?? null;
+    if (routerHandle === null || token === null) return { ok: false, message: 'the DevWeft router is not running' };
+    const r = await requestIdeationReply(
+      { adapter: 'http-openai', model, baseUrl: `http://${ROUTER_HOST}:${routerHandle.port}/v1`, command: null, costClass: 'free', policy: 'free-only', projectId: null, title: 'AI review' },
+      [{ role: 'system', content: system }, { role: 'user', content: user }],
+      { resolveApiKey: () => token },
+    );
+    return r.ok ? { ok: true, content: r.content } : { ok: false, message: r.message };
+  });
   activeHandler.setRouterEvidence(async () => {
     if (routerHandle === null) return [];
     const state = routerWorkerState(await routerService.describeSources());

@@ -187,6 +187,7 @@ export type {
   TaskFieldUpdate,
   TaskRow,
   TaskRunRow,
+  TaskRunReview,
   InsertTaskRunInput,
   TransferLeadershipInput,
   UpdateSkillInspectionInput,

@@ -1422,6 +1422,14 @@ export interface TaskRunCheck {
   tail: string;
 }
 
+/** Advisory AI review attached to a run (task-acceptance-gate 3.1, migration 38). */
+export interface TaskRunReview {
+  status: 'done' | 'skipped' | 'failed';
+  model: string | null;
+  text?: string;
+  reason?: string;
+}
+
 /** One durable task-run row (task_runs table, migration 37). */
 export interface TaskRunRow {
   id: number;
@@ -1432,6 +1440,8 @@ export interface TaskRunRow {
   failures: number;
   results: TaskRunCheck[];
   createdAt: number;
+  /** AI review, when the project turned it on and the run passed (migration 38). */
+  review: TaskRunReview | null;
 }
 
 /** Input for `insertTaskRun`. */

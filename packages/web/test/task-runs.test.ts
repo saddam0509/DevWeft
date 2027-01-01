@@ -50,3 +50,12 @@ test('model report table: percent first try and retries; empty state', { skip },
   assert.match(html, /<td>free\/m<\/td><td>worker<\/td><td>4<\/td><td>75%<\/td><td>0\.5<\/td>/);
   assert.match(renderToStaticMarkup(createElement(ModelReportView, { rows: [] })), /No automatic checks have run yet\./);
 });
+
+test('AI review: advice shown as escaped text; skipped shows the reason', { skip }, async () => {
+  const done = [{ ...runs[1], review: { status: 'done', model: 'devweft/coding', text: 'Concerns\n- <b>x</b>' } }];
+  const html = await render(done);
+  assert.match(html, /AI review \(advice only\) · devweft\/coding/);
+  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
+  const skipped = await render([{ ...runs[1], review: { status: 'skipped', model: null, reason: 'no eligible reviewer model: free-only' } }]);
+  assert.match(skipped, /AI review skipped: no eligible reviewer model: free-only/);
+});

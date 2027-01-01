@@ -1,0 +1,10 @@
+# Design
+
+- **Guard point:** reuse the controller completion guard chain (`leakGuard`, ADR-041 decision 2). A new `acceptanceGuard` runs after the leak guard; a failure refuses completion with reason `checks-failed` and the output tail, so no new task state is needed.
+- **Retry:** on refusal the controller resumes the same agent session (existing resume path) with the failure appended to the prompt as "Checks failed:"; attempt count is kept on the task. After 2 refused retries the task moves to `blocked` with `checks-failed`.
+- **Sandbox:** checks run through the existing sandbox backend with the task's level (Linux bubblewrap L1; Windows L0, noted in the UI as reduced isolation, ADR-023). Timeout per check, default 10 minutes, configurable.
+- **Detection:** read-only file inspection; proposals are shown for confirmation; the confirmed list is stored in project config with the confirmation time. A changed command needs confirmation again.
+- **Run records:** new store table `task_runs` (migration with pre-migration snapshot, existing pattern); output tail capped at 8 KB, secrets masked by the leak-guard patterns.
+- **AI review:** reviewer role chain under the project spend policy (free-only refuses paid/unknown-price); its verdict is advisory and attached to the run record.
+- **Model report:** aggregate query over `task_runs`; no network.
+- **Open question:** whether the TUI shows the full run record or a summary line linking to the web UI (default: summary + key to expand).

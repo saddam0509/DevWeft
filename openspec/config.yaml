@@ -30,6 +30,8 @@ rules:
   tasks:
     - Each task names the files or modules it touches and the test or check that proves it
     - Keep tasks small enough for one worker in one isolated worktree
+    - "A change that alters what users see or do has a Docs section: the website docs page(s) (website branch) and GitHub wiki page(s) to add or update, in plain words, with every UI string checked against the source (owner rule, 2027-01-01)"
+    - "The change is archived only after its Docs tasks are published"
     - "Final tasks are 'openspec validate --strict' and updating PROJECT-STATUS.md and SESSION-HANDOVER.md"
 
 operations:

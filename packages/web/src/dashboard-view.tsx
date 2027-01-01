@@ -28,6 +28,7 @@ import { listTasks, type TaskSummary } from './api.ts';
 import { loadTasks } from './tasks-model.ts';
 import { SkeletonRows } from './ui.ts';
 import { loadProjects } from './projects.ts';
+import { updateBannerText, type UpdateInfo } from './update-banner.ts';
 
 export function DashboardView({
   projectId = '',
@@ -38,6 +39,8 @@ export function DashboardView({
   onOpenProject,
   onStartIdea,
   setupBanner,
+  updateInfo,
+  onDismissUpdate,
 }: {
   /** Selected project for the workstream table ('' = none). */
   projectId?: string;
@@ -66,6 +69,15 @@ export function DashboardView({
    * fetched by `main.tsx`). Null hides it entirely.
    */
   setupBanner?: { onOpenSetup: () => void } | null;
+  /**
+   * Update notice (notices addendum): latest release info when an
+   * update is available. Fetched once by `main.tsx`; null hides the
+   * banner entirely. Dismissed per version via localStorage.
+   */
+  updateInfo?: UpdateInfo | null;
+  /** Dismiss the update notice: writes localStorage (per version) and
+   * clears the banner so it hides immediately without a reload. */
+  onDismissUpdate?: () => void;
 }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [source, setSource] = useState<'live' | 'fixture' | null>(null);
@@ -218,6 +230,18 @@ export function DashboardView({
           <h1 id="dashboard-heading" className="page-title">{projectId === '' ? 'All projects' : projectId}</h1>
           {meta.length > 0 ? <p className="ov-meta">{meta.join(' · ')}</p> : null}
         </header>
+        {updateInfo ? (
+          <div className="setup-banner panel" role="status" aria-label="Update available">
+            <p>
+              {updateBannerText(updateInfo)}{' '}
+              <a href={updateInfo.url} target="_blank" rel="noopener noreferrer">What's new</a>{' · '}
+              <a href="https://devweft.pages.dev/docs/updating/" target="_blank" rel="noopener noreferrer">How to update</a>
+            </p>
+            <button type="button" className="btn btn-secondary" aria-label="Dismiss update notice" onClick={onDismissUpdate}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
         {setupBanner ? (
           <div className="setup-banner panel" role="status" aria-label="Finish setup">
             <p>

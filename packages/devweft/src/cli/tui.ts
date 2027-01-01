@@ -1386,6 +1386,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         sample: () => sampleMachine(options.roots.data),
       },
       dashboard: ink.dashboardSourceFrom((method, path) => client.request<unknown>(method, path)),
+      update: ink.updateSourceFrom((method, path) => client.request<unknown>(method, path)),
       // tui-mission-control-v2 (D7) + R-U01b: global search now rides the
       // real `GET /v1/search` above (404/no-project still reads the honest
       // unavailable line — never fabricated rows); changes (R-U03) stays.

@@ -334,8 +334,8 @@ export type {
   TuiMotionKind,
 } from './model.ts';
 export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS, companionRowsFromCatalogue } from './app.ts';
-export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiSettingsSource, TuiCompanionsSource, TuiLearnSource, TuiPacksSource, TuiSearchSource, TuiChangesSource, TuiFilesSource, TuiAppProps } from './app.ts';
-export { dashboardFromTasks, dashboardSourceFrom, searchSourceFrom, changesSourceFrom, createTaskFrom, filesSourceFrom, overviewKpiRowsFromDashboard, taskCountsFromDashboard, isFixtureDashboard } from './dashboard.ts';
+export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiUpdateSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiSettingsSource, TuiCompanionsSource, TuiLearnSource, TuiPacksSource, TuiSearchSource, TuiChangesSource, TuiFilesSource, TuiAppProps } from './app.ts';
+export { dashboardFromTasks, dashboardSourceFrom, updateSourceFrom, searchSourceFrom, changesSourceFrom, createTaskFrom, filesSourceFrom, overviewKpiRowsFromDashboard, taskCountsFromDashboard, isFixtureDashboard } from './dashboard.ts';
 export type { TuiFilesReading } from './dashboard.ts';
 export { moveHistoryFocus, historySegmentsOf, appendModeLine } from './model.ts';
 export { attemptOwnerFor, eventRowsFor, setTasksForProject } from './model.ts';

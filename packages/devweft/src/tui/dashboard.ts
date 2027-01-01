@@ -8,7 +8,7 @@
 // rows are absent (honest absence); the 404 task-derived fallback stays
 // labelled `derived` and carries no KPI values at all.
 
-import type { TuiAgentRow, TuiFilePreview, TuiFileRow, TuiOverview, TuiProviderRow, TuiTaskCounts, TuiTaskRow } from './model.ts';
+import type { TuiAgentRow, TuiFilePreview, TuiFileRow, TuiOverview, TuiProviderRow, TuiTaskCounts, TuiTaskRow, UpdateInfo } from './model.ts';
 import { statusDot } from './model.ts';
 
 const RUNNING_STATES = new Set(['running', 'leased']);
@@ -243,6 +243,30 @@ export function dashboardSourceFrom(
       // The API's canonical 404 text (api.ts errorMessageFor('not-found')).
       if (res.message === 'not found' && projectId === undefined) return null;
       throw new Error(res.message);
+    },
+  };
+}
+
+/** Update-check seam (notices addendum): `GET /v1/update` → release info.
+ * A 501 (older controller/seam absent) or any refusal resolves `{ ok: false }`;
+ * transport-level failures inside `request` itself reject. */
+export function updateSourceFrom(
+  request: (method: string, path: string) => Promise<{ ok: true; value: unknown } | { ok: false; message: string }>,
+): { getUpdate(): Promise<{ ok: true; value: UpdateInfo } | { ok: false; message: string }> } {
+  return {
+    getUpdate: async () => {
+      const res = await request('GET', '/v1/update');
+      if (!res.ok) return { ok: false, message: res.message };
+      const value = res.value as { current?: unknown; latest?: unknown; updateAvailable?: unknown; url?: unknown };
+      return {
+        ok: true,
+        value: {
+          current: typeof value.current === 'string' ? value.current : '',
+          latest: typeof value.latest === 'string' ? value.latest : '',
+          updateAvailable: value.updateAvailable === true,
+          url: typeof value.url === 'string' ? value.url : '',
+        },
+      };
     },
   };
 }

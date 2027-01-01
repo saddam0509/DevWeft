@@ -206,6 +206,7 @@ import { type SectionId } from './sections.ts';
 import { getDiscovery, getJsonShared } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
+import { type UpdateInfo, bannerDismissed, dismissBanner } from './update-banner.ts';
 // dnd-kit is only used by the Free router page: load it on demand (web bundle size gate).
 const LazyRouterPage = lazy(() => import('./router-page.tsx').then((m) => ({ default: m.RouterPageContainer })));
 function RouterPageContainer(props: { onNotice: (text: string) => void; onOpenVault: () => void }) {
@@ -3039,6 +3040,23 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSetupBanner]);
 
+  // Update banner (notices addendum): fetch /v1/update once on load,
+  // dismiss per version via localStorage; never show on 501/error.
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await getJsonShared('/v1/update');
+      if (!cancelled && result.ok) {
+        const info = result.value as UpdateInfo;
+        if (info.updateAvailable && !bannerDismissed(info.latest)) {
+          setUpdateInfo(info);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   const selectProject = useCallback((id: string) => {
     const next = id.trim();
     setStoredProject(next);
@@ -3075,6 +3093,8 @@ function App() {
             setRegistrationRequest((n) => n + 1);
           }}
           setupBanner={showSetupBanner ? { onOpenSetup: () => go({ section: 'setup' }) } : null}
+          updateInfo={updateInfo}
+          onDismissUpdate={() => { if (updateInfo !== null) { dismissBanner(updateInfo.latest); setUpdateInfo(null); } }}
         />
       );
     }

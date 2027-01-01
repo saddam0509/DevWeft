@@ -890,6 +890,56 @@ test('dashboard seam: live providers and runs render; 404 keeps fixtures (R-I03)
 });
 
 // ---------------------------------------------------------------------------
+// Update-notice header note (notices addendum): the header line shows
+// ` · DevWeft <latest> available: devweft upgrade` once the /v1/update
+// seam reports updateAvailable; it stays empty on 501 / refusal.
+// ---------------------------------------------------------------------------
+
+test('header shows update note after /v1/update reports an update', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.stdout.columns = 140;
+  h.stdout.rows = 40;
+  const inst = renderTui({
+    events: fakeSource(),
+    tasks: { listTasks: async () => [] },
+    update: {
+      getUpdate: async () => ({ ok: true, value: { current: '0.1.0', latest: '0.2.0', updateAvailable: true, url: 'http://example.com' } }),
+    },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    project: 'p1',
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await waitForOutput(() => stripAnsi(h.output()), /DevWeft 0\.2\.0 available: devweft upgrade/, 'update note in header');
+    assert.match(stripAnsi(h.output()), /DevWeft 0\.2\.0 available: devweft upgrade/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('header omits update note when /v1/update returns 501', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.stdout.columns = 140;
+  h.stdout.rows = 40;
+  const inst = renderTui({
+    events: fakeSource(),
+    tasks: { listTasks: async () => [] },
+    update: {
+      getUpdate: async () => ({ ok: false, message: 'not implemented' }),
+    },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    project: 'p1',
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await waitForOutput(() => stripAnsi(h.output()), /DevWeft \/ Mission Control/, 'initial header frame');
+    assert.doesNotMatch(stripAnsi(h.output()), /available: devweft upgrade/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+// ---------------------------------------------------------------------------
 // R-N11: functional-audit defect fixes through the real Ink shell.
 // ---------------------------------------------------------------------------
 
@@ -1159,6 +1209,23 @@ test('dashboard source sends the project id; an unknown project throws instead o
   await assert.rejects(source.getDashboard('p1'));
   assert.equal(await source.getDashboard(), null);
   assert.deepEqual(calls, ['/v1/dashboard?projectId=p1', '/v1/dashboard']);
+});
+
+test('update source: returns release info; 501 resolves ok:false (notices addendum)', async () => {
+  const { updateSourceFrom } = await import('./dashboard.ts');
+  const live = updateSourceFrom(async (_method, _path) => {
+    assert.equal(_path, '/v1/update');
+    return { ok: true as const, value: { current: '0.1.0', latest: '0.2.0', updateAvailable: true, url: 'http://example.com' } };
+  });
+  const res = await live.getUpdate();
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.value.latest, '0.2.0');
+    assert.equal(res.value.updateAvailable, true);
+  }
+  const seam = updateSourceFrom(async (_method, _path) => ({ ok: false as const, message: 'not implemented' }));
+  const refused = await seam.getUpdate();
+  assert.equal(refused.ok, false);
 });
 
 test('Learn opened from the workspace: ? leaves with the help intent, q leaves (KEY-11/12/19)', { skip: inkMissing }, async () => {

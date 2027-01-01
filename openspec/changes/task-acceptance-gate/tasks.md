@@ -9,7 +9,7 @@
 - [ ] 3.1 Optional reviewer-role diff review (advisory, free-only respected); tests with a fake adapter.
 - [ ] 3.2 Model report aggregate + `GET /v1/models/report`; tests.
 ## 4. UI
-- [ ] 4.1 Web: Checks section in project settings (confirm/edit), run records on task detail, model report table; web tests.
+- [ ] 4.1 Web: Checks section in project settings (confirm/edit), run records on task detail, model report table; web tests. (Checks card and run records done 2027-01-02; model report table waits for 3.2.)
 - [x] 4.2 TUI: one run summary line on task detail with a key to expand the full run record; key listed in the TUI help/keymap; TUI tests.
 ## 5. Docs (owner rule: website + wiki)
 - [ ] 5.1 Website (website branch): new page "Automatic checks before review"; update "Your first project, step by step", "Chat & spec explained", Troubleshooting (`checks-failed`); every UI string grep-checked; site build + link check.

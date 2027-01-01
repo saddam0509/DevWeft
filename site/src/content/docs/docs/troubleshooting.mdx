@@ -23,7 +23,15 @@ The project's automatic checks failed three times, so DevWeft stopped the worker
 
 ## AI review skipped
 
-The run record says `AI review skipped:` with the reason. Usually no free reviewer model is available under your spend policy. Pick a free reviewer model (see [Roles, models and fallback](../roles-and-fallback/)), or turn the option off. The review is advice only, so the task still reaches you.
+The run record says `AI review skipped:` with the reason. Usually no free reviewer model is available under your spend policy. Pick a free reviewer model (see [Roles, models and fallback](../roles-and-fallback/)), or turn the option off. The review is advice only, so the task still reaches you. If it says `AI review failed:` with `No free model is available`, DevWeft's built-in router has no free source connected: connect one under **Connections → Free router**.
+
+## Agent CLI version is outside the tested range
+
+DevWeft only starts workers through agent CLI versions it has tested, so an update to the CLI cannot silently break your tasks. The task stays waiting and the message names the version it found, for example `agent CLI opencode version 2.8.0 is outside tested range >=2.4.0 <2.8.0`.
+
+- Supported OpenCode versions: **2.4 to 2.7** (2.7 from DevWeft 0.1.7).
+- Check yours with `opencode --version`.
+- Update DevWeft first (`devweft upgrade`): a newer DevWeft often supports the newer CLI. Otherwise install a supported CLI version.
 
 ## Windows: unsigned .exe and SmartScreen
 

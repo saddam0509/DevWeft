@@ -87,7 +87,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function withServer(
   fn: (ctx: { dir: string; token: string; server: ApiServer; port: number; auth: Record<string, string>; redactor: ReturnType<typeof createRedactor> }) => Promise<void>,
-  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string; vault?: import('./api.ts').VaultSeam | undefined; specSync?: SpecSyncSeam | undefined } = {},
+  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string; vault?: import('./api.ts').VaultSeam | undefined; specSync?: SpecSyncSeam | undefined; update?: (() => Promise<{ current: string; latest: string; updateAvailable: boolean; url: string } | null>) | undefined } = {},
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-api-'));
   const dbFile = options.dbFile ?? join(dir, 'devweft.db');
@@ -103,6 +103,7 @@ async function withServer(
     handlers: options.handlers,
     vault: options.vault,
     specSync: options.specSync,
+    update: options.update,
   });
   const { port } = await server.listen();
   try {
@@ -121,6 +122,33 @@ test('GET /v1/version returns api and devweft fields (scenario: Version endpoint
     const body = JSON.parse(res.body) as { api?: string; devweft?: string };
     assert.match(body.api ?? '', /^1\.\d+\.\d+$/);
     assert.equal(body.devweft, '0.1.0-test');
+  });
+});
+
+test('GET /v1/update with an injected seam returns the latest release', async () => {
+  const latest = { current: '0.1.0-test', latest: '0.2.0', updateAvailable: true, url: 'https://github.com/saddam0509/DevWeft/releases/tag/v0.2.0' };
+  await withServer(async ({ port, auth }) => {
+    const res = await request(port, 'GET', '/v1/update', { headers: auth });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as typeof latest;
+    assert.deepEqual(body, latest);
+  }, { update: async () => latest });
+});
+
+test('GET /v1/update with a seam returning null returns updateAvailable false', async () => {
+  await withServer(async ({ port, auth }) => {
+    const res = await request(port, 'GET', '/v1/update', { headers: auth });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as { updateAvailable: boolean };
+    assert.deepEqual(body, { updateAvailable: false });
+  }, { update: async () => null });
+});
+
+test('GET /v1/update without a seam returns 501 not-implemented', async () => {
+  await withServer(async ({ port, auth }) => {
+    const res = await request(port, 'GET', '/v1/update', { headers: auth });
+    assert.equal(res.status, 501);
+    assert.equal((JSON.parse(res.body) as { error: { code: string } }).error.code, 'not-implemented');
   });
 });
 

@@ -45,6 +45,7 @@ import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
 import { createSessionsSeam } from '../sessions/index.ts';
 import { VERSION } from '../index.ts';
+import { CACHE_TTL_MS, checkForUpdate, type UpdateCheckResult } from '../update/index.ts';
 import { createRouterApi, type RouterEndpointState } from '../api/index.ts';
 import { createOpenRouterOAuth, createRouterService, fetchArenaSnapshot, loadSignals, signalsStale, opencodeRouterProvider, routerReviewedEntries, routerWorkerState, ROUTER_HOST, startRouterServer, type RouterServerHandle, type SignalsSnapshot } from '../router/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
@@ -7544,6 +7545,27 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       port: options.port ?? 0,
       ...(uiDistDir !== undefined ? { uiDistDir } : {}),
       ...(embeddedUiAssets !== undefined ? { uiAssets: embeddedUiAssets } : {}),
+      // Update check: refresh cache once at start, then every 24 h.
+      update: (() => {
+        const cfg = loadConfig({ userFile: join(roots.config, 'config.json') });
+        const enabled = cfg.get('updates.check') === true;
+        const check = async (): Promise<UpdateCheckResult | null> => {
+          if (!enabled) return null;
+          return checkForUpdate({
+            current: VERSION,
+            dataDir: roots.data,
+            fetch,
+            now: Date.now,
+            env: process.env as Record<string, string>,
+            enabled,
+          });
+        };
+        // Refresh once at start.
+        check().catch(() => null);
+        // Refresh every 24 h.
+        setInterval(check, CACHE_TTL_MS).unref?.();
+        return check;
+      })(),
       // M7-03 (ADR-027): serve-time remote allowlist only (flag/env,
       // ADR-031); absent/empty ⇒ remote mode off; listener stays loopback.
       ...(options.remoteHosts !== undefined && options.remoteHosts.length > 0

@@ -39,7 +39,8 @@ export type ConfigKey =
   | 'agyTrustSessionWorktrees'
   | 'routerEnabled'
   | 'routerPort'
-  | 'routerSignalsRefresh';
+  | 'routerSignalsRefresh'
+  | 'updates.check';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -125,6 +126,10 @@ export const KEY_SPECS: readonly KeySpec[] = [
   { key: 'routerEnabled', kind: 'boolean', default: true, trust: { kind: 'user-only' } },
   { key: 'routerPort', kind: 'number', minimum: 1024, default: 42107, trust: { kind: 'user-only' } },
   { key: 'routerSignalsRefresh', kind: 'boolean', default: false, trust: { kind: 'user-only' } },
+  // R-U03b / DW-001 (ADR-036): version check opt-in; on by default, off via
+  // `updates.check=false` or env `DEVWEFT_NO_UPDATE_CHECK=1`. user-only: a
+  // project file can never turn it on silently.
+  { key: 'updates.check', kind: 'boolean', default: true, trust: { kind: 'user-only' } },
   // R-U03b (DW-015; ADR-036): untracked-files threshold for the
   // planning-start prompt. Default 20; informational only (planning
   // proceeds regardless), so any trust direction is fine — a repository

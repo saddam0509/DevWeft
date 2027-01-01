@@ -63,6 +63,8 @@ jobs:
       # playwright 1.65.2 is a dependency of packages/devweft; install Chromium
       # before running the gate with --ci (the browser smoke runs in CI).
       - run: npx playwright install --with-deps chromium
+      # The gate calls `openspec`; same pinned version as the check job.
+      - run: npm install -g @fission-ai/openspec@1.16.1
       # Base: the PR base, or the commit before this push (via env, never inlined).
       - name: Worker gate
         env:

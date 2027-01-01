@@ -20,6 +20,7 @@ import {
   existsSync, readFileSync, readdirSync, statSync, mkdtempSync, rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import {
   dirname, join, relative, resolve,
 } from 'node:path';
@@ -570,10 +571,10 @@ function freePort(): number {
 
 function chromiumExecutablePath(): string | null {
   try {
-    // `playwright-core` is an existing dependency of DevWeft's browser engine.
-    const { chromium } = require('playwright-core');
-    const p = chromium.executablePath();
-    return p || null;
+    // `playwright-core` is an existing dependency of DevWeft's browser engine; ESM has no bare require.
+    const { chromium } = createRequire(import.meta.url)('playwright-core');
+    const p: string = chromium.executablePath();
+    return p && existsSync(p) ? p : null;
   } catch { return null; }
 }
 
@@ -635,7 +636,7 @@ async function check8(args: Args, root: string): Promise<CheckResult[]> {
         const tail = `${stdout}${stderr}`.trim().split('\n').filter((l) => l.trim() !== '').slice(-3).join('; ');
         resolve({ ok: code === 0 && stdout.includes('listening on'), tail });
       });
-      setTimeout(() => resolve({ ok: false, tail: 'serve did not start listening within 60s' }), 60_000);
+      setTimeout(() => resolve({ ok: false, tail: 'serve did not start listening within 60s' }), 60_000).unref();
     });
     if (!serve.ok) {
       out.push({ name: 'browser', ok: false, lines: [`FAIL browser: serve did not start: ${serve.tail}`] });
@@ -673,7 +674,7 @@ async function check8(args: Args, root: string): Promise<CheckResult[]> {
 }
 
 async function visitSections(url: string): Promise<CheckResult> {
-  const { chromium } = require('playwright-core');
+  const { chromium } = createRequire(import.meta.url)('playwright-core');
   const browser = await chromium.launch({ headless: true, executablePath: chromiumExecutablePath() });
   const page = await browser.newPage();
   let failed = false;

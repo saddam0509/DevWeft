@@ -7,4 +7,4 @@
 - **Run records:** new store table `task_runs` (migration with pre-migration snapshot, existing pattern); output tail capped at 8 KB, secrets masked by the leak-guard patterns.
 - **AI review:** reviewer role chain under the project spend policy (free-only refuses paid/unknown-price); its verdict is advisory and attached to the run record.
 - **Model report:** aggregate query over `task_runs`; no network.
-- **Open question:** whether the TUI shows the full run record or a summary line linking to the web UI (default: summary + key to expand).
+- **TUI (owner decision, 2027-01-01):** one summary line per task (checks passed/failed, attempts); the full run record stays in the web UI.

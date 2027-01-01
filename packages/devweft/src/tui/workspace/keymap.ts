@@ -85,6 +85,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'pt.audit', keys: [], label: 'Ponytail audit', help: 'Ask the agent for a whole-repo bloat audit', scope: 'agents', check: liveSession },
   { id: 'pt.debt', keys: [], label: 'Ponytail debt', help: 'Ask the agent to list shortcut and TODO debt', scope: 'agents', check: liveSession },
   { id: 'agents.info', keys: ['ctrl-o'], label: 'info', help: 'Info: task and session details', scope: 'agents' },
+  { id: 'agents.runs', keys: ['ctrl-e'], label: 'checks', help: 'Show or hide the full automatic-checks record for this task', scope: 'agents', check: (s) => (s.agentTab === 'info' && (paneAgent(s)?.task ?? null) !== null ? null : 'open the info tab of an agent with a task') },
   // Diff tab (list focus): file and hunk jumps; outranks n new task and N new agent while the diff shows.
   { id: 'diff.nextHunk', keys: ['n'], label: 'next hunk', help: 'Diff: jump to the next hunk', scope: 'agents.diff' },
   { id: 'diff.prevHunk', keys: ['N'], label: 'prev hunk', help: 'Diff: jump to the previous hunk', scope: 'agents.diff' },

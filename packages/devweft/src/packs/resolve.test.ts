@@ -74,7 +74,7 @@ test('Shared dependency pinned once (scenario: Shared dependency pinned once)', 
   assert.deepEqual(result.lock.dependencies['official.mission-a'], ['official.git-fundamentals']);
   assert.deepEqual(result.lock.dependencies['official.mission-b'], ['official.git-fundamentals']);
   assert.deepEqual(result.lock.dependencies['official.git-fundamentals'], []);
-  assert.equal(result.lock.core, '0.1.5');
+  assert.equal(result.lock.core, '0.1.6');
   assert.deepEqual(result.skippedOptional, []);
 });
 
@@ -211,7 +211,7 @@ test('Core range excluding the host refuses the pack (scenario: Core range exclu
   assert.equal(refused.ok, false, JSON.stringify(refused));
   assert.ok(codes(refused).includes('core'), JSON.stringify(refused));
   assert.ok(
-    reasons(refused, 'core').some((r) => r.includes('>=2.0.0') && r.includes('0.1.5')),
+    reasons(refused, 'core').some((r) => r.includes('>=2.0.0') && r.includes('0.1.6')),
     reasons(refused, 'core').join(';'),
   );
   assert.equal(resolvePacks(['official.a'], catalog, { hostVersion: '2.0.0' }).ok, true);

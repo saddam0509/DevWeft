@@ -23,7 +23,7 @@ of you for review before it reaches your branch.
 
 <sub>Tour recorded from a seeded demo home (fake projects and tasks, no model calls). Full-quality video: [web-tour.webm](docs/media/web-tour.webm).</sub>
 
-> **Status: 0.1.5.** Linux verified end to end on real
+> **Status: 0.1.6.** Linux verified end to end on real
 > hardware, including a packaged-binary fresh install and a real free-model
 > task run. Windows 11 verified from a source build with real workers at L0
 > (reduced isolation) only. macOS has CI evidence only. Binaries are unsigned and checksummed. See
@@ -277,7 +277,7 @@ fallback and no automatic account or provider switching.
 
 ## Roadmap
 
-**0.1.5 is released** ([release notes and downloads](https://github.com/saddam0509/DevWeft/releases/tag/v0.1.5)):
+**0.1.6 is released** ([release notes and downloads](https://github.com/saddam0509/DevWeft/releases/tag/v0.1.6)):
 unsigned Linux x64 and Windows x64 binaries, the source tarball, an SBOM and SHA256SUMS.
 Next: signed binaries for macOS and Windows, a real macOS acceptance
 run, and the guided Build path. The learning expansion is specified in the
@@ -291,6 +291,7 @@ the [roadmap](ROADMAP.md).
 - [x] 0.1.3: fixes from a real Android phone run (stays signed in when launched from the home screen, clearer pairing errors, passkey timeout, solid phone top bar)
 - [x] 0.1.4: Tasks, Reviews and Chat with no project open Projects with a hint instead of doing nothing
 - [x] 0.1.5: Windows x64 binary; agent plugin state works on Windows (npm `.cmd` shims, home folder) and reads plainly
+- [x] 0.1.6: update notice (web, terminal, CLI) and one-step `devweft upgrade` with checksum check; choose the chat model from the free router's list; clearer Spec panel errors
 - [ ] Signed macOS and Windows binaries, npm package (OA-9/OA-11)
 - [x] Learning missions, free-resource catalogue and optional design companions (source build)
 - [ ] Guided Build path and hosted learning pilot (planned, specified)

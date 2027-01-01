@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
 import { openStore, type Store } from '../store/index.ts';
-import { createRouterService } from '../router/index.ts';
+import { createRouterService, consentDigestFor, ROUTER_SOURCES } from '../router/index.ts';
 import { createApiServer, requireBearerToken } from './index.ts';
 import { createRouterApi, type RouterApiSeam, type RouterEndpointState } from './router.ts';
 import type { Principal } from './types.ts';
@@ -286,5 +286,46 @@ test('the OAuth callback is admitted by loopback Host plus state only, and answe
     await server.close();
     store.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('GET /v1/router/models lists real models with auto first', async () => {
+  // Mark kilo as ready so it contributes models.
+  const f = fixture(true);
+  const kilo = ROUTER_SOURCES.find((s) => s.id === 'kilo');
+  f.store.upsertRouterSource('kilo', { enabled: true, consentedAt: NOW, consentDigest: kilo === undefined ? '' : consentDigestFor(kilo) });
+  try {
+    // Verify the endpoint returns the fixed auto models plus source models.
+    const res = await f.api.handle({ method: 'GET', segments: ['models'], body: null, principal: remote });
+    assert.equal(res.status, 200);
+    const body = res.body as { models: Array<{ provider: string; model: string }> };
+    assert.ok(Array.isArray(body.models));
+
+    // First item should be "devweft/auto"
+    assert.equal(body.models[0]?.provider, 'devweft');
+    assert.equal(body.models[0]?.model, 'auto', 'Auto should be first with provider "devweft"');
+
+    // Second item should be "devweft/coding"
+    assert.equal(body.models[1]?.provider, 'devweft');
+    assert.equal(body.models[1]?.model, 'coding', 'Coding should be second with provider "devweft"');
+
+    // Verify we have exactly two fixed devweft models
+    const autoModels = body.models.filter((m) => m.provider === 'devweft');
+    assert.equal(autoModels.length, 2, 'Should have exactly two devweft models (auto, coding)');
+
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test('GET /v1/router/models answers 503 with a plain message when the router is off', async () => {
+  const f = fixture(false);
+  try {
+    const res = await f.api.handle({ method: 'GET', segments: ['models'], body: null, principal: remote });
+    assert.equal(res.status, 503);
+    assert.match((res.body as { error: { message: string } }).error.message, /not running/);
+  } finally {
+    f.cleanup();
   }
 });

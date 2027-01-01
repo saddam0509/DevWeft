@@ -1663,6 +1663,25 @@ export async function listModels(page?: { limit?: number; offset?: number }): Pr
 
 }
 
+/** `GET /v1/router/models` (read): live model list from the DevWeft free router for the chat picker.
+
+ *  Returns { provider: string; model: string }[] with `devweft/auto` and `devweft/coding` first, followed by source models.
+ *  503 if the router is not running. */
+export async function getRouterModels(): Promise<ApiResult<{ provider: string; model: string }[]>> {
+  const result = await getJsonShared('/v1/router/models');
+  if (!result.ok) return result;
+
+  const models = (result.value as { models?: Array<{ provider: string; model: string }> }).models;
+  if (!Array.isArray(models)) {
+    return {
+      ok: false,
+      failure: { kind: 'error', message: 'The router responded without a proper model list.', retryable: false },
+    };
+  }
+
+  return { ok: true, value: models };
+}
+
 
 
 // --- Setup wizard + providers hub (M10-03, DW-003/DW-006;

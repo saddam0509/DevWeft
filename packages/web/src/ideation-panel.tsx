@@ -25,8 +25,8 @@ import {
   type IdeationRouteInput,
   type IdeationSessionView,
 } from './ideation.ts';
-import { getDiscovery, getJsonShared, listAgents, listProviders } from './api.ts';
-import { chatRoutes, routerChatRoute, type ChatRoute } from './chat-routes.ts';
+import { getDiscovery, getJsonShared, listAgents, listProviders, getRouterModels } from './api.ts';
+import { chatRoutes, modelLabel, preferredChoice, readLastChoice, routerChatRoute, writeLastChoice, type ChatRoute } from './chat-routes.ts';
 import { ChatMarkdown } from './chat-markdown.ts';
 import {
   CHAT_SUGGESTIONS, chatTitleFrom, composerKeyAction, draftStatusMessage, routeValueForSession, slugFrom, visibleChats,
@@ -125,6 +125,9 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
   const [costClass, setCostClass] = useState<CostClass>('free');
   const [policy, setPolicy] = useState<'free-only' | 'any'>('free-only');
   const [pickerOpen, setPickerOpen] = useState(false);
+
+
+
   // Spec pipeline.
   const [slug, setSlug] = useState('');
   const [overwrite, setOverwrite] = useState(false);
@@ -155,16 +158,26 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
   };
 
   useEffect(() => {
-    void Promise.all([listProviders(), listAgents(), getDiscovery(), getJsonShared('/v1/router/endpoint'), getJsonShared('/v1/router/sources')]).then(([p, a, d, re, rs]) => {
-      const router = re.ok && rs.ok ? routerChatRoute(re.value, rs.value) : null;
+    void Promise.all([listProviders(), listAgents(), getDiscovery(), getJsonShared('/v1/router/endpoint'), getJsonShared('/v1/router/sources'), getRouterModels()]).then(([p, a, d, re, rs, rm]) => {
+      const routerModels = rm.ok ? rm.value.map((m) => `${m.provider}/${m.model}`) : undefined;
+      const router = re.ok && rs.ok ? routerChatRoute(re.value, rs.value, routerModels) : null;
       const list = chatRoutes(p.ok ? p.value : [], a.ok ? a.value : [], d.ok ? d.value.localServers : [], router);
       setRoutes(list);
       // A chat opened from the URL keeps its own route; only a new chat takes the first one.
-      if (wantedRef.current === null && list[0]) pickRoute(list[0].value, list);
+      // A new chat takes the person's last choice for this project when it still exists, else the first route.
+      if (wantedRef.current === null && list[0]) {
+        const last = preferredChoice(list, readLastChoice(projectId));
+        pickRoute(last?.route ?? list[0].value, list);
+        if (last?.model) setModel(last.model);
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const picked = routes?.find((r) => r.value === route);
+  // Remember the choice per project once routes are known (never the defaults of the first render).
+  useEffect(() => {
+    if (routes !== null && route !== 'custom' && model.trim() !== '') writeLastChoice(projectId, { route, model: model.trim() });
+  }, [routes, route, model, projectId]);
   // Routes can arrive after a URL-opened chat: match its picker entry then.
   useEffect(() => {
     if (routes !== null && active !== null) setRoute(routeValueForSession(active.session, routes));
@@ -636,14 +649,14 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
                     <div className="chat-model-options" role="group" aria-label="Models on this provider">
                       {picked?.models.map((m) => (
                         <button key={m} type="button" className="chat-model-option" aria-pressed={model === m} onClick={() => setModel(m)}>
-                          {model === m ? <Check size={14} aria-hidden="true" /> : null}{m}
+                          {model === m ? <Check size={14} aria-hidden="true" /> : null}{modelLabel(m)}
                         </button>
                       ))}
                     </div>
                   ) : null}
                   <label className="chat-field">Model
                     <input className="input" list={`${ids}-models`} value={model} onChange={(e) => setModel(e.target.value)} placeholder="model id" />
-                    <datalist id={`${ids}-models`}>{(picked?.models ?? []).map((m) => <option key={m} value={m} />)}</datalist>
+                    <datalist id={`${ids}-models`}>{(picked?.models ?? []).map((m) => <option key={m} value={m} label={modelLabel(m)} />)}</datalist>
                   </label>
                   {route === 'custom' ? (
                     <>
@@ -678,7 +691,7 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
                   </label>
                   <p className="chat-muted chat-picker-note">
                     {policy === 'free-only' ? 'Free-only: paid or unknown-price routes are refused before any call. ' : ''}
-                    Keys stay with the provider connection (<a href="#/connections/keys">Connections → Keys</a>).
+                    <strong>Auto</strong> uses the best free model. Keys stay with the provider connection (<a href="#/connections/keys">Connections → Keys</a>).
                     {session ? ' A change applies to this chat when you send.' : ''}
                   </p>
                   <div className="chat-picker-actions">

@@ -65,6 +65,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # The gate calls `openspec`; same pinned version as the check job.
       - run: npm install -g @fission-ai/openspec@1.16.1
+      - name: Git identity for the gate's test fixtures
+        run: git config --global user.name devweft-ci && git config --global user.email ci@devweft.invalid
       # Base: the PR base, or the commit before this push (via env, never inlined).
       - name: Worker gate
         env:

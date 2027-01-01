@@ -210,7 +210,9 @@ function check2(args: Args, root: string): CheckResult[] {
   if (res.code === 0) {
     out.push({ name: 'tests', ok: true, lines: [`PASS tests (${testFiles.length} test file(s))`] });
   } else {
-    const lines = res.output.trim().split('\n').filter((l) => l.trim() !== '').slice(0, 5);
+    const all = res.output.trim().split('\n').filter((l) => l.trim() !== '');
+    // Failures first: the passing lines say nothing about what broke.
+    const lines = [...all.filter((l) => /✖|not ok|Error/.test(l)), ...all].slice(0, 5);
     out.push({ name: 'tests', ok: false, lines: [`FAIL tests: ${lines.length > 0 ? lines.join('; ') : `exit code ${res.code}`}`] });
   }
   return out;
@@ -554,21 +556,6 @@ function check7(args: Args, root: string): CheckResult[] {
 
 // ---------- check 8: browser smoke (Linux only; --no-browser skips) ----------
 
-function freePort(): number {
-  try {
-    // Use a short-lived server to pick an ephemeral port that is free *now*.
-    const net = require('node:net');
-    const srv = net.createServer();
-    srv.listen(0, '127.0.0.1');
-    const addr = srv.address() as { port: number } | null;
-    const port = addr ? addr.port : 0;
-    srv.close();
-    return port;
-  } catch {
-    return 0;
-  }
-}
-
 function chromiumExecutablePath(): string | null {
   try {
     // `playwright-core` is an existing dependency of DevWeft's browser engine; ESM has no bare require.
@@ -617,19 +604,16 @@ async function check8(args: Args, root: string): Promise<CheckResult[]> {
   let failed = false;
   let failLine = '';
   try {
-    const port = freePort();
-    if (port === 0) {
-      out.push({ name: 'browser', ok: false, lines: ['FAIL browser: cannot allocate a free port'] });
-      return out;
-    }
+    let port = 0;
     const serve = await new Promise<{ ok: boolean; tail: string }>((resolve) => {
-      serveChild = spawn('node', [join(dir, 'packages', 'devweft', 'src', 'main.ts'), '--home', home, 'serve', '--port', String(port)], {
+      // Port 0: the OS picks a free port and serve prints the one it bound.
+      serveChild = spawn('node', [join(dir, 'packages', 'devweft', 'src', 'main.ts'), '--home', home, 'serve', '--port', '0'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stdout = '';
       let stderr = '';
-      serveChild.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); if (stdout.includes('listening on')) resolve({ ok: true, tail: '' }); });
+      serveChild.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); const bound = /listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(stdout); if (bound) { port = Number(bound[1]); resolve({ ok: true, tail: '' }); } });
       serveChild.stderr.on('data', (d: Buffer) => { stderr += d.toString('utf8'); });
       serveChild.on('error', (err: Error) => resolve({ ok: false, tail: `serve spawn error: ${err.message}` }));
       serveChild.on('exit', (code: number | null) => {

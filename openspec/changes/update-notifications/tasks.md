@@ -4,10 +4,9 @@
 ## 2. Notices
 - [ ] 2.1 Web banner with What's new and How to update; dismiss per version.
 - [ ] 2.2 TUI one-line note; CLI stderr line (not with --json, not when CI is set).
-## 3. devweft update
-- [ ] 3.1 Detect install method; npm prints the command.
-- [ ] 3.2 Binary: download, SHA256 verify, keep .previous, atomic swap (Windows rename-aside); --rollback.
-- [ ] 3.3 Tests: checksum mismatch replaces nothing; rollback restores.
-## 4. Data safety and docs
-- [ ] 4.1 Back up the store before a schema migration.
-- [ ] 4.2 Website and wiki "Updating DevWeft" page.
+## 3. devweft upgrade (no path)
+- [ ] 3.1 Detect install method; npm prints the command; Windows prints the verified copy step.
+- [ ] 3.2 Download the platform asset, SHA256 verify, hand to the existing runUpgradeCommand.
+- [ ] 3.3 Tests: checksum mismatch installs nothing; existing rollback tests still pass.
+## 4. Docs
+- [ ] 4.1 Website and wiki "Updating DevWeft" page.

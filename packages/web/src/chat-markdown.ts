@@ -61,7 +61,14 @@ function build(tokens: readonly Token[], root: Frame = { tag: '', props: {}, chi
     }
     switch (t.type) {
       case 'inline': build(t.children ?? [], top()); break;
-      case 'text': add(t.content); break;
+      case 'text': {
+        // Models put <br> in table cells; render only that tag, everything else stays text.
+        t.content.split(/<br\s*\/?>/i).forEach((part, i) => {
+          if (i > 0) add(h('br', { key: top().children.length }));
+          if (part) add(part);
+        });
+        break;
+      }
       case 'code_inline': add(h('code', { key, className: 'chat-icode' }, t.content)); break;
       case 'softbreak': case 'hardbreak': add(h('br', { key })); break;
       case 'fence': case 'code_block': add(h(ChatCodeBlock, { key, code: t.content, lang: (t.info ?? '').trim().split(/\s+/)[0] ?? '' })); break;

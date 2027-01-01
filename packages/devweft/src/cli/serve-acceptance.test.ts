@@ -1,0 +1,74 @@
+// task-acceptance-gate 2.1/2.2: serve's acceptance seam over the store, a task checkout and the sandbox.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../store/index.ts';
+import { loadConfig } from '../config/index.ts';
+import { createSandboxBackend } from '../sandbox/index.ts';
+import type { SandboxBackend } from '../sandbox/index.ts';
+import { ServeHandler } from './serve.ts';
+
+/** The real backend, offering only L0 so the test runs anywhere. */
+function l0Only(): SandboxBackend {
+  const real = createSandboxBackend();
+  return { levels: async () => (await real.levels()).filter((l) => l.level === 'L0'), run: (spec, level) => real.run(spec, level) };
+}
+
+function world() {
+  const home = mkdtempSync(join(tmpdir(), 'dw-serve-accept-'));
+  const data = join(home, 'data');
+  const repo = join(home, 'repo');
+  mkdirSync(data, { recursive: true });
+  mkdirSync(repo);
+  const cfgFile = join(home, 'config.json');
+  writeFileSync(cfgFile, '{"$schema":"urn:devweft:schema:config:v1"}\n');
+  const store = openStore(join(data, 'devweft.db'));
+  store.addProject({ id: 'p', repositoryPath: repo, targetBranch: 'main' });
+  store.insertTask({ id: 't', projectId: 'p', status: 'running' });
+  const handler = new ServeHandler(store, loadConfig({ userFile: cfgFile }), 'cli', data, undefined, { egmSandbox: l0Only() });
+  const checkout = join(data, 'checkouts', 'p', 't');
+  mkdirSync(checkout, { recursive: true });
+  const run = () => handler.acceptanceSeam().run({ taskId: 't', owner: 'w', token: 1 });
+  return { store, checkout, run, cleanup: () => { store.close(); rmSync(home, { recursive: true, force: true }); } };
+}
+
+const node = process.execPath;
+
+test('unconfirmed or empty checks never run', async () => {
+  const w = world();
+  try {
+    assert.deepEqual(await w.run(), { status: 'none' });
+    assert.equal(w.store.listEvents({ taskId: 't' }).filter((e) => e.kind === 'checks-run').length, 0);
+  } finally { w.cleanup(); }
+});
+
+test('failures count per task; the third is final; output stays out of the event', async () => {
+  const w = world();
+  try {
+    w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', 'console.error("boom-detail"); process.exit(2)'] }], timeoutMs: 30_000, aiReview: false }, Date.now());
+    const one = await w.run();
+    assert.equal(one.status, 'failed');
+    if (one.status !== 'failed') return;
+    assert.equal(one.failures, 1);
+    assert.equal(one.final, false);
+    assert.match(one.report, /^test: exit 2\nboom-detail/);
+    assert.equal((await w.run() as { failures: number; final: boolean }).final, false);
+    const three = await w.run() as { failures: number; final: boolean };
+    assert.deepEqual([three.failures, three.final], [3, true]);
+    const events = w.store.listEvents({ taskId: 't' }).filter((e) => e.kind === 'checks-run');
+    assert.equal(events.length, 3);
+    assert.ok(!JSON.stringify(events.map((e) => e.payload)).includes('boom-detail'), 'no output in events');
+    assert.deepEqual((events[0]?.payload as { results: unknown[] }).results, [{ name: 'test', outcome: 'failed', exitCode: 2, ms: (events[0]?.payload as { results: Array<{ ms: number }> }).results[0]?.ms }]);
+  } finally { w.cleanup(); }
+});
+
+test('passing checks pass and run in the task checkout', async () => {
+  const w = world();
+  try {
+    writeFileSync(join(w.checkout, 'marker.txt'), 'here');
+    w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', 'process.exit(require("fs").existsSync("marker.txt") ? 0 : 5)'] }], timeoutMs: 30_000, aiReview: false }, Date.now());
+    assert.deepEqual(await w.run(), { status: 'passed' });
+  } finally { w.cleanup(); }
+});

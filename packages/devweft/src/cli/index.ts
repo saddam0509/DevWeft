@@ -12,6 +12,8 @@ import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine, humanTaskStatus } from './render.ts';
+import { readCachedUpdate } from '../update/index.ts';
+import { loadConfig } from '../config/index.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { RUNNER_FIX, runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
@@ -423,6 +425,13 @@ function asClient(result: LoopbackClient | number): LoopbackClient | null {
 }
 
 export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
+  const result = await runCommand(argv, io);
+  const parsed = parseGlobal(argv);
+  if (result.code === 0 && !('error' in parsed) && parsed.command !== '' && parsed.command !== 'serve' && parsed.command !== 'upgrade') printUpdateNotice(io, rootsFor(io, parsed.home), parsed.json);
+  return result;
+}
+
+async function runCommand(argv: string[], io: CliIo): Promise<CliResult> {
   const parsed = parseGlobal(argv);
   if ('error' in parsed) {
     return { code: usageError(io, parsed.error) };
@@ -1023,6 +1032,18 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     default:
       return { code: usageError(io, `unknown command "${command}"`) };
+  }
+}
+
+/** One stderr line when the cached release check (refreshed by `serve`) shows a newer version. Cache only: never waits on the network. */
+function printUpdateNotice(io: CliIo, roots: DataRoots, json: boolean): void {
+  if (!io.isTTY || json || process.env['CI']) return;
+  try {
+    if (loadConfig({ userFile: join(roots.config, 'config.json') }).get('updates.check') === false) return;
+    const cached = readCachedUpdate(roots.data, VERSION, process.env as Record<string, string>);
+    if (cached?.updateAvailable) io.stderr(`DevWeft ${cached.latest} is available (you have ${cached.current}). Run: devweft upgrade\n`);
+  } catch {
+    // A notice must never break a command.
   }
 }
 

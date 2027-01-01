@@ -565,7 +565,7 @@ function chromiumExecutablePath(): string | null {
   } catch { return null; }
 }
 
-async function check8(args: Args, root: string): Promise<CheckResult[]> {
+async function check8(args: Args, root: string, findChromium: () => string | null = chromiumExecutablePath): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const dir = workDir(args, root);
   if (args.noBrowser) {
@@ -576,7 +576,7 @@ async function check8(args: Args, root: string): Promise<CheckResult[]> {
     out.push({ name: 'browser', ok: true, lines: ['SKIP browser (skipped: not Linux)'] });
     return out;
   }
-  const chromiumPath = chromiumExecutablePath();
+  const chromiumPath = findChromium();
   if (!chromiumPath) {
     if (args.ci) {
       out.push({ name: 'browser', ok: false, lines: ['FAIL browser: chromium not available'] });
@@ -639,7 +639,7 @@ async function check8(args: Args, root: string): Promise<CheckResult[]> {
       return out;
     }
     // Visit each section; failures name the section + first message.
-    const visitResults = await visitSections(url);
+    const visitResults = await visitSections(url, chromiumPath);
     if (!visitResults.ok) {
       out.push({ name: 'browser', ok: false, lines: visitResults.lines });
       return out;
@@ -657,9 +657,9 @@ async function check8(args: Args, root: string): Promise<CheckResult[]> {
   return out;
 }
 
-async function visitSections(url: string): Promise<CheckResult> {
+async function visitSections(url: string, executablePath: string): Promise<CheckResult> {
   const { chromium } = createRequire(import.meta.url)('playwright-core');
-  const browser = await chromium.launch({ headless: true, executablePath: chromiumExecutablePath() });
+  const browser = await chromium.launch({ headless: true, executablePath });
   const page = await browser.newPage();
   let failed = false;
   let firstFail = '';
@@ -672,9 +672,13 @@ async function visitSections(url: string): Promise<CheckResult> {
       firstFail = `console error: ${msg.text().split('\n')[0]}`;
     }
   });
+  // The sign-in link is single use: open it once, then move between sections by hash like a person does.
+  await page.goto(url, { waitUntil: 'networkidle' });
   for (const id of SECTION_IDS) {
-    await page.goto(`${url}#/${id}`, { waitUntil: 'load' });
     if (failed) break;
+    await page.evaluate((h: string) => { window.location.hash = h; }, `#/${id}`);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(300);
   }
   await browser.close();
   if (failed) return { ok: false, lines: [`FAIL browser: ${firstFail}`] };

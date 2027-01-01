@@ -273,8 +273,7 @@ test('browser SKIPs when chromium is unavailable (non-CI)', async () => {
   const root = freshFixture();
   try {
     const args = baseArgs(); args.ci = false;
-    // Force chromium unavailable by patching chromiumExecutablePath
-    const r = await check8(args, root);
+    const r = await check8(args, root, () => null);
     assert.ok(r.some((x) => x.name === 'browser' && x.ok && x.lines[0].includes('chromium not installed (CI runs it)')));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -285,7 +284,7 @@ test('browser FAILs when chromium is unavailable with --ci', async () => {
   const root = freshFixture();
   try {
     const args = baseArgs(); args.ci = true;
-    const r = await check8(args, root);
+    const r = await check8(args, root, () => null);
     assert.ok(r.some((x) => x.name === 'browser'), JSON.stringify(r));
   } finally {
     rmSync(root, { recursive: true, force: true });

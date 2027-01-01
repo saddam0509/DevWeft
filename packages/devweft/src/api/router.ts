@@ -105,6 +105,18 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
     return { status: 200, body: { mode: manual ? 'manual' : 'auto', sources: views.map(sourceJson), snapshotDate: deps.snapshotDate } };
   }
 
+  async function models(): Promise<RouterApiResponse> {
+    if (!deps.endpoint().running) return { status: 503, body: { error: { code: 'service-unavailable', message: 'The free router is not running.' } } };
+    const { data } = await deps.service.listModels();
+    const models = data.map((m) => {
+      const slash = m.id.indexOf('/');
+      const provider = slash < 0 ? 'devweft' : m.id.slice(0, slash);
+      const model = slash < 0 ? m.id : m.id.slice(slash + 1);
+      return { provider, model };
+    });
+    return { status: 200, body: { models } };
+  }
+
   function patchSource(id: string, body: Record<string, unknown>, principal: Principal | undefined): RouterApiResponse {
     const patch: RouterSourcePatch = {};
     if ('enabled' in body) {
@@ -217,6 +229,7 @@ export function createRouterApi(deps: RouterApiDeps): RouterApiSeam {
         const fresh = deps.endpoint().rotateToken();
         return fresh === null ? { status: 409, body: { error: { code: 'router-off', message: 'The router is not running.' } } } : endpoint(principal, true);
       }
+      if (head === 'models' && id === undefined && method === 'GET') return models();
       return notFound('Unknown router path');
     },
   };

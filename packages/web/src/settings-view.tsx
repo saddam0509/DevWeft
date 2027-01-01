@@ -16,6 +16,7 @@
 import { Cpu, FolderGit2, FolderTree, Globe, Stethoscope } from 'lucide-react';
 import { PhonePanel } from './phone-view.tsx';
 import { RunSettings } from './run-settings.tsx';
+import { ProjectChecks } from './project-checks.ts';
 import { QualityStack } from './quality-stack.ts';
 import { sessionScopes } from './api.ts';
 import { useEffect, useState } from 'react';
@@ -175,6 +176,7 @@ export function SettingsView({
 
       <RunSettings canWrite={canWrite} />
       {projectId !== '' ? <QualityStack projectId={projectId} canWrite={canWrite} /> : null}
+      {projectId !== '' ? <ProjectChecks projectId={projectId} canWrite={canWrite} /> : null}
       <p role="note" className="ov-note">{SETTINGS_READONLY_NOTE}</p>
     </section>
   );

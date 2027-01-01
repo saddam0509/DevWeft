@@ -15,6 +15,7 @@ import {
 import { classifyFailure, type FailureState } from './failure.ts';
 import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
+import { TaskRuns } from './task-runs.ts';
 import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { splitMermaidBlocks } from './markdown.ts';
 import { ConversationSection, composedText } from './conversation.ts';
@@ -349,7 +350,12 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
             </section>
           </div>
         ) : null}
-        {tab === 'evidence' ? TaskSheet({ ...sheetProps, tab: 'evidence' }) : null}
+        {tab === 'evidence' ? (
+          <>
+            {TaskSheet({ ...sheetProps, tab: 'evidence' })}
+            <section className="sheet-section"><TaskRuns taskId={shown.id} /></section>
+          </>
+        ) : null}
       </div>
       <aside className="task-page-side" aria-label="Task details and actions">
         <h2 className="tp-side-title">Details</h2>

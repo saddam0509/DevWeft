@@ -4866,6 +4866,8 @@ export class ServeHandler implements TaskCommandHandler {
     }
     const qualityMatch = /^\/v1\/projects\/([^/]+)\/quality$/.exec(request.path);
     if (qualityMatch) return this.handleQuality(request, decodeURIComponent(qualityMatch[1] as string), body);
+    const checksMatch = /^\/v1\/projects\/([^/]+)\/checks(\/detect)?$/.exec(request.path);
+    if (checksMatch) return this.handleChecks(request, decodeURIComponent(checksMatch[1] as string), !!checksMatch[2], body);
     if (request.method === 'POST' && request.path === '/v1/setup/quality/graphify/install') {
       return this.handleGraphifyInstall(request);
     }
@@ -6187,6 +6189,48 @@ export class ServeHandler implements TaskCommandHandler {
     const done = await installGraphify();
     if (!done.ok) return envelope(done.tool === null ? 409 : 500, done.tool === null ? 'installer-missing' : 'graphify-install-failed', done.output);
     return { status: 200, body: { tool: done.tool, output: done.output } };
+  }
+
+  private async handleChecks(request: TaskCommandRequest, projectId: string, detectMode: boolean, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    if (request.method !== 'GET') {
+      try {
+        requireOperator(request.principal);
+      } catch (err) {
+        if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+        throw err;
+      }
+    }
+    const project = this.store.getProject(projectId);
+    if (!project) return envelope(404, 'not-found', `unknown project: ${projectId}`);
+
+    if (request.method === 'PUT') {
+      const { checks, timeoutMs, aiReview } = body;
+      if (!Array.isArray(checks) || checks.length > 8 || !checks.every((c: any) =>
+        c && typeof c.name === 'string' && ['test', 'lint', 'build', 'typecheck'].includes(c.name) &&
+        Array.isArray(c.command) && c.command.length > 0 && c.command.length <= 32 && c.command.every((cmd: any) => typeof cmd === 'string' && cmd.length > 0 && cmd.length <= 500)
+      )) {
+        return envelope(400, 'bad-request', 'invalid checks');
+      }
+      // Keep only the two known fields, so stored JSON (and the changed-list comparison) never carries extras.
+      const clean = checks.map((c: any) => ({ name: c.name, command: [...c.command] }));
+      const names = clean.map((c) => c.name);
+      if (new Set(names).size !== names.length) return envelope(400, 'bad-request', 'duplicate check names');
+      if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 10000 || timeoutMs > 3600000) return envelope(400, 'bad-request', 'invalid timeoutMs');
+      if (typeof aiReview !== 'boolean') return envelope(400, 'bad-request', 'aiReview must be boolean');
+
+      const now = Date.now();
+      this.store.setProjectChecks(projectId, { checks: clean, timeoutMs, aiReview }, now);
+      this.store.appendEvent({ projectId, kind: 'project-checks-changed', actor: this.actor, payload: { names, aiReview } });
+    }
+
+    if (detectMode) {
+      const root = project.repositoryPath;
+      if (!existsSync(root)) return envelope(409, 'repository-missing', `repository path does not exist: ${root}`);
+      const { detectChecks } = await import('../checks/index.ts');
+      return { status: 200, body: { proposed: detectChecks(root) } };
+    }
+
+    return { status: 200, body: this.store.getProjectChecks(projectId) };
   }
 
   private async handleOpenSpecInstall(request: TaskCommandRequest): Promise<TaskCommandResult> {

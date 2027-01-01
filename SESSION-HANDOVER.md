@@ -1,3 +1,11 @@
+## 2027-01-01: 0.1.6 release, worker gate, acceptance gate (read first)
+
+- **Release 0.1.6:** version bump committed on `dev` (867fe074). Tag `v0.1.6`, fast-forward `main` and publish the website (`/home/sadi/Projects/DevWeft-wt/site-updating`, branch `docs/updating`, commits 6d171094 + cbdfc490) and the wiki (`/home/sadi/Projects/DevWeft-wt/wiki`, commit 34f59e1) only after CI is green on `dev`. Then archive `update-notifications` (4.1/4.2 = those docs).
+- **worker-gate:** all tasks done (`node scripts/ops/worker-gate.ts`). The CI job `worker-gate` now really runs the browser smoke (several ESM/`require` bugs fixed). Archive once CI shows the job green.
+- **task-acceptance-gate:** 1.1 detect, 1.2 store + API (migration 36) merged. 2.1/2.2 are on branch `task/acceptance-gate` (worktree `/home/sadi/Projects/DevWeft-wt/acceptance-gate`, commits 04ba5f9b, b0ca8335): the gate runs in the MCP `task_complete` path; the third failure blocks with `checks-failed`. Merge after the full suite. Next: 2.3 `task_runs`, 3.x, 4.x UI (TUI: one line + expand key), 5.x docs (website + wiki, core rule).
+- **Worker lessons:** a worker committed and merged into local `dev` (undone before push). The rule is now explicit in WORKER-PROCEDURE. Always run the gate on a worker's tree; workers skipped typecheck/lint and their reports. A migration needs the full suite: schema pins live in learning/ and packs/ tests.
+- **Flaky under load:** G03 (continuous-drain e2e) and F05 (leadership handback) pass alone and on rerun.
+
 ## 2026-12-29 (evening): phone control (read first)
 
 - `phone-control` applied on `dev` (9cf16874, 7f34c128); 11/13 tasks. Do not archive until 6.2 passes.

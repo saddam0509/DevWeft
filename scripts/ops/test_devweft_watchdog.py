@@ -6309,3 +6309,112 @@ class ProviderErrorWaits(unittest.TestCase):
     def test_free_label_is_an_accepted_runtime_fallback(self):
         self.assertTrue(w.FREE_LABEL_RE.search("Big Pickle (Free)"))
         self.assertFalse(w.FREE_LABEL_RE.search("Qwen3 4B Instruct Ollama"))
+
+
+class WorkerReportMonitor(unittest.TestCase):
+    """check_reports: new/changed WORKER-REPORT.md triggers one gate run + one message."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        self.home.mkdir()
+        self.worktrees = Path(self.tmp.name) / "Projects" / "DevWeft-wt"
+        self.worktrees.mkdir(parents=True)
+        self.fixture = Path(self.tmp.name) / "fixture"
+        self.fixture.mkdir()
+        self.old_env = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "DEVWEFT_WATCHDOG_FIXTURE", "HOME",
+            "DEVWEFT_WATCHDOG_WORKTREES_ROOT")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(self.home)
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        os.environ["HOME"] = str(self.tmp.name)
+        os.environ["DEVWEFT_WATCHDOG_WORKTREES_ROOT"] = str(self.worktrees)
+        w.ensure_home()
+        self.state_path = w.home() / "state.json"
+
+    def tearDown(self):
+        for k, v in self.old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _write_lease(self, holder="architect"):
+        lease = {"epoch": 1, "holder": holder, "holder_name": holder, "role": "primary",
+                 "state": "active", "since": "2026-01-01T00:00:00+0000", "reason": "init",
+                 "hold_until": None, "acked_epoch": 1, "history": []}
+        w.save_json(w.lease_path(), lease)
+        return lease
+
+    def _make_worktree(self, name, content="# report\nSkills applied: none\n"):
+        wt = self.worktrees / name
+        wt.mkdir(parents=True, exist_ok=True)
+        (wt / "WORKER-REPORT.md").write_text(content)
+        return wt
+
+    def _sent(self):
+        p = self.fixture / "sent.jsonl"
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def _patch_subprocess(self, returncode=0, stdout="PASS browser (skipped: --no-browser)\n"):
+        """Patch subprocess.run in the watchdog module to return a fake result."""
+        fake = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
+        return patch.object(w.subprocess, "run", return_value=fake)
+
+    def test_new_report_runs_gate_and_messages_once(self):
+        self._write_lease()
+        wt = self._make_worktree("my-task")
+        state = w.load_json(self.state_path, {})
+        with self._patch_subprocess():
+            w.check_reports(state)
+        w.save_json(self.state_path, state)
+        sent = self._sent()
+        self.assertEqual(len(sent), 1)
+        self.assertIn("my-task", sent[0]["text"])
+        self.assertIn("PASS", sent[0]["text"])
+        # state records mtime so it won't repeat
+        mtimes = state[w.REPORT_STATE_KEY]
+        self.assertIn(str(wt / "WORKER-REPORT.md"), mtimes)
+
+    def test_unchanged_report_does_not_rerun(self):
+        self._write_lease()
+        wt = self._make_worktree("my-task")
+        state = {"worker_report_mtimes": {}}
+        with self._patch_subprocess() as mock_run:
+            w.check_reports(state)
+            w.check_reports(state)  # second pass: unchanged
+        self.assertEqual(mock_run.call_count, 1)
+        self.assertEqual(len(self._sent()), 1)
+
+    def test_changed_report_reruns(self):
+        self._write_lease()
+        wt = self._make_worktree("my-task")
+        state = {"worker_report_mtimes": {}}
+        with self._patch_subprocess():
+            w.check_reports(state)
+        # change the mtime/content
+        time.sleep(0.01)
+        (wt / "WORKER-REPORT.md").write_text("# report v2\nSkills applied: none\n")
+        with self._patch_subprocess() as mock_run:
+            w.check_reports(state)
+        self.assertEqual(mock_run.call_count, 1)
+        self.assertEqual(len(self._sent()), 2)
+
+    def test_no_lease_no_message(self):
+        wt = self._make_worktree("my-task")
+        with self._patch_subprocess():
+            w.check_reports(w.load_json(self.state_path, {}))
+        self.assertEqual(len(self._sent()), 0)
+
+    def test_chromium_unavailable_produces_fail(self):
+        self._write_lease()
+        wt = self._make_worktree("my-task")
+        fake = subprocess.CompletedProcess([], 1,
+                                           stdout="FAIL browser: chromium not available\n",
+                                           stderr="")
+        with patch.object(w.subprocess, "run", return_value=fake):
+            w.check_reports(w.load_json(self.state_path, {}))
+        sent = self._sent()
+        self.assertEqual(len(sent), 1)
+        self.assertIn("FAIL", sent[0]["text"])

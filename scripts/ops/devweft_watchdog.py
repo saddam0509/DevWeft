@@ -4373,12 +4373,75 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
     return lease
 
 
+REPORT_STATE_KEY = "worker_report_mtimes"
+REPORT_GATE_TIMEOUT_S = 15 * 60  # 15 minutes
+
+
+def check_reports(state: dict) -> None:
+    """Monitor WORKER-REPORT.md changes under ~/Projects/DevWeft-wt/* worktrees.
+
+    When a report is new or its mtime changed since the last recorded run,
+    run `node scripts/ops/worker-gate.ts --worktree <dir> --base dev --no-browser`
+    once (15 min timeout), send one message to the lease holder via am_deliver
+    with PASS/FAIL lines, and record path + mtime in state so it never repeats.
+    """
+    mtimes = state.setdefault(REPORT_STATE_KEY, {})
+    worktrees_root = Path(os.path.expanduser(os.environ.get(
+        "DEVWEFT_WATCHDOG_WORKTREES_ROOT", "~/Projects/DevWeft-wt")))
+    # fixture mode: never touch real worktrees unless a temp root override is set
+    if os.environ.get("DEVWEFT_WATCHDOG_FIXTURE") and \
+            "DEVWEFT_WATCHDOG_WORKTREES_ROOT" not in os.environ:
+        return
+    if not worktrees_root.exists():
+        return
+    lease = load_lease()
+    holder = lease.get("holder") if lease else None
+    for wt_dir in sorted(worktrees_root.iterdir()):
+        if not wt_dir.is_dir():
+            continue
+        report_path = wt_dir / "WORKER-REPORT.md"
+        if not report_path.exists():
+            continue
+        try:
+            mtime = report_path.stat().st_mtime
+        except OSError:
+            continue
+        key = str(report_path)
+        if key in mtimes and mtimes[key] == mtime:
+            continue
+        # New or changed: run the gate once.
+        # The main checkout's gate, not the worktree's copy (older branches may lack it).
+        repo = Path(__file__).resolve().parents[2]
+        cmd = ["node", str(repo / "scripts" / "ops" / "worker-gate.ts"), "--worktree", str(wt_dir),
+               "--base", "dev", "--no-browser"]
+        status_lines: list[str] = []
+        prefix = "FAIL"
+        try:
+            res = subprocess.run(cmd, cwd=str(repo), capture_output=True,
+                                 text=True, timeout=REPORT_GATE_TIMEOUT_S)
+            status_lines = [ln for ln in res.stdout.splitlines()
+                            if ln.strip()][:15]
+            prefix = "PASS" if res.returncode == 0 else "FAIL"
+        except subprocess.TimeoutExpired:
+            status_lines = ["FAIL gate: timed out after 15 min"]
+        except OSError as exc:
+            status_lines = [f"FAIL gate: could not run: {exc}"]
+        body = ("[devweft-watchdog] WORKER-REPORT.md changed in %s: %s\n%s"
+                % (wt_dir.name, prefix, "\n".join(status_lines)))
+        if holder:
+            try:
+                am_deliver(holder, body)
+            except AmError as exc:
+                log("report-gate-notify-failed", worktree=wt_dir.name, error=str(exc))
+        mtimes[key] = mtime
+
 def check(dry_run: bool = False) -> dict:
     ensure_home()
     cfg = load_config()
     state = load_json(home() / "state.json", {})
     now = time.time()
     ingest_events(state, read_new_events(state))
+    check_reports(state)
     try:
         snapshot = am_json("snapshot")
         tasks = am_json("task", "list")

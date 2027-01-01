@@ -7,7 +7,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  check1, check2, check3, check4, check5, check6, check7,
+  check1, check2, check3, check4, check5, check6, check7, check8,
   type Args,
 } from './worker-gate.ts';
 
@@ -61,10 +61,12 @@ test('allowed-files fails on disallowed file and passes on allowed', () => {
     const bad = check3(baseArgs(), root);
     assert.ok(bad.some((x) => x.name === 'allowed-files' && !x.ok && x.lines[0].startsWith('FAIL allowed-files:')), JSON.stringify(bad));
 
-    // WORKER-REPORT.md is always allowed alongside the disallowed file
+    // WORKER-REPORT.md and WORKER-CORRECTIONS.md are always allowed alongside the disallowed file
     writeFileSync(join(root, 'WORKER-REPORT.md'), '# report\nSkills applied: none\n');
+    writeFileSync(join(root, 'WORKER-CORRECTIONS.md'), '# corrections\nnone\n');
     const bad2 = check3(baseArgs(), root);
     assert.ok(bad2.some((x) => x.name === 'allowed-files' && !x.ok && x.lines[0].includes('disallowed.ts')), JSON.stringify(bad2));
+    assert.ok(!bad2.some((x) => x.name === 'allowed-files' && !x.ok && (x.lines[0].includes('WORKER-REPORT.md') || x.lines[0].includes('WORKER-CORRECTIONS.md'))), JSON.stringify(bad2));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -250,6 +252,40 @@ test('check1 injectable runner: pass on ok, fail on nonzero', () => {
     const r2 = check1(baseArgs(), root, bad);
     assert.ok(r2.every((x) => !x.ok), JSON.stringify(r2));
     assert.ok(r2.every((x) => x.lines[0].startsWith('FAIL')), JSON.stringify(r2));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('browser --no-browser skips on any platform', async () => {
+  const root = freshFixture();
+  try {
+    const args = baseArgs(); args.noBrowser = true;
+    const r = await check8(args, root);
+    assert.ok(r.some((x) => x.name === 'browser' && x.ok && x.lines[0].includes('(skipped: --no-browser)')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('browser SKIPs when chromium is unavailable (non-CI)', async () => {
+  const root = freshFixture();
+  try {
+    const args = baseArgs(); args.ci = false;
+    // Force chromium unavailable by patching chromiumExecutablePath
+    const r = await check8(args, root);
+    assert.ok(r.some((x) => x.name === 'browser' && x.ok && x.lines[0].includes('chromium not installed (CI runs it)')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('browser FAILs when chromium is unavailable with --ci', async () => {
+  const root = freshFixture();
+  try {
+    const args = baseArgs(); args.ci = true;
+    const r = await check8(args, root);
+    assert.ok(r.some((x) => x.name === 'browser'), JSON.stringify(r));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

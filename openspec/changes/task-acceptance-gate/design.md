@@ -9,3 +9,5 @@
 - **AI review:** reviewer role chain under the project spend policy (free-only refuses paid/unknown-price); its verdict is advisory and attached to the run record.
 - **Model report:** aggregate query over `task_runs`; no network.
 - **TUI (owner decision, 2027-01-01):** one summary line per task (checks passed/failed, attempts) with a key to expand it to the full run record (checks, exit codes, output tail).
+- **Known limit to verify in the live run (6.1):** the checks run inside the worker's `task_complete` tool call. DevWeft adds no timeout on that path, but an agent CLI may have its own MCP tool-call timeout that is shorter than a long check run. The end-to-end run must use a check that takes longer than a minute, with OpenCode; if a CLI times out, move the checks to a background job that answers on the worker's next `task_complete`.
+- **Sandbox environment for checks:** no network; throwaway HOME, npm and XDG caches; host PATH; the running Node's install prefix and `sandboxToolchainPaths` read-only (at L1 the home folder is hidden otherwise; verified with an nvm Node).

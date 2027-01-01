@@ -305,7 +305,7 @@ export interface IdeationSeam {
   /** chat-streaming: same as sendMessage, reporting reply deltas as they arrive; absent ⇒ `?stream=1` answers JSON. */
   sendMessageStream?(id: string, content: string, stream: { onDelta(text: string): void; signal?: AbortSignal | undefined }): Promise<SeamOutcome>;
   exportBrs(id: string, slug: string, overwrite: boolean): SeamOutcome;
-  draftOpenSpec(id: string, slug: string, sync: boolean): Promise<SeamOutcome>;
+  draftOpenSpec(id: string, slug: string, sync: boolean, overwrite?: boolean): Promise<SeamOutcome>;
 }
 
 /**
@@ -5351,7 +5351,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const body = await readOptionalJsonObject(req, res, redactor);
             if (body === null) return;
             try {
-              const out = await internals.ideation.draftOpenSpec(decodeURIComponent(params.id as string), typeof body.slug === 'string' ? body.slug : '', body.sync !== false);
+              const out = await internals.ideation.draftOpenSpec(decodeURIComponent(params.id as string), typeof body.slug === 'string' ? body.slug : '', body.sync !== false, body.overwrite === true);
               writeJson(res, out.status, out.body, redactor);
             } catch (err) {
               writeEnvelope(res, 503, 'ideation-unavailable', err instanceof Error ? err.message : 'ideation unavailable', redactor);

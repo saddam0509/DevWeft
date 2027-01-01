@@ -156,3 +156,20 @@ test('the open chat reloads when another surface (TUI, another tab) changed it',
   assert.equal(activeChangedElsewhere([view('ide_b', 999)], active), false, 'a deleted chat is not reloaded');
   assert.equal(activeChangedElsewhere([view('ide_a', 150)], null), false);
 });
+
+test('spec-panel-fixes: <br> in a table cell renders as a break while other HTML stays escaped', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderMd('| a | b |\n|---|---|\n| one<br>two | x<br/><script>y</script><img src=z> |');
+  assert.match(html, /one<br\/>two/);
+  assert.doesNotMatch(html, /<script|<img/i);
+  assert.match(html, /&lt;script&gt;/);
+});
+
+test('spec-panel-fixes: failureDetail keeps the first 10 non-empty openspec lines', async () => {
+  const { failureDetail } = await import('../src/ideation.ts');
+  const output = Array.from({ length: 14 }, (_, i) => `  line ${i + 1}  `).join('\n\n');
+  const detail = failureDetail({ error: { code: 'validation-failed', issues: output } }) ?? '';
+  assert.equal(detail.split('\n').length, 10);
+  assert.equal(detail.split('\n')[0], 'line 1');
+  assert.equal(failureDetail({ validation: { ok: false, output: 'bad scenario' } }), 'bad scenario');
+  assert.equal(failureDetail({ error: { message: 'x' } }), undefined);
+});

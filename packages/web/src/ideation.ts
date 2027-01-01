@@ -31,11 +31,26 @@ export interface IdeationDetailView {
   messages: IdeationMessageView[];
 }
 
-export type IdeationResult<T> = { ok: true; value: T } | { ok: false; message: string };
+export type IdeationResult<T> = {
+  ok: true; value: T;
+} | {
+  ok: false; message: string; detail?: string;
+};
+
+/** The first lines of openspec's validation output from a failed draft/sync body, for the panel. */
+export function failureDetail(body: unknown, max = 10): string | undefined {
+  const b = body as { error?: { issues?: unknown }; validation?: { output?: unknown } } | null | undefined;
+  const raw = typeof b?.error?.issues === 'string' ? b.error.issues : typeof b?.validation?.output === 'string' ? b.validation.output : '';
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, max);
+  return lines.length > 0 ? lines.join('\n') : undefined;
+}
 
 async function postIdeation<T>(path: string, body: unknown): Promise<IdeationResult<T>> {
   const res = await sendJson(path, 'POST', body);
-  if (!res.ok) return { ok: false, message: res.serverMessage ?? res.failure.message };
+  if (!res.ok) {
+    const detail = failureDetail(res.value);
+    return { ok: false, message: res.serverMessage ?? res.failure.message, ...(detail ? { detail } : {}) };
+  }
   return { ok: true, value: res.value as T };
 }
 
@@ -174,8 +189,9 @@ export function draftIdeationOpenSpec(
   id: string,
   slug: string,
   sync: boolean,
+  overwrite = false,
 ): Promise<IdeationResult<{ change: string; validation?: { ok: boolean; output?: string }; sync?: unknown; synced?: boolean; tasks?: { created: Array<{ id: string; specItemId: string; title: string }>; updated: Array<{ id: string; specItemId: string; title: string }> }; drafted?: 'model' | 'template'; draftReason?: string }>> {
-  return postIdeation(`/v1/ideation/sessions/${encodeURIComponent(id)}/draft-openspec`, { slug, sync });
+  return postIdeation(`/v1/ideation/sessions/${encodeURIComponent(id)}/draft-openspec`, { slug, sync, overwrite });
 }
 
 // --- Release / deploy readiness (default-quality-stack-and-deploy-lifecycle) ---

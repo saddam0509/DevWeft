@@ -655,3 +655,50 @@ test('draft, then a separate Validate & Sync (the web/TUI flow): tasks keep the 
     j.cleanup();
   }
 });
+
+test('spec-panel-fixes: own change folder does not block the BRS commit, an unrelated dirty file does, and draft overwrite replaces an existing change', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-ideation-own-'));
+  const root = join(dir, 'repo');
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    mkdirSync(root, { recursive: true });
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(root, 'README.md'), 'hi\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'init', '--author=Test <test@localhost>');
+    store.addProject({ id: 'p1', repositoryPath: root, targetBranch: 'main' });
+    const seam = createIdeationSeam({
+      store,
+      projectRoot: (id) => (id === 'p1' ? root : null),
+      syncSpecs: () => ({ status: 'committed', changes: [], conflicts: [], orphaned: [] }),
+      validateOpenSpec: async () => ({ ok: true, output: 'valid' }),
+    });
+    const session = seam.createSession({ adapter: 'http-openai', model: 'm', baseUrl: 'http://127.0.0.1:9/v1', costClass: 'free', policy: 'free-only', projectId: 'p1' });
+    const id = (session.body as { session: { id: string } }).session.id;
+
+    // DevWeft's own uncommitted draft for this chat is not "unrelated".
+    scaffoldOpenSpecChange({ projectRoot: root, slug: 'my-idea', title: 'My idea', summary: 'Do X' });
+    const brs = seam.exportBrs(id, 'my-idea', false);
+    assert.equal(brs.status, 200, JSON.stringify(brs.body));
+
+    // A truly unrelated dirty file still refuses, naming the file.
+    writeFileSync(join(root, 'stray.txt'), 'x\n');
+    const refused = seam.exportBrs(id, 'my-idea', true);
+    assert.equal(refused.status, 409);
+    assert.match((refused.body as { error: { message: string } }).error.message, /stray\.txt/);
+    rmSync(join(root, 'stray.txt'));
+
+    // Draft when the change exists: 409 with a way forward, then overwrite replaces it.
+    const exists = await seam.draftOpenSpec(id, 'my-idea', false);
+    assert.equal(exists.status, 409);
+    assert.match((exists.body as { error: { message: string } }).error.message, /Overwrite existing/);
+    const before = git('rev-parse', 'ai/integration');
+    const replaced = await seam.draftOpenSpec(id, 'my-idea', false, true);
+    assert.equal(replaced.status, 200, JSON.stringify(replaced.body));
+    assert.notEqual(git('rev-parse', 'ai/integration'), before, 'the redraft is committed');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

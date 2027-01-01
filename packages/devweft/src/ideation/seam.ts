@@ -3,7 +3,7 @@
 // Injected into createApiServer as `ideation`; absent seams answer 501.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IdeationSeam, SeamOutcome } from '../api/index.ts';
 import type { SyncResult } from '../specsync/index.ts';
@@ -255,11 +255,22 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         // with the person's merge. A loose file would make the tree dirty and block the
         // next step (draft OpenSpec, new tasks).
         if (existsSync(join(root, '.git'))) {
-          const published = commitSpecFiles(root, [{ relPath: out.relativePath, content: markdown }],
-            `ideation: BRS ${slug} (DevWeft)`, { dirtyExemptPaths: [out.relativePath] });
+          // This chat's own uncommitted OpenSpec draft is DevWeft's output, not unrelated work: commit it with the BRS.
+          const changeRel = `openspec/changes/${slug}`;
+          const changeDir = join(root, changeRel);
+          const ownDraft = existsSync(changeDir)
+            ? readdirSync(changeDir, { recursive: true, encoding: 'utf8' })
+              .filter((f) => statSync(join(changeDir, f)).isFile())
+              .map((f) => `${changeRel}/${f.split('\\').join('/')}`)
+            : [];
+          const edits = [{ relPath: out.relativePath, content: markdown },
+            ...ownDraft.map((rel) => ({ relPath: rel, content: readFileSync(join(root, rel), 'utf8') }))];
+          const published = commitSpecFiles(root, edits, `ideation: BRS ${slug} (DevWeft)`,
+            { dirtyExemptPaths: edits.map((e) => e.relPath) });
           rmSync(out.path, { force: true });
+          if (published.status !== 'refused' && ownDraft.length > 0) rmSync(changeDir, { recursive: true, force: true });
           if (published.status === 'refused') {
-            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the BRS' }, path: out.relativePath } };
+            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'Could not commit the BRS.' }, path: out.relativePath } };
           }
           return { status: 200, body: { path: out.relativePath, absolutePath: out.path, ...(published.status === 'noop' ? { unchanged: true } : { committed: 'ai/integration' }) } };
         }
@@ -269,7 +280,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
       }
     },
 
-    async draftOpenSpec(id, slug, syncRequested = true): Promise<SeamOutcome> {
+    async draftOpenSpec(id, slug, syncRequested = true, overwrite = false): Promise<SeamOutcome> {
       try {
         validateSlug(slug);
         const session = requireSession(id);
@@ -278,14 +289,18 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
         const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.content ?? '';
         const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
         const summary = (lastAssistant !== '' ? lastAssistant : lastUser).trim();
-        const inTree = existsSync(join(root, 'openspec', 'changes', slug));
+        const changeDir = join(root, 'openspec', 'changes', slug);
+        const found = existsSync(changeDir) || committedTasksText(root, slug) !== null;
+        if (found && !syncRequested && !overwrite) {
+          return { status: 409, body: { error: { code: 'conflict', message: `OpenSpec change already exists: openspec/changes/${slug}. Tick "Overwrite existing" to draft it again, or use Validate & create tasks to continue with it.` } } };
+        }
+        // Overwrite drafts afresh from the conversation; the new commit replaces the files on ai/integration.
+        if (found && overwrite) rmSync(changeDir, { recursive: true, force: true });
+        const inTree = existsSync(changeDir);
         // web-only-journey: a drafted change lives on ai/integration (like a
         // New task stub), so it reaches main with the person's merge.
-        const committedTasks = inTree ? null : committedTasksText(root, slug);
+        const committedTasks = inTree || overwrite ? null : committedTasksText(root, slug);
         const existing = inTree || committedTasks !== null;
-        if (existing && !syncRequested) {
-          return { status: 409, body: { error: { code: 'conflict', message: `OpenSpec change already exists: openspec/changes/${slug}` } } };
-        }
         // A new change is drafted from the conversation, or the template with the reason.
         const asked = existing ? null : await askDraft(session, messages);
         let draft = asked !== null && 'draft' in asked ? asked.draft : undefined;
@@ -308,7 +323,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           return {
             status: 422,
             body: {
-              error: { code: 'validation-failed', message: 'openspec strict validation failed', issues: validation.output },
+              error: { code: 'validation-failed', message: 'OpenSpec validation failed. The lines below say what to fix.', issues: validation.output },
               change: scaffold.relativePath,
               validation,
               ...info,
@@ -331,7 +346,7 @@ export function createIdeationSeam(deps: IdeationSeamDeps): IdeationSeam {
           // a refused publish removes the draft too (the chat can redraft it).
           if (published.status !== 'refused' || isGit) rmSync(scaffold.dir, { recursive: true, force: true });
           if (published.status === 'refused' && isGit) {
-            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'could not commit the drafted change' }, change: scaffold.relativePath, validation, ...info } };
+            return { status: 409, body: { error: { code: 'sync-refused', message: published.message ?? 'Could not commit the drafted change.' }, change: scaffold.relativePath, validation, ...info } };
           }
         }
         if (!syncRequested) {

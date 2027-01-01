@@ -1016,7 +1016,7 @@ export async function sendJson(
 
   headers?: Record<string, string>,
 
-): Promise<ApiResult<unknown> & { serverMessage?: string | undefined; status?: number | undefined; code?: string | undefined }> {
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined; status?: number | undefined; code?: string | undefined; value?: unknown }> {
 
   let res: Response;
 
@@ -1065,6 +1065,9 @@ export async function sendJson(
       failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }),
 
       serverMessage: envelope?.error?.message,
+
+      // the parsed body carries validation detail for the ideation panel
+      value: parsed,
 
       // R-U02b: status/code ride along additively so the registry delete
 

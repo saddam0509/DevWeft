@@ -358,8 +358,11 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
     if (active === null) return;
     const set = sync ? setSynced : setDrafted;
     set({ state: 'running', text: sync ? 'Validating and syncing tasks…' : 'Drafting and validating…' });
-    const res = await draftIdeationOpenSpec(active.session.id, slug.trim(), sync);
-    if (!res.ok) { set({ state: 'error', text: res.message }); return; }
+    const res = await draftIdeationOpenSpec(active.session.id, slug.trim(), sync, overwrite);
+    if (!res.ok) {
+      set({ state: 'error', text: res.detail ? `${res.message}\n${res.detail}` : res.message });
+      return;
+    }
     set({ state: 'done', text: draftStatusMessage(res.value, sync) });
     if (sync) {
       setDrafted((d) => (d.state === 'done' ? d : { state: 'done', text: `Change ${res.value.change} is in place.` }));
@@ -713,7 +716,7 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
             <input className="input" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="billing-export-idea" disabled={session === null} />
           </label>
           <label className="chat-check">
-            <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} /> Overwrite existing BRS
+            <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} /> Overwrite existing
           </label>
           <ol className="chat-steps">
             {steps.map(({ key, label, Icon, step, action, button }, i) => (

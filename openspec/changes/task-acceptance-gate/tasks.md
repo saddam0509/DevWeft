@@ -12,7 +12,7 @@
 - [x] 4.1 Web: Checks section in project settings (confirm/edit), run records on task detail, model report table; web tests.
 - [x] 4.2 TUI: one run summary line on task detail with a key to expand the full run record; key listed in the TUI help/keymap; TUI tests.
 ## 5. Docs (owner rule: website + wiki)
-- [ ] 5.1 Website (website branch): new page "Automatic checks before review"; update "Your first project, step by step", "Chat & spec explained", Troubleshooting (`checks-failed`); every UI string grep-checked; site build + link check.
-- [ ] 5.2 Wiki: same pages; publish.
+- [x] 5.1 Website (website branch): new page "Automatic checks before review"; update "Your first project, step by step", "Chat & spec explained", Troubleshooting (`checks-failed`); every UI string grep-checked; site build + link check.
+- [x] 5.2 Wiki: same pages; publish.
 ## 6. Close
 - [ ] 6.1 `openspec validate task-acceptance-gate --strict`; PROJECT-STATUS.md and SESSION-HANDOVER.md.

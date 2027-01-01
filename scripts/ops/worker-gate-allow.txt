@@ -1,0 +1,38 @@
+# worker-gate-allow.txt — docs-strings allow-list (one string per line)
+# Command names and obvious literals that appear in docs but need not be
+# present verbatim in packages/*/src.
+node
+npm
+oxlint
+openspec
+tsc
+git
+scripts/ops/worker-gate.ts
+scripts/ops/worker-gate.test.ts
+scripts/ops/worker-gate-allow.txt
+WORKER-TASK.md
+WORKER-REPORT.md
+scripts/typecheck.ts
+scripts/check-boundaries.ts
+packages/devweft/src/vault/index.ts
+packages/devweft/src/api/api.ts
+createApiServer
+scanDiffText
+--worktree
+--base
+--ci
+PASS
+FAIL
+typecheck
+lint
+boundaries
+openspec
+tests
+allowed-files
+docs-strings
+routes
+secrets
+report
+openspec-apply-change
+graphify
+test-driven-development

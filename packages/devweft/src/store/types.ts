@@ -643,6 +643,26 @@ export interface StoredProject {
   createdAt: number;
 }
 
+export type ProjectCheckName = 'test' | 'lint' | 'build' | 'typecheck';
+
+export interface ProjectCheck {
+  name: ProjectCheckName;
+  command: string[];
+}
+
+export interface ProjectChecksState {
+  checks: ProjectCheck[];
+  confirmedAt: number | null;
+  timeoutMs: number;
+  aiReview: boolean;
+}
+
+export interface ProjectChecksInput {
+  checks: ProjectCheck[];
+  timeoutMs: number;
+  aiReview: boolean;
+}
+
 /** Input for `addProject` (M8-04). */
 export interface AddProjectInput {
   id: string;

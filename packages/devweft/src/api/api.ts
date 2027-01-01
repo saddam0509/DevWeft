@@ -765,6 +765,10 @@ const ROUTES: readonly Route[] = [
   // default-quality-stack: OpenSpec/Graphify/Ponytail per project.
   { method: 'GET', segments: ['v1', 'projects', ':id', 'quality'], scope: 'read', kind: 'command' },
   { method: 'PUT', segments: ['v1', 'projects', ':id', 'quality'], scope: 'operate', kind: 'command' },
+  // project-checks: confirmed project checks, served by the store.
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'checks'], scope: 'read', kind: 'command' },
+  { method: 'PUT', segments: ['v1', 'projects', ':id', 'checks'], scope: 'operate', kind: 'command' },
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'checks', 'detect'], scope: 'read', kind: 'command' },
   { method: 'POST', segments: ['v1', 'setup', 'quality', 'graphify', 'install'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'setup', 'quality', 'openspec', 'install'], scope: 'local', kind: 'command' },
   // Fresh UI bootstrap (M8-04, ADR-018; DW-003): authenticated local-only

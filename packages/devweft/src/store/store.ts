@@ -69,6 +69,9 @@ import type {
   // --- M8-04 project registry (migration 13) ---
   AddProjectInput,
   StoredProject,
+  ProjectCheck,
+  ProjectChecksState,
+  ProjectChecksInput,
   // --- M9-02 key vault metadata (migration 14) ---
   InsertVaultKeyInput,
   StoredVaultKey,
@@ -1134,6 +1137,11 @@ CREATE TABLE web_push_keys (
   public_key TEXT NOT NULL,
   private_jwk TEXT NOT NULL
 ) STRICT;` },
+  // project-checks: store confirmed project checks, confirm-time, timeout and AI-review (migration 36).
+  { version: 36, sql: `ALTER TABLE projects ADD COLUMN checks_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE projects ADD COLUMN checks_confirmed_at INTEGER;
+ALTER TABLE projects ADD COLUMN checks_timeout_ms INTEGER NOT NULL DEFAULT 600000;
+ALTER TABLE projects ADD COLUMN ai_review INTEGER NOT NULL DEFAULT 0;` },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1851,6 +1859,10 @@ export interface Store {
   /** Whether this project allows sources that may train on prompts (default false). */
   getTrainingConsent(projectId: string): boolean;
   setTrainingConsent(projectId: string, allowed: boolean): void;
+  /** The confirmed checks, confirmation time, timeout and AI-review flag for one project. */
+  getProjectChecks(projectId: string): ProjectChecksState;
+  /** Store the confirmed checks for one project. `now` (epoch ms) becomes `confirmedAt` when the list changed from what is stored; an empty list clears `confirmedAt`. */
+  setProjectChecks(projectId: string, input: ProjectChecksInput, now: number): void;
   /** Remove one project row; `true` when a row existed. */
   removeProject(id: string): boolean;
   // --- R-U02b provider/agent registry (migration 18, ADR-017/021/041) ---
@@ -3828,6 +3840,33 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     setTrainingConsent(projectId: string, allowed: boolean): void {
       assertOpen();
       db.prepare('UPDATE projects SET training_consent = ? WHERE id = ?').run(allowed ? 1 : 0, projectId);
+    },
+
+    getProjectChecks(projectId: string): ProjectChecksState {
+      assertOpen();
+      const row = db.prepare('SELECT checks_json, checks_confirmed_at, checks_timeout_ms, ai_review FROM projects WHERE id = ?').get(projectId) as { checks_json: string; checks_confirmed_at: number | null; checks_timeout_ms: number; ai_review: number } | undefined;
+      if (!row) return { checks: [], confirmedAt: null, timeoutMs: 600000, aiReview: false };
+      return {
+        checks: JSON.parse(row.checks_json) as ProjectCheck[],
+        confirmedAt: row.checks_confirmed_at ?? null,
+        timeoutMs: row.checks_timeout_ms,
+        aiReview: row.ai_review === 1,
+      };
+    },
+
+    setProjectChecks(projectId: string, input: ProjectChecksInput, now: number): void {
+      assertOpen();
+      const row = db.prepare('SELECT checks_json, checks_confirmed_at FROM projects WHERE id = ?').get(projectId) as { checks_json: string; checks_confirmed_at: number | null } | undefined;
+      if (!row) return;
+      const changed = JSON.stringify(input.checks) !== row.checks_json;
+      const confirmedAt = input.checks.length === 0 ? null : changed ? now : row.checks_confirmed_at;
+      db.prepare('UPDATE projects SET checks_json = ?, checks_confirmed_at = ?, checks_timeout_ms = ?, ai_review = ? WHERE id = ?').run(
+        JSON.stringify(input.checks),
+        confirmedAt,
+        input.timeoutMs,
+        input.aiReview ? 1 : 0,
+        projectId,
+      );
     },
 
     removeProject(id: string): boolean {

@@ -67,6 +67,8 @@ export type {
   // --- M8-04 project registry (migration 13) ---
   AddProjectInput,
   StoredProject,
+  ProjectChecksInput,
+  ProjectChecksState,
   // --- M9-02 key vault metadata (migration 14) ---
   InsertVaultKeyInput,
   StoredVaultKey,

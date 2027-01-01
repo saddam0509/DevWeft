@@ -7,5 +7,5 @@
 - [x] 2.1 Watchdog runs the gate once per new WORKER-REPORT.md and messages the summary; watchdog tests.
 - [x] 2.2 CI job `worker-gate` in `.github/workflows/ci.yml` on push to dev (no allowed-files check).
 ## 3. Docs and close
-- [ ] 3.1 WORKER-PROCEDURE (run the gate before reporting) and ARCHITECT-HANDOVER (gate summary messages).
-- [ ] 3.2 `openspec validate worker-gate --strict`; PROJECT-STATUS.md and SESSION-HANDOVER.md.
+- [x] 3.1 WORKER-PROCEDURE (run the gate before reporting) and ARCHITECT-HANDOVER (gate summary messages).
+- [x] 3.2 `openspec validate worker-gate --strict`; PROJECT-STATUS.md and SESSION-HANDOVER.md.

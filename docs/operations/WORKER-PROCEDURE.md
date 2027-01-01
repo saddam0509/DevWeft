@@ -25,9 +25,9 @@ Architects operate under the standing continuous-development mandate in [AGENTS.
    - Erasable TypeScript only, and relative imports with `.ts`.
    - No packages: Node built-ins only.
    - Other modules are imported only through their `index.ts`.
-6. **Check.** `npm run check` and `openspec validate <change> --strict` must both pass. Paste their summary lines in your report.
+6. **Check.** Run the worker gate: `node scripts/ops/worker-gate.ts --base dev` (from your worktree). Every line must be `PASS` or `SKIP`; paste all its lines in your report. It runs typecheck, lint, boundaries, OpenSpec, the repository secret scan, tests for the files you changed, your allowed files, docs UI strings, route registration, a secret scan of your diff, your report's `Skills applied:` line and (where Chromium exists) a browser smoke. Also run any extra checks your task lists. Never write a check result you did not see: paste the real output.
 7. **Hand over.**
-   - Do not commit, push, archive, or edit ADRs, AGENTS.md, status, handover or `openspec/specs/` directly.
+   - Do not commit, merge, push, rebase or reset, and never run git in any folder but your own worktree (a worker merged into `dev` on 2027-01-01). Do not archive, or edit ADRs, AGENTS.md, status, handover or `openspec/specs/` directly.
    - Leave your files saved in the worktree.
    - Call `task` with `action: finish` on your IMPL task.
    - Report in this format (skills-applied is mandatory):

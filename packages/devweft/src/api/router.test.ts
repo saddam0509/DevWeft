@@ -185,8 +185,10 @@ test('the routes are wired through the API server and answer 501 when the seam i
   const b = await bare.listen();
   try {
     assert.equal((await request(a.port, 'GET', '/v1/router/sources', token)).status, 200);
+    assert.equal((await request(a.port, 'GET', '/v1/router/models', token)).status, 200);
+    assert.deepEqual(seen.at(-1)?.segments, ['models']);
     assert.equal((await request(a.port, 'PUT', '/v1/router/sources/open%20router', token, { enabled: true })).status, 200);
-    assert.deepEqual(seen[1], { method: 'PUT', segments: ['sources', 'open router'], body: { enabled: true } });
+    assert.deepEqual(seen[2], { method: 'PUT', segments: ['sources', 'open router'], body: { enabled: true } });
     assert.equal((await request(a.port, 'POST', '/v1/router/endpoint/rotate', token, {})).status, 200);
     assert.equal((await request(a.port, 'DELETE', '/v1/router/sources/kilo', token)).status, 405);
     assert.equal((await request(b.port, 'GET', '/v1/router/sources', token)).status, 501);

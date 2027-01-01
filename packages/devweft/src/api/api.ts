@@ -957,6 +957,7 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'agents', 'clis'], scope: 'read', kind: 'agent-clis' },
   // free-model-router 6.1 (ADR-045): reads carry no key id or token; changes are local
   // scope, and key attach, consent, token reveal and rotation also need a human principal.
+  { method: 'GET', segments: ['v1', 'router', 'models'], scope: 'read', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'sources'], scope: 'read', kind: 'router' },
   { method: 'GET', segments: ['v1', 'router', 'sources', ':id'], scope: 'read', kind: 'router' },
   { method: 'PUT', segments: ['v1', 'router', 'sources', ':id'], scope: 'operate', kind: 'router' },

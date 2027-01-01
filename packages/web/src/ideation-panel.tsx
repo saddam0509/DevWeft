@@ -167,6 +167,7 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
       // A new chat takes the person's last choice for this project when it still exists, else the first route.
       if (wantedRef.current === null && list[0]) {
         const last = preferredChoice(list, readLastChoice(projectId));
+        if (!last && readLastChoice(projectId)) fallbackRef.current = list[0].value;
         pickRoute(last?.route ?? list[0].value, list);
         if (last?.model) setModel(last.model);
       }
@@ -174,9 +175,14 @@ export function IdeationPanel({ projectId, sessionId, onChatChange }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const picked = routes?.find((r) => r.value === route);
+  const fallbackRef = useRef<string | null>(null);
   // Remember the choice per project once routes are known (never the defaults of the first render).
   useEffect(() => {
-    if (routes !== null && route !== 'custom' && model.trim() !== '') writeLastChoice(projectId, { route, model: model.trim() });
+    if (routes === null || route === 'custom' || model.trim() === '') return;
+    // The stand-in for a saved route that is missing right now is not a choice: keep the saved one.
+    if (route === fallbackRef.current) return;
+    fallbackRef.current = null;
+    writeLastChoice(projectId, { route, model: model.trim() });
   }, [routes, route, model, projectId]);
   // Routes can arrive after a URL-opened chat: match its picker entry then.
   useEffect(() => {

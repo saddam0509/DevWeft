@@ -60,7 +60,10 @@ test('failures count per task; the third is final; output stays out of the event
     const events = w.store.listEvents({ taskId: 't' }).filter((e) => e.kind === 'checks-run');
     assert.equal(events.length, 3);
     assert.ok(!JSON.stringify(events.map((e) => e.payload)).includes('boom-detail'), 'no output in events');
-    assert.deepEqual((events[0]?.payload as { results: unknown[] }).results, [{ name: 'test', outcome: 'failed', exitCode: 2, ms: (events[0]?.payload as { results: Array<{ ms: number }> }).results[0]?.ms }]);
+    const first = events[0];
+    assert.ok(first);
+    const results = (first.payload as { results: Array<{ name: string; outcome: string; exitCode: number | null; ms: number }> }).results;
+    assert.deepEqual(results.map((r) => [r.name, r.outcome, r.exitCode, typeof r.ms]), [['test', 'failed', 2, 'number']]);
   } finally { w.cleanup(); }
 });
 

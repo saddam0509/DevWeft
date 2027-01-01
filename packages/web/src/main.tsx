@@ -160,6 +160,7 @@ import {
   type OverlayFormIssues,
 } from './models-catalogue.ts';
 import { ModelsView } from './models-view.ts';
+import { ModelReport } from './task-runs.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { type FailureState } from './failure.ts';
 import { visibleRange } from './logwindow.ts';
@@ -1487,6 +1488,7 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   }, [form, reload, say]);
 
   return (
+    <>
     <ModelsView
       rows={rows}
       failure={failure}
@@ -1507,6 +1509,8 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
       onOpenOverlay={() => setOverlayOpen(true)}
       onCloseOverlay={() => setOverlayOpen(false)}
     />
+    <ModelReport />
+    </>
   );
 }
 

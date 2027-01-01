@@ -133,3 +133,19 @@ test('GET /v1/tasks/:id/runs: 200 two runs in insertion order (oldest first)', a
     assert.equal(none.status, 404);
   });
 });
+
+test('GET /v1/models/report: rows from task runs; empty when none ran', async () => {
+  await withStore(async (f) => {
+    const empty = await request(f.port, 'GET', '/v1/models/report', { token: f.token });
+    assert.equal(empty.status, 200);
+    assert.deepEqual(empty.json, { rows: [] });
+    f.store.addProject({ id: 'p', repositoryPath: join(f.home, 'repo'), targetBranch: 'main' });
+    mkdirSync(join(f.home, 'repo'), { recursive: true });
+    f.store.insertTask({ id: 't1', projectId: 'p', status: 'running', model: 'free/m' });
+    f.store.insertTaskRun({ taskId: 't1', projectId: 'p', passed: true, level: 'L0', failures: 0, results: [], now: 1 });
+    const res = await request(f.port, 'GET', '/v1/models/report', { token: f.token });
+    assert.deepEqual(res.json, { rows: [{ model: 'free/m', role: 'worker', tasks: 1, firstTryPassed: 1, avgRetries: 0 }] });
+    // /v1/models itself still answers (the new route does not shadow it).
+    assert.notEqual((await request(f.port, 'GET', '/v1/models', { token: f.token })).status, 404);
+  });
+});

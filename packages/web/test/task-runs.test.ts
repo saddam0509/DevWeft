@@ -41,3 +41,12 @@ test('output tails are escaped text', { skip }, async () => {
   assert.match(html, /<summary>Output<\/summary><pre>&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
 });
+
+test('model report table: percent first try and retries; empty state', { skip }, async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ModelReportView } = await import('../src/task-runs.ts');
+  const html = renderToStaticMarkup(createElement(ModelReportView, { rows: [{ model: 'free/m', role: 'worker', tasks: 4, firstTryPassed: 3, avgRetries: 0.5 }] }));
+  assert.match(html, /<td>free\/m<\/td><td>worker<\/td><td>4<\/td><td>75%<\/td><td>0\.5<\/td>/);
+  assert.match(renderToStaticMarkup(createElement(ModelReportView, { rows: [] })), /No automatic checks have run yet\./);
+});

@@ -137,6 +137,7 @@ import type {
   // --- task_runs durable rows (migration 37) ---
   InsertTaskRunInput,
   TaskRunRow,
+  ModelReportRow,
   TaskRunCheck,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
@@ -2089,6 +2090,8 @@ export interface Store {
   insertTaskRun(input: InsertTaskRunInput): number;
   /** Task-run rows for one task, oldest first (insertion order). */
   listTaskRuns(taskId: string): TaskRunRow[];
+  /** Per model and role: tasks with check runs, first-try passes and average retries. */
+  modelReport(): ModelReportRow[];
   /**
    * Retention prune (F11): delete events created before `before` (epoch ms)
    * and append one `events-pruned` audit event when rows were deleted. Returns
@@ -4836,6 +4839,20 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         .prepare('SELECT * FROM task_runs WHERE task_id = ? ORDER BY id')
         .all(taskId) as unknown as TaskRunDbRow[];
       return rows.map(toTaskRunRow);
+    },
+
+    modelReport(): ModelReportRow[] {
+      assertOpen();
+      // Per task: its first run (lowest id) and its run count, then grouped by the task's model and role.
+      const rows = db.prepare(`
+        WITH per AS (
+          SELECT r.task_id, COUNT(*) AS n, MIN(r.id) AS first_id FROM task_runs r GROUP BY r.task_id
+        )
+        SELECT COALESCE(NULLIF(t.model, ''), 'unknown') AS model, t.role AS role, COUNT(*) AS tasks,
+               SUM(f.passed) AS first_try, AVG(per.n - 1) AS avg_retries
+        FROM per JOIN tasks t ON t.id = per.task_id JOIN task_runs f ON f.id = per.first_id
+        GROUP BY 1, 2 ORDER BY tasks DESC, model, role`).all() as Array<{ model: string; role: string; tasks: number; first_try: number; avg_retries: number }>;
+      return rows.map((r) => ({ model: r.model, role: r.role, tasks: Number(r.tasks), firstTryPassed: Number(r.first_try), avgRetries: Math.round(Number(r.avg_retries) * 100) / 100 }));
     },
 
     pruneEvents(before: number): number {

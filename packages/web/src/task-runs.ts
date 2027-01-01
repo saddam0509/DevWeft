@@ -1,7 +1,7 @@
 // Automatic-check run records for one task (task-acceptance-gate), shown on the
 // Evidence tab. Output tails are text children only: React escapes them.
 import { createElement as h, useEffect, useState, type ReactElement } from 'react';
-import { getTaskRuns, type TaskRunCheckView, type TaskRunView } from './api.ts';
+import { getModelReport, getTaskRuns, type ModelReportRowView, type TaskRunCheckView, type TaskRunView } from './api.ts';
 
 const secs = (ms: number): string => (ms / 1000).toFixed(1);
 export const checkWord = (c: TaskRunCheckView): string =>
@@ -39,4 +39,28 @@ export function TaskRuns({ taskId }: { taskId: string }): ReactElement {
   if (error !== null) return h('p', { className: 'review-refusal', role: 'alert' }, error);
   if (runs === null) return h('p', { className: 'ov-muted' }, 'Loading check runs…');
   return h(TaskRunsView, { runs });
+}
+
+/** Model report (task-acceptance-gate 3.2): how often each model's work passed the checks first time. */
+export function ModelReportView({ rows }: { rows: readonly ModelReportRowView[] }): ReactElement {
+  return h('div', { className: 'ov-entry', role: 'region', 'aria-label': 'Check results by model' },
+    h('h3', { className: 'ov-label ov-caps' }, 'Check results by model'),
+    rows.length === 0
+      ? h('p', { className: 'ov-muted' }, 'No automatic checks have run yet. This table fills in as tasks finish.')
+      : h('table', { className: 'table' },
+        h('thead', null, h('tr', null, ...['Model', 'Role', 'Tasks', 'Passed first try', 'Average retries'].map((t) => h('th', { key: t, scope: 'col' }, t)))),
+        h('tbody', null, rows.map((r) => h('tr', { key: `${r.model}|${r.role}` },
+          h('td', null, r.model), h('td', null, r.role), h('td', null, String(r.tasks)),
+          h('td', null, `${Math.round((r.firstTryPassed / r.tasks) * 100)}%`), h('td', null, r.avgRetries.toFixed(1)))))));
+}
+
+export function ModelReport(): ReactElement | null {
+  const [rows, setRows] = useState<ModelReportRowView[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void getModelReport().then((r) => { if (live) setRows(r.ok ? r.value.rows : null); });
+    return () => { live = false; };
+  }, []);
+  // An older server has no report route: show nothing rather than an error.
+  return rows === null ? null : h(ModelReportView, { rows });
 }

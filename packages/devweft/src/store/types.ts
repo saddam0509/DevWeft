@@ -1400,6 +1400,19 @@ export interface StoredPackGrant {
   decidedVia: string;
 }
 
+/** Model report row (task-acceptance-gate 3.2): per model and role, from task_runs. */
+export interface ModelReportRow {
+  /** The task's model; `unknown` when the task recorded none. */
+  model: string;
+  role: string;
+  /** Tasks with at least one check run. */
+  tasks: number;
+  /** Tasks whose first check run passed. */
+  firstTryPassed: number;
+  /** Average check runs after the first, over those tasks. */
+  avgRetries: number;
+}
+
 /** One outcome from a task-run check (acceptance gate, migration 37). */
 export interface TaskRunCheck {
   name: string;

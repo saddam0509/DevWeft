@@ -96,3 +96,25 @@ test('cross-task isolation: listTaskRuns returns only that task\'s runs (scenari
     cleanup(dir);
   }
 });
+
+test('modelReport: per model and role, first-try passes and average retries (task-acceptance-gate 3.2)', () => {
+  const dir = tmpDir();
+  try {
+    const store = openStore(join(dir, 'devweft.db'));
+    const run = (taskId: string, passed: boolean): number => store.insertTaskRun({ taskId, projectId: 'p', passed, level: 'L0', failures: passed ? 0 : 1, results: [], now: 1 });
+    store.insertTask({ id: 'a', projectId: 'p', status: 'running', model: 'm1' });
+    store.insertTask({ id: 'b', projectId: 'p', status: 'running', model: 'm1' });
+    store.insertTask({ id: 'c', projectId: 'p', status: 'running' });
+    store.insertTask({ id: 'd', projectId: 'p', status: 'running', model: 'm1' });
+    run('a', true);
+    run('b', false); run('b', false); run('b', true);
+    run('c', false);
+    assert.deepEqual(store.modelReport(), [
+      { model: 'm1', role: 'worker', tasks: 2, firstTryPassed: 1, avgRetries: 1 },
+      { model: 'unknown', role: 'worker', tasks: 1, firstTryPassed: 0, avgRetries: 0 },
+    ]);
+    store.close();
+  } finally {
+    cleanup(dir);
+  }
+});

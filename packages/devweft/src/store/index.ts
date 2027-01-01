@@ -186,6 +186,8 @@ export type {
   UpsertSkillRegistryEntryInput,
   TaskFieldUpdate,
   TaskRow,
+  TaskRunRow,
+  InsertTaskRunInput,
   TransferLeadershipInput,
   UpdateSkillInspectionInput,
   UpsertAccountInput,

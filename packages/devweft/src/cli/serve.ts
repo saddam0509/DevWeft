@@ -2309,6 +2309,9 @@ const API_WRITABLE_CONFIG_KEYS: ReadonlySet<string> = new Set(['allowedRunners',
 /** Failed acceptance runs before a task is blocked (owner decision 2027-01-01: retry twice, then the owner). */
 const ACCEPTANCE_MAX_FAILURES = 3;
 
+/** Cap a check output tail at `maxChars`, keeping the end (migration 37 run rows keep full tails). */
+const tailCap = (s: string, maxChars = 8192): string => (s.length > maxChars ? s.slice(-maxChars) : s);
+
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
   /**
@@ -4105,6 +4108,18 @@ export class ServeHandler implements TaskCommandHandler {
             failures,
             results: run.results.map((r) => ({ name: r.name, outcome: r.outcome, exitCode: r.exitCode, ms: r.ms })),
           },
+        });
+        // Task-acceptance-gate: durable run row (migration 37) keeps full
+        // results including output tails, each tail capped at 8192 chars
+        // (keep the end). The checks-run event holds no output.
+        this.store.insertTaskRun({
+          taskId,
+          projectId: task.projectId,
+          passed: run.passed,
+          level: run.level,
+          failures,
+          results: run.results.map((r) => ({ ...r, tail: tailCap(r.tail ?? '') })),
+          now: Date.now(),
         });
         if (run.passed) return { status: 'passed' };
         return { status: 'failed', report: failureReport(run.results), failures, final: failures >= ACCEPTANCE_MAX_FAILURES };

@@ -106,6 +106,25 @@ test('docs-strings catches invented bold text', () => {
   }
 });
 
+test('docs-strings checks only added lines of a tracked doc', () => {
+  const root = freshFixture();
+  try {
+    mkdirSync(join(root, 'packages', 'p', 'src'), { recursive: true });
+    writeFileSync(join(root, 'packages', 'p', 'src', 'api.ts'), "export const createApiServer = () => {};\n");
+    writeFileSync(join(root, 'README.md'), '# R\n**Old marketing line**\n');
+    gitArgs(root, 'add', '-A');
+    gitArgs(root, 'commit', '-m', 'old readme');
+    const args = baseArgs(); args.base = 'HEAD';
+    writeFileSync(join(root, 'README.md'), '# R\n**Old marketing line**\nUse **createApiServer**.\n');
+    assert.ok(check4(args, root).some((x) => x.name === 'docs-strings' && x.ok), 'old bold text is not re-checked');
+    writeFileSync(join(root, 'README.md'), '# R\n**Old marketing line**\nClick **FrobnicateWidget**.\n');
+    const r = check4(args, root);
+    assert.ok(r.some((x) => x.name === 'docs-strings' && !x.ok && x.lines[0].includes('FrobnicateWidget') && !x.lines[0].includes('Old marketing')), JSON.stringify(r));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('docs-strings ignores bold strings in graphify-out', () => {
   const root = freshFixture();
   try {

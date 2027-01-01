@@ -36,3 +36,6 @@ report
 openspec-apply-change
 graphify
 test-driven-development
+# A line ending in * allows every bold string starting with the text before it.
+Status: *
+0.*

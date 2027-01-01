@@ -291,6 +291,14 @@ function extractBoldStrings(md: string): string[] {
   return out;
 }
 
+/** Lines added to a tracked file since the merge base with `base`, working tree included. */
+function addedLines(cwd: string, base: string, f: string): string {
+  const mb = git(cwd, ['merge-base', base, 'HEAD']).stdout.trim() || base;
+  return git(cwd, ['diff', '--unified=0', mb, '--', f]).stdout.split('\n')
+    .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+    .map((l) => l.slice(1)).join('\n');
+}
+
 function loadAllowList(root: string): string[] {
   const path = join(root, 'scripts', 'ops', 'worker-gate-allow.txt');
   if (!existsSync(path)) return [];
@@ -336,7 +344,9 @@ function check4(args: Args, root: string): CheckResult[] {
   const files = changedFiles(args, root);
   const hasPackages = existsSync(join(dir, 'packages'));
   const mdFiles = files.filter((f) => docInScope(f, hasPackages));
-  const allow = new Set(loadAllowList(dir));
+  const allowList = loadAllowList(dir);
+  const allow = new Set(allowList);
+  const allowPrefixes = allowList.filter((l) => l.endsWith('*')).map((l) => l.slice(0, -1));
   const srcTexts: string[] = [];
   const pkgs = join(dir, 'packages');
   if (hasPackages) {
@@ -355,8 +365,10 @@ function check4(args: Args, root: string): CheckResult[] {
     const abs = join(dir, f);
     let text: string;
     try { text = readFileSync(abs, 'utf8'); } catch { continue; }
+    // Only lines this change adds: older docs text was reviewed when it landed.
+    if (git(dir, ['ls-files', '--error-unmatch', f]).status === 0) text = addedLines(dir, args.base, f);
     for (const s of extractBoldStrings(text)) {
-      if (allow.has(s)) continue;
+      if (allow.has(s) || allowPrefixes.some((p) => s.startsWith(p))) continue;
       let found = false;
       for (const srcText of srcTexts) {
         if (srcText.includes(s)) { found = true; break; }

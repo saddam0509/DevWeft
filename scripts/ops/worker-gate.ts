@@ -155,6 +155,7 @@ function check1(args: Args, root: string, runner?: (cmd: string[]) => { code: nu
     ['lint', ['npm', 'run', 'lint']],
     ['boundaries', ['node', 'scripts/check-boundaries.ts']],
     ['openspec', ['openspec', 'validate', '--all', '--strict']],
+    ['secret-scan', ['node', 'scripts/secret-scan.ts']],
   ];
   const run = runner ?? ((cmd: string[]) => runCmd(cmd, cwd));
   for (const [name, cmd] of checks) {

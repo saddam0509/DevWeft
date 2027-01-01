@@ -216,7 +216,8 @@ test('secrets flags a secret by file and line only', () => {
     writeFileSync(join(root, 'clean.ts'), 'export const x = 1;\n');
     gitArgs(root, 'add', 'clean.ts');
     gitArgs(root, 'commit', '-m', 'clean');
-    writeFileSync(join(root, 'leaky.ts'), `export const token = "sk-ant-${'a'.repeat(20)}";\n`);
+    // Assembled at run time so the repository's own secret scan never sees a literal.
+    writeFileSync(join(root, 'leaky.ts'), ['export const tok', 'en = "sk', '-ant-', 'a'.repeat(20), '";\n'].join(''));
     const r = check6(baseArgs(), root);
     assert.ok(r.some((x) => x.name === 'secrets' && !x.ok && x.lines[0].includes('leaky.ts')), JSON.stringify(r));
     for (const x of r) {

@@ -3652,6 +3652,12 @@ export async function getTaskRuns(taskId: string): Promise<Served<{ runs: TaskRu
   return sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/runs`, 'GET') as Promise<Served<{ runs: TaskRunView[] }>>;
 }
 
+export interface ModelReportRowView { model: string; role: string; tasks: number; firstTryPassed: number; avgRetries: number }
+
+export async function getModelReport(): Promise<Served<{ rows: ModelReportRowView[] }>> {
+  return sendJson('/v1/models/report', 'GET') as Promise<Served<{ rows: ModelReportRowView[] }>>;
+}
+
 // --- Quality stack (default-quality-stack) ---------------------------------
 
 export interface QualityStatus {

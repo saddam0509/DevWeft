@@ -15,10 +15,11 @@
 // the api.ts route table and a test file to contain a createApiServer request
 // to that /v1/... path. It cannot catch dynamic routes built at runtime.
 
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import {
-  existsSync, readFileSync, readdirSync, statSync,
+  existsSync, readFileSync, readdirSync, statSync, mkdtempSync, rmSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import {
   dirname, join, relative, resolve,
 } from 'node:path';
@@ -27,6 +28,7 @@ import {
 } from 'node:url';
 
 import { scanDiffText } from '../../packages/devweft/src/vault/index.ts';
+import { SECTION_IDS } from '../../packages/web/src/sections.ts';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(SCRIPT, '..');
@@ -46,13 +48,15 @@ interface Args {
   worktree: string | undefined;
   base: string;
   ci: boolean;
+  noBrowser: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { worktree: undefined, base: DEFAULT_BASE, ci: false };
+  const args: Args = { worktree: undefined, base: DEFAULT_BASE, ci: false, noBrowser: false };
   for (let i = 0; i < argv.length; i += 1) {
     const tok = argv[i];
     if (tok === '--ci') { args.ci = true; continue; }
+    if (tok === '--no-browser') { args.noBrowser = true; continue; }
     if (tok === '--worktree') {
       args.worktree = argv[i + 1];
       if (args.worktree === undefined) throw new Error('--worktree requires a value');
@@ -255,7 +259,7 @@ function check3(args: Args, root: string): CheckResult[] {
   }
   const globs = parseAllowedGlobs(dir);
   const files = changedFiles(args, root);
-  const alwaysAllowed = new Set(['WORKER-TASK.md', 'WORKER-REPORT.md']);
+  const alwaysAllowed = new Set(['WORKER-TASK.md', 'WORKER-REPORT.md', 'WORKER-CORRECTIONS.md']);
   const failing: string[] = [];
   for (const f of files) {
     if (alwaysAllowed.has(f)) continue;
@@ -546,14 +550,158 @@ function check7(args: Args, root: string): CheckResult[] {
   return out;
 }
 
-// ---------- main ----------
+// ---------- check 8: browser smoke (Linux only; --no-browser skips) ----------
 
-function runAll(args: Args, root: string, runner?: (cmd: string[]) => { code: number; output: string }): number {
+function freePort(): number {
+  try {
+    // Use a short-lived server to pick an ephemeral port that is free *now*.
+    const net = require('node:net');
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1');
+    const addr = srv.address() as { port: number } | null;
+    const port = addr ? addr.port : 0;
+    srv.close();
+    return port;
+  } catch {
+    return 0;
+  }
+}
+
+function chromiumExecutablePath(): string | null {
+  try {
+    // `playwright-core` is an existing dependency of DevWeft's browser engine.
+    const { chromium } = require('playwright-core');
+    const p = chromium.executablePath();
+    return p || null;
+  } catch { return null; }
+}
+
+async function check8(args: Args, root: string): Promise<CheckResult[]> {
+  const out: CheckResult[] = [];
+  const dir = workDir(args, root);
+  if (args.noBrowser) {
+    out.push({ name: 'browser', ok: true, lines: ['SKIP browser (skipped: --no-browser)'] });
+    return out;
+  }
+  if (process.platform !== 'linux') {
+    out.push({ name: 'browser', ok: true, lines: ['SKIP browser (skipped: not Linux)'] });
+    return out;
+  }
+  const chromiumPath = chromiumExecutablePath();
+  if (!chromiumPath) {
+    if (args.ci) {
+      out.push({ name: 'browser', ok: false, lines: ['FAIL browser: chromium not available'] });
+    } else {
+      out.push({ name: 'browser', ok: true, lines: ['SKIP browser: chromium not installed (CI runs it)'] });
+    }
+    return out;
+  }
+  const webDist = join(dir, 'packages', 'web', 'dist', 'index.html');
+  if (!existsSync(webDist)) {
+    const build = runCmd(['npm', 'run', 'web:build'], dir);
+    if (build.code !== 0) {
+      const lines = build.output.trim().split('\n').filter((l) => l.trim() !== '').slice(0, 5);
+      out.push({ name: 'browser', ok: false, lines: [`FAIL browser: web:build failed: ${lines.join('; ')}`] });
+      return out;
+    }
+  }
+  let home: string | null;
+  try { home = mkdtempSync(join(tmpdir(), 'devweft-browser-')); } catch { home = null; }
+  if (home === null) {
+    out.push({ name: 'browser', ok: false, lines: ['FAIL browser: cannot create temp dir'] });
+    return out;
+  }
+  let serveChild: ReturnType<typeof spawn> | null = null;
+  let failed = false;
+  let failLine = '';
+  try {
+    const port = freePort();
+    if (port === 0) {
+      out.push({ name: 'browser', ok: false, lines: ['FAIL browser: cannot allocate a free port'] });
+      return out;
+    }
+    const serve = await new Promise<{ ok: boolean; tail: string }>((resolve) => {
+      serveChild = spawn('node', [join(dir, 'packages', 'devweft', 'src', 'main.ts'), '--home', home, 'serve', '--port', String(port)], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      serveChild.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); if (stdout.includes('listening on')) resolve({ ok: true, tail: '' }); });
+      serveChild.stderr.on('data', (d: Buffer) => { stderr += d.toString('utf8'); });
+      serveChild.on('error', (err: Error) => resolve({ ok: false, tail: `serve spawn error: ${err.message}` }));
+      serveChild.on('exit', (code: number | null) => {
+        const tail = `${stdout}${stderr}`.trim().split('\n').filter((l) => l.trim() !== '').slice(-3).join('; ');
+        resolve({ ok: code === 0 && stdout.includes('listening on'), tail });
+      });
+      setTimeout(() => resolve({ ok: false, tail: 'serve did not start listening within 60s' }), 60_000);
+    });
+    if (!serve.ok) {
+      out.push({ name: 'browser', ok: false, lines: [`FAIL browser: serve did not start: ${serve.tail}`] });
+      return out;
+    }
+    const ui = spawnSync('node', [join(dir, 'packages', 'devweft', 'src', 'main.ts'), '--home', home, '--port', String(port), 'ui', '--no-open'], {
+      encoding: 'utf8',
+      timeout: 30_000,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    const m = /https?:\/\/127\.0\.0\.1:\d+\/ui\?t=[^\s]+/.exec(ui.stdout);
+    const url = m ? m[0] : null;
+    if (!url) {
+      const tail = (ui.stdout + ui.stderr).trim().split('\n').filter((l) => l.trim() !== '').slice(-3).join('; ');
+      out.push({ name: 'browser', ok: false, lines: [`FAIL browser: no sign-in link from ui: ${tail}`] });
+      return out;
+    }
+    // Visit each section; failures name the section + first message.
+    const visitResults = await visitSections(url);
+    if (!visitResults.ok) {
+      out.push({ name: 'browser', ok: false, lines: visitResults.lines });
+      return out;
+    }
+    out.push({ name: 'browser', ok: true, lines: [`PASS browser (sections visited, chromium ${chromiumPath})`] });
+  } catch (err) {
+    failed = true;
+    failLine = `FAIL browser: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    // Always kill the child and remove the temp dir.
+    if (serveChild) { try { serveChild.kill('SIGKILL'); } catch { /* ignore */ } }
+    try { rmSync(home, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+  if (failed) out.push({ name: 'browser', ok: false, lines: [failLine] });
+  return out;
+}
+
+async function visitSections(url: string): Promise<CheckResult> {
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ headless: true, executablePath: chromiumExecutablePath() });
+  const page = await browser.newPage();
+  let failed = false;
+  let firstFail = '';
+  page.on('pageerror', (e: Error) => {
+    if (!failed) { failed = true; firstFail = `pageerror: ${e.message.split('\n')[0]}`; }
+  });
+  page.on('console', (msg: { type: () => string; text: () => string; }) => {
+    if (!failed && msg.type() === 'error') {
+      failed = true;
+      firstFail = `console error: ${msg.text().split('\n')[0]}`;
+    }
+  });
+  for (const id of SECTION_IDS) {
+    await page.goto(`${url}#/${id}`, { waitUntil: 'load' });
+    if (failed) break;
+  }
+  await browser.close();
+  if (failed) return { ok: false, lines: [`FAIL browser: ${firstFail}`] };
+  return { ok: true, lines: [`PASS browser (all sections loaded)`] };
+}
+
+async function runAll(args: Args, root: string, runner?: (cmd: string[]) => { code: number; output: string }): Promise<number> {
   const all: CheckResult[] = [];
   all.push(...check1(args, root, runner));
   for (const check of [check2, check3, check4, check5, check6, check7]) {
     all.push(...check(args, root));
   }
+  all.push(...(await check8(args, root)));
   let anyFail = false;
   for (const r of all) {
     for (const line of r.lines) {
@@ -567,14 +715,14 @@ function runAll(args: Args, root: string, runner?: (cmd: string[]) => { code: nu
 function main(argv: string[]): number {
   let args: Args;
   try { args = parseArgs(argv); } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\nUsage: node scripts/ops/worker-gate.ts [--worktree <dir>] [--base dev] [--ci]\n`);
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\nUsage: node scripts/ops/worker-gate.ts [--worktree <dir>] [--base dev] [--ci] [--no-browser]\n`);
     return 2;
   }
-  return runAll(args, ROOT);
+  return runAll(args, ROOT) ?? 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.argv.slice(2));
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }
 
-export { check1, check2, check3, check4, check5, check6, check7, changedFiles, parseAllowedGlobs, matchGlob, routeTablePaths, addedRouteLiterals, addedHeads, testReferencesPath, runAll, type Args };
+export { check1, check2, check3, check4, check5, check6, check7, check8, changedFiles, parseAllowedGlobs, matchGlob, routeTablePaths, addedRouteLiterals, addedHeads, testReferencesPath, runAll, type Args };

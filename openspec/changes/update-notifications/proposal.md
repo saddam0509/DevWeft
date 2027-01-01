@@ -12,5 +12,5 @@ DevWeft ships often (0.1.1 → 0.1.5 in two weeks). Existing users do not learn 
 ## Impact
 New `packages/devweft/src/update/` module (check + download); `cli/upgrade.ts` (no-arg download path, notice line), `api` (`GET /v1/update`), web banner, TUI note, config key `updates.check`. No new dependency (node:https, node:crypto). Website/wiki "Updating" page.
 
-## Open decision (owner)
-Version check default ON with opt-out (recommended), or OFF until the user opts in.
+## Decision (owner, 2027-01-01)
+Version check is ON by default; users opt out with `updates.check=false` or `DEVWEFT_NO_UPDATE_CHECK=1`.

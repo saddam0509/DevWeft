@@ -593,23 +593,29 @@ devweft session revive <id>
 
 ### devweft remote
 
-Connects a project to its Git remote and controls what DevWeft may do there. Sign-in stays with Git, SSH or `gh`.
+Connects a project to its Git remote and controls what DevWeft may do there. Sign-in stays with Git, SSH or `gh`. See [Connect a Git repository](../git-and-github/).
+
+This section describes releases after 0.1.7. In 0.1.7, `push` requires `--repo` and `open-pr` has no `--title` or `--body`.
 
 ```text
-devweft remote connect --project <id> --url <url> --auth <method> [--scopes <a,b>] [--keychain-ref <name>]
+devweft remote connect --project <id> --url <url> --auth <gh|credential-helper|ssh-agent> [--scopes <a,b>]
 devweft remote scopes --project <id> --scopes <a,b>
 devweft remote status --project <id>
 devweft remote list [--limit <1-100>] [--offset <n>]
 devweft remote disconnect --project <id>
-devweft remote push --project <id> --ref <branch> --repo <path>
-devweft remote open-pr --project <id> --branch <branch>
+devweft remote push --project <id> --ref <branch> [--repo <path>]
+devweft remote open-pr --project <id> --branch <branch> [--title <text>] [--body <text>]
 devweft remote issues --project <id>
 devweft remote comment --project <id> --issue <number> --body <text>
 devweft remote settings --project <id> [--setting <name>]
 ```
 
-- `--auth` is `gh`, `credential-helper`, `ssh-agent` or `keychain-token`. The last one requires `--keychain-ref`.
-- Scopes are `push-task`, `push-ai`, `open-pr`, `read-issues` and `comment-issues`.
+- `--auth gh` and `credential-helper` need an `https://` URL. `ssh-agent` needs an SSH URL. `keychain-token` is refused.
+- `connect` checks that the repository answers before saving, and refuses a URL that contains a password or token.
+- Scopes are `push-task`, `push-ai`, `open-pr`, `read-issues` and `comment-issues`. `scopes` replaces the whole list. In PowerShell, put the list in quotes.
+- `push` accepts `task/<id>-<slug>` and `ai/integration`. It scans task commits for secrets first. `--repo` is optional and must be the project's folder.
+- `open-pr`, `issues` and `comment` use the `gh` CLI. `open-pr` targets `ai/integration` and uses the task title by default. `issues` lists up to 100 open issues. For GitHub Enterprise, set `DEVWEFT_GITHUB_HOSTS`.
+- A refused or failed `push`, `open-pr`, `issues` or `comment` prints the reason and exits 1.
 - `settings` is always refused. DevWeft never changes repository settings.
 
 ### devweft remote-access

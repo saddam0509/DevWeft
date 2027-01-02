@@ -17,7 +17,7 @@ Not by itself. In free-only mode a model with an unknown price counts as paid an
 
 ### Can it push to my main branch?
 
-No. Agents work on their own branches. You review the work and merge with Git yourself.
+No. Agents work on their own branches. DevWeft can push only task branches and `ai/integration`, and only if you allow it. Merging into your main branch is up to you. See [Connect a Git repository](../git-and-github/). *(Releases after 0.1.7.)*
 
 ### Can DevWeft integrate a task as soon as I pass it?
 
@@ -25,7 +25,7 @@ Yes, into `ai/integration`, if you turn on **Integrate automatically after a pas
 
 ### Does it send my code or usage data anywhere?
 
-DevWeft itself sends nothing: no telemetry and no account. Your agents talk to their model providers under those providers' terms, so a local model keeps everything on your machine.
+DevWeft has no telemetry and no DevWeft account. If you connect a Git remote, DevWeft contacts that host only when you connect it or ask it to push or use GitHub. Your agents talk to their model providers under those providers' terms, so a local model keeps everything on your machine.
 
 ### Does it work on Windows?
 

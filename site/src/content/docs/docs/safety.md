@@ -11,6 +11,8 @@ Agents work in their own copy of the repository, on their own branch. DevWeft ne
 
 Automatic integration is optional and off by default. When you turn it on for a project, a review you pass also merges into `ai/integration`. It never writes your main branch and never pushes. Turning it on from a phone needs your passkey. *(Releases after 0.1.7.)*
 
+A Git remote is optional. DevWeft stores only the URL, the scopes you approved and the name of the sign-in method. It refuses URLs that contain credentials and scans task commits for secrets before pushing them. See [Connect a Git repository](../git-and-github/). *(Releases after 0.1.7.)*
+
 ## Sandboxes
 
 Each agent runs inside a sandbox level:

@@ -248,3 +248,10 @@ test('integrate before review is still refused even with a seam', () => {
     h.cleanup();
   }
 });
+
+test('automatic integration refuses without an integration seam', () => {
+  const h = harness();
+  reviewed(h, 't1');
+  assert.throws(() => h.controller.integrate('t1', 'auto-integrate', { trigger: 'auto', reviewer: 'r' }), /no integration path/);
+  assert.equal(h.store.getTask('t1')?.status, 'reviewed');
+});

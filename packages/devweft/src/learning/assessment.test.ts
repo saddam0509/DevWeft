@@ -242,7 +242,7 @@ test('assessment records survive a store reopen with evidence links intact', () 
 });
 
 test('migration 23 records still work at latest schema 24 (forward-only chain)', () => {
-  assert.equal(LATEST_SCHEMA_VERSION, 39);
+  assert.equal(LATEST_SCHEMA_VERSION, 40);
   const dir = tmpDir();
   const file = join(dir, 'devweft.db');
   try {
@@ -252,7 +252,7 @@ test('migration 23 records still work at latest schema 24 (forward-only chain)',
 
     const store = openStore(file);
     try {
-      assert.equal(store.schemaVersion(), 39);
+      assert.equal(store.schemaVersion(), 40);
       const record = okValue(createLearningAssessments(store).record(base()));
       assert.equal(record.level, 'developing');
     } finally {

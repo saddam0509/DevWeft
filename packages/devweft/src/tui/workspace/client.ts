@@ -3,7 +3,7 @@
 // until they are integrated a 404/501 reads as "not available on this
 // controller", never as an error that breaks the other panes.
 import type { ChatLine, ChatMsg, ChatSession, Dash, Level, Readiness, TableRow, TableTab, WsAgent, WsCli, WsProject, WsRun, WsSession, WsTask } from './store.ts';
-import { aboutRows, accountRows, qualityRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, routerSourceRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
+import { autoRows, aboutRows, accountRows, qualityRows, agentRegRows, configRows, knowledgeRows, localModelRows, modelRows, pluginRows, providerRows, recipeRows, routerSourceRows, securityRows, setupRows, vaultRows, kvRows } from './tables.ts';
 import type { DiffFile } from './diff.ts';
 import { parseUnifiedDiff } from './diff.ts';
 import { parseConversation } from '../conversation.ts';
@@ -286,7 +286,8 @@ export function createWorkspaceClient(req: Req) {
           const d = await rows(req, '/v1/setup/discovery', setupRows);
           if (!d.ok || ctx.projectId === null) return d;
           const q = await call(req, 'GET', `/v1/projects/${enc(ctx.projectId)}/quality`, undefined, (v) => v);
-          return { ok: true, value: [...(q.ok ? qualityRows(q.value) : []), ...d.value] };
+          const a = await call(req, 'GET', `/v1/projects/${enc(ctx.projectId)}/auto-integrate`, undefined, (v) => v);
+          return { ok: true, value: [...(q.ok ? qualityRows(q.value) : []), ...(a.ok ? autoRows(a.value) : []), ...d.value] };
         }
         case 'about': {
           const v = await call(req, 'GET', '/v1/version', undefined, (x) => x);
@@ -429,6 +430,11 @@ export function createWorkspaceClient(req: Req) {
     command(taskId: string, body: Record<string, unknown>): Promise<Result<unknown>> {
       return call(req, 'POST', `/v1/tasks/${enc(taskId)}/commands`, body, (v) => v);
     },
+    /** null when the setting cannot be read. */
+    async autoIntegrate(projectId: string): Promise<boolean | null> {
+      const r = await call(req, 'GET', `/v1/projects/${enc(projectId)}/auto-integrate`, undefined, (v) => obj(v).enabled);
+      return r.ok && typeof r.value === 'boolean' ? r.value : null;
+    },
     /** one-click-merge: ai/integration → the project's target branch (local human only). */
     mergeIntegration(projectId: string): Promise<Result<{ status: string; approved: string[]; skipped: Array<{ taskId: string; reason: string }> }>> {
       return call(req, 'POST', `/v1/projects/${enc(projectId)}/merge-integration`, {}, (v) => ({
@@ -441,10 +447,10 @@ export function createWorkspaceClient(req: Req) {
     note(taskId: string, text: string): Promise<Result<unknown>> {
       return call(req, 'POST', `/v1/tasks/${enc(taskId)}/notes`, { text }, (v) => v);
     },
-    createProject(input: { id: string; repositoryPath: string; targetBranch?: string; create?: boolean }): Promise<Result<WsProject | null>> {
+    createProject(input: { id: string; repositoryPath: string; targetBranch?: string; create?: boolean; autoIntegrate?: boolean }): Promise<Result<WsProject | null>> {
       return call(req, 'POST', '/v1/projects', {
         id: input.id, repositoryPath: input.repositoryPath,
-        ...(input.targetBranch ? { targetBranch: input.targetBranch } : {}), ...(input.create ? { create: true } : {}),
+        ...(input.targetBranch ? { targetBranch: input.targetBranch } : {}), ...(input.create ? { create: true } : {}), ...(input.autoIntegrate ? { autoIntegrate: true } : {}),
       }, (v) => toProject(obj(v).project));
     },
     createTask(body: Record<string, unknown>): Promise<Result<WsTask | null>> {

@@ -429,3 +429,20 @@ test('ORC-16: task diff prints the branch diff; task integrate prints the merge 
   assert.match(i.out.join(''), /merged into ai\/integration at abc1234/);
   assert.ok(client.calls.some((c) => c.includes('"command":"integrate"')));
 });
+
+test('task review reports automatic integration in text and json', async () => {
+  const roots = await setupRoots();
+  const run = async (autoIntegration: object, json = false) => {
+    const client = makeFakeClient({
+      'GET /v1/tasks/t1': { ok: true, value: baseTask },
+      'POST /v1/tasks/t1/commands': { ok: true, value: { task: baseTask, autoIntegration } },
+    });
+    const cap = captureIo(roots.config);
+    assert.equal(await runTaskCommand({ roots, args: ['review', 't1', '--verdict', 'pass'], json, client }, cap.io), 0);
+    return cap.out.join('');
+  };
+  const done = { status: 'integrated', mergeSha: 'abcdef0123456789' };
+  assert.match(await run(done), /ai\/integration \(abcdef01\)/);
+  assert.match(await run({ status: 'refused', message: 'conflict here' }), /Review passed, but integration did not happen: conflict here\n.*devweft task integrate t1/);
+  assert.deepEqual(JSON.parse(await run(done, true)).autoIntegration, done);
+});

@@ -22,6 +22,7 @@
 7. **Audit.** `integrate` takes optional `{ trigger: 'auto', reviewer }` and adds both to the `integration-recorded` payload. The actor is `auto-integrate`. Existing readers of `mergeSha` are unaffected.
 8. **Clients read the setting when confirming.** If the read fails they warn that integration may happen. The server stays authoritative.
 9. **Placement.** Web: the registration form in `shell.tsx` and a card in `settings-view.tsx` beside Automatic checks. TUI: both forms in `tui/workspace/forms.ts` and a row in Settings › Setup. CLI: `--auto-integrate` and `project auto-integrate`, modelled on `--allow-training` and `project training`.
+10. **Classic TUI.** `devweft tui --classic` does not mention integration when confirming, so its review requests send `skipAutoIntegrate: true` and the task stays `reviewed`.
 
 ## Platforms
 The same on Linux, macOS and Windows (ADR-023). It reuses the existing Git plumbing and adds no sandbox or process handling. Because a person reviews every task, stage one is allowed at L0, including native Windows.

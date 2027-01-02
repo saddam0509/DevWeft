@@ -38,7 +38,7 @@ export interface ReadinessReport {
     buildCommand: string | null;
     testCommand: string | null;
   };
-  /** Always false: DevWeft never auto-merges or auto-deploys. */
+  /** Always false: DevWeft never auto-merges into the target branch or auto-deploys. */
   autoDeploy: false;
 }
 
@@ -126,7 +126,7 @@ export function buildReadiness(input: BuildReadinessInput): ReadinessReport {
     id: 'merge',
     label: 'Protected-branch merge',
     status: hasGit ? 'human-required' : 'missing',
-    detail: hasGit ? `Human action with git${branch ? ` on branch ${branch}` : ''}. DevWeft never merges automatically.` : 'No Git repository at the project path.',
+    detail: hasGit ? `Human action with git${branch ? ` on branch ${branch}` : ''}. DevWeft never merges into it automatically.` : 'No Git repository at the project path.',
   });
   gates.push({
     id: 'deploy',

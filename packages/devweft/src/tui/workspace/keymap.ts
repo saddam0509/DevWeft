@@ -188,6 +188,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'setup.install', keys: ['i'], label: 'install', help: 'Install the selected quality tool (OpenSpec or Graphify) on this machine (confirm)', scope: 'set.setup', check: (s) => (/^quality:(openspec|graphify)$/.test(selectedTableRow(s)?.key ?? '') ? null : 'select the OpenSpec or Graphify row') },
   { id: 'setup.openspec', keys: ['o'], label: 'set up OpenSpec', help: 'Set up OpenSpec in this project (confirm)', scope: 'set.setup' },
   { id: 'setup.graph', keys: ['b'], label: 'build graph', help: 'Build the Graphify knowledge graph for this project (confirm)', scope: 'set.setup' },
+  { id: 'setup.auto', keys: ['a'], label: 'auto-integrate', help: 'Turn automatic integration after a passed review on or off for this project (confirm)', scope: 'set.setup', check: needProject },
   { id: 'setup.refresh', keys: ['u'], label: 'refresh discovery', help: 'Scan this machine for CLIs, servers and keys again', scope: 'set.setup' },
   // everywhere
   { id: 'move.down', keys: ['down', 'j'], label: 'down', help: 'Move down / scroll', scope: 'global', noPalette: true },

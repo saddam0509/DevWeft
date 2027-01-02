@@ -1229,6 +1229,7 @@ export interface LifecycleCommandResult {
   /** R-N20: full integration merge SHA from the integrate response ('' when no merge ran). */
 
   mergeSha?: string;
+  autoIntegration?: AutoIntegration;
 
 }
 
@@ -1273,6 +1274,7 @@ export async function postTaskCommand(
     deleted?: boolean;
 
     mergeSha?: string;
+    autoIntegration?: { status?: unknown; mergeSha?: unknown; message?: unknown };
 
   };
 
@@ -1289,6 +1291,8 @@ export async function postTaskCommand(
     ...(rawPayload.deleted !== undefined ? { deleted: rawPayload.deleted } : {}),
 
     ...(typeof rawPayload.mergeSha === 'string' ? { mergeSha: rawPayload.mergeSha } : {}),
+    ...(rawPayload.autoIntegration?.status === 'integrated' ? { autoIntegration: { status: 'integrated' as const, mergeSha: String(rawPayload.autoIntegration.mergeSha ?? '') } } : {}),
+    ...(rawPayload.autoIntegration?.status === 'refused' ? { autoIntegration: { status: 'refused' as const, message: String(rawPayload.autoIntegration.message ?? 'unknown reason') } } : {}),
 
   };
 
@@ -3625,6 +3629,15 @@ export async function getTaskTranscript(taskId: string): Promise<TranscriptResul
   } catch {
     return { ok: false, missing: false, message: 'Controller unreachable.' };
   }
+}
+
+// --- Automatic integration (auto-integrate) --------------------------------
+
+export type AutoIntegration = { status: 'integrated'; mergeSha: string } | { status: 'refused'; message: string };
+const autoPath = (projectId: string): string => `/v1/projects/${encodeURIComponent(projectId)}/auto-integrate`;
+export function getAutoIntegrate(projectId: string) { return sendJson(autoPath(projectId), 'GET'); }
+export function setAutoIntegrate(projectId: string, enabled: boolean, headers?: Record<string, string>) {
+  return sendJson(`${autoPath(projectId)}/${enabled ? 'enable' : 'disable'}`, 'POST', {}, headers);
 }
 
 // --- Automatic checks (task-acceptance-gate) --------------------------------

@@ -345,8 +345,12 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
       const short = sha !== '' ? sha.slice(0, 7) : '';
       const detail = [eventTaskId(event, p), short, strField(p, 'targetBranch') ?? 'ai/integration', strField(p, 'taskBranch') ?? '']
         .filter((s) => s !== '').join(' ');
-      return { label: 'Integrated', detail, mono: false };
+      return { label: strField(p, 'trigger') === 'auto' ? 'Integrated automatically' : 'Integrated', detail, mono: false };
     }
+    case 'auto-integrate-changed':
+      return { label: (p as { enabled?: unknown } | null)?.enabled === true ? 'Automatic integration turned on' : 'Automatic integration turned off', detail: '', mono: false };
+    case 'auto-integrate-failed':
+      return { label: 'Automatic integration failed', detail: [eventTaskId(event, p), strField(p, 'detail') ?? ''].filter((s) => s !== '').join(' · '), mono: false };
     default: {
       const words = PLAIN_EVENT_LABELS[event.kind];
       return words !== undefined ? { label: words, detail: eventDetail(event), mono: false } : { label: event.kind, detail: eventDetail(event), mono: true };

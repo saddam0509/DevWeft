@@ -906,7 +906,7 @@ function overlay(ctx: Ctx): void {
     const lab: Style = S({ fg: focused ? p.accent : p.dim, bold: focused });
     if (fld.kind === 'check') {
       c.text(r.x + 2, gf.y, `[${fld.value === 'true' ? 'x' : ' '}] ${fld.label}`, lab, iw);
-      if (focused) c.text(r.x + r.w - 18, gf.y, 'Space toggles', S({ fg: p.muted }));
+      if (focused && fld.label.length + 22 <= iw) c.text(r.x + r.w - 18, gf.y, 'Space toggles', S({ fg: p.muted }));
       continue;
     }
     if (fld.kind === 'select') {

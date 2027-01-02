@@ -155,3 +155,20 @@ test('local integration is labelled ai/integration, never as protected approval 
   assert.doesNotMatch(main, /Integrate locally/);
   assert.match(main, /not a protected-branch merge approval/);
 });
+
+test('both review surfaces show automatic integration', async () => {
+  const main = src('main.tsx');
+  assert.equal(main.match(/readAutoConfirmText\(/g)?.length, 2);
+  assert.equal(main.match(/reviewResultText\(/g)?.length, 2);
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ApprovalsTable } = await import('../src/approvals-view.ts');
+  const noop = () => undefined;
+  const html = renderToStaticMarkup(createElement(ApprovalsTable, {
+    pending: [{ id: 't1', projectId: 'p', status: 'awaiting-review', objective: 'o', updatedAt: 1 }],
+    reviewed: [], canReviewLocally: true, confirming: { taskId: 't1', kind: 'review', verdict: 'pass', autoNote: ' AUTO-NOTE' },
+    inFlight: false, summaries: {}, notice: null, refusal: null, now: 2,
+    onOpenReview: noop, onOpenIntegrate: noop, onCancel: noop, onConfirmReview: noop, onConfirmIntegrate: noop,
+  } as never));
+  assert.match(html, /AUTO-NOTE/);
+});

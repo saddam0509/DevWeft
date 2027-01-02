@@ -45,7 +45,7 @@ The controller SHALL let a local human principal, or a remote principal with `op
 - **THEN** the request is refused with 403 and the setting is unchanged
 
 ### Requirement: A passed review integrates once when auto-integrate is on
-When auto-integrate is on and an explicit pass verdict is recorded through the review command, the controller SHALL make one attempt, before answering, to integrate that task into `ai/integration` with the same rules as manual integration. It SHALL NOT write the target branch, approve a merge or push. (DW-009, DW-014; ADR-022, ADR-028)
+When auto-integrate is on and an explicit pass verdict is recorded through the review command without `skipAutoIntegrate`, the controller SHALL make one attempt, before answering, to integrate that task into `ai/integration` with the same rules as manual integration. It SHALL NOT write the target branch, approve a merge or push. (DW-009, DW-014; ADR-022, ADR-028)
 
 #### Scenario: Clean integration after a pass
 - **WHEN** auto-integrate is on and a person passes a task whose branch merges cleanly

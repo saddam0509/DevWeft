@@ -78,6 +78,7 @@ export interface ProjectRegistrationInput {
   targetBranch: string;
   /** Start a new project: the controller makes the folder and first commit. */
   create?: boolean | undefined;
+  autoIntegrate?: boolean | undefined;
 }
 
 /**
@@ -89,6 +90,11 @@ export interface ProjectRegistrationInput {
  * authoritative (slug, existing absolute git work tree, duplicate
  * refusal), and its refusals must reach the user verbatim.
  */
+/** A picked folder replaces the fields but keeps the auto-integrate choice. */
+export function keepAutoChoice(picked: ProjectRegistrationInput, current: ProjectRegistrationInput): ProjectRegistrationInput {
+  return current.autoIntegrate === true ? { ...picked, autoIntegrate: true } : picked;
+}
+
 export function registrationBody(input: ProjectRegistrationInput): Record<string, string | boolean> {
   const targetBranch = input.targetBranch.trim();
   return {
@@ -96,6 +102,7 @@ export function registrationBody(input: ProjectRegistrationInput): Record<string
     repositoryPath: input.repositoryPath.trim(),
     ...(targetBranch === '' ? {} : { targetBranch }),
     ...(input.create === true ? { create: true } : {}),
+    ...(input.autoIntegrate === true ? { autoIntegrate: true } : {}),
   };
 }
 

@@ -363,6 +363,24 @@ test('remote merges and project removal need a fresh passkey assertion (scenario
   } finally { await teardown(f); }
 });
 
+test('turning auto-integrate on remotely needs a passkey; turning it off does not', async () => {
+  const f = await setup();
+  try {
+    const { sid } = await pairAndRedeem(f);
+    const key = await registerPasskey(f, sid);
+    f.commands.length = 0;
+    const enable = (id?: string) => phoneCall(f, sid, 'POST', '/v1/projects/p1/auto-integrate/enable', {}, id === undefined ? {} : { 'x-devweft-reconfirm': id });
+    assert.equal(code(await enable()), 'reconfirm-required');
+    assert.equal(code(await enable(await confirm(f, sid, key, 'merge-integration'))), 'reconfirm-required');
+    assert.equal(f.commands.length, 0);
+    const fresh = await confirm(f, sid, key, 'auto-integrate-enable');
+    assert.equal((await enable(fresh)).status, 200);
+    assert.equal(code(await enable(fresh)), 'reconfirm-required');
+    assert.equal((await phoneCall(f, sid, 'POST', '/v1/projects/p1/auto-integrate/disable', {})).status, 200);
+    assert.equal(f.commands.length, 2);
+  } finally { await teardown(f); }
+});
+
 test('push subscription accepts only reviewed https endpoints and dies with the session (scenarios: Arbitrary endpoint refused / Revoke ends push)', async () => {
   const f = await setup();
   try {

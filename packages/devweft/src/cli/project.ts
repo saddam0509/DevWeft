@@ -34,15 +34,17 @@ export interface ProjectCommandOptions {
 }
 
 const PROJECT_USAGE =
-  'Usage: devweft project add|list|remove|training … [options]\n' +
-  '  add                        [<id>] <repository-path> [--target-branch <branch>] [--create] [--allow-training]  (id defaults to the folder name)\n' +
+  'Usage: devweft project add|list|remove|training|auto-integrate … [options]\n' +
+  '  add                        [<id>] <repository-path> [--target-branch <branch>] [--create] [--allow-training] [--auto-integrate]  (id defaults to the folder name)\n' +
   '                             --create makes the folder and a first commit when the path is new or not yet a repository\n' +
   '                             --allow-training lets workers use free sources that may train on prompts (default: never)\n' +
+  '                             --auto-integrate merges a task into ai/integration after a passed review (default: off)\n' +
+  '  auto-integrate             <id> [on|off]  (show or change automatic integration after a passed review)\n' +
   '  training                   <id> [allow|deny]  (show or change whether workers may use sources that train on prompts)\n' +
   '  list                       [--limit <1-100>] [--offset <n>]\n' +
   '  remove                     <id>\n';
 
-const SUBCOMMANDS = new Set(['add', 'list', 'remove', 'training']);
+const SUBCOMMANDS = new Set(['add', 'list', 'remove', 'training', 'auto-integrate']);
 
 interface ProjectView {
   id: string;
@@ -57,6 +59,10 @@ function printProject(io: CliIo, project: ProjectView, json: boolean): void {
     return;
   }
   io.stdout(`${sanitize(project.id)}  ${sanitize(project.repositoryPath)}  ${sanitize(project.targetBranch)}\n`);
+}
+
+function autoLine(id: string, enabled: boolean): string {
+  return `${sanitize(id)}: auto-integrate ${enabled ? 'on (a passed review integrates into ai/integration)' : 'off'}`;
 }
 
 function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
@@ -82,6 +88,7 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
         'target-branch': { type: 'string' },
         create: { type: 'boolean' },
         'allow-training': { type: 'boolean' },
+        'auto-integrate': { type: 'boolean' },
         limit: { type: 'string' },
         offset: { type: 'string' },
         json: { type: 'boolean' },
@@ -117,6 +124,10 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
     io.stderr(`devweft project training: <id> [allow|deny]\n\n${PROJECT_USAGE}`);
     return EXIT_USAGE;
   }
+  if (sub === 'auto-integrate' && (positionals.length < 1 || positionals.length > 2 || (positionals[1] !== undefined && positionals[1] !== 'on' && positionals[1] !== 'off'))) {
+    io.stderr(`devweft project auto-integrate: <id> [on|off]\n\n${PROJECT_USAGE}`);
+    return EXIT_USAGE;
+  }
   if (sub === 'remove' && positionals.length !== 1) {
     io.stderr(`devweft project remove: exactly one <id> argument is required\n\n${PROJECT_USAGE}`);
     return EXIT_USAGE;
@@ -150,11 +161,14 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
         ...(targetBranch !== undefined && targetBranch !== '' ? { targetBranch } : {}),
         ...(values.create === true ? { create: true } : {}),
         ...(values['allow-training'] === true ? { trainingConsent: true } : {}),
+        ...(values['auto-integrate'] === true ? { autoIntegrate: true } : {}),
       };
       const res = await client.request<{ project: ProjectView }>('POST', '/v1/projects', body);
       if (!res.ok) return fail(io, sub, res);
-      printProject(io, res.value.project, options.json);
+      if (options.json && body.autoIntegrate === true) io.stdout(`${jsonLine({ ...res.value.project, autoIntegrate: true })}\n`);
+      else printProject(io, res.value.project, options.json);
       if (!options.json) {
+        if (body.autoIntegrate === true) io.stdout(`${autoLine(id, true)}\n`);
         // DW-015: offer the choices, run none of them. Recording a choice
         // stays with `devweft onboard`.
         io.stdout(`onboard: devweft onboard --project ${sanitize(id)} skip|analyse|import|manual\n`);
@@ -191,6 +205,18 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
         if (res.value.rows.length === 0) io.stdout('(no projects)\n');
         io.stdout(`${showingLine(res.value.rows.length, res.value.total)}\n`);
       }
+      return EXIT_OK;
+    }
+    case 'auto-integrate': {
+      const id = positionals[0] as string;
+      const path = `/v1/projects/${encodeURIComponent(id)}/auto-integrate`;
+      const choice = positionals[1];
+      const res = choice === undefined
+        ? await client.request<{ enabled?: boolean }>('GET', path)
+        : await client.request<{ enabled?: boolean }>('POST', `${path}/${choice === 'on' ? 'enable' : 'disable'}`, {});
+      if (!res.ok) return fail(io, sub, res);
+      const enabled = res.value.enabled === true;
+      io.stdout(`${options.json ? jsonLine({ id, autoIntegrate: enabled }) : autoLine(id, enabled)}\n`);
       return EXIT_OK;
     }
     case 'training': {

@@ -434,3 +434,25 @@ test('project add --allow-training and project training show/allow/deny (provide
     await teardown(f);
   }
 });
+
+test('project add --auto-integrate and project auto-integrate show/on/off', async () => {
+  const f = await setup();
+  try {
+    const repo = makeGitRepo(f.home);
+    if (repo === null) return;
+    const run = async (args: string[]): Promise<{ code: number; out: string }> => {
+      const cap = captureIo(repo);
+      const code = await runProjectCommand({ roots: f.roots, args, json: false }, cap.io);
+      return { code, out: cap.out.join('') };
+    };
+    assert.match((await run(['add', 'alpha', repo, '--auto-integrate'])).out, /alpha: auto-integrate on/);
+    assert.equal(f.store.getAutoIntegrate('alpha'), true);
+    assert.match((await run(['auto-integrate', 'alpha', 'off'])).out, /alpha: auto-integrate off/);
+    assert.match((await run(['auto-integrate', 'alpha', 'on'])).out, /alpha: auto-integrate on/);
+    assert.match((await run(['auto-integrate', 'alpha'])).out, /alpha: auto-integrate on/);
+    assert.equal((await run(['auto-integrate', 'alpha', 'maybe'])).code, 2);
+    assert.notEqual((await run(['auto-integrate', 'nope'])).code, 0);
+  } finally {
+    await teardown(f);
+  }
+});

@@ -100,3 +100,21 @@ test('removed project is gone after reopen (scenario: Removed project is gone)',
     cleanup(dir);
   }
 });
+
+test('auto-integrate defaults off, persists and goes with the project', () => {
+  const dir = tmpDir();
+  const file = join(dir, 'devweft.db');
+  try {
+    let store = openStore(file);
+    store.addProject({ id: 'a', repositoryPath: dir, targetBranch: 'main', autoIntegrate: true });
+    store.addProject({ id: 'b', repositoryPath: dir, targetBranch: 'main' });
+    store.close();
+    store = openStore(file);
+    assert.equal(store.getAutoIntegrate('a'), true);
+    assert.equal(store.getAutoIntegrate('b'), false);
+    store.removeProject('a');
+    store.addProject({ id: 'a', repositoryPath: dir, targetBranch: 'main' });
+    assert.equal(store.getAutoIntegrate('a'), false);
+    store.close();
+  } finally { cleanup(dir); }
+});

@@ -66,3 +66,14 @@ test('Needs you: a review row shows the a key only when a would approve that tas
     assert.deepEqual(keyed.map((n) => n.taskId), [want.id], 'only that row carries the key hint');
   }
 });
+
+test('approval wording covers auto-integrate', async () => {
+  const { autoConfirmLines, autoResult } = await import('./tables.ts');
+  assert.match(autoConfirmLines(true)[0]!, /will also be integrated into ai\/integration/);
+  assert.match(autoConfirmLines(null)[0]!, /may also be integrated/);
+  assert.deepEqual(autoConfirmLines(false), []);
+  assert.match(autoResult('t', { autoIntegration: { status: 'integrated', mergeSha: 'abcdef0123' } })!.text, /abcdef01$/);
+  assert.deepEqual(autoResult('t', { autoIntegration: { status: 'refused', message: 'why' } }), { text: 'approved t, not integrated: why', ok: false });
+  assert.equal(autoResult('t', {}), null);
+  assert.equal(await createWorkspaceClient(async () => ({ ok: false, message: 'x' })).autoIntegrate('p'), null);
+});

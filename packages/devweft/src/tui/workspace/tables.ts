@@ -247,3 +247,18 @@ export function setupRows(body: unknown): TableRow[] {
 export function aboutRows(version: unknown, licences: unknown): TableRow[] {
   return [...kvRows(version), ...list(licences, 'licences', 'packages').map((l, i) => { const o = obj(l); return row(`lic:${str(o.name ?? i)}`, [`licence · ${str(o.name ?? o.package ?? i)}`, o.licence ?? o.license ?? o.spdx], l); })];
 }
+
+export function autoRows(body: unknown): TableRow[] {
+  const on = obj(body).enabled;
+  return typeof on === 'boolean' ? [row('auto-integrate', ['auto-integrate', `${on ? 'on' : 'off'} — a changes it`], { enabled: on })] : [];
+}
+export function autoConfirmLines(on: boolean | null): string[] {
+  if (on === null) return ['It may also be integrated into ai/integration if auto-integrate is on.'];
+  return on ? ['It will also be integrated into ai/integration.'] : [];
+}
+export function autoResult(taskId: string, body: unknown): { text: string; ok: boolean } | null {
+  const a = obj(obj(body).autoIntegration);
+  if (a.status === 'integrated') return { text: `approved ${taskId} · integrated ${(str(a.mergeSha) ?? '').slice(0, 8)}`, ok: true };
+  if (a.status === 'refused') return { text: `approved ${taskId}, not integrated: ${str(a.message) ?? 'unknown reason'}`, ok: false };
+  return null;
+}

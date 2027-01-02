@@ -6,6 +6,8 @@
 // bar with its More sheet, skeleton loaders and the toast stack.
 // Same-origin, inert content only; the strict CSP is untouched (no
 // inline <style>; positions use CSSOM through React style props).
+import { AUTO_HELP, AUTO_LABEL } from './auto-integrate.ts';
+import { keepAutoChoice } from './projects.ts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleHelp, Command, Moon, RotateCw, Search, Sun, X } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
@@ -176,7 +178,7 @@ export function TopBar({
           <div className="modal-body">
             <ProjectFolderPicker
               disabled={registering}
-              onSelectRepo={(picked) => onRegistrationChange(picked)}
+              onSelectRepo={(picked) => onRegistrationChange(keepAutoChoice(picked, registrationInput))}
             />
             <Field
               id="project-register-id"
@@ -212,6 +214,18 @@ export function TopBar({
               />
               <span>Start a new project here (create the folder and a first commit if needed)</span>
             </label>
+            <label className="field-check" htmlFor="project-register-auto">
+              <input
+                id="project-register-auto"
+                type="checkbox"
+                aria-describedby="project-register-auto-help"
+                checked={registrationInput.autoIntegrate === true}
+                disabled={registering}
+                onChange={(e) => onRegistrationChange({ ...registrationInput, autoIntegrate: e.target.checked })}
+              />
+              <span>{AUTO_LABEL}</span>
+            </label>
+            <p id="project-register-auto-help" className="field-hint">{AUTO_HELP}</p>
             {projectRegistrationDisabledReason ? (
               <p id="project-register-scope-note" className="field-hint" role="note">{projectRegistrationDisabledReason}</p>
             ) : null}
@@ -542,6 +556,7 @@ export function AppShell({
   const closeAddProjectForm = useCallback((): void => {
     setShowAddProjectForm(false);
     setRegisterError(null);
+    setRegistrationInput((i) => ({ ...i, autoIntegrate: false }));
   }, []);
 
   const handleRegistrationChange = useCallback((input: ProjectRegistrationInput): void => {

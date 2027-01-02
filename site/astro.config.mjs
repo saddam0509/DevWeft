@@ -67,7 +67,7 @@ export default defineConfig({
         {
           label: 'Reference',
           items: [
-            { label: 'Command cheat sheet', slug: 'docs/commands' },
+            { label: 'Command reference', slug: 'docs/commands' },
             { label: 'Status and known limits', slug: 'docs/status' },
             { label: 'FAQ', slug: 'docs/faq' },
             { label: 'Contribute', slug: 'docs/contribute' },

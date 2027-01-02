@@ -30,7 +30,7 @@ export const footerColumns = [
     links: [
       { label: 'Install', path: 'docs/install/' },
       { label: 'Your first 10 minutes', path: 'docs/first-10-minutes/' },
-      { label: 'Command cheat sheet', path: 'docs/commands/' },
+      { label: 'Command reference', path: 'docs/commands/' },
       { label: 'FAQ', path: 'docs/faq/' },
     ],
   },

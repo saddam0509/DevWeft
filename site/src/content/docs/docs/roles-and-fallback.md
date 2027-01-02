@@ -120,4 +120,4 @@ Run `devweft recipe plan <id>` to see every change first, then `devweft recipe a
 
 - [Run a real agent](../first-real-agent/) shows how to allow your first free model.
 - [Safety and privacy](../safety/) covers the spending rules in more detail.
-- [Command cheat sheet](../commands/) lists every command.
+- [Command reference](../commands/) lists every command.

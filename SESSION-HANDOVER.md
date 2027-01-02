@@ -1,3 +1,10 @@
+## 2027-01-02 (night): automatic integration (read first)
+- Done and archived: `auto-integrate`, `pinned-review-and-undo`.
+- Next: `full-auto-integrate` (approved, not started).
+- Verified on Windows with targeted tests and a browser. Not verified: Linux, a real passkey.
+- Docs published: website 3fd824f5, wiki 93b96cc. Marked as arriving after 0.1.7.
+- Implemented directly by the owner-directed lead (no lease); the OpenCode route was too slow. Evidence: docs/research/evidence/auto-integrate-2027-01-02.md.
+
 ## 2027-01-02 (night): Git remote fixes (read first)
 - Done and archived: `git-remote-fixes`, after two independent reviews.
 - Next for Git: `git-accounts-and-hosts` (planned, not started). DW-014 and ADR-028 keep both its amendments and the automatic integration ones.
@@ -5,12 +12,6 @@
 - Verified locally on Windows: typecheck, lint, boundaries, targeted tests (131 of 132; the failing leak-guard control test runs plain git with a shell script), website build, browser check with a local bare remote. Not verified: a real GitHub repository, the full suite, Linux.
 - Known limits: GitHub Enterprise needs `GH_HOST` or `DEVWEFT_GITHUB_HOSTS`; the push scan stops above 64 MB of diff; the completion scan still skips files git treats as binary.
 - Implemented directly by the owner-directed lead (no lease).
-
-## 2027-01-02 (night): automatic integration (read first)
-- Done and archived: `auto-integrate`.
-- Next: `pinned-review-and-undo`, then `full-auto-integrate`.
-- Docs published: website 3eb9f200, wiki bea1f32. Marked as arriving after 0.1.7.
-- Implemented directly by the owner-directed lead (no lease); the OpenCode route was too slow. Evidence: docs/research/evidence/auto-integrate-2027-01-02.md.
 
 ## 2027-01-02 (evening): automatic checks follow-ups (read first)
 

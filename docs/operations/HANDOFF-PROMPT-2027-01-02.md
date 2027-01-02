@@ -18,3 +18,22 @@ Follow-ups (not done):
 
 Rules: push as saddam0509 (`gh auth switch -h github.com -u saddam0509`, push, switch back); never force push; `main` only fast-forward after green CI and a cross-check (no site/ or secret files). Website code only on branch `website` (a push publishes). Every user-facing change gets website + wiki tasks before archive. Workers (OpenCode, omniroute/coding-free-fallback) returned poor work this round: keep them on small tasks and review strictly. No new dependencies, spend or paid fallback without the owner.
 ---
+
+## Starting on a different machine (e.g. the owner's home laptop)
+
+Paste this instead when the new session is NOT on the office laptop:
+
+---
+You are the DevWeft lead architect, starting on a NEW machine. Nothing local from the previous machine exists here (no worktrees, no watchdog lease, no scratch homes, no OpenCode/OmniRoute setup). Everything needed is on GitHub: https://github.com/saddam0509/DevWeft (branches `dev`, `main`, `website`; wiki repo DevWeft.wiki).
+
+1. Setup (verify each, report what is missing; ask the owner before installing anything):
+   - `git clone https://github.com/saddam0509/DevWeft && cd DevWeft && git checkout dev`
+   - Node 24 (project uses node:sqlite; office used v24.21 via nvm), then `npm ci`.
+   - Tools: `openspec` CLI, `graphify`, `gh` (logged in; pushes must use account saddam0509), bubblewrap (`bwrap`) for L1 sandbox.
+   - Check: `npm run typecheck && npm run lint && openspec validate --all --strict`; optionally `npm test` (expect ~5778 pass, 0 fail on Linux; Windows/macOS differ).
+2. Read AGENTS.md, PROJECT-STATUS.md, SESSION-HANDOVER.md, and the first section of this file (state, open changes, follow-ups, rules).
+3. Lease: the watchdog lease file was on the office laptop. Run `python3 scripts/ops/devweft_watchdog.py lease check`; if there is no lease here, the owner's presence in this session is the authority — take the lease per docs/operations/ARCHITECT-HANDOVER.md and do not run two leaders (the office laptop session must be stopped).
+4. Workers: OpenCode workers and the owner's OmniRoute/DSH routing may not be set up on this machine. Do not configure them yourself; ask the owner. Until then, do small changes directly and review strictly.
+5. Website edits: clone branch `website` into a separate worktree (`git worktree add ../DevWeft-website origin/website -b website-docs`); `cd site && npm ci && npm run check`; pushing `website` publishes devweft.pages.dev.
+6. Start with: finish the three open OpenSpec changes (parallel-worker-guard, store-recovery-and-portability, architect-tiers — `openspec show <name>`), then the follow-ups listed above. Commit in small groups, push `dev` only after tests, `main` only by fast-forward after green CI.
+---

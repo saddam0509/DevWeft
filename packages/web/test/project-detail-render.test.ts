@@ -150,13 +150,13 @@ test('recent activity renders human labels; push preview collapses past five', S
   }));
   const collapsed = await render(base({ tab: 'git', remote, pushPreview: branches }));
   assert.match(collapsed, /Show all 7/);
-  assert.equal((collapsed.match(/task\/t\d-x/g) ?? []).length, 5);
+  assert.equal((collapsed.match(/<code[^>]*>task\/t\d-x/g) ?? []).length, 5);
   // Visible URL text nodes only (the string also sits in `title=`
   // attributes): once in the connected-status block, once in the push
   // header line — never on every row.
   assert.equal((collapsed.match(/example\.test\/alpha\.git</g) ?? []).length, 2);
   const expanded = await render(base({ tab: 'git', remote, pushPreview: branches, pushShowAll: true }));
-  assert.equal((expanded.match(/task\/t\d-x/g) ?? []).length, 7);
+  assert.equal((expanded.match(/<code[^>]*>task\/t\d-x/g) ?? []).length, 7);
   assert.match(expanded, /Show fewer/);
 });
 
@@ -172,4 +172,24 @@ test('wiring: detail container, register reuse and toasts are connected', () => 
   assert.match(main, /onOpenRegistration/);
   const shell = readFileSync(new URL('../src/shell.tsx', import.meta.url), 'utf8');
   assert.match(shell, /registrationRequest/);
+});
+
+test('git tab: branch choice, full issue list and comment form', SKIP, async () => {
+  const rows = ['task/a-x', 'task/b-x'].map((branch) => ({ branch, target: remote.url, requiredScope: 'push-task', refused: null }));
+  const full = { ...remote, scopes: ['push-task', 'open-pr', 'read-issues', 'comment-issues'] };
+  const button = (html: string, label: string): string => new RegExp(`<button[^>]*>${label}<`).exec(html)?.[0] ?? '';
+  const idle = await render(base({ tab: 'git', remote: full, pushPreview: rows }));
+  for (const label of ['Preview push', 'Open pull request', 'Post comment']) assert.match(button(idle, label), /disabled/, label);
+  assert.match(idle, /Select at least one branch/);
+  assert.match(idle, /Choose a branch to open/);
+  const issues = Array.from({ length: 15 }, (_, i) => ({ number: i + 1, title: `Issue-${i + 1}.` }));
+  const ready = await render(base({ tab: 'git', remote: full, pushPreview: rows, pushSelected: ['task/b-x'], issues, githubForm: { branch: 'task/b-x', issue: '3', comment: 'hi' } }));
+  for (const label of ['Preview push', 'Open pull request', 'Post comment']) assert.doesNotMatch(button(ready, label), /disabled/, label);
+  assert.match(ready, /Issue-15\./);
+  const confirm = await render(base({ tab: 'git', remote: full, pushPreview: rows, pushSelected: ['task/b-x'], pushConfirm: true }));
+  assert.match(confirm, /Push 1 branch/);
+  const none = await render(base({ tab: 'git', remote: full }));
+  assert.match(none, /No task branches yet/);
+  assert.match(await render(base({ tab: 'git', remote })), /comment-issues scope/);
+  assert.doesNotMatch(await render(base({ tab: 'git' })), /keychain/);
 });

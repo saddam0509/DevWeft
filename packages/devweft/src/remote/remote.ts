@@ -3,7 +3,7 @@
 // and changing scopes need the admitted `local` scope (enforced at the API
 // admission layer and again in serve); auth is recorded by method *name*
 // only — git's own credential helper or the SSH agent does the credential
-// work, and the keychain method stores only the keychain reference. Every
+// work. `keychain-token` is refused by `connectVerified` (git-remote-fixes). Every
 // push passes `checkPush` before any git call: never `main`/target, only
 // `task/<id>-<slug>` with `push-task` or `ai/integration` with `push-ai`,
 // and never a force/non-fast-forward update. Repository settings are never
@@ -13,12 +13,14 @@
 // `GitRunner` from the checkout port (`execFile` argv arrays, no shell).
 // Node built-ins only; no network calls in tests (local bare repositories
 // and stubbed runners only).
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import type { Store, StoredRemote } from '../store/index.ts';
 import { REMOTE_SCOPES } from '../store/index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
-import type { GitRunner } from '../checkout/index.ts';
+import { hardenedGitArgs, hardenedGitEnv, validateCheckoutGitDir } from '../checkout/index.ts';
+import type { GitRunner, GitRunResult } from '../checkout/index.ts';
 
 export { REMOTE_SCOPES };
 
@@ -46,7 +48,7 @@ export interface GhRunResult {
 }
 
 /** Injectable `gh` runner; the default spawns `gh` with an argument array and no shell. */
-export type GhRunner = (args: string[]) => GhRunResult;
+export type GhRunner = (args: string[]) => GhRunResult | Promise<GhRunResult>;
 
 /** Input for `connect`: the approved scopes and the auth method name only. */
 export interface ConnectInput {
@@ -82,17 +84,21 @@ export interface PushInput {
    * returned; pushing never needs it (git's helper/agent authenticates).
    */
   credential?: string;
+  /** The task owning this branch; its commits live in the checkout, not on the repository ref. */
+  task?: { checkoutPath: string; baseRef: string | null };
 }
 
 /** Outcome of one `push` attempt. Refusals carry `attempts: 0`; a failed attempt carries `attempts: 1`. */
 export type PushOutcome =
   | { ok: true; ref: string; commit: string; attempts: 1 }
   | { ok: false; reason: 'no-remote' | 'protected-branch' | 'force' | 'unknown-branch' | 'scope-missing'; attempts: 0 }
-  | { ok: false; kind: 'auth' | 'network'; detail: string; attempts: 1 };
+  | { ok: false; kind: PushFailureKind; detail: string; attempts: 1 };
+
+export type PushFailureKind = 'auth' | 'network' | 'local' | 'secret';
 
 /** One GitHub operation request; each `op` requires its own scope (ADR-028). */
 export type GithubOpInput =
-  | { projectId: string; op: 'open-pr'; branch: string }
+  | { projectId: string; op: 'open-pr'; branch: string; title?: string; body?: string }
   | { projectId: string; op: 'read-issues' }
   | { projectId: string; op: 'comment-issues'; issue: number; body: string };
 
@@ -101,7 +107,7 @@ export type GithubOutcome =
   | { ok: true; op: 'open-pr'; url: string }
   | { ok: true; op: 'read-issues'; issues: unknown[] }
   | { ok: true; op: 'comment-issues'; issue: number }
-  | { ok: false; reason: 'no-remote' | 'scope-missing' | 'gh-failed'; detail?: string };
+  | { ok: false; reason: 'no-remote' | 'scope-missing' | 'gh-failed' | 'unsupported-remote' | 'bad-request'; detail?: string };
 
 /** Options for `createRemoteService`. */
 export interface RemoteServiceOptions {
@@ -116,11 +122,17 @@ export interface RemoteServiceOptions {
   ghPath?: string;
   /** Shared redactor (ADR-033); defaults to a fresh one. */
   redactor?: Redactor;
+  /** Registered repository for a project; enables the project check in `connectVerified`. */
+  projectRepository?: (projectId: string) => string | null;
+  /** Secret findings in a unified diff; any finding stops a task push. */
+  scanDiff?: (diff: string) => ReadonlyArray<{ file: string; line: number; kind: string }>;
 }
 
 export interface RemoteService {
   /** Record (or replace) a project's remote with exactly the approved scopes. */
   connect(input: ConnectInput): StoredRemote;
+  /** `connect` after checking the project, the auth pairing and reachability. */
+  connectVerified(input: ConnectInput): Promise<StoredRemote>;
   /** Replace a project's granted scopes with exactly the approved set. */
   setScopes(input: { projectId: string; scopes: readonly string[] }): StoredRemote;
   /** The project's remote record, or `null`. */
@@ -154,6 +166,18 @@ const INTEGRATION_BRANCH = 'ai/integration';
 // so only these shapes are stored; git also receives the URL after '--'.
 const REMOTE_URL_RE = /^(?:(?:https|ssh|file):\/\/[^\s]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]+|\/[^\s]*|[A-Za-z]:[\\/][^\s]*)$/;
 
+const TOKEN_SHAPE_RE = /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,})/;
+const SCP_RE = /^([A-Za-z0-9._-]+)@([A-Za-z0-9.-]+):(.+)$/;
+const CREDENTIAL_IN_URL = 'url must not contain a user name, password, token or query string; sign in with gh, Git or SSH instead';
+const KEYCHAIN_UNSUPPORTED = 'keychain-token is not supported yet; use gh, credential-helper or ssh-agent';
+
+type Transport = 'https' | 'ssh' | 'local';
+function transportOf(url: string): Transport {
+  if (url.startsWith('https://')) return 'https';
+  if (url.startsWith('ssh://') || SCP_RE.test(url)) return 'ssh';
+  return 'local';
+}
+
 function requireRemoteUrl(raw: string): string {
   const url = raw.trim();
   if (url === '') throw new RemoteError('url is required', 'bad-request');
@@ -161,18 +185,86 @@ function requireRemoteUrl(raw: string): string {
   if (url.startsWith('-') || url.includes('::') || /[\u0000-\u001f\u007f]/.test(url) || !REMOTE_URL_RE.test(url)) {
     throw new RemoteError('url must be https://, ssh://, user@host:path, file:// or an absolute local path', 'bad-request');
   }
+  if (TOKEN_SHAPE_RE.test(url)) throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
+  if (url.includes('://')) {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { throw new RemoteError('url is not a valid URL', 'bad-request'); }
+    if (parsed.password !== '' || parsed.search !== '' || parsed.hash !== '' || (parsed.protocol !== 'ssh:' && parsed.username !== '')) {
+      throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
+    }
+    if (parsed.protocol !== 'file:' && (parsed.hostname === '' || parsed.pathname.replace(/\//g, '') === '')) {
+      throw new RemoteError('url must include a host and a repository path', 'bad-request');
+    }
+  }
   return url;
 }
-const AUTH_FAILURE_RE = /authentication failed|permission denied|could not read username|401|403|invalid credentials?/i;
 
-function defaultGitRunner(gitPath: string): GitRunner {
+/** `HOST/OWNER/REPO` for `gh --repo`, or null when the URL does not name a hosted repository. */
+export function githubRepoOf(url: string): string | null {
+  let host: string;
+  let path: string;
+  const scp = SCP_RE.exec(url);
+  if (scp) {
+    host = scp[2] as string;
+    path = scp[3] as string;
+  } else if (transportOf(url) !== 'local') {
+    try {
+      const parsed = new URL(url);
+      host = parsed.hostname;
+      path = parsed.pathname;
+    } catch { return null; }
+  } else return null;
+  host = host.toLowerCase();
+  if (host === 'ssh.github.com' || host === 'www.github.com') host = 'github.com';
+  const parts = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '').split('/');
+  if (parts.length !== 2 || !parts.every((p) => /^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(p) && !/^\.+$/.test(p))) return null;
+  if (!/^[a-z0-9][a-z0-9.-]*$/.test(host)) return null;
+  return `${host}/${parts[0]}/${parts[1]}`;
+}
+
+function requireAuthPairing(url: string, auth: string): void {
+  if (auth === 'keychain-token') throw new RemoteError(KEYCHAIN_UNSUPPORTED, 'unsupported-auth-method');
+  const transport = transportOf(url);
+  if (transport === 'https' && auth === 'ssh-agent') {
+    throw new RemoteError('ssh-agent needs an SSH URL such as git@github.com:owner/repo.git; for https:// choose gh or credential-helper', 'auth-mismatch');
+  }
+  if (transport === 'ssh' && auth !== 'ssh-agent') {
+    throw new RemoteError(`${auth} needs an https:// URL; for an SSH URL choose ssh-agent`, 'auth-mismatch');
+  }
+}
+
+/** Per-command git config for the chosen method; the user's own config is untouched. */
+function authArgs(url: string, auth: string): string[] {
+  if (auth !== 'gh' || transportOf(url) !== 'https') return [];
+  return ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'];
+}
+
+const AUTH_FAILURE_RE = /authentication failed|permission denied|could not read (username|password)|terminal prompts disabled|\b40[13]\b|invalid credentials?|host key verification failed/i;
+const PROBE_TIMEOUT_MS = 20_000;
+const NETWORK_TIMEOUT_MS = 120_000;
+
+function runAsync(file: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<GitRunResult> {
+  return new Promise((done) => {
+    execFile(file, args, { encoding: 'utf8', env, timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+      if (!err) { done({ status: 0, stdout, stderr: '' }); return; }
+      const e = err as NodeJS.ErrnoException & { killed?: boolean; code?: unknown };
+      let detail = stderr || e.message;
+      if (e.code === 'ENOENT') detail = `${file} was not found on PATH; install it and restart DevWeft`;
+      else if (e.killed) detail = `${file} did not answer within ${timeout / 1000} seconds`;
+      done({ status: typeof e.code === 'number' ? e.code : 1, stdout: stdout ?? '', stderr: detail });
+    }).stdin?.end();
+  });
+}
+
+function defaultGitRunner(gitPath: string, env?: NodeJS.ProcessEnv): GitRunner {
   return (args, options) => {
     try {
       const stdout = execFileSync(gitPath, args, {
         cwd: options?.cwd,
         encoding: 'utf8',
+        ...(env ? { env } : {}),
         stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 16 * 1024 * 1024,
+        maxBuffer: 64 * 1024 * 1024,
       });
       return { status: 0, stdout, stderr: '' };
     } catch (err) {
@@ -187,23 +279,7 @@ function defaultGitRunner(gitPath: string): GitRunner {
 }
 
 function defaultGhRunner(ghPath: string): GhRunner {
-  return (args) => {
-    try {
-      const stdout = execFileSync(ghPath, args, {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 16 * 1024 * 1024,
-      });
-      return { status: 0, stdout, stderr: '' };
-    } catch (err) {
-      const e = err as { status?: number | null; stdout?: unknown; stderr?: unknown; message?: string };
-      return {
-        status: typeof e.status === 'number' ? e.status : 1,
-        stdout: typeof e.stdout === 'string' ? e.stdout : '',
-        stderr: typeof e.stderr === 'string' ? e.stderr : (e.message ?? String(err)),
-      };
-    }
-  };
+  return (args) => runAsync(ghPath, args, { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' }, 60_000);
 }
 
 function requireProjectId(projectId: string): string {
@@ -239,6 +315,9 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
   const store = options.store;
   const gitRunner = options.gitRunner ?? defaultGitRunner(options.gitPath ?? 'git');
   const ghRunner = options.ghRunner ?? defaultGhRunner(options.ghPath ?? 'gh');
+  const safeGit = options.gitRunner ?? defaultGitRunner(options.gitPath ?? 'git', hardenedGitEnv());
+  const netGit = (args: string[], timeout = NETWORK_TIMEOUT_MS): GitRunResult | Promise<GitRunResult> =>
+    options.gitRunner ? options.gitRunner(args) : runAsync(options.gitPath ?? 'git', args, { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeout);
   const redactor = options.redactor ?? createRedactor();
 
   function redact(text: string): string {
@@ -273,6 +352,25 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     const row = store.getRemote(projectId);
     if (row === null) throw new RemoteError(`remote for project "${projectId}" was not stored`, 'internal');
     return row;
+  }
+
+  async function connectVerified(input: ConnectInput): Promise<StoredRemote> {
+    const projectId = requireProjectId(input.projectId);
+    const url = requireRemoteUrl(input.url);
+    validateScopes(input.scopes);
+    const auth = validateAuthMethod(input.authMethod);
+    const repo = options.projectRepository ? options.projectRepository(projectId) : null;
+    if (options.projectRepository && repo === null) {
+      throw new RemoteError(`project "${projectId}" is not registered; add it with devweft project add first`, 'unknown-project');
+    }
+    requireAuthPairing(url, auth);
+    const probe = await netGit([...(repo === null ? [] : ['-C', repo]), ...authArgs(url, auth), 'ls-remote', '--', url, 'HEAD'], PROBE_TIMEOUT_MS);
+    if (probe.status !== 0) {
+      const raw = (probe.stderr || probe.stdout).trim();
+      const hint = AUTH_FAILURE_RE.test(raw) ? ' Check that you are signed in and can access this repository.' : '';
+      throw new RemoteError(`could not reach the remote: ${(redact(raw) || 'git ls-remote failed').replace(/\.$/, '')}.${hint}`, 'remote-unreachable');
+    }
+    return connect(input);
   }
 
   function setScopes(input: { projectId: string; scopes: readonly string[] }): StoredRemote {
@@ -336,32 +434,63 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     const gate = checkPush({ projectId, ref: branch, force: input.force === true });
     if (!gate.allowed) return refused(projectId, branch, gate.reason);
     const row = store.getRemote(projectId) as StoredRemote;
-
-    const local = gitRunner(['-C', input.repositoryPath, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
-    if (local.status !== 0) {
-      const detail = redact((local.stderr || local.stdout).trim());
-      appendRemoteEvent('remote.push-failed', projectId, { ref: branch, kind: 'network', detail });
-      return { ok: false, kind: 'network', detail, attempts: 1 };
+    const failed = (kind: PushFailureKind, raw: string): PushOutcome => {
+      const detail = redact(raw.trim()) || 'git failed without a message';
+      appendRemoteEvent('remote.push-failed', projectId, { ref: branch, kind, detail });
+      return { ok: false, kind, detail, attempts: 1 };
+    };
+    try {
+      requireRemoteUrl(row.url);
+      if (row.auth === 'keychain-token') throw new RemoteError(KEYCHAIN_UNSUPPORTED);
+    } catch (err) {
+      return failed('auth', `${(err as Error).message}. Disconnect and connect the remote again.`);
     }
-    const localCommit = local.stdout.trim();
+    const repo = input.repositoryPath;
+    const local = gitRunner(['-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+    let localCommit = local.status === 0 ? local.stdout.trim() : '';
+    let refspec = `${branch}:${branch}`;
 
+    if (input.task && isTaskBranch(branch)) {
+      const { checkoutPath, baseRef } = input.task;
+      if (existsSync(checkoutPath)) {
+        try { validateCheckoutGitDir(checkoutPath, repo); } catch (err) { return failed('local', (err as Error).message); }
+        const fetched = safeGit(hardenedGitArgs(['-C', repo, 'fetch', '--no-tags', '--no-recurse-submodules', '--', checkoutPath, `refs/heads/${branch}`]));
+        if (fetched.status !== 0) return failed('local', `could not read ${branch} from the task checkout: ${fetched.stderr}`);
+        const tip = safeGit(hardenedGitArgs(['-C', repo, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).stdout.trim();
+        if (!/^[0-9a-f]{40,64}$/.test(tip)) return failed('local', `could not read ${branch} from the task checkout`);
+        const repoAhead = localCommit !== '' && localCommit !== tip
+          && gitRunner(['-C', repo, 'merge-base', '--is-ancestor', tip, localCommit]).status === 0;
+        if (!repoAhead) localCommit = tip;
+        refspec = `${localCommit}:refs/heads/${branch}`;
+        if (options.scanDiff) {
+          // Every commit is published, so scan each one, including lines a later commit removed.
+          const base = baseRef && /^[0-9a-f]{7,64}$/i.test(baseRef) ? baseRef : local.status === 0 ? local.stdout.trim() : 'HEAD';
+          const log = safeGit(hardenedGitArgs(['-C', repo, 'log', '-p', '--no-color', '--no-ext-diff', '--no-textconv', '--format=', `${base}..${localCommit}`, '--']));
+          if (log.status !== 0) return failed('secret', 'could not scan the task commits for secrets, so nothing was pushed');
+          const hit = options.scanDiff(log.stdout)[0];
+          if (hit) return failed('secret', `possible secret (${hit.kind}) in ${hit.file} line ${hit.line}; nothing was pushed`);
+        }
+      } else if (localCommit === '' || localCommit === baseRef) {
+        return failed('local', `the checkout for ${branch} no longer exists, so its commits cannot be pushed; push ${INTEGRATION_BRANCH} if the task was integrated`);
+      }
+    }
+    if (localCommit === '') return failed('local', `branch ${branch} does not exist in ${repo}`);
+
+    const net = ['-C', repo, ...authArgs(row.url, row.auth)];
     // Fast-forward check: a remote ref that does not exist is a new branch;
     // an existing remote commit must be an ancestor of the local commit.
-    const remote = gitRunner(['ls-remote', '--', row.url, `refs/heads/${branch}`]);
+    const remote = await netGit([...net, 'ls-remote', '--', row.url, `refs/heads/${branch}`], PROBE_TIMEOUT_MS);
     const remoteCommit = remote.status === 0 ? remote.stdout.trim().split(/\s+/)[0] ?? '' : '';
     if (remote.status === 0 && remoteCommit !== '' && remoteCommit !== localCommit) {
-      const ancestor = gitRunner(['-C', input.repositoryPath, 'merge-base', '--is-ancestor', remoteCommit, localCommit]);
+      const ancestor = gitRunner(['-C', repo, 'merge-base', '--is-ancestor', remoteCommit, localCommit]);
       if (ancestor.status !== 0) return refused(projectId, branch, 'force');
     }
 
     // Exactly one push attempt, never forced, never a widening refspec.
-    const pushed = gitRunner(['-C', input.repositoryPath, 'push', '--', row.url, `${branch}:${branch}`]);
+    const pushed = await netGit([...net, 'push', '--no-follow-tags', '--', row.url, refspec]);
     if (pushed.status !== 0) {
       const raw = (pushed.stderr || pushed.stdout).trim();
-      const kind: 'auth' | 'network' = AUTH_FAILURE_RE.test(raw) ? 'auth' : 'network';
-      const detail = redact(raw);
-      appendRemoteEvent('remote.push-failed', projectId, { ref: branch, kind, detail });
-      return { ok: false, kind, detail, attempts: 1 };
+      return failed(AUTH_FAILURE_RE.test(raw) ? 'auth' : 'network', raw);
     }
     appendRemoteEvent('remote.push', projectId, { ref: branch, commit: localCommit });
     return { ok: true, ref: branch, commit: localCommit, attempts: 1 };
@@ -375,37 +504,48 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
       appendRemoteEvent('remote.github-refused', projectId, { op: input.op, reason: row === null ? 'no-remote' : 'scope-missing' });
       return { ok: false, reason: row === null ? 'no-remote' : 'scope-missing' };
     }
+    const refuse = (reason: 'gh-failed' | 'unsupported-remote' | 'bad-request', raw: string): GithubOutcome => {
+      const detail = redact(raw.trim()) || 'gh failed without a message';
+      appendRemoteEvent('remote.github-refused', projectId, { op: input.op, reason, detail });
+      return { ok: false, reason, detail };
+    };
+    try {
+      requireRemoteUrl(row.url);
+      if (row.auth === 'keychain-token') throw new RemoteError(KEYCHAIN_UNSUPPORTED);
+    } catch (err) {
+      return refuse('unsupported-remote', `${(err as Error).message}. Disconnect and connect the remote again.`);
+    }
+    const target = githubRepoOf(row.url);
+    if (target === null) return refuse('unsupported-remote', 'pull requests and issues need a GitHub URL such as https://github.com/owner/repo.git');
+    const run = async (args: string[]): Promise<string | GithubOutcome> => {
+      const r = await ghRunner([...args, '--repo', target]);
+      return r.status === 0 ? r.stdout : refuse('gh-failed', r.stderr || r.stdout);
+    };
     switch (input.op) {
       case 'open-pr': {
-        const r = ghRunner(['pr', 'create', '--head', branchName(input.branch), '--base', INTEGRATION_BRANCH]);
-        if (r.status !== 0) {
-          const detail = redact((r.stderr || r.stdout).trim());
-          appendRemoteEvent('remote.github-refused', projectId, { op: input.op, reason: 'gh-failed', detail });
-          return { ok: false, reason: 'gh-failed', detail };
-        }
-        return { ok: true, op: 'open-pr', url: redact(r.stdout.trim()) };
+        const head = branchName(input.branch);
+        if (!isTaskBranch(head)) return refuse('bad-request', 'choose a task branch named task/<id>-<slug>');
+        const title = input.title?.trim().replace(/\s+/g, ' ').slice(0, 200) || head;
+        const body = input.body?.trim() || `Changes from \`${head}\`, opened by DevWeft.`;
+        const out = await run(['pr', 'create', '--head', head, '--base', INTEGRATION_BRANCH, `--title=${title}`, `--body=${body}`]);
+        if (typeof out !== 'string') return out;
+        return { ok: true, op: 'open-pr', url: redact(out.trim().split(/\s+/).pop() ?? '') };
       }
       case 'read-issues': {
-        const r = ghRunner(['issue', 'list', '--json', 'number,title,state,url']);
-        if (r.status !== 0) {
-          const detail = redact((r.stderr || r.stdout).trim());
-          appendRemoteEvent('remote.github-refused', projectId, { op: input.op, reason: 'gh-failed', detail });
-          return { ok: false, reason: 'gh-failed', detail };
-        }
+        const out = await run(['issue', 'list', '--limit', '100', '--json', 'number,title,state,url']);
+        if (typeof out !== 'string') return out;
         let issues: unknown[] = [];
         try {
-          const parsed = JSON.parse(r.stdout) as unknown;
+          const parsed = JSON.parse(out) as unknown;
           if (Array.isArray(parsed)) issues = parsed;
         } catch { /* a non-JSON reply is an empty list, never a crash */ }
         return { ok: true, op: 'read-issues', issues };
       }
       case 'comment-issues': {
-        const r = ghRunner(['issue', 'comment', String(input.issue), '--body', input.body]);
-        if (r.status !== 0) {
-          const detail = redact((r.stderr || r.stdout).trim());
-          appendRemoteEvent('remote.github-refused', projectId, { op: input.op, reason: 'gh-failed', detail });
-          return { ok: false, reason: 'gh-failed', detail };
-        }
+        if (!Number.isInteger(input.issue) || input.issue < 1) return refuse('bad-request', 'issue must be a positive whole number');
+        if (input.body.trim() === '') return refuse('bad-request', 'comment text is required');
+        const out = await run(['issue', 'comment', String(input.issue), `--body=${input.body}`]);
+        if (typeof out !== 'string') return out;
         return { ok: true, op: 'comment-issues', issue: input.issue };
       }
     }
@@ -422,5 +562,5 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     );
   }
 
-  return { connect, setScopes, status, list, disconnect, checkPush, push, githubOp, requestSettingsChange };
+  return { connect, connectVerified, setScopes, status, list, disconnect, checkPush, push, githubOp, requestSettingsChange };
 }

@@ -10,6 +10,7 @@
 // changes repository settings, rulesets or branch protections (ADR-028).
 // When the controller is not running it fails with the standard "controller
 // unreachable" outcome. Node built-ins only; no network calls in tests.
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
@@ -46,20 +47,20 @@ export interface RemoteCommandOptions {
   client?: RemoteApiClient | undefined;
 }
 
-const REMOTE_USAGE =
+export const REMOTE_USAGE =
   'Usage: devweft remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings [options]\n' +
-  '  connect      --project <id> --url <url> --auth <gh|credential-helper|ssh-agent|keychain-token> [--scopes a,b] [--keychain-ref <name>]\n' +
-  '  scopes       --project <id> --scopes a,b\n' +
+  '  connect      --project <id> --url <url> --auth <gh|credential-helper|ssh-agent> [--scopes a,b]\n' +
+  '  scopes       --project <id> --scopes a,b   (replaces the whole list)\n' +
   '  status       --project <id>\n' +
   '  list         [--limit <1-100>] [--offset <n>]\n' +
   '  disconnect   --project <id>\n' +
-  '  push         --project <id> --ref <branch> --repo <path>\n' +
-  '  open-pr      --project <id> --branch <branch>\n' +
+  '  push         --project <id> --ref <task/<id>-<slug>|ai/integration> [--repo <path>]\n' +
+  '  open-pr      --project <id> --branch <task/<id>-<slug>> [--title <text>] [--body <text>]\n' +
   '  issues       --project <id>\n' +
   '  comment      --project <id> --issue <number> --body <text>\n' +
-  '  settings     --project <id> --setting <name>   (always refused: DevWeft never changes repository settings)\n';
-
-const SUBCOMMANDS = new Set(['connect', 'scopes', 'status', 'list', 'disconnect', 'push', 'open-pr', 'issues', 'comment', 'settings']);
+  '  settings     --project <id> --setting <name>   (always refused: DevWeft never changes repository settings)\n' +
+  'Scopes: push-task, push-ai, open-pr, read-issues, comment-issues\n' +
+  'Auth: gh and credential-helper for https:// URLs, ssh-agent for SSH URLs. Pull requests and issues always use gh.\n\n';const SUBCOMMANDS = new Set(['connect', 'scopes', 'status', 'list', 'disconnect', 'push', 'open-pr', 'issues', 'comment', 'settings']);
 
 function printRemote(io: CliIo, row: RemoteView, json: boolean): void {
   if (json) {
@@ -73,6 +74,9 @@ function printRemote(io: CliIo, row: RemoteView, json: boolean): void {
     io.stdout(`  keychainRef: ${sanitize(row.keychainRef)}\n`);
   }
 }
+
+interface Failure { reason?: string; kind?: string; detail?: string }
+const detailOf = (v: Failure): string => (v.detail ? `: ${sanitize(v.detail)}` : '');
 
 function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
   io.stderr(`devweft remote ${sub}: ${sanitize(outcome.message)}\n`);
@@ -104,6 +108,7 @@ export async function runRemoteCommand(options: RemoteCommandOptions, io: CliIo)
         ref: { type: 'string' },
         repo: { type: 'string' },
         branch: { type: 'string' },
+        title: { type: 'string' },
         issue: { type: 'string' },
         body: { type: 'string' },
         setting: { type: 'string' },
@@ -137,8 +142,8 @@ export async function runRemoteCommand(options: RemoteCommandOptions, io: CliIo)
     io.stderr('devweft remote scopes: --scopes <a,b> is required\n\n' + REMOTE_USAGE);
     return EXIT_USAGE;
   }
-  if (sub === 'push' && (values.ref === undefined || values.repo === undefined)) {
-    io.stderr('devweft remote push: --ref <branch> and --repo <path> are required\n\n' + REMOTE_USAGE);
+  if (sub === 'push' && values.ref === undefined) {
+    io.stderr('devweft remote push: --ref <branch> is required\n\n' + REMOTE_USAGE);
     return EXIT_USAGE;
   }
   if (sub === 'open-pr' && values.branch === undefined) {
@@ -233,7 +238,7 @@ export async function runRemoteCommand(options: RemoteCommandOptions, io: CliIo)
     case 'push': {
       const res = await client.request<{ ok: boolean; reason?: string; kind?: string; detail?: string; ref?: string; commit?: string; attempts: number }>(
         'POST', `/v1/projects/${encodeURIComponent(project as string)}/push`,
-        { ref: values.ref, repositoryPath: values.repo },
+        { ref: values.ref, ...(values.repo !== undefined ? { repositoryPath: resolve(values.repo as string) } : {}) },
       );
       if (!res.ok) return fail(io, sub, res);
       if (options.json) {
@@ -241,51 +246,52 @@ export async function runRemoteCommand(options: RemoteCommandOptions, io: CliIo)
       } else if (res.value.ok) {
         io.stdout(`pushed: ${sanitize(res.value.ref ?? values.ref as string)} @ ${sanitize(res.value.commit ?? '')}\n`);
       } else {
-        io.stdout(`push refused: ${sanitize(res.value.reason ?? res.value.kind ?? 'failed')}\n`);
+        const what = res.value.reason !== undefined ? 'refused' : 'failed';
+        io.stderr(`push ${what}: ${sanitize(res.value.reason ?? res.value.kind ?? 'failed')}${detailOf(res.value)}\n`);
       }
-      return EXIT_OK;
+      return res.value.ok ? EXIT_OK : EXIT_FAILURE;
     }
     case 'open-pr': {
-      const res = await client.request<{ ok: boolean; url?: string; reason?: string }>(
+      const res = await client.request<{ ok: boolean; url?: string } & Failure>(
         'POST', `/v1/projects/${encodeURIComponent(project as string)}/github`,
-        { op: 'open-pr', branch: values.branch },
+        { op: 'open-pr', branch: values.branch, ...(values.title !== undefined ? { title: values.title } : {}), ...(values.body !== undefined ? { body: values.body } : {}) },
       );
       if (!res.ok) return fail(io, sub, res);
       if (options.json) io.stdout(`${jsonLine(res.value)}\n`);
       else if (res.value.ok) io.stdout(`opened: ${sanitize(res.value.url ?? '')}\n`);
-      else io.stderr(`devweft remote open-pr: refused (${sanitize(res.value.reason ?? 'failed')})\n`);
+      else io.stderr(`devweft remote open-pr: refused (${sanitize(res.value.reason ?? 'failed')})${detailOf(res.value)}\n`);
       return res.value.ok ? EXIT_OK : EXIT_FAILURE;
     }
     case 'issues': {
-      const res = await client.request<{ ok: boolean; issues?: unknown[]; reason?: string }>(
+      const res = await client.request<{ ok: boolean; issues?: unknown[] } & Failure>(
         'POST', `/v1/projects/${encodeURIComponent(project as string)}/github`, { op: 'read-issues' },
       );
       if (!res.ok) return fail(io, sub, res);
       if (options.json) {
-        io.stdout(`${jsonLine({ issues: res.value.issues ?? [] })}\n`);
+        io.stdout(`${jsonLine(res.value.ok ? { issues: res.value.issues ?? [] } : { ...res.value, issues: [] })}\n`);
       } else if (res.value.ok) {
         const issues = res.value.issues ?? [];
         if (issues.length === 0) io.stdout('(no issues)\n');
         else for (const issue of issues) io.stdout(`${jsonLine(issue)}\n`);
       } else {
-        io.stderr(`devweft remote issues: refused (${sanitize(res.value.reason ?? 'failed')})\n`);
+        io.stderr(`devweft remote issues: refused (${sanitize(res.value.reason ?? 'failed')})${detailOf(res.value)}\n`);
       }
       return res.value.ok ? EXIT_OK : EXIT_FAILURE;
     }
     case 'comment': {
       const issue = Number(values.issue);
-      if (!Number.isInteger(issue)) {
-        io.stderr(`devweft remote comment: --issue must be an integer, got "${sanitize(values.issue as string)}"\n`);
-        return EXIT_FAILURE;
+      if (!Number.isInteger(issue) || issue < 1) {
+        io.stderr(`devweft remote comment: --issue must be a positive whole number, got "${sanitize(values.issue as string)}"\n`);
+        return EXIT_USAGE;
       }
-      const res = await client.request<{ ok: boolean; issue?: number; reason?: string }>(
+      const res = await client.request<{ ok: boolean; issue?: number } & Failure>(
         'POST', `/v1/projects/${encodeURIComponent(project as string)}/github`,
         { op: 'comment-issues', issue, body: values.body },
       );
       if (!res.ok) return fail(io, sub, res);
       if (options.json) io.stdout(`${jsonLine(res.value)}\n`);
       else if (res.value.ok) io.stdout(`commented on issue ${issue}\n`);
-      else io.stderr(`devweft remote comment: refused (${sanitize(res.value.reason ?? 'failed')})\n`);
+      else io.stderr(`devweft remote comment: refused (${sanitize(res.value.reason ?? 'failed')})${detailOf(res.value)}\n`);
       return res.value.ok ? EXIT_OK : EXIT_FAILURE;
     }
     case 'settings': {

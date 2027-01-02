@@ -47,7 +47,7 @@ export interface OnboardCommandOptions {
   client?: OnboardApiClient | undefined;
 }
 
-const ONBOARD_USAGE =
+export const ONBOARD_USAGE =
   'Usage: devweft onboard --project <id> analyse|import|manual|skip|defer [options]\n' +
   '  analyse                  sync the knowledge index only (no tasks, no model calls)\n' +
   '  import [--source openspec|markdown|issues] [--path <p>]  create draft tasks from specs/issues\n' +

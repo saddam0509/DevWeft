@@ -118,7 +118,7 @@ import {
 import type { RolesConfig, RolesPreview } from '../roles/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
-import { createEncryptedFileStore, createVaultService, detectVaultBackend, scanBranchDiff } from '../vault/index.ts';
+import { createEncryptedFileStore, createVaultService, detectVaultBackend, scanBranchDiff, scanDiffText } from '../vault/index.ts';
 import type { VaultService } from '../vault/index.ts';
 import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } from '../browser/index.ts';
 import type { BrowserManager } from '../browser/index.ts';
@@ -6047,7 +6047,7 @@ export class ServeHandler implements TaskCommandHandler {
       const service: RemoteService = this.remoteService();
 
       if (request.path === '/v1/remotes') {
-        const remote = service.connect({
+        const remote = await service.connectVerified({
           projectId: stringField(body.projectId),
           url: stringField(body.url),
           scopes: stringArrayField(body.scopes),
@@ -6063,7 +6063,7 @@ export class ServeHandler implements TaskCommandHandler {
         const command = stringField(body.command);
         switch (command) {
           case 'connect': {
-            const remote = service.connect({
+            const remote = await service.connectVerified({
               projectId,
               url: stringField(body.url),
               scopes: stringArrayField(body.scopes),
@@ -6090,14 +6090,21 @@ export class ServeHandler implements TaskCommandHandler {
       if (pushMatch) {
         const projectId = decodeURIComponent(pushMatch[1] as string);
         const ref = stringField(body.ref);
-        const repositoryPath = stringField(body.repositoryPath);
-        if (ref.trim() === '' || repositoryPath.trim() === '') {
-          return envelope(400, 'bad-request', 'ref and repositoryPath are required to push');
+        const requested = stringField(body.repositoryPath).trim();
+        if (ref.trim() === '') return envelope(400, 'bad-request', 'ref is required to push');
+        const repositoryPath = this.store.getProject(projectId)?.repositoryPath ?? this.repositories[projectId] ?? '';
+        const connected = service.status(projectId) !== null;
+        if (connected && repositoryPath === '') return envelope(400, 'unknown-project', `project "${projectId}" is not registered`);
+        if (connected && requested !== '' && !samePath(requested, repositoryPath)) {
+          return envelope(400, 'bad-request', `repositoryPath must be the project's registered folder ${repositoryPath}`);
         }
+        const branch = ref.trim().replace(/^refs\/heads\//, '');
+        const owner = connected ? this.store.listTasks(projectId).find((t) => t.branch === branch) : undefined;
         const outcome = await service.push({
           projectId,
           repositoryPath,
           ref,
+          ...(owner ? { task: { checkoutPath: join(this.dataRootPath, 'checkouts', projectId, owner.id), baseRef: owner.baseRef ?? null } } : {}),
           ...(body.force === true ? { force: true } : {}),
         });
         if (outcome.ok) return { status: 200, body: { ok: true, ref: outcome.ref, commit: outcome.commit, attempts: outcome.attempts } };
@@ -6112,7 +6119,9 @@ export class ServeHandler implements TaskCommandHandler {
         const projectId = decodeURIComponent(githubMatch[1] as string);
         const op = stringField(body.op);
         if (op === 'open-pr') {
-          const outcome = await service.githubOp({ projectId, op, branch: stringField(body.branch) });
+          const branch = stringField(body.branch).trim().replace(/^refs\/heads\//, '');
+          const title = stringField(body.title).trim() || (this.store.listTasks(projectId).find((t) => t.branch === branch)?.title ?? '');
+          const outcome = await service.githubOp({ projectId, op, branch, title, body: stringField(body.body) });
           return { status: 200, body: outcome.ok && outcome.op === 'open-pr' ? { ok: true, url: outcome.url } : outcome.ok ? { ok: false, reason: 'unexpected-op' } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
         }
         if (op === 'read-issues') {
@@ -6142,7 +6151,11 @@ export class ServeHandler implements TaskCommandHandler {
 
   /** The controller's remote service over its own store (ADR-017 single writer). */
   private remoteService(): RemoteService {
-    return createRemoteService({ store: this.store });
+    return createRemoteService({
+      store: this.store,
+      projectRepository: (id) => this.store.getProject(id)?.repositoryPath ?? this.repositories[id] ?? null,
+      scanDiff: (diff) => scanDiffText(diff, this.vaultService.vaultSecrets()),
+    });
   }
 
   /**
@@ -6583,6 +6596,9 @@ export class ServeHandler implements TaskCommandHandler {
         tasks: outcome.tasks,
         ...(outcome.sync ? { sync: outcome.sync } : {}),
       };
+      if (outcome.refused?.detail) {
+        return { status: 502, body: { ...responseBody, refused: outcome.refused, error: { code: outcome.refused.reason, message: `issue import failed: ${outcome.refused.detail}` } } };
+      }
       if (outcome.refused) {
         return { status: 403, body: { ...responseBody, refused: outcome.refused, error: { code: outcome.refused.reason, message: `issue import refused: ${outcome.refused.reason} (read-issues scope required, ADR-028)` } } };
       }
@@ -6617,6 +6633,15 @@ function requireLocalScope(principal: TaskCommandRequest['principal']): void {
       'insufficient-scope',
     );
   }
+}
+
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string): string => {
+    let full = resolve(p);
+    try { full = realpathSync(full); } catch { /* compare as given */ }
+    return process.platform === 'win32' ? full.toLowerCase() : full;
+  };
+  return norm(a) === norm(b);
 }
 
 function stringField(value: unknown): string {

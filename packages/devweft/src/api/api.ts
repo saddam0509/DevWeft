@@ -3391,7 +3391,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 404, 'not-found', `no remote connected for project "${projectId}"`, redactor);
               return;
             }
-            writeJson(res, 200, { remote: serializeRemote(row) }, redactor);
+            const branches = [...new Set(internals.store.listTasks(projectId)
+              .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+              .flatMap((t) => (t.branch ? [t.branch] : [])))];
+            writeJson(res, 200, { remote: serializeRemote(row), branches }, redactor);
             return;
           }
           case 'global-search': {

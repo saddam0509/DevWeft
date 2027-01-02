@@ -75,7 +75,7 @@ export interface OnboardingOutcome {
   sync?: SyncCounts;
   imported: ImportedItem[];
   tasks: string[];
-  refused?: { reason: string };
+  refused?: { reason: string; detail?: string };
 }
 
 /** Options for `createOnboardingService`. */
@@ -451,7 +451,7 @@ export function createOnboardingService(options: OnboardingServiceOptions): Onbo
       const outcome = await remoteService.githubOp({ projectId, op: 'read-issues' });
       if (!outcome.ok) {
         appendChoice(projectId, actor, { choice, outcome: 'issue-import-refused', reason: outcome.reason });
-        return { choice, projectId, imported: [], tasks: [], refused: { reason: outcome.reason } };
+        return { choice, projectId, imported: [], tasks: [], refused: { reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
       }
       const imported: ImportedItem[] = [];
       if (outcome.op !== 'read-issues') {

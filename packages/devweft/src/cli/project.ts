@@ -33,7 +33,7 @@ export interface ProjectCommandOptions {
   client?: ProjectApiClient | undefined;
 }
 
-const PROJECT_USAGE =
+export const PROJECT_USAGE =
   'Usage: devweft project add|list|remove|training … [options]\n' +
   '  add                        [<id>] <repository-path> [--target-branch <branch>] [--create] [--allow-training]  (id defaults to the folder name)\n' +
   '                             --create makes the folder and a first commit when the path is new or not yet a repository\n' +

@@ -26,15 +26,29 @@ export const SCOPE_DESCRIPTIONS: Record<RemoteScope, string> = {
   'comment-issues': 'Comment on a GitHub issue with gh.',
 };
 
-export const REMOTE_AUTH_METHODS = ['gh', 'credential-helper', 'ssh-agent', 'keychain-token'] as const;
+export const REMOTE_AUTH_METHODS = ['gh', 'credential-helper', 'ssh-agent'] as const;
 export type RemoteAuthMethod = (typeof REMOTE_AUTH_METHODS)[number];
 
 export const AUTH_METHOD_LABELS: Record<RemoteAuthMethod, string> = {
   gh: 'GitHub CLI (gh)',
   'credential-helper': 'Git credential helper',
   'ssh-agent': 'SSH agent',
-  'keychain-token': 'Keychain token (reference only)',
 };
+
+export const AUTH_METHOD_HELP: Record<string, string> = {
+  gh: 'For https:// URLs. Git signs in through gh. Run gh auth login first.',
+  'credential-helper': 'For https:// URLs. Git uses the credential helper you already set up.',
+  'ssh-agent': 'For SSH URLs such as git@github.com:you/repo.git. Git uses your SSH setup.',
+  'keychain-token': 'Keychain tokens are not supported. Disconnect and connect again with another method.',
+};
+
+/** Keep the chosen method valid for the URL being typed. */
+export function authForUrl(url: string, current: string): string {
+  const u = url.trim();
+  if (u.startsWith('ssh://') || /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/.test(u)) return 'ssh-agent';
+  if (u.startsWith('https://') && current === 'ssh-agent') return /^https:\/\/(www\.)?github\.com\//i.test(u) ? 'gh' : 'credential-helper';
+  return current;
+}
 
 /** The serialized remote row (api.ts `serializeRemote`): never a credential. */
 export interface RemoteView {
@@ -43,6 +57,8 @@ export interface RemoteView {
   scopes: readonly string[];
   auth: string;
   keychainRef: string | null;
+  /** Every task branch of the project, newest first (GET only). */
+  branches?: readonly string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -52,6 +68,7 @@ export function parseRemote(body: unknown): RemoteView | null {
   const remote = (body as { remote?: unknown }).remote;
   if (typeof remote !== 'object' || remote === null) return null;
   const r = remote as Record<string, unknown>;
+  const branches = (body as { branches?: unknown }).branches;
   if (typeof r.projectId !== 'string' || r.projectId === '') return null;
   if (typeof r.url !== 'string' || r.url === '') return null;
   if (!Array.isArray(r.scopes) || !r.scopes.every((s) => typeof s === 'string')) return null;
@@ -64,6 +81,7 @@ export function parseRemote(body: unknown): RemoteView | null {
     keychainRef: typeof r.keychainRef === 'string' ? r.keychainRef : null,
     createdAt: typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : 0,
     updatedAt: typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
+    ...(Array.isArray(branches) ? { branches: branches.filter((b): b is string => typeof b === 'string') } : {}),
   };
 }
 
@@ -72,7 +90,6 @@ export interface ConnectFormInput extends Record<string, unknown> {
   url: string;
   scopes: readonly string[];
   authMethod: string;
-  keychainRef?: string;
 }
 
 /** `POST /v1/remotes` body — trimmed, credential-free by construction. */
@@ -83,10 +100,6 @@ export function connectBody(input: ConnectFormInput): Record<string, unknown> {
     scopes: Array.isArray(input.scopes) ? [...input.scopes] : [],
     authMethod: String(input.authMethod).trim(),
   };
-  if (body.authMethod === 'keychain-token') {
-    const ref = (input.keychainRef ?? '').trim();
-    if (ref !== '') body.keychainRef = ref;
-  }
   return body;
 }
 
@@ -111,6 +124,7 @@ const PUSH_REASON_TEXT: Record<string, string> = {
 export function pushOutcomeMessage(outcome: PushOutcomeView): string {
   if (outcome.ok) return `Pushed ${outcome.ref} (${outcome.commit.slice(0, 7)}).`;
   if ('reason' in outcome) return PUSH_REASON_TEXT[outcome.reason] ?? `Push refused (${outcome.reason}).`;
+  if (outcome.kind === 'local' || outcome.kind === 'secret') return `Push stopped: ${outcome.detail}`;
   return `Push failed (${outcome.kind}): ${outcome.detail}`;
 }
 
@@ -130,6 +144,7 @@ export function githubOutcomeMessage(outcome: GithubOutcomeView): string {
   if (outcome.reason === 'no-remote') return 'No remote is connected for this project. Connect one first.';
   if (outcome.reason === 'scope-missing') return 'Refused: the required GitHub scope is not approved for this remote.';
   if (outcome.reason === 'gh-failed') return `GitHub CLI failed: ${outcome.detail ?? 'unknown error'}`;
+  if (outcome.detail) return outcome.detail;
   return `GitHub operation refused (${outcome.reason}).`;
 }
 
@@ -192,6 +207,21 @@ export function pushPreviewRows(input: {
   return rows;
 }
 
+/** Branches a confirmed push sends: selected and allowed. */
+export function branchesToPush(rows: readonly PushPreviewRow[], selected: readonly string[]): string[] {
+  return rows.filter((r) => r.refused === null && selected.includes(r.branch)).map((r) => r.branch);
+}
+
+export interface GithubFormState { branch: string; issue: string; comment: string }
+export const EMPTY_GITHUB_FORM: GithubFormState = { branch: '', issue: '', comment: '' };
+
+/** The comment request, or null while the form is incomplete. */
+export function commentRequest(form: GithubFormState): { op: 'comment-issues'; issue: number; body: string } | null {
+  const raw = form.issue.trim().replace(/^#/, '');
+  const issue = /^\d+$/.test(raw) ? Number(raw) : 0;
+  return issue > 0 && form.comment.trim() !== '' ? { op: 'comment-issues', issue, body: form.comment.trim() } : null;
+}
+
 export type GatedAction = 'connect' | 'scopes' | 'disconnect' | 'push' | 'open-pr' | 'read-issues' | 'comment-issues' | 'onboarding' | 'remove';
 
 /**
@@ -217,7 +247,7 @@ export function actionDisabledReason(input: {
   if (required === undefined) return null;
   if (!input.remote) return 'Connect a remote first.';
   if (!input.remote.scopes.includes(required)) {
-    return `Needs the ${required} scope (${SCOPE_LABELS[required]}). Change the approved scopes below.`;
+    return `Needs the ${required} scope (${SCOPE_LABELS[required]}). Change the approved scopes above.`;
   }
   return null;
 }
@@ -242,7 +272,7 @@ export function onboardingBody(input: {
 
 /** Why `manual`/`defer` are not cards here: the CLI owns them (DW-015). */
 export function manualOnboardingNote(): string {
-  return 'Defining one task by hand is also available: run `devweft onboard <project> --choice manual` with an objective and acceptance criteria.';
+  return 'Defining one task by hand is also available: run `devweft onboard --project <id> manual --objective <text> --acceptance <text>`.';
 }
 
 /** Typed-name confirmation for project removal (exact match, no trim). */

@@ -8,7 +8,9 @@ import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { GitRunner, GitRunResult } from '../checkout/index.ts';
-import { createRemoteService, RemoteError } from './index.ts';
+import { createCheckoutProvider } from '../checkout/index.ts';
+import { scanDiffText } from '../vault/index.ts';
+import { createRemoteService, githubRepoOf, RemoteError } from './index.ts';
 import type { GhRunner, GhRunResult } from './index.ts';
 
 // Every scenario of openspec/specs/git-remote/spec.md is exercised here
@@ -452,15 +454,13 @@ test('credential redacted from events and logs: push output carrying the token e
     };
     const redactor = createRedactor();
     const service = createRemoteService({ store: fx.store, gitRunner: runner, redactor });
-    service.connect({ projectId: 'proj-a', url: 'https://example.invalid/repo.git', scopes: ['push-task'], authMethod: 'keychain-token', keychainRef: 'devweft/github-proj-a' });
+    service.connect({ projectId: 'proj-a', url: 'https://example.invalid/repo.git', scopes: ['push-task'], authMethod: 'credential-helper' });
     const outcome = await service.push({ projectId: 'proj-a', repositoryPath: fx.repo, ref: 'task/t1-work', credential: TOKEN });
     assert.equal(outcome.ok, false, JSON.stringify(outcome));
     const serialized = JSON.stringify(fx.store.listEvents({ limit: 10000 }));
     assert.ok(!serialized.includes(TOKEN), 'raw credential value appears in the event stream');
     assert.ok(serialized.includes('[REDACTED:'), `expected a redaction marker in: ${serialized}`);
-    // The store itself holds only the reference.
     const row = fx.store.getRemote('proj-a');
-    assert.equal(row?.keychainRef, 'devweft/github-proj-a');
     assert.ok(!JSON.stringify([row]).includes(TOKEN));
   } finally {
     teardown(fx);
@@ -497,14 +497,14 @@ test('read issues with read-issues scope via stubbed gh returns the fixed list w
       return { status: 0, stdout: JSON.stringify([{ number: 1, title: 'first issue' }]), stderr: '' } satisfies GhRunResult;
     };
     const service = createRemoteService({ store: fx.store, gitRunner: countingRunner(fx), ghRunner: gh });
-    service.connect({ projectId: 'proj-a', url: fx.bare, scopes: ['read-issues'], authMethod: 'gh' });
+    service.connect({ projectId: 'proj-a', url: 'https://github.com/acme/app.git', scopes: ['read-issues'], authMethod: 'gh' });
     const outcome = await service.githubOp({ projectId: 'proj-a', op: 'read-issues' });
     assert.equal(outcome.ok, true, JSON.stringify(outcome));
     if (outcome.ok && outcome.op === 'read-issues') {
       assert.deepEqual(outcome.issues, [{ number: 1, title: 'first issue' }]);
     }
     assert.equal(ghCalls.length, 1);
-    assert.deepEqual(ghCalls[0], ['issue', 'list', '--json', 'number,title,state,url']);
+    assert.deepEqual(ghCalls[0], ['issue', 'list', '--limit', '100', '--json', 'number,title,state,url', '--repo', 'github.com/acme/app']);
   } finally {
     teardown(fx);
   }
@@ -519,11 +519,11 @@ test('comment with comment-issues scope via stubbed gh posts through the stub wi
       return { status: 0, stdout: '', stderr: '' } satisfies GhRunResult;
     };
     const service = createRemoteService({ store: fx.store, gitRunner: countingRunner(fx), ghRunner: gh });
-    service.connect({ projectId: 'proj-a', url: fx.bare, scopes: ['comment-issues'], authMethod: 'gh' });
+    service.connect({ projectId: 'proj-a', url: 'https://github.com/acme/app.git', scopes: ['comment-issues'], authMethod: 'gh' });
     const outcome = await service.githubOp({ projectId: 'proj-a', op: 'comment-issues', issue: 42, body: 'looks good' });
     assert.equal(outcome.ok, true, JSON.stringify(outcome));
     assert.equal(ghCalls.length, 1);
-    assert.deepEqual(ghCalls[0], ['issue', 'comment', '42', '--body', 'looks good']);
+    assert.deepEqual(ghCalls[0], ['issue', 'comment', '42', '--body=looks good', '--repo', 'github.com/acme/app']);
   } finally {
     teardown(fx);
   }
@@ -538,11 +538,11 @@ test('open-pr with open-pr scope opens against ai/integration, never main, with 
       return { status: 0, stdout: 'https://example.invalid/pull/7\n', stderr: '' } satisfies GhRunResult;
     };
     const service = createRemoteService({ store: fx.store, gitRunner: countingRunner(fx), ghRunner: gh });
-    service.connect({ projectId: 'proj-a', url: fx.bare, scopes: ['open-pr'], authMethod: 'gh' });
+    service.connect({ projectId: 'proj-a', url: 'https://github.com/acme/app.git', scopes: ['open-pr'], authMethod: 'gh' });
     const outcome = await service.githubOp({ projectId: 'proj-a', op: 'open-pr', branch: 'task/t1-work' });
     assert.equal(outcome.ok, true, JSON.stringify(outcome));
     assert.equal(ghCalls.length, 1);
-    assert.deepEqual(ghCalls[0], ['pr', 'create', '--head', 'task/t1-work', '--base', 'ai/integration']);
+    assert.deepEqual(ghCalls[0], ['pr', 'create', '--head', 'task/t1-work', '--base', 'ai/integration', '--title=task/t1-work', '--body=Changes from `task/t1-work`, opened by DevWeft.', '--repo', 'github.com/acme/app']);
     assert.ok(!(ghCalls[0] ?? []).includes('main'));
   } finally {
     teardown(fx);
@@ -600,4 +600,107 @@ test('git receives the remote URL after --, so it can never be parsed as an opti
   } finally {
     teardown(fx);
   }
+});
+
+// ---------- git-remote-fixes ----------
+
+test('githubRepoOf derives HOST/OWNER/REPO from hosted URLs only', () => {
+  for (const url of ['https://github.com/acme/app.git', 'https://github.com/acme/app/', 'git@github.com:acme/app.git', 'ssh://git@ssh.github.com:443/acme/app.git']) {
+    assert.equal(githubRepoOf(url), 'github.com/acme/app', url);
+  }
+  for (const url of ['/srv/r.git', 'C:\\r.git', 'file:///srv/r.git', 'https://github.com/acme', 'https://gitlab.com/g/sub/app.git']) {
+    assert.equal(githubRepoOf(url), null, url);
+  }
+});
+
+test('connect refuses credentials in the URL without echoing them', () => {
+  const fx = makeFixture();
+  try {
+    const service = createRemoteService({ store: fx.store });
+    for (const url of ['https://user:hunter2@host/o/r.git', 'https://hunter2@host/o/r.git', 'ssh://git:hunter2@host/o/r.git', 'https://host/o/r?token=hunter2', `https://host/o/ghp_${'a'.repeat(30)}`]) {
+      assert.throws(() => service.connect({ projectId: 'p', url, scopes: [], authMethod: 'gh' }),
+        (err: unknown) => err instanceof RemoteError && !err.message.includes('hunter2') && !err.message.includes('ghp_'), url);
+    }
+    assert.throws(() => service.connect({ projectId: 'p', url: 'https://github.com', scopes: [], authMethod: 'gh' }), RemoteError);
+  } finally { teardown(fx); }
+});
+
+test('connectVerified checks project, auth pairing and reachability before storing', async () => {
+  const fx = makeFixture();
+  try {
+    const service = createRemoteService({ store: fx.store, gitRunner: countingRunner(fx), projectRepository: (id) => (id === 'p' ? fx.repo : null) });
+    const code = (expected: string) => (err: unknown) => err instanceof RemoteError && err.code === expected;
+    const base = { projectId: 'p', url: fx.bare, scopes: ['push-task'], authMethod: 'gh' };
+    await assert.rejects(service.connectVerified({ ...base, projectId: 'ghost' }), code('unknown-project'));
+    await assert.rejects(service.connectVerified({ ...base, authMethod: 'keychain-token', keychainRef: 'k' }), code('unsupported-auth-method'));
+    await assert.rejects(service.connectVerified({ ...base, url: 'https://github.com/acme/app.git', authMethod: 'ssh-agent' }), code('auth-mismatch'));
+    await assert.rejects(service.connectVerified({ ...base, url: 'git@github.com:acme/app.git' }), code('auth-mismatch'));
+    assert.equal(fx.gitCalls.length, 0);
+    await assert.rejects(service.connectVerified({ ...base, url: join(fx.root, 'missing.git') }), code('remote-unreachable'));
+    assert.equal(fx.store.getRemote('p'), null);
+    assert.equal((await service.connectVerified(base)).url, fx.bare);
+  } finally { teardown(fx); }
+});
+
+test('gh auth supplies the gh credential helper for that command only', async () => {
+  const fx = makeFixture();
+  try {
+    const calls: string[][] = [];
+    const service = createRemoteService({ store: fx.store, gitRunner: (args) => { calls.push([...args]); return { status: 0, stdout: '', stderr: '' }; } });
+    await service.connectVerified({ projectId: 'p', url: 'https://github.com/acme/app.git', scopes: [], authMethod: 'gh' });
+    await service.connectVerified({ projectId: 'p', url: 'https://github.com/acme/app.git', scopes: [], authMethod: 'credential-helper' });
+    assert.ok(calls[0]?.includes('credential.helper=!gh auth git-credential'));
+    assert.ok(!calls[1]?.some((a) => a.startsWith('credential.helper')));
+  } finally { teardown(fx); }
+});
+
+test('github operations refuse unusable remotes and input before calling gh', async () => {
+  const fx = makeFixture();
+  try {
+    let calls = 0;
+    const service = createRemoteService({ store: fx.store, ghRunner: () => { calls += 1; return { status: 0, stdout: '', stderr: '' }; } });
+    const scopes = ['open-pr', 'read-issues', 'comment-issues'];
+    service.connect({ projectId: 'p', url: fx.bare, scopes, authMethod: 'gh' });
+    const local = await service.githubOp({ projectId: 'p', op: 'read-issues' });
+    assert.ok(!local.ok && local.reason === 'unsupported-remote');
+    service.connect({ projectId: 'p', url: 'https://github.com/acme/app.git', scopes, authMethod: 'gh' });
+    for (const input of [{ op: 'open-pr', branch: 'main' }, { op: 'comment-issues', issue: 0, body: 'x' }, { op: 'comment-issues', issue: 3, body: ' ' }] as const) {
+      const out = await service.githubOp({ projectId: 'p', ...input });
+      assert.ok(!out.ok && out.reason === 'bad-request', JSON.stringify(out));
+    }
+    assert.equal(calls, 0);
+  } finally { teardown(fx); }
+});
+
+test('task push publishes checkout commits, scans them and explains a removed checkout', async () => {
+  const fx = makeFixture();
+  try {
+    const service = createRemoteService({ store: fx.store, scanDiff: (d) => scanDiffText(d, []) });
+    await service.connectVerified({ projectId: 'p', url: fx.bare, scopes: ['push-task'], authMethod: 'gh' });
+    const co = await createCheckoutProvider().create({ checkoutsRoot: join(fx.root, 'co'), repositoryPath: fx.repo, projectId: 'p', taskId: 't9', slug: 'real' });
+    const base = git(fx.repo, 'rev-parse', co.branch);
+    const commit = (file: string, text: string): string => {
+      writeFileSync(join(co.path, file), text);
+      git(co.path, 'add', '.');
+      git(co.path, 'commit', '-q', '-m', file);
+      return git(co.path, 'rev-parse', 'HEAD');
+    };
+    const push = () => service.push({ projectId: 'p', repositoryPath: fx.repo, ref: co.branch, task: { checkoutPath: co.path, baseRef: base } });
+    const work = commit('a.txt', 'real work\n');
+    const ok = await push();
+    assert.ok(ok.ok && ok.commit === work, JSON.stringify(ok));
+    assert.equal(bareRef(fx.bare, `refs/heads/${co.branch}`), work);
+    assert.equal(git(fx.repo, 'rev-parse', co.branch), base);
+
+    const secret = `ghp_${'b'.repeat(30)}`;
+    commit('leak.txt', `${secret}\n`);
+    commit('leak.txt', 'cleaned\n');
+    const leak = await push();
+    assert.ok(!leak.ok && 'kind' in leak && leak.kind === 'secret' && leak.detail.includes('leak.txt') && !leak.detail.includes(secret), JSON.stringify(leak));
+    assert.equal(bareRef(fx.bare, `refs/heads/${co.branch}`), work);
+
+    rmSync(co.path, { recursive: true, force: true });
+    const gone = await push();
+    assert.ok(!gone.ok && 'kind' in gone && gone.kind === 'local' && /no longer exists/.test(gone.detail), JSON.stringify(gone));
+  } finally { teardown(fx); }
 });

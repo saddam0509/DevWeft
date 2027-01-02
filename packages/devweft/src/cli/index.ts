@@ -33,11 +33,11 @@ import { runOverlayCommand } from './overlay.ts';
 import { runRecipeCommand } from './recipe.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
-import { runRemoteCommand } from './remote.ts';
+import { runRemoteCommand, REMOTE_USAGE } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
-import { runProjectCommand } from './project.ts';
+import { runProjectCommand, PROJECT_USAGE } from './project.ts';
 import { runPluginCommand } from './plugin.ts';
-import { runOnboardCommand } from './onboard.ts';
+import { runOnboardCommand, ONBOARD_USAGE } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runResourceList, runResourceRefresh } from './resources.ts';
 import { runCompanionsCommand } from './companions.ts';
@@ -189,7 +189,7 @@ const COMMAND_USAGE: Record<string, string> = {
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
   task: 'Usage: devweft task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `review` requires `--verdict pass|fail`, `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
-  project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
+  project: PROJECT_USAGE.trimEnd(),
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
   backup: 'Usage: devweft backup create [<file>] | verify <file> | restore <file> [--force] | snapshots | prune --keep <n> | rehearse | recover [--yes]\n  Back up the store with a consistency check and SHA-256 sidecar, verify or restore a backup, list or prune the automatic pre-migration snapshots, rehearse a migration on a copy, or recover from the newest verified snapshot.',
   store: 'Usage: devweft store check [--json] | compact | export <dir> | import <dir> [--force] [--replace-conflicts]\n  Read-only health report (integrity, foreign keys, sizes, evidence files, snapshots), compaction, and portable export/import as JSON Lines. An import refuses rows that would replace existing data unless --replace-conflicts is given.',
@@ -210,11 +210,11 @@ const COMMAND_USAGE: Record<string, string> = {
   supervise: 'Usage: devweft supervise [--json]\n  Read-only supervision view (running attempts, recent stalls/crashes/escalations).',
   device: 'Usage: devweft device [--json]\n  Device profile and worker recommendation.',
   learn: 'Usage: devweft learn paths | status|explanation|explain|structure|aids [--project <id>] [--task <id>]\n  Learning paths (read-only, with honest availability) and learning aids/explanations.',
-  remote: 'Usage: devweft remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>\n  Remote (git/GitHub) commands.',
+  remote: REMOTE_USAGE.trimEnd(),
   'remote-access': 'Usage: devweft remote-access pair|status|revoke <args>\n  Remote mode pairing + sessions.',
   skill: 'Usage: devweft skill list|show|approve|override|reject <args>\n  Skill commands.',
   plugin: 'Usage: devweft plugin add|list|show|approve|reject|revoke <args>\n  Plugin commands.',
-  onboard: 'Usage: devweft onboard --project <id> analyse|import|manual|skip|defer\n  Project onboarding.',
+  onboard: ONBOARD_USAGE.trimEnd(),
   provider: 'Usage: devweft provider list|show [provider]\n  Read-only catalogue providers.',
   model: 'Usage: devweft model list [--provider <p>]\n  Read-only catalogue models.',
   catalogue: 'Usage: devweft catalogue refresh\n  Opt-in catalogue refresh (off by default).',

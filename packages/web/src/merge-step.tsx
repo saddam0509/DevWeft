@@ -23,7 +23,8 @@ export function MergeStep({ taskId, projectId, onDone, onUndone }: { taskId: str
     setBusy(false);
     setPreview(p);
     if (p === null) setMessage('Could not read ai/integration. Try again.');
-    setConfirming(p !== null);
+    else if (!p.sha) setMessage('Nothing to merge: ai/integration does not exist.');
+    setConfirming(!!p?.sha);
   };
 
   useEffect(() => {

@@ -2352,6 +2352,7 @@ function TaskSheetActions({
   const scopes = scopesProp ?? fetchedScopes;
   const [confirming, setConfirming] = useState<'pass' | 'fail' | 'integrate' | ConflictAction | null>(null);
   const [plan, setPlan] = useState<PassPlan | null>(null);
+  useEffect(() => () => onPin?.(undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
   const planSeq = useRef(0);
   const [confirmLifecycle, setConfirmLifecycle] = useState<TaskAction | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);

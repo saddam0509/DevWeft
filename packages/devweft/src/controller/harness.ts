@@ -39,6 +39,7 @@ export function harness(options: {
   /** R-N15: integration merge seam for integrate() tests. */
   integration?: ControllerOptions['integration'];
   revert?: ControllerOptions['revert'];
+  findRevert?: ControllerOptions['findRevert'];
 } = {}): Harness {
   let now = options.now ?? NOW0;
   const dir = mkdtempSync(join(tmpdir(), 'devweft-m106-'));
@@ -57,6 +58,7 @@ export function harness(options: {
     checkoutPathFor: options.checkoutPathFor,
     integration: options.integration,
     revert: options.revert,
+    findRevert: options.findRevert,
   });
   return {
     store,

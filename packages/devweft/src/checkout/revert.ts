@@ -9,6 +9,20 @@ const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 export type RevertCode = 'already-in-target' | 'conflict' | 'checked-out' | 'undo-unavailable';
 export type RevertResult = { status: 'reverted'; revertSha: string } | { status: 'refused'; code: RevertCode; message: string };
 
+/** The revert an earlier undo wrote for this merge, if any. */
+export function findRevert(repositoryPath: string, mergeSha: string): string | null {
+  if (!SHA.test(mergeSha)) return null;
+  const run = defaultRunner('git');
+  const trailer = `DevWeft-Undo: ${mergeSha}`;
+  const r = run(hardenedGitArgs(['-C', repositoryPath, 'log', '--first-parent', '--fixed-strings', `--grep=${trailer}`, '--format=%H%x00%B%x01', `${mergeSha}..${REF}`]));
+  if (r.status !== 0) return null;
+  for (const rec of r.stdout.split('\x01')) {
+    const [c, body] = rec.trim().split('\0');
+    if (c && body?.split('\n').includes(trailer)) return c;
+  }
+  return null;
+}
+
 export function revertIntegration(input: { repositoryPath: string; targetBranch: string; mergeSha: string; taskSha?: string | null; taskBranch: string | null; taskId: string }): RevertResult {
   const run = defaultRunner('git');
   const git = (args: string[]) => run(hardenedGitArgs(['-C', input.repositoryPath, ...args]));
@@ -29,11 +43,8 @@ export function revertIntegration(input: { repositoryPath: string; targetBranch:
 
   // A revert written before a crash is found again by its trailer.
   const trailer = `DevWeft-Undo: ${mergeSha}`;
-  const earlier = git(['log', '--first-parent', '--fixed-strings', `--grep=${trailer}`, '--format=%H', `${mergeSha}..${tip}`]);
-  if (earlier.status !== 0) return no('undo-unavailable', 'could not read ai/integration history');
-  for (const c of earlier.stdout.split('\n').filter(Boolean)) {
-    if (git(['log', '-n', '1', '--format=%B', c]).stdout.split('\n').includes(trailer)) return { status: 'reverted', revertSha: c };
-  }
+  const earlier = findRevert(input.repositoryPath, mergeSha);
+  if (earlier !== null) return { status: 'reverted', revertSha: earlier };
 
   const target = sha(`refs/heads/${input.targetBranch}`);
   if (target === null) return no('undo-unavailable', `target branch ${input.targetBranch} not found`);

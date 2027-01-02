@@ -1168,7 +1168,7 @@ CREATE INDEX task_runs_task ON task_runs(task_id, id);` },
   // auto-integrate: per-project opt-in.
   { version: 40, sql: 'ALTER TABLE projects ADD COLUMN auto_integrate INTEGER NOT NULL DEFAULT 0;' },
   // pinned-review-and-undo: the tested and the reviewed commit.
-  { version: 41, sql: 'ALTER TABLE task_runs ADD COLUMN head_sha TEXT; ALTER TABLE reviews ADD COLUMN head_sha TEXT;' },
+  { version: 41, sql: 'ALTER TABLE task_runs ADD COLUMN head_sha TEXT; CREATE TABLE review_pins(review_id INTEGER PRIMARY KEY, head_sha TEXT NOT NULL);' },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -3747,7 +3747,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         const info = db
           .prepare('INSERT INTO reviews(task_id, project_id, reviewer, verdict, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(input.taskId, input.projectId, input.reviewer ?? null, input.verdict ?? null, input.notes ?? null, now());
-        const row = db.prepare('SELECT * FROM reviews WHERE id = ?').get(Number(info.lastInsertRowid)) as ReviewDbRow | undefined;
+        const row = db.prepare('SELECT reviews.*, (SELECT head_sha FROM review_pins WHERE review_id = reviews.id) AS head_sha FROM reviews WHERE id = ?').get(Number(info.lastInsertRowid)) as ReviewDbRow | undefined;
         if (!row) throw new StoreError('insertReview: inserted row not found');
         return toReview(row);
       };
@@ -3759,13 +3759,13 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     getReview(id: number): StoredReview | null {
       assertOpen();
-      const row = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id) as ReviewDbRow | undefined;
+      const row = db.prepare('SELECT reviews.*, (SELECT head_sha FROM review_pins WHERE review_id = reviews.id) AS head_sha FROM reviews WHERE id = ?').get(id) as ReviewDbRow | undefined;
       return row ? toReview(row) : null;
     },
 
     latestReviewForTask(taskId: string): StoredReview | null {
       assertOpen();
-      const row = db.prepare('SELECT * FROM reviews WHERE task_id = ? ORDER BY id DESC LIMIT 1').get(taskId) as ReviewDbRow | undefined;
+      const row = db.prepare('SELECT reviews.*, (SELECT head_sha FROM review_pins WHERE review_id = reviews.id) AS head_sha FROM reviews WHERE task_id = ? ORDER BY id DESC LIMIT 1').get(taskId) as ReviewDbRow | undefined;
       return row ? toReview(row) : null;
     },
 
@@ -3773,8 +3773,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       const rows = (
         projectId === undefined
-          ? db.prepare('SELECT * FROM reviews ORDER BY id').all()
-          : db.prepare('SELECT * FROM reviews WHERE project_id = ? ORDER BY id').all(projectId)
+          ? db.prepare('SELECT reviews.*, (SELECT head_sha FROM review_pins WHERE review_id = reviews.id) AS head_sha FROM reviews ORDER BY id').all()
+          : db.prepare('SELECT reviews.*, (SELECT head_sha FROM review_pins WHERE review_id = reviews.id) AS head_sha FROM reviews WHERE project_id = ? ORDER BY id').all(projectId)
       ) as unknown as ReviewDbRow[];
       return rows.map(toReview);
     },
@@ -3784,7 +3784,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const apply = (): StoredReview | null => {
         const info = db.prepare('UPDATE reviews SET verdict = ?, reviewer = ?, notes = ? WHERE id = ?').run(verdict, reviewer ?? null, notes ?? null, id);
         if (info.changes === 0) return null;
-        const row = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id) as ReviewDbRow | undefined;
+        const row = db.prepare('SELECT reviews.*, (SELECT head_sha FROM review_pins WHERE review_id = reviews.id) AS head_sha FROM reviews WHERE id = ?').get(id) as ReviewDbRow | undefined;
         return row ? toReview(row) : null;
       };
       if (db.isTransaction) return apply();
@@ -3908,7 +3908,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     setReviewHeadSha(id: number, sha: string): void {
       assertOpen();
-      db.prepare('UPDATE reviews SET head_sha = ? WHERE id = ?').run(sha, id);
+      db.prepare('INSERT OR REPLACE INTO review_pins(review_id, head_sha) VALUES (?, ?)').run(id, sha);
     },
 
     getAutoIntegrate(projectId: string): boolean {

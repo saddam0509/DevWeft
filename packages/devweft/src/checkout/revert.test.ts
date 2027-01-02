@@ -1,10 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commit, git } from '../cli/auto-integrate.test-helper.ts';
 import { revertIntegration } from './revert.ts';
+
+const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' }).trim();
+function commit(dir: string, name: string, content: string): string {
+  writeFileSync(join(dir, name), content);
+  git(dir, 'add', '--', name);
+  git(dir, 'commit', '-q', '-m', `edit ${name}`);
+  return git(dir, 'rev-parse', 'HEAD');
+}
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'dw-revert-'));

@@ -282,6 +282,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
       const undoing = confirming?.taskId === t.id && confirming.kind === 'undo';
       const main = row(t, [
         props.onOpenTask ? h('button', { key: 'm', type: 'button', className: btnClass('secondary', 'btn-sm'), 'aria-label': `Merge and approve ${t.id}`, onClick: () => props.onOpenTask?.(t.id) }, 'Merge and approve') : null,
+        ' ',
         props.onOpenUndo && !undoing ? h('button', { key: 'u', type: 'button', className: btnClass('ghost', 'btn-sm'), 'aria-label': `Undo integration of ${t.id}`, onClick: () => props.onOpenUndo?.(t.id) }, 'Undo integration') : null,
       ]);
       const reason = props.requestChangesNote ?? '';

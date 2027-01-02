@@ -84,6 +84,8 @@ In plain words:
   fail → **rejected** (kept readable, with its history).
 - **Integrated** — reviewed work merged into your integration branch. Only
   now is the checklist box ticked.
+  **Undo integration** moves it **integrated → rejected** with a revert
+  commit and unticks the box (releases after 0.1.7).
 - **Approved-merge** — a human approved merging into your protected branch;
   this also ticks the box. Only humans can do this step.
 
@@ -109,6 +111,18 @@ When it is on, the confirmation for a pass says the task will also be integrated
 If the merge conflicts or can't run, your pass is kept and the task stays reviewed. DevWeft tries once and tells you why. Fix the cause and integrate by hand, or use **Redo on latest** after a conflict.
 
 Turning it on leaves tasks you already passed alone. Turning it off applies from the next pass. Reviews in `devweft tui --classic` never integrate automatically.
+
+### Pinned reviews and undo
+
+*(Releases after 0.1.7.)*
+
+When automatic integration is on, a pass applies to the exact commit you looked at. The web and terminal confirmations show that commit and send it for you. On the command line, run `devweft task diff <task> --pinned`, then `devweft task review <task> --verdict pass --sha <commit>`. Without `--sha`, the pass is recorded but the task is not integrated.
+
+If the branch changed in the meantime, DevWeft refuses the pass and the web UI reloads the changes. The one-click merge works the same way: its confirmation shows the `ai/integration` commit and the tasks in it, and refuses if that branch moved.
+
+To take back an integrated task before it reaches your main branch, choose **Undo integration** on **Reviews** or the task page, press `u` in the terminal UI, or run `devweft task undo-integration <task> --reason "why"`. DevWeft adds a revert commit to `ai/integration`, marks the task rejected and unticks its checklist box. History is kept. Retry the task to start a follow-up from the current `ai/integration`.
+
+Undo is refused when the work is already in your main branch, a dependent task has started, later work conflicts, `ai/integration` is checked out, or the linked OpenSpec change is archived. Later work can rely on a task without a declared dependency, so check before you undo. Undo needs Git 2.40 or later.
 
 ## 4. Creating a task
 

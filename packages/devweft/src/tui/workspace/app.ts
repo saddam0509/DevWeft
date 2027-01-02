@@ -122,6 +122,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   const client = props.client;
   const poll = props.pollMs ?? POLL;
   const lastClick = useRef<{ key: string; at: number } | null>(null);
+  const seenPins = useRef<Record<string, string>>({});
   const recipePlans = useRef<Record<string, { planId: string; changes: string[] }>>({});
   const kq = useRef('');
 
@@ -291,7 +292,9 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       } else if (tab === 'diff') {
         const k = `diff|${paneTask.id}`;
         if (first && !s.detail[k]) dispatch({ type: 'detail', key: k, data: { status: 'loading' } });
-        const r = await client.diff(paneTask.id);
+        const pin = paneTask.status === 'awaiting-review' && await client.autoIntegrate(paneTask.projectId) ? await client.pinnedDiff(paneTask.id) : null;
+        if (pin && alive) seenPins.current[paneTask.id] = pin.headSha;
+        const r = pin ? { ok: true as const, value: pin.files } : await client.diff(paneTask.id);
         const data = r.ok ? { status: 'ready' as const, files: r.value } : { status: 'error' as const, message: r.message };
         if (alive && !same(data, ref.current.detail[k])) dispatch({ type: 'detail', key: k, data });
       }
@@ -396,6 +399,12 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     void (async () => {
       const auto = await client.autoIntegrate(t.projectId);
       const pinned = auto ? await client.pinnedDiff(t.id) : null;
+      const seen = seenPins.current[t.id];
+      if (pinned && seen !== undefined && seen !== pinned.headSha) {
+        delete seenPins.current[t.id];
+        toast(`${t.id} changed since you opened its diff; look again`, 'err');
+        return;
+      }
       const r = pinned ? { ok: true as const, value: pinned.files } : await client.diff(t.id);
       const lines = r.ok ? diffSummaryLines(r.value) : [`diff unavailable: ${r.message}`];
       const note = pinned ? [...autoConfirmLines(true), `commit ${pinned.headSha.slice(0, 8)}`]
@@ -412,7 +421,8 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     void client.mergePreview(pid).then((p) => {
       if (!p.ok) { toast(`cannot read ai/integration: ${p.message}`, 'err'); return; }
       const { sha, tasks } = p.value;
-      const seen = sha ? [`commit ${sha.slice(0, 8)}${tasks.length ? ` · ${tasks.join(', ')}` : ''}`] : [];
+      if (!sha) { toast('nothing to merge: ai/integration does not exist', 'err'); return; }
+      const seen = [`commit ${sha.slice(0, 8)}${tasks.length ? ` · ${tasks.join(', ')}` : ''}`];
       confirm(`Merge into ${target}?`, [`ai/integration → ${target} in project ${pid}`, ...seen, 'Uncommitted changes or conflicts stop it with nothing changed.'], { cmd: 'merge', args: { projectId: pid, target, expectedSha: sha } });
     });
   };

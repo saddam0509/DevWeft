@@ -1122,24 +1122,46 @@ export function createController(store: Store, options: ControllerOptions = {}):
       throw new IntegrationRefusedError(code, message);
     };
     if (row.status !== 'integrated') no('not-integrated', `task ${taskId} is ${row.status}; only an integrated task can be undone`);
-    const root = resolveProjectRoot(row.projectId);
-    if (row.changeName && root && isArchivedChange(root, row.changeName)) no('undo-unavailable', `task ${taskId} is linked to archived change "${row.changeName}"`);
-    const started = store.listTasks(row.projectId).filter((t) => t.status !== 'draft' && dependencyIdsOf(t).includes(taskId)).map((t) => t.id);
-    if (started.length > 0) no('dependents-started', `tasks that depend on ${taskId} have started: ${started.join(', ')}`);
     let rec: { mergeSha?: unknown; taskSha?: unknown } = {};
     for (const e of store.listEvents({ taskId })) if (e.kind === 'integration-recorded') rec = (e.payload ?? {}) as typeof rec;
+    // A revert already written before a crash only needs its status change.
+    const written = typeof rec.mergeSha === 'string' ? options.findRevert?.(row.projectId, rec.mergeSha) ?? null : null;
+    if (written === null) {
+      const root = resolveProjectRoot(row.projectId);
+      if (row.changeName && root && isArchivedChange(root, row.changeName)) no('undo-unavailable', `task ${taskId} is linked to archived change "${row.changeName}"`);
+      const started = store.listTasks(row.projectId).filter((t) => t.status !== 'draft' && dependencyIdsOf(t).includes(taskId)).map((t) => t.id);
+      if (started.length > 0) no('dependents-started', `tasks that depend on ${taskId} have started: ${started.join(', ')}`);
+    }
     if (!options.revert || typeof rec.mergeSha !== 'string') return no('undo-unavailable', `no merge commit is recorded for task ${taskId}`);
     const mergeSha = rec.mergeSha;
-    const r = options.revert({ taskId, projectId: row.projectId, branch: row.branch ?? null, mergeSha, taskSha: typeof rec.taskSha === 'string' ? rec.taskSha : null });
+    store.appendEvent({ projectId: row.projectId, taskId, kind: 'undo-requested', actor, payload: { mergeSha, reason: cleaned } });
+    const r = written !== null ? { status: 'reverted' as const, revertSha: written }
+      : options.revert({ taskId, projectId: row.projectId, branch: row.branch ?? null, mergeSha, taskSha: typeof rec.taskSha === 'string' ? rec.taskSha : null });
     if (r.status !== 'reverted') return no(r.code, r.message);
     const task = store.withTransaction(() => {
       const moved = applyTransition(taskId, 'rejected', actor, 'integration-undone', 'integrated');
       store.appendEvent({ projectId: row.projectId, taskId, kind: 'integration-undone', actor, payload: { mergeSha, revertSha: r.revertSha, reason: cleaned } });
       return moved;
     });
-    tickSpecLineIfLinked(task, actor, true);
+    if (!lineDone(task)) tickSpecLineIfLinked(task, actor, true);
     return { task, revertSha: r.revertSha };
   }
+
+  /** Finish undos whose revert was written just before a crash. */
+  function recoverUndos(projectId: string): void {
+    if (!options.findRevert) return;
+    const asked = new Map<string, { actor: string; mergeSha: string; reason: string }>();
+    for (const e of store.listEvents({ projectId })) {
+      if (e.kind === 'undo-requested' && e.taskId) asked.set(e.taskId, { actor: e.actor ?? 'controller', ...(e.payload as { mergeSha: string; reason: string }) });
+    }
+    for (const [taskId, a] of asked) {
+      if (store.getTask(taskId)?.status !== 'integrated' || !options.findRevert(projectId, a.mergeSha)) continue;
+      try { undoIntegration(taskId, a.actor, a.reason); } catch { /* stays integrated; approveMerge refuses it */ }
+    }
+  }
+
+  const isDone = (status: string): boolean => status === 'integrated' || status === 'approved-merge';
+  const lineDone = (t: TaskRow): boolean => !!t.changeName && store.listTasks(t.projectId).some((o) => o.id !== t.id && o.changeName === t.changeName && o.specItemId === t.specItemId && isDone(o.status));
 
   function approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow {
     if (!isHuman) {
@@ -1155,6 +1177,11 @@ export function createController(store: Store, options: ControllerOptions = {}):
         });
       }
       throw new IllegalTransitionError(`approveMerge requires a human actor, task ${taskId} unchanged`);
+    }
+    if (options.findRevert) {
+      const row = store.getTask(taskId);
+      const sha = (store.listEvents({ taskId }).filter((e) => e.kind === 'integration-recorded').at(-1)?.payload as { mergeSha?: unknown } | undefined)?.mergeSha;
+      if (row?.status === 'integrated' && typeof sha === 'string' && options.findRevert(row.projectId, sha)) throw new IllegalTransitionError(`the integration of ${taskId} was undone`);
     }
     const moved = transition(taskId, 'approved-merge', { actor });
     tickSpecLineIfLinked(moved, actor);
@@ -1183,6 +1210,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       const result = syncChange(root, row.changeName, [
         { taskId: row.id, changeName: row.changeName, specItemId: row.specItemId, status: row.status, ...(untick ? { untick } : {}) },
       ]);
+      if (untick && result.status !== 'refused') store.appendEvent({ projectId: row.projectId, taskId: row.id, kind: 'spec-unticked', actor, payload: {} });
       if (result.status === 'refused') {
         const reason = result.message ?? 'refused';
         const contention = reason.includes('lock contention');
@@ -2305,12 +2333,21 @@ export function createController(store: Store, options: ControllerOptions = {}):
     }
     const linkedRows = store.listTasks(projectId).filter((t) => t.changeName && t.specItemId);
     // A tick left from an undone integration is stale for that line, follow-ups included.
-    const undone = new Set<string>();
+    const key = (t: TaskRow): string => `${t.changeName}\0${t.specItemId}`;
+    const undone = new Map<string, string[]>();
     if (linkedRows.length > 0) {
-      const ids = new Set(store.listEvents({ projectId }).filter((e) => e.kind === 'integration-undone').map((e) => e.taskId));
-      for (const t of linkedRows) if (ids.has(t.id)) undone.add(`${t.changeName}\0${t.specItemId}`);
+      const ids = new Set<string>();
+      for (const e of store.listEvents({ projectId })) {
+        if (!e.taskId) continue;
+        if (e.kind === 'integration-undone') ids.add(e.taskId);
+        else if (e.kind === 'spec-unticked') ids.delete(e.taskId);
+      }
+      for (const t of linkedRows) if (ids.has(t.id)) undone.set(key(t), [...(undone.get(key(t)) ?? []), t.id]);
     }
-    const linked = linkedRows.map((t) => ({ taskId: t.id, changeName: t.changeName as string, specItemId: t.specItemId as string, status: t.status, ...(undone.has(`${t.changeName}\0${t.specItemId}`) ? { untick: true } : {}) }));
+    const doneLines = new Set(linkedRows.filter((t) => isDone(t.status)).map(key));
+    const linked = linkedRows
+      .filter((t) => !undone.has(key(t)) || !doneLines.has(key(t)) || isDone(t.status))
+      .map((t) => ({ taskId: t.id, changeName: t.changeName as string, specItemId: t.specItemId as string, status: t.status, ...(undone.has(key(t)) ? { untick: true } : {}) }));
     const onHandTick = (ref: { taskId: string }): boolean => {
       try {
         completeFromHandTick(ref.taskId, actor);
@@ -2323,6 +2360,12 @@ export function createController(store: Store, options: ControllerOptions = {}):
       ? syncChange(root, changeName, linked, { onHandTick })
       : syncAll(root, linked, { onHandTick });
     applySpecSync(result, projectId, actor);
+    if (result.status !== 'refused') {
+      for (const t of linkedRows) {
+        if ((changeName && t.changeName !== changeName) || !undone.get(key(t))?.includes(t.id)) continue;
+        store.appendEvent({ projectId, taskId: t.id, kind: 'spec-unticked', actor, payload: {} });
+      }
+    }
     return result;
   }
 
@@ -2427,6 +2470,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     recordReview,
     integrate,
     undoIntegration,
+    recoverUndos,
     approveMerge,
     tick,
     listChanges: listChangesFor,

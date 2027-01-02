@@ -172,6 +172,7 @@ export interface ControllerOptions {
     checkoutPath: string | null;
     expectedTaskSha?: string;
   }) => IntegrationMergeResult) | undefined;
+  findRevert?: ((projectId: string, mergeSha: string) => string | null) | undefined;
   revert?: ((input: { taskId: string; projectId: string; branch: string | null; mergeSha: string; taskSha: string | null }) => { status: 'reverted'; revertSha: string } | { status: 'refused'; code: string; message: string }) | undefined;
   /**
    * Registered project roots for specsync (R-U03b): projectId → absolute
@@ -416,6 +417,7 @@ export interface Controller {
   /** draft/cancelled with attempt 0 and no attempts rows; audit event survives. */
   deleteTask(taskId: string, actor: string): { deleted: true };
   recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string, headSha?: string): TaskRow;
+  recoverUndos(projectId: string): void;
   undoIntegration(taskId: string, actor: string, reason: string): { task: TaskRow; revertSha: string };
   integrate(taskId: string, actor: string, auto?: { trigger: 'auto'; reviewer: string }): { task: TaskRow; mergeSha: string | null };
   approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow;

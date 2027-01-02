@@ -70,6 +70,7 @@ test('undo unticks the spec line, now or on a later sync', () => {
     const follow = h.controller.retryTask('t1', 'me').task;
     h.controller.syncSpecs('p1');
     assert.match(line(), /- \[ \]/);
+    assert.ok(h.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'spec-unticked'));
     assert.equal(h.store.getTask(follow.id)?.status, follow.status);
     for (const to of ['leased', 'running', 'awaiting-review'] as const) h.controller.transition(follow.id, to, { actor: 't' });
     h.controller.recordReview(follow.id, 'pass', 'r');
@@ -78,4 +79,36 @@ test('undo unticks the spec line, now or on a later sync', () => {
     h.controller.undoIntegration(follow.id, 'me', 'again');
     assert.match(line(), /- \[ \]/);
   } finally { h.cleanup(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an undo interrupted after the revert is finished and never approved', () => {
+  let written: string | null = null;
+  const h = harness({
+    integration: () => ({ status: 'merged', mergeSha: 'a'.repeat(40), created: false }),
+    revert: () => { written = 'b'.repeat(40); throw new Error('crash'); },
+    findRevert: () => written,
+  });
+  try {
+    h.controller.createTask(completeTaskInput('t1'));
+    for (const to of ['ready', 'leased', 'running', 'awaiting-review'] as const) h.controller.transition('t1', to, { actor: 't' });
+    h.controller.recordReview('t1', 'pass', 'r');
+    h.controller.integrate('t1', 'r');
+    assert.throws(() => h.controller.undoIntegration('t1', 'me', 'why'), /crash/);
+    assert.throws(() => h.controller.approveMerge('t1', 'me', true), /undone/);
+    h.controller.recoverUndos('p1');
+    assert.equal(h.store.getTask('t1')?.status, 'rejected');
+  } finally { h.cleanup(); }
+});
+
+test('migration 41 keeps the tested and reviewed commits', () => {
+  const { h } = setup();
+  try {
+    h.controller.createTask(completeTaskInput('t'));
+    const r = h.store.insertReview({ taskId: 't', projectId: 'p1', reviewer: null, verdict: null, notes: null });
+    assert.equal(h.store.latestReviewForTask('t')?.headSha, undefined);
+    h.store.setReviewHeadSha(r.id, 'abc');
+    assert.equal(h.store.latestReviewForTask('t')?.headSha, 'abc');
+    h.store.insertTaskRun({ taskId: 't', projectId: 'p1', passed: true, level: 'L1', failures: 0, results: [], headSha: 'abc', now: 1 });
+    assert.equal(h.store.listTaskRuns('t')[0]?.headSha, 'abc');
+  } finally { h.cleanup(); }
 });

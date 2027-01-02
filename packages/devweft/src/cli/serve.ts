@@ -39,7 +39,7 @@ import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, cleanNoteText, createController, NOTE_MAX_CHARS, createLinuxProcessIdentityProbe, integrationConflicts, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
-import { cleanCheckoutHead, fetchTaskTip, integrationTip, pinnedTaskDiff, revertIntegration, createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts, redoTaskBranchOnLatest } from '../checkout/index.ts';
+import { findRevert, cleanCheckoutHead, fetchTaskTip, integrationTip, pinnedTaskDiff, revertIntegration, createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts, redoTaskBranchOnLatest } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
@@ -2868,6 +2868,10 @@ export class ServeHandler implements TaskCommandHandler {
         }
         return { status: 'unavailable' as const, message: r.message, ...(r.code ? { code: r.code } : {}) };
       },
+      findRevert: (projectId, mergeSha) => {
+        const project = this.store.getProject(projectId);
+        return project ? findRevert(project.repositoryPath, mergeSha) : null;
+      },
       revert: ({ taskId, projectId, branch, mergeSha, taskSha }) => {
         const project = this.store.getProject(projectId);
         if (!project) return { status: 'refused' as const, code: 'undo-unavailable', message: `no repository registered for project ${projectId}` };
@@ -5490,6 +5494,7 @@ export class ServeHandler implements TaskCommandHandler {
       if (previewMatch) {
         const project = this.store.getProject(decodeURIComponent(previewMatch[1] as string));
         if (!project) return envelope(404, 'not-found', 'unknown project');
+        this.controller.recoverUndos(project.id);
         const sha = integrationTip(project.repositoryPath);
         const tasks = sha === null ? [] : this.store.listTasks(project.id).filter((t) => t.status === 'integrated').flatMap((t) => {
           const rec = this.store.listEvents({ taskId: t.id }).filter((e) => e.kind === 'integration-recorded').at(-1)?.payload as { mergeSha?: string; trigger?: string; reviewer?: string } | undefined;
@@ -5528,6 +5533,7 @@ export class ServeHandler implements TaskCommandHandler {
         const project = this.store.getProject(projectId);
         if (!project) return envelope(404, 'not-found', `unknown project: ${projectId}`);
         if (body.expectedSha !== undefined && !isFullSha(body.expectedSha)) return envelope(400, 'bad-request', 'expectedSha must be a full commit SHA');
+        this.controller.recoverUndos(projectId);
         let merged: MergeIntegrationResult;
         try {
           merged = mergeIntegrationIntoTarget(project.repositoryPath, project.targetBranch, body.expectedSha as string | undefined);
@@ -7346,6 +7352,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     await reconcileStartup(store, activeHandler.controllerForDispatch(), {});
     activeHandler.tick();
   }
+
+  for (const p of store.listProjects()) activeHandler.controllerForDispatch().recoverUndos(p.id);
 
   // Free-model router (ADR-045): one service shared by the loopback router
   // listener and the /v1/router/* management routes.

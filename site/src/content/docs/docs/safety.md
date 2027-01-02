@@ -13,6 +13,8 @@ Automatic integration is optional and off by default. When you turn it on for a 
 
 A Git remote is optional. DevWeft stores only the URL, the scopes you approved and the name of the sign-in method. It refuses URLs that contain credentials and scans task commits for secrets before pushing them. See [Connect a Git repository](../git-and-github/). *(Releases after 0.1.7.)*
 
+With automatic integration on, a pass is tied to the commit you reviewed, and only that commit is merged. The one-click merge is tied to the `ai/integration` commit it showed you. **Undo integration** adds a revert commit and never rewrites history or touches your main branch. On a phone it needs your passkey. *(Releases after 0.1.7.)*
+
 ## Sandboxes
 
 Each agent runs inside a sandbox level:

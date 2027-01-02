@@ -24,6 +24,16 @@ If all three look right and the task still waits, please [open an issue](https:/
 - **Conflict:** use **Redo on latest** to rebuild the task on the current `ai/integration`.
 - **`ai/integration` is checked out:** switch that worktree to another branch, then integrate by hand with `devweft task integrate <task>`.
 
+## The work changed, or undo is refused
+
+*(Releases after 0.1.7.)*
+
+- **The work changed since you looked (`stale-review`):** the task branch moved after you opened it. Read the new changes and pass again. On the command line, run `devweft task diff <task> --pinned` again.
+- **Automatic integration needs a pinned review:** the pass named no commit. Integrate by hand, and next time add `--sha`.
+- **`tip-moved`:** the branch changed after the review. Use **Redo on latest** or request changes.
+- **`ai/integration` changed since you looked:** check the refreshed merge confirmation and merge again.
+- **Undo refused:** if the work is already in your main branch, revert it there with Git. If later work conflicts, undo that later task first or fix it by hand. If `ai/integration` is checked out, switch that worktree to another branch.
+
 ## Task is blocked with `checks-failed`
 
 The project's automatic checks failed three times, so DevWeft stopped the worker and handed the task to you. In releases after 0.1.7, read **Failed checks** on the task's **Overview** tab. Choose **Edit checks** if a command is wrong, then press **Resume task** and **Confirm resume** (or run `devweft task resume <id>`). The same task runs again with a fresh failure count. On 0.1.7, read the output on the **Evidence** tab, fix the cause, then press **Cancel task** and **Retry task**. See [Automatic checks before review](../automatic-checks/).

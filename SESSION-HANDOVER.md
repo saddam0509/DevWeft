@@ -1,3 +1,12 @@
+## 2027-01-02 (later): Windows machine, follow-ups (read first)
+
+- Setup: Node 24.19, OpenSpec 2.2.0, Graphify 0.9.120, `gh` as saddam0509. No lease file; owner-directed session.
+- Open changes architect-tiers, parallel-worker-guard, store-recovery-and-portability: owner chose to leave them open (macOS runs, ladder keys).
+- Visual check done: docs/research/evidence/web-checks-visual-2027-01-02.md.
+- Approved changes: `resume-after-checks-failed`, `checks-ui-fixes`, `acceptance-gate-gaps`.
+- Owner decision for this machine: all implementation goes to OpenCode workers on `omniroute/auto/pro-coding` (`coding-free-fallback` is not configured here). Tasks are handed over in `WORKER-TASK.md`; the Agent Manager queue and watchdog are not used.
+- Router worker on OpenCode 2.7: still to run.
+
 ## 2027-01-02: 0.1.7 — automatic checks + OpenCode 2.7 (read first)
 
 - **0.1.7 is live:** tag v0.1.7 = `main` = f248e5e2, 5 assets, Linux binary checksum and `--version` verified; website (devweft.pages.dev) and wiki published; both changes archived. CI fix: worker-gate `docs-strings` checks only added lines (allow-list `*` prefixes).

@@ -10,12 +10,12 @@ export const checkWord = (c: TaskRunCheckView): string =>
 /** The advisory AI review line: the note itself, or why it did not run. */
 function reviewLine(r: TaskRunReviewView): ReactElement {
   const who = r.model ?? 'reviewer';
-  if (r.status === 'done') return h('details', { className: 'ov-entry' }, h('summary', null, `AI review (advice only) · ${who}`), h('pre', null, r.text ?? ''));
+  if (r.status === 'done') return h('details', { className: 'ov-entry' }, h('summary', null, `AI review (advice only) · ${who}`), h('pre', { className: 'task-run-pre' }, r.text ?? ''));
   return h('p', { className: 'ov-muted' }, `AI review ${r.status === 'skipped' ? 'skipped' : 'failed'}: ${r.reason ?? 'no reason given'}`);
 }
 
 export function TaskRunsView({ runs }: { runs: readonly TaskRunView[] }): ReactElement {
-  return h('div', { role: 'region', 'aria-label': 'Automatic checks' },
+  return h('div', { className: 'task-runs', role: 'region', 'aria-label': 'Automatic checks' },
     h('h3', { className: 'ov-label ov-caps' }, 'Automatic checks'),
     runs.length === 0
       ? h('p', { className: 'ov-muted' }, 'No automatic checks ran for this task.')
@@ -27,7 +27,7 @@ export function TaskRunsView({ runs }: { runs: readonly TaskRunView[] }): ReactE
           h('p', { className: r.passed ? 'ov-muted' : 'review-refusal' }, `Run ${n} · ${r.passed ? 'passed' : 'failed'} · ${r.level ?? 'no sandbox'} · ${secs(total)} s`),
           h('ul', null, r.results.map((c) => h('li', { key: c.name },
             `${c.name}: ${checkWord(c)} · ${secs(c.ms)} s`,
-            c.tail !== '' ? h('details', null, h('summary', null, 'Output'), h('pre', null, c.tail)) : null))),
+            c.tail !== '' ? h('details', null, h('summary', null, 'Output'), h('pre', { className: 'task-run-pre' }, c.tail)) : null))),
           r.review ? reviewLine(r.review) : null);
       }));
 }

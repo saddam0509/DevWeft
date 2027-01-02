@@ -38,7 +38,7 @@ test('check wording: exit code, timed out, did not start', { skip }, async () =>
 
 test('output tails are escaped text', { skip }, async () => {
   const html = await render(runs);
-  assert.match(html, /<summary>Output<\/summary><pre>&lt;script&gt;/);
+  assert.match(html, /<summary>Output<\/summary><pre class="task-run-pre">&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
 });
 

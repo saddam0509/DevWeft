@@ -8,7 +8,7 @@
 
 ## 3. Docs
 - [x] 3.1 Draft guide in `guide-draft.md`; UI strings checked against the source
-- [ ] 3.2 Publish website `git-and-github.md` and `faq.md` edits, and wiki `Git-and-GitHub`, `Command-Reference` and linked pages, before archiving
+- [x] 3.2 Publish website `git-and-github.md` and `faq.md` edits, and wiki `Git-and-GitHub`, `Command-Reference` and linked pages, before archiving
 
 ## 3a. Review fixes
 - [x] 3.3 Fix the review findings on da18d8cd with regression tests in `leak-guard.test.ts`, `remote.test.ts`, `serve-remote.test.ts` and `project-detail-*.test.ts`
@@ -16,4 +16,6 @@
 ## 4. Close
 - [x] 4.1 `npm run typecheck`, `npm run lint`, targeted tests
 - [x] 4.2 `openspec validate git-remote-fixes --strict`
-- [ ] 4.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md at integration
+- [x] 4.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md at integration
+
+Published: https://devweft.pages.dev/docs/git-and-github/ (website 55cf250e) and https://github.com/saddam0509/DevWeft/wiki/Git-and-GitHub (wiki 042ab3d).

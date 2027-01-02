@@ -1,4 +1,4 @@
-<!-- Draft for website `site/src/content/docs/docs/git-and-github.md` and wiki `Git-and-GitHub.md`. Not published. -->
+<!-- Draft for website `site/src/content/docs/docs/git-and-github.md` and wiki `Git-and-GitHub.md`. Published as website 55cf250e and wiki 042ab3d; the live pages are authoritative. -->
 
 # Connect a Git repository
 

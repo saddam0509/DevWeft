@@ -19,6 +19,10 @@ Not by itself. In free-only mode a model with an unknown price counts as paid an
 
 No. Agents work on their own branches. You review the work and merge with Git yourself.
 
+### Can DevWeft integrate a task as soon as I pass it?
+
+Yes, into `ai/integration`, if you turn on **Integrate automatically after a passed review** for the project. You still review each task and merge into your main branch yourself. *(Releases after 0.1.7.)*
+
 ### Does it send my code or usage data anywhere?
 
 DevWeft itself sends nothing: no telemetry and no account. Your agents talk to their model providers under those providers' terms, so a local model keeps everything on your machine.

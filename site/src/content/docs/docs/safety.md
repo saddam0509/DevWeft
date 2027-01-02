@@ -9,6 +9,8 @@ Letting AI agents loose on your code needs guard rails. These are DevWeft's, wit
 
 Agents work in their own copy of the repository, on their own branch. DevWeft never merges into a protected branch: `devweft task approve-merge` always refuses, on purpose. You read the diff and merge with Git yourself.
 
+Automatic integration is optional and off by default. When you turn it on for a project, a review you pass also merges into `ai/integration`. It never writes your main branch and never pushes. Turning it on from a phone needs your passkey. *(Releases after 0.1.7.)*
+
 ## Sandboxes
 
 Each agent runs inside a sandbox level:

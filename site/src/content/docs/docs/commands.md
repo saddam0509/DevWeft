@@ -188,15 +188,17 @@ In 0.1.7 the built-in help leaves out some subcommands and flags. This page foll
 Registers and manages the Git repositories DevWeft works on.
 
 ```text
-devweft project add [<id>] <repository-path> [--target-branch <branch>] [--create] [--allow-training]
+devweft project add [<id>] <repository-path> [--target-branch <branch>] [--create] [--allow-training] [--auto-integrate]
 devweft project list [--limit <1-100>] [--offset <n>]
 devweft project remove <id>
 devweft project training <id> [allow|deny]
+devweft project auto-integrate <id> [on|off]
 ```
 
 - The id defaults to the folder name.
 - `--create` makes the folder and a first commit when the path is new or not yet a repository.
 - `--allow-training` lets workers use free sources that may train on prompts. The default is never. `training` shows or changes this.
+- `--auto-integrate` makes a passed review also merge the task into `ai/integration`. The default is off. `auto-integrate` shows or changes this. *(Releases after 0.1.7.)*
 - `remove` unregisters the project and is refused while it has live tasks.
 
 ### devweft onboard
@@ -248,6 +250,7 @@ devweft task integrate <task>
 devweft task approve-merge <task>
 ```
 
+- `review --verdict pass` also integrates the task when auto-integrate is on for the project, and prints the merge commit. If integration fails, the review still counts, the command exits 0 and names `devweft task integrate` for a retry. `--json` adds `autoIntegration`. *(Releases after 0.1.7.)*
 - `request-changes` rejects the result and creates a follow-up task with your note.
 - `egm-review` runs an extra EGM review and waits for the result. It needs Claude Code as the reviewer.
 - `integrate` merges a reviewed task into `ai/integration`.

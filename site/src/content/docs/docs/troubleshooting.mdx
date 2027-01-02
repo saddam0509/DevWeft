@@ -17,6 +17,13 @@ A task that stays `ready` and never launches almost always means the model isn't
 
 If all three look right and the task still waits, please [open an issue](https://github.com/saddam0509/DevWeft/issues) with the output of `devweft doctor --bundle`.
 
+## Review passed, but integration did not happen
+
+*(Releases after 0.1.7.)* Auto-integrate is on and the one automatic attempt failed. The task stays reviewed. The message gives the reason.
+
+- **Conflict:** use **Redo on latest** to rebuild the task on the current `ai/integration`.
+- **`ai/integration` is checked out:** switch that worktree to another branch, then integrate by hand with `devweft task integrate <task>`.
+
 ## Task is blocked with `checks-failed`
 
 The project's automatic checks failed three times, so DevWeft stopped the worker and handed the task to you. In releases after 0.1.7, read **Failed checks** on the task's **Overview** tab. Choose **Edit checks** if a command is wrong, then press **Resume task** and **Confirm resume** (or run `devweft task resume <id>`). The same task runs again with a fresh failure count. On 0.1.7, read the output on the **Evidence** tab, fix the cause, then press **Cancel task** and **Retry task**. See [Automatic checks before review](../automatic-checks/).

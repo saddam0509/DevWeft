@@ -64,6 +64,8 @@ It assumes you have [built DevWeft](../install/) and have the `devweft` command 
 `devweft project add demo /tmp/new-app --create` makes the folder, runs `git init` with a first commit, and registers it in one step.
 </Aside>
 
+Want a passed review to merge straight into `ai/integration`? Add `--auto-integrate` to `devweft project add`. It is off by default. *(Releases after 0.1.7.)*
+
 ## Your data is protected
 
 DevWeft copies its database before every upgrade. You can check it and practise a recovery at any time:

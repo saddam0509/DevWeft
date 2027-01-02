@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dependencyAvailable } from './deps.ts';
-import { draftsOf, minutesToMs, splitCommand } from '../src/project-checks.ts';
+import { draftsOf, minutesToMs, savedMessage, splitCommand } from '../src/project-checks.ts';
 
 const skip = dependencyAvailable('react-dom') ? false : 'SKIP: react-dom not installed';
 
@@ -57,4 +57,22 @@ test('read-only session disables every control and says why', { skip }, async ()
 
 test('server errors are shown as alerts', { skip }, async () => {
   assert.match(await render({ message: { ok: false, text: 'bad check name' } }), /role="alert"[^>]*>bad check name/);
+});
+
+const button = (html, label) => html.match(new RegExp(`<button[^>]*>${label}</button>`))?.[0] ?? '';
+
+test('removing every saved check offers Turn off checks', { skip }, async () => {
+  const b = button(await render({ drafts: [] }), 'Turn off checks');
+  assert.ok(b);
+  assert.doesNotMatch(b, /disabled=""/);
+  assert.equal(savedMessage([]), 'Automatic checks are off.');
+  assert.equal(savedMessage(saved().checks), 'Saved.');
+});
+
+test('nothing to turn off: the save button stays disabled', { skip }, async () => {
+  assert.match(button(await render({ saved: saved({ checks: [] }) }), 'Save and confirm'), /disabled=""/);
+});
+
+test('a read-only session cannot turn checks off', { skip }, async () => {
+  assert.match(button(await render({ drafts: [], canWrite: false }), 'Turn off checks'), /disabled=""/);
 });

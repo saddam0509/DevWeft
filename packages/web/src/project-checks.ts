@@ -10,6 +10,7 @@ export interface CheckDraft { name: string; text: string }
 // shortcut: splits on whitespace, so quoted arguments are not kept; upgrade to a shell-words parser when a project needs them.
 export const splitCommand = (text: string): string[] => text.trim().split(/\s+/).filter((x) => x !== '');
 export const minutesToMs = (minutes: number): number => Math.round(Math.min(60, Math.max(1, minutes)) * 60000);
+export const savedMessage = (checks: readonly ProjectCheck[]): string => (checks.length === 0 ? 'Automatic checks are off.' : 'Saved.');
 export const draftsOf = (checks: readonly ProjectCheck[]): CheckDraft[] => checks.map((c) => ({ name: c.name, text: c.command.join(' ') }));
 const same = (a: readonly CheckDraft[], b: readonly CheckDraft[]): boolean =>
   a.length === b.length && a.every((d, i) => d.name === b[i]!.name && splitCommand(d.text).join(' ') === splitCommand(b[i]!.text).join(' '));
@@ -33,10 +34,12 @@ export interface ProjectChecksViewProps {
 export function ProjectChecksView(p: ProjectChecksViewProps): ReactElement {
   const off = !p.canWrite || p.busy;
   const dirty = p.saved !== null && (!same(p.drafts, draftsOf(p.saved.checks)) || minutesToMs(p.minutes) !== p.saved.timeoutMs || p.aiReview !== p.saved.aiReview);
+  const turnsOff = p.saved !== null && p.saved.checks.length > 0 && p.drafts.length === 0;
+  const canSave = p.drafts.length > 0 || turnsOff;
   const status = p.saved === null ? 'Loading…'
     : p.saved.confirmedAt !== null ? `Confirmed ${new Date(p.saved.confirmedAt).toLocaleString()}.`
       : p.drafts.length > 0 ? 'Not confirmed yet: nothing runs until you press Save and confirm.' : null;
-  return h('div', { className: 'ov-entry', role: 'region', 'aria-label': 'Automatic checks' },
+  return h('div', { className: 'ov-entry checks-card', role: 'region', 'aria-label': 'Automatic checks' },
     h('h3', { className: 'ov-label ov-caps' }, 'Automatic checks'),
     h('p', { className: 'ov-muted' }, "DevWeft runs these commands in the task's folder before a task goes to review. A failing check goes back to the worker, twice at most; after that the task waits for you."),
     p.drafts.length === 0 ? h('p', { className: 'ov-muted' }, 'No checks yet. Press Detect checks to find them in this project.') : null,
@@ -51,7 +54,7 @@ export function ProjectChecksView(p: ProjectChecksViewProps): ReactElement {
       h('span', null, 'Also ask the reviewer model for a second opinion (off by default)')),
     h('div', { className: 'qs-row' },
       h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: off, onClick: p.onDetect }, 'Detect checks'),
-      h('button', { type: 'button', className: btnClass('primary', 'btn-sm'), disabled: off || p.drafts.length === 0, onClick: p.onSave }, 'Save and confirm')),
+      h('button', { type: 'button', className: btnClass('primary', 'btn-sm'), disabled: off || !canSave, onClick: p.onSave }, turnsOff ? 'Turn off checks' : 'Save and confirm')),
     status !== null ? h('p', { className: 'ov-muted', role: 'status' }, status) : null,
     dirty ? h('p', { className: 'ov-muted' }, 'Unsaved changes.') : null,
     p.canWrite ? null : h('p', { className: 'note' }, 'Your session is read-only — changing checks needs operate scope.'),
@@ -87,7 +90,7 @@ export function ProjectChecks({ projectId, canWrite }: { projectId: string; canW
     setBusy(true); setMessage(null);
     const r = await putProjectChecks(projectId, { checks: drafts.map((d) => ({ name: d.name, command: splitCommand(d.text) })), timeoutMs: minutesToMs(minutes), aiReview });
     setBusy(false);
-    if (r.ok) { load(r.value); setMessage({ ok: true, text: 'Saved.' }); } else setMessage({ ok: false, text: r.serverMessage ?? r.failure.message });
+    if (r.ok) { load(r.value); setMessage({ ok: true, text: savedMessage(r.value.checks) }); } else setMessage({ ok: false, text: r.serverMessage ?? r.failure.message });
   };
   return h(ProjectChecksView, {
     saved, drafts, minutes, aiReview, canWrite, busy, message,

@@ -3374,6 +3374,18 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus, main[
 .vault-unlock .gp-muted { flex-basis: 100%; margin: 0; }
 .vault-unlock .input { flex: 1 1 200px; }
 
+.checks-card { display: flex; flex-direction: column; gap: var(--space-2); }
+.checks-card .qs-name { min-width: 90px; }
+.checks-card .run-settings-field .input { width: 120px; }
+
+.task-runs { margin-top: var(--space-3); }
+.task-run-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+}
+
 /* ── Chat & spec workspace (web-chat-workspace) ──
    Fills the content area; rail, thread and spec panel scroll on their own. */
 .section-idea .page {

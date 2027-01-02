@@ -27,9 +27,9 @@ test('shows only the non-passed checks of the newest run', { skip }, async () =>
   assert.equal(html.match(/<pre/g)?.length, 1);
 });
 
-test('output tail is always visible, escaped, in a check-output block', { skip }, async () => {
+test('output tail is always visible, escaped, in a task-run-pre block', { skip }, async () => {
   const html = await render([run(1, [check('test', 'failed', 2, '<script>x</script>')])]);
-  assert.match(html, /<pre class="check-output">&lt;script&gt;x&lt;\/script&gt;<\/pre>/);
+  assert.match(html, /<pre class="task-run-pre">&lt;script&gt;x&lt;\/script&gt;<\/pre>/);
   assert.doesNotMatch(html, /<details/);
 });
 

@@ -10,7 +10,7 @@ export function FailedChecksView({ runs }: { runs: readonly TaskRunView[] }): Re
   if (failed.length === 0) return h('p', { className: 'ov-muted' }, 'No failed checks recorded for this task.');
   return h('ul', null, failed.map((c) => h('li', { key: c.name },
     `${c.name}: ${checkWord(c)}`,
-    c.tail !== '' ? h('pre', { className: 'check-output' }, c.tail) : null)));
+    c.tail !== '' ? h('pre', { className: 'task-run-pre' }, c.tail) : null)));
 }
 
 export function FailedChecks({ taskId }: { taskId: string }): ReactElement {

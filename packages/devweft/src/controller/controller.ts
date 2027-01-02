@@ -1013,7 +1013,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     });
   }
 
-  function integrate(taskId: string, actor: string): { task: TaskRow; mergeSha: string | null } {
+  function integrate(taskId: string, actor: string, auto?: { trigger: 'auto'; reviewer: string }): { task: TaskRow; mergeSha: string | null } {
     // R-N15 (integrate-merges-ai-integration): with an integration seam
     // wired (serve), the merge runs FIRST and only a clean merge may
     // move reviewed -> integrated, in the same transaction as the
@@ -1025,6 +1025,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     // response (and the Web UI notices) can show it without re-reading
     // the audit event; null when no merge ran (legacy path).
     if (!options.integration) {
+      if (auto) throw new IllegalTransitionError(`integration unavailable: no integration path; task ${taskId} stays reviewed`);
       const task = transition(taskId, 'integrated', { actor });
       tickSpecLineIfLinked(task, actor);
       return { task, mergeSha: null };
@@ -1096,6 +1097,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
           targetBranch: 'ai/integration',
           taskBranch: branch,
           created: result.created === true,
+          ...(auto ?? {}),
         },
       });
       return row;

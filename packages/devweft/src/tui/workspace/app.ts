@@ -22,7 +22,7 @@ import { paintWorkspace, slugOf } from './render.ts';
 import type { WorkspaceClient } from './client.ts';
 import { parseAnsiLines } from './ansi.ts';
 import {
-  accountForm, agentRegForm, chatModelForm, configForm, confirmRepoForm, editTaskForm, focusTo, formKey, knowledgeForm, makeForm, newProjectForm, newSessionForm,
+  autoChoice, accountForm, agentRegForm, chatModelForm, configForm, confirmRepoForm, editTaskForm, focusTo, formKey, knowledgeForm, makeForm, newProjectForm, newSessionForm,
   accountPauseForm, newTaskForm, openRepoForm, pauseUntil, providerForm, slug, taskBody, textForm, validate, value, vaultExportForm, vaultForm, vaultImportForm, vaultRotateForm, DEFAULT_MODEL,
 } from './forms.ts';
 import type { TuiMouseEvent } from '../mouse.ts';
@@ -362,7 +362,9 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       const body: Record<string, unknown> = { command: a.args.command };
       if (a.args.command === 'review') body.verdict = 'pass';
       const r = await client.command(a.args.taskId as string, body);
-      toast(r.ok ? `${a.args.verb} ${a.args.taskId}` : `${a.args.taskId}: ${r.message}`, r.ok ? 'ok' : 'err');
+      const auto = r.ok ? autoResult(a.args.taskId as string, r.value) : null;
+      if (auto) toast(auto.text, auto.ok ? 'ok' : 'err');
+      else toast(r.ok ? `${a.args.verb} ${a.args.taskId}` : `${a.args.taskId}: ${r.message}`, r.ok ? 'ok' : 'err');
       void loadProjectsAndTasks();
     } else if (a.cmd === 'merge') {
       const r = await client.mergeIntegration(a.args.projectId as string);
@@ -390,9 +392,9 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   };
   // Approving without seeing the change is a blind verdict: show what changed first.
   const approveConfirm = (t: WsTask): void => {
-    void client.diff(t.id).then((r) => {
+    void Promise.all([client.diff(t.id), client.autoIntegrate(t.projectId)]).then(([r, auto]) => {
       const lines = r.ok ? diffSummaryLines(r.value) : [`diff unavailable: ${r.message}`];
-      confirm('Approve task?', [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...lines], { cmd: 'task', args: { taskId: t.id, command: 'review', verb: 'approve:' } });
+      confirm('Approve task?', [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...autoConfirmLines(auto), ...lines], { cmd: 'task', args: { taskId: t.id, command: 'review', verb: 'approve:' } });
     });
   };
   const redoConfirm = (t: WsTask): void => taskConfirm(t, 'redo on latest', 'redo-on-latest', false,
@@ -788,6 +790,16 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
           http('PUT', `/v1/projects/${encodeURIComponent(pid)}/quality`, openspec ? { openspec: 'init' } : { graphify: 'build' }, openspec ? 'OpenSpec set up' : 'graph built', 'setup'));
         return;
       }
+      case 'setup.auto': {
+        const pid = currentProject(s);
+        if (pid === null) { toast('add a project first', 'err'); return; }
+        void client.autoIntegrate(pid).then((on) => {
+          if (on === null) { toast('could not read the auto-integrate setting', 'err'); return; }
+          confirm(on ? 'Turn auto-integrate off?' : 'Turn auto-integrate on?', [`project ${pid}`, on ? 'Passed reviews wait for you to integrate them.' : 'A passed review integrates into ai/integration. Merging into the target branch stays manual.'],
+            http('POST', `/v1/projects/${encodeURIComponent(pid)}/auto-integrate/${on ? 'disable' : 'enable'}`, {}, `auto-integrate ${on ? 'off' : 'on'}`, 'setup'));
+        });
+        return;
+      }
       case 'setup.refresh': void runHttp(http('POST', '/v1/setup/discovery/refresh', {}, 'discovery refreshed', 'setup')); return;
       default: return;
     }
@@ -813,7 +825,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       case 'new-project': {
         const name = value(f, 'name');
         const folder = resolveP(value(f, 'folder') || `${props.home}/Projects/${name}`);
-        const r = await client.createProject({ id: name, repositoryPath: folder, targetBranch: value(f, 'branch') || 'main', create: true });
+        const r = await client.createProject({ id: name, repositoryPath: folder, targetBranch: value(f, 'branch') || 'main', create: true, ...autoChoice(f) });
         if (!r.ok) { fail(r.message); return; }
         done(`created project ${name} in ${folder}`);
         await loadProjectsAndTasks();
@@ -830,7 +842,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       }
       case 'confirm-repo': {
         const id = value(f, 'id');
-        const r = await client.createProject({ id, repositoryPath: f.context.path as string, targetBranch: value(f, 'branch') });
+        const r = await client.createProject({ id, repositoryPath: f.context.path as string, targetBranch: value(f, 'branch'), ...autoChoice(f) });
         if (!r.ok) { fail(r.message); return; }
         done(`registered ${id} (${f.context.path})`);
         await loadProjectsAndTasks();
@@ -1210,3 +1222,4 @@ export function renderWorkspace(props: WorkspaceProps, options?: { stdout?: Node
 }
 
 export { LIVE, SCREENS };
+import { autoConfirmLines, autoResult } from './tables.ts';

@@ -197,6 +197,7 @@ import { SecurityView } from './security-view.tsx';
 import { DeviceView } from './device-view.tsx';
 import { LocalModelsView } from './local-models-view.tsx';
 import { VaultContainer } from './vault-view.ts';
+import { autoConfirmText, readAutoConfirmText, reviewResultText } from './auto-integrate.ts';
 import { ApprovalsTable, conflictConfirmText, redoNoteText, conflictLine, type ConflictAction, type ReviewConfirmation } from './approvals-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
@@ -559,7 +560,10 @@ function ApprovalsView({
   const openReview = (taskId: string, verdict: 'pass' | 'fail'): void => {
     confirmReturnRef.current = captureReturnFocus(document);
     setRefusal(null);
-    setConfirming({ taskId, kind: 'review', verdict });
+    if (verdict === 'fail') { setConfirming({ taskId, kind: 'review', verdict }); return; }
+    const armed: ReviewConfirmation = { taskId, kind: 'review', verdict, autoNote: autoConfirmText(null) };
+    setConfirming(armed);
+    void readAutoConfirmText(projectId).then((autoNote) => setConfirming((c) => (c === armed ? { ...armed, autoNote } : c)));
   };
   const openIntegrate = (taskId: string): void => {
     confirmReturnRef.current = captureReturnFocus(document);
@@ -624,8 +628,10 @@ function ApprovalsView({
     setInFlight(false);
     setConfirming(null);
     if (result.ok) {
-      setRefusal(null);
-      say(`Local review recorded for ${taskId}: ${result.value.status}.`);
+      const text = reviewResultText(taskId, result.value);
+      const refused = result.value.autoIntegration?.status === 'refused';
+      setRefusal(refused ? text : null);
+      if (!refused) say(text);
       void reload();
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);
@@ -2325,6 +2331,7 @@ function TaskSheetActions({
   const [fetchedScopes, setFetchedScopes] = useState<readonly string[]>([]);
   const scopes = scopesProp ?? fetchedScopes;
   const [confirming, setConfirming] = useState<'pass' | 'fail' | 'integrate' | ConflictAction | null>(null);
+  const [autoNote, setAutoNote] = useState('');
   const [confirmLifecycle, setConfirmLifecycle] = useState<TaskAction | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
@@ -2435,8 +2442,11 @@ function TaskSheetActions({
     setInFlight(false);
     setConfirming(null);
     if (result.ok) {
+      const text = reviewResultText(task.id, result.value);
+      const refused = result.value.autoIntegration?.status === 'refused';
       setRefusal(null);
-      onNotice(`Local review recorded for ${task.id}: ${result.value.status}.`);
+      if (refused && onResumeRefused) { onResumeRefused(text); return; }
+      onNotice(text);
       onDone();
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);
@@ -2496,6 +2506,10 @@ function TaskSheetActions({
     setRefusal(null);
     onResumeRefused?.(null);
     setConfirming(kind);
+    if (kind === 'pass') {
+      setAutoNote(autoConfirmText(null));
+      void readAutoConfirmText(task.projectId).then(setAutoNote);
+    }
   };
   const cancelConfirm = (): void => {
     setConfirming(null);
@@ -2678,7 +2692,7 @@ function TaskSheetActions({
       ? conflictConfirmText(task.id, confirming, conflict?.paths ?? [])
       : confirming === 'integrate'
       ? `Integrate ${task.id} (${taskTitle(task)}) into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`
-      : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.`;
+      : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.${confirming === 'pass' ? autoNote : ''}`;
     return (
       <>
         {lifecycleBar}

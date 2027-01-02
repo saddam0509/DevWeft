@@ -1165,6 +1165,8 @@ CREATE INDEX task_runs_task ON task_runs(task_id, id);` },
   { version: 38, sql: 'ALTER TABLE task_runs ADD COLUMN review_json TEXT;' },
   // acceptance-gate-gaps: the agent and model that ran the attempt.
   { version: 39, sql: 'ALTER TABLE task_runs ADD COLUMN agent TEXT; ALTER TABLE task_runs ADD COLUMN model TEXT;' },
+  // auto-integrate: per-project opt-in.
+  { version: 40, sql: 'ALTER TABLE projects ADD COLUMN auto_integrate INTEGER NOT NULL DEFAULT 0;' },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1896,6 +1898,8 @@ export interface Store {
   /** Whether this project allows sources that may train on prompts (default false). */
   getTrainingConsent(projectId: string): boolean;
   setTrainingConsent(projectId: string, allowed: boolean): void;
+  getAutoIntegrate(projectId: string): boolean;
+  setAutoIntegrate(projectId: string, enabled: boolean): void;
   /** The confirmed checks, confirmation time, timeout and AI-review flag for one project. */
   getProjectChecks(projectId: string): ProjectChecksState;
   /** Store the confirmed checks for one project. `now` (epoch ms) becomes `confirmedAt` when the list changed from what is stored; an empty list clears `confirmedAt`. */
@@ -3855,11 +3859,12 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
           throw new StoreError(`addProject: duplicate project id "${input.id}" already exists`);
         }
         const ts = now();
-        db.prepare('INSERT INTO projects(id, repository_path, target_branch, created_at) VALUES (?, ?, ?, ?)').run(
+        db.prepare('INSERT INTO projects(id, repository_path, target_branch, created_at, auto_integrate) VALUES (?, ?, ?, ?, ?)').run(
           input.id,
           input.repositoryPath,
           input.targetBranch,
           ts,
+          input.autoIntegrate === true ? 1 : 0,
         );
         return { id: input.id, repositoryPath: input.repositoryPath, targetBranch: input.targetBranch, createdAt: ts };
       };
@@ -3892,6 +3897,17 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     setPonytailLevel(projectId: string, level: string): void {
       assertOpen();
       db.prepare('UPDATE projects SET ponytail_level = ? WHERE id = ?').run(level, projectId);
+    },
+
+    getAutoIntegrate(projectId: string): boolean {
+      assertOpen();
+      const row = db.prepare('SELECT auto_integrate AS a FROM projects WHERE id = ?').get(projectId) as { a: number } | undefined;
+      return (row?.a ?? 0) > 0;
+    },
+
+    setAutoIntegrate(projectId: string, enabled: boolean): void {
+      assertOpen();
+      db.prepare('UPDATE projects SET auto_integrate = ? WHERE id = ?').run(enabled ? 1 : 0, projectId);
     },
 
     getTrainingConsent(projectId: string): boolean {

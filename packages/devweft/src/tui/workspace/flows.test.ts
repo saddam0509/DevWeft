@@ -173,3 +173,75 @@ test('in the Command Center, s then y resumes a task blocked by failed checks', 
     inst.unmount();
   }
 });
+
+async function drive(handler: (method: string, path: string, body: unknown) => unknown, initialState: ReturnType<typeof createWsState>, steps: (press: (k: string, re: RegExp) => Promise<void>, seen: (re: RegExp) => Promise<void>) => Promise<void>) {
+  const term = fakeTerminal();
+  const client = createWorkspaceClient(async (m, p, b) => {
+    const v = handler(m, p, b);
+    if (typeof v === 'string') return { ok: false, message: v };
+    if (v !== undefined) return { ok: true, value: v };
+    if (p.startsWith('/v1/projects?') || p === '/v1/projects') return { ok: true, value: { rows: [{ id: 'demo', repositoryPath: '/d' }], total: 1 } };
+    return { ok: false, message: 'not found' };
+  });
+  const inst = renderWorkspace({ client, home: '/d', initialState, pollMs: { tasks: 60_000, sessions: 60_000, detail: 60_000, screen: 60_000 } },
+    { stdout: term.stdout as unknown as NodeJS.WriteStream, stdin: term.stdin as unknown as NodeJS.ReadStream });
+  try {
+    await steps(async (k, re) => {
+      const from = term.output().length;
+      term.stdin.write(k);
+      await waitFor(() => re.test(term.output().slice(from)), String(re), term.output);
+    }, (re) => waitFor(() => re.test(term.output()), String(re), term.output));
+  } finally { inst.unmount(); }
+}
+const demo = [{ id: 'demo', path: '/d', branch: null }];
+
+test('both project forms send auto-integrate when checked', { skip: inkMissing }, async () => {
+  const DOWN = '\x1b[B';
+  for (const key of ['P', 'o']) {
+    let body: any;
+    await drive((m, p, b) => (m === 'POST' && p === '/v1/projects' ? ((body = b), { project: { id: 'x', repositoryPath: '/d/x' } }) : undefined),
+      createWsState({ projects: demo, tasks: [], screen: 'agents' }), async (press, seen) => {
+        await seen(/demo/);
+        await press(key, key === 'P' ? /New project/ : /Open repository/);
+        await press('x', /x▏/);
+        if (key === 'o') await press('\r', /Register repository/);
+        await seen(/\[ \] Integrate automatically after a passed review/);
+        for (let i = key === 'P' ? 3 : 2; i > 0; i--) await press(DOWN, /./);
+        await press(' ', /\[x\] Integrate/);
+        await press('\r', /(created project|registered) x/);
+      });
+    assert.equal(body.autoIntegrate, true);
+  }
+});
+
+test('setup toggles auto-integrate after confirmation and keeps the value on refusal', { skip: inkMissing }, async () => {
+  let enabled = false; let refuse = true;
+  await drive((m, p) => {
+    if (p === '/v1/setup/discovery') return {};
+    if (p.endsWith('/auto-integrate')) return { enabled };
+    if (m === 'POST' && p.endsWith('/auto-integrate/enable')) { if (refuse) return 'nope refused'; enabled = true; return { enabled }; }
+    return undefined;
+  }, createWsState({ projects: demo, tasks: [], screen: 'settings', setTab: 'setup' }), async (press, seen) => {
+    await seen(/off — a changes it/);
+    await press('a', /Turn auto-integrate on/);
+    await press('y', /nope refused/);
+    assert.equal(enabled, false);
+    refuse = false;
+    await press('a', /Turn auto-integrate on/);
+    await press('y', /on — a changes it/);
+  });
+});
+
+test('approving with auto-integrate on names ai/integration and shows the merge', { skip: inkMissing }, async () => {
+  const row = { id: 't1', projectId: 'demo', title: 'Checked', status: 'awaiting-review', attempt: 1 };
+  await drive((m, p) => {
+    if (p.endsWith('/auto-integrate')) return { enabled: true };
+    if (p.startsWith('/v1/tasks?')) return { rows: [row], total: 1 };
+    if (m === 'POST' && p.endsWith('/commands')) return { task: row, autoIntegration: { status: 'integrated', mergeSha: 'abcdef0123' } };
+    return undefined;
+  }, createWsState({ projects: demo, tasks: [toTask(row)!], screen: 'center' }), async (press, seen) => {
+    await seen(/Checked/);
+    await press('a', /will also be integrated into ai\/integration/);
+    await press('y', /integrated abcdef01/);
+  });
+});

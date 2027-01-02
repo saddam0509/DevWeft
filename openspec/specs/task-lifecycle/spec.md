@@ -690,3 +690,72 @@ Each completion attempt SHALL store check names, exit codes, durations, a masked
 #### Scenario: Secret in output
 - **WHEN** check output contains a value matching the leak-guard patterns
 - **THEN** the stored tail masks it
+
+### Requirement: Resume after failed checks
+A person with operate scope SHALL be able to resume a task blocked with `checks-failed`, returning the same task to `ready` on its existing branch and checkout with a fresh check failure count, after stopping any live worker and releasing its lease (DW-010, DW-024, ADR-017).
+
+#### Scenario: Resume keeps the work
+- **WHEN** a person resumes a task blocked with `checks-failed` that has committed work and a dependent task
+- **THEN** the same task is `ready`, its commits are still in its checkout, the dependent task is unchanged and the earlier run records remain
+
+#### Scenario: Fresh failure count
+- **WHEN** the first check run after a resume fails
+- **THEN** the failure goes back to the worker and the task stays `running` until the third failure since the resume
+
+#### Scenario: Old worker still alive
+- **WHEN** a person resumes while the blocked attempt's worker is still running
+- **THEN** that worker is stopped and its lease released before the task becomes `ready`
+
+#### Scenario: Next worker learns what failed
+- **WHEN** a person resumes with an optional note
+- **THEN** the next attempt's prompt contains the failed check names and that note
+
+#### Scenario: Resumed twice
+- **WHEN** two resume requests arrive for the same blocked task
+- **THEN** one succeeds and the other is refused with 409
+
+#### Scenario: Note too long
+- **WHEN** the note is longer than 1000 characters
+- **THEN** the request is refused with 400 and the task stays blocked
+
+#### Scenario: Read-only session
+- **WHEN** a read-only session sends the resume request
+- **THEN** it is refused with 403 and the task stays blocked
+
+### Requirement: Checks for unreported work
+When a project has confirmed checks, work from a clean exit without `task_complete` SHALL pass those checks before `awaiting-review`, and a failure SHALL count toward the same limit (DW-022, ADR-041).
+
+#### Scenario: Unreported work passes
+- **WHEN** a worker exits cleanly with new commits and the checks pass
+- **THEN** the task moves to `awaiting-review` with a passing run record
+
+#### Scenario: Unreported work fails
+- **WHEN** the checks fail and the limit is not reached
+- **THEN** the task becomes `retryable` and the next attempt receives the failure report
+
+#### Scenario: Limit reached
+- **WHEN** that failure is the third
+- **THEN** the task is blocked with `checks-failed` and its lease is released
+
+#### Scenario: Checks cannot run
+- **WHEN** running the checks throws an error
+- **THEN** the task does not reach `awaiting-review`
+
+#### Scenario: Long checks
+- **WHEN** the checks take longer than the lease lifetime
+- **THEN** the lease is kept and the result is still applied
+
+#### Scenario: Cancelled during checks
+- **WHEN** the task is cancelled while those checks run
+- **THEN** the task stays cancelled
+
+### Requirement: Run records name the agent and model used
+Each run record SHALL store the agent and model that ran the attempt, and the model report SHALL group tasks by the model of their first run (DW-024, ADR-017).
+
+#### Scenario: Scheduler-chosen model
+- **WHEN** a task with no chosen model runs on a dispatched model
+- **THEN** its run record and the model report name that model
+
+#### Scenario: Model unknown
+- **WHEN** no model is known for the run or the task
+- **THEN** the report groups the task under `unknown`

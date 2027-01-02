@@ -540,3 +540,19 @@ test('provider test, plugin install, roles preview and overlay hit their routes 
     assert.equal(calls[3]?.url, '/v1/overlay?limit=100&offset=0');
   });
 });
+
+test('auto-integrate calls and review outcome parsing', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { enabled: true } }), async (calls) => {
+    await mod.getAutoIntegrate('p1');
+    await mod.setAutoIntegrate('p1', true);
+    await mod.setAutoIntegrate('p1', false);
+    assert.deepEqual(calls.map((c) => c.url.replace(/^.*\/v1/, '/v1')), ['/v1/projects/p1/auto-integrate', '/v1/projects/p1/auto-integrate/enable', '/v1/projects/p1/auto-integrate/disable']);
+  });
+  for (const autoIntegration of [{ status: 'integrated', mergeSha: 'abc' }, { status: 'refused', message: 'no' }]) {
+    await withFetch(() => ({ status: 200, body: { task: { id: 't1', projectId: 'p1', status: 'reviewed' }, autoIntegration } }), async () => {
+      const r = await mod.postTaskCommand('t1', { command: 'review', verdict: 'pass' });
+      assert.deepEqual(r.ok && r.value.autoIntegration, autoIntegration);
+    });
+  }
+});

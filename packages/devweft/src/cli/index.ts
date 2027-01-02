@@ -118,7 +118,7 @@ Commands:
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
-  project add|list|remove <args> register (--create starts a new repo), list and remove projects (M8-04)
+  project add|list|remove|auto-integrate <args> register (--create starts a new repo, --auto-integrate), list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
   backup create [<file>]|verify <file>|restore <file> [--force]|snapshots|prune --keep <n>|rehearse|recover [--yes]
                              back up, verify, restore; list/prune pre-migration snapshots; rehearse an upgrade; recover from a snapshot
@@ -1322,8 +1322,8 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
     if ('error' in p) return usageError(io, p.error);
     const id = p.positionals[0];
     if (!id) return subUsage(io, `task ${sub}`, '<id>');
-    const clientOrCode = await connect(io, roots, opts.host, opts.port);
-    const client = asClient(clientOrCode);
+    const clientOrCode = opts.client ?? await connect(io, roots, opts.host, opts.port);
+    const client = opts.client ?? asClient(clientOrCode as never);
     if (!client) return clientOrCode as number;
     const existing = await client.request<TaskView>('GET', `/v1/tasks/${encodeURIComponent(id)}`);
     if (!existing.ok) {
@@ -1357,14 +1357,18 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
       if (p.values.reviewer) body.reviewer = p.values.reviewer;
       if (p.values.notes) body.notes = p.values.notes;
     }
-    const cmd = await client.request<{ task: TaskView }>('POST', `/v1/tasks/${encodeURIComponent(id)}/commands`, body);
+    const cmd = await client.request<{ task: TaskView; autoIntegration?: { status: string; mergeSha?: string; message?: string } }>('POST', `/v1/tasks/${encodeURIComponent(id)}/commands`, body);
     if (!cmd.ok) {
       io.stderr(`devweft task ${sub}: ${cmd.message}\n`);
       return cmd.exitCode;
     }
-    const task = cmd.value.task;
-    if (opts.json) io.stdout(`${jsonLine(task)}\n`);
-    else io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+    const { task, autoIntegration } = cmd.value;
+    if (opts.json) io.stdout(`${jsonLine(autoIntegration ? { ...task, autoIntegration } : task)}\n`);
+    else {
+      io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+      if (autoIntegration?.status === 'integrated') io.stdout(`Integrated automatically into ai/integration (${sanitize((autoIntegration.mergeSha ?? '').slice(0, 8))})\n`);
+      else if (autoIntegration) io.stdout(`Review passed, but integration did not happen: ${sanitize(autoIntegration.message ?? 'unknown reason')}\nRetry with: devweft task integrate ${task.id}\n`);
+    }
     return EXIT_OK;
   }
 

@@ -246,3 +246,19 @@ test('registering and removing a project emits events so live clients (web, TUI)
     assert.deepEqual(kinds, [['project-registered', 'live'], ['project-removed', 'live']]);
   } finally { await teardown(f); }
 });
+
+test('project creation accepts autoIntegrate and validates it first', async () => {
+  const f = await setup();
+  try {
+    const path = join(f.home, 'auto-app');
+    const add = (autoIntegrate: unknown) => request(f.port, 'POST', '/v1/projects', { token: f.token, body: { id: 'fresh', repositoryPath: path, create: true, openspec: false, autoIntegrate } });
+    assert.equal((await add('yes')).status, 400);
+    assert.equal(existsSync(path), false);
+    assert.equal(f.store.getProject('fresh'), null);
+    const ok = await add(true);
+    assert.equal(ok.status, 201, ok.body);
+    assert.equal(f.store.listEvents({ projectId: 'fresh' }).filter((e) => e.kind === 'auto-integrate-changed').length, 1);
+    assert.deepEqual((await request(f.port, 'GET', '/v1/projects/fresh/auto-integrate', { token: f.token })).json, { enabled: true });
+    assert.deepEqual((await request(f.port, 'POST', '/v1/projects/fresh/auto-integrate/disable', { token: f.token, body: {} })).json, { enabled: false });
+  } finally { await teardown(f); }
+});

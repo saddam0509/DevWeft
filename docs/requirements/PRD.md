@@ -17,7 +17,7 @@ Version 0.1 | 2026-12-07 | Confirmed requirements below reflect owner decisions;
 | DW-011 | OpenCode and gateway fallback | Eligible as primary worker and backup across roles; no claims of guaranteed fallback when all resources unavailable |
 | DW-012 | Central evolving capabilities library | Discover, quarantine, scan, licence-review, pin and register safe skills; flag uncertainty for humans; sync agent-specific paths |
 | DW-013 | Context and token efficiency | Task-specific context, shared indexes, output compression with raw evidence, no duplicate tasks or routine model calls |
-| DW-014 | Git and Git hosting optional | User approves connection and mutation scopes; several Git accounts across GitHub, GitLab, Gitea/Forgejo, Bitbucket and self-hosted Git; isolated task checkouts, task branches, commits and pushes; pull requests to a branch the user chooses; human-approved target merges |
+| DW-014 | Git and Git hosting optional | User approves connection and mutation scopes; several Git accounts across GitHub, GitLab, Gitea/Forgejo, Bitbucket and self-hosted Git; isolated task checkouts, task branches, commits and pushes; pull requests to a branch the user chooses; human-approved target merges; optional per-project automatic review and integration into an AI integration branch, off by default |
 | DW-015 | Optional repository onboarding | User can skip analysis and backlog generation, import existing specs/issues or manually define work |
 | DW-016 | Device-aware infrastructure | Detect CPU, RAM, GPU/VRAM, disk and tools; recommend environment and concurrency; ask before installing databases/containers/emulators/models |
 | DW-017 | Browser and test evidence | Lightweight browser for supported DOM tasks; full Chromium/Playwright for visual and E2E checks; fallback and reproducible artefacts |
@@ -37,11 +37,11 @@ Choose project(s), work mode (guided or autonomous), permissions, cost policy an
 
 ## Explicit constraints
 
-No compulsory paid platform, no mandatory provider, no global injection of every skill, no direct autonomous merge into human-controlled target branches, no production deploy or destructive action without approval. Multi-account support must respect each service's terms. A no-spend policy must fail closed on uncertain billing. If all eligible models are unavailable or no tasks are actionable, preserve state and report the real blocker.
+No compulsory paid platform, no mandatory provider, no global injection of every skill, no direct autonomous merge into human-controlled target branches, no production deploy or destructive action without approval. Automatic review and integration are allowed only into a separate AI integration branch of a project where the user turned them on. Multi-account support must respect each service's terms. A no-spend policy must fail closed on uncertain billing. If all eligible models are unavailable or no tasks are actionable, preserve state and report the real blocker.
 
 ## Open decisions
 
-Release scope and ordering; core language; database implementation; plugin protocol; supported providers per OS; public catalogue update and trust model; sandboxing and isolation; remote access choice; exact approval defaults. See decision log.
+Release scope and ordering; core language; database implementation; plugin protocol; supported providers per OS; public catalogue update and trust model; sandboxing and isolation; remote access choice; exact approval defaults (integration is manual by default, ADR-028). See decision log.
 
 ## Amendments
 

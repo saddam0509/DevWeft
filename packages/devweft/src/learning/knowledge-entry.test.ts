@@ -254,7 +254,7 @@ test('invalid input is refused: unknown kind/origin/assistance, blank fields, du
 });
 
 test('migration 24 is forward-only: a v23 database migrates and entries record there', () => {
-  assert.equal(LATEST_SCHEMA_VERSION, 39);
+  assert.equal(LATEST_SCHEMA_VERSION, 40);
   const dir = tmpDir();
   const file = join(dir, 'devweft.db');
   try {
@@ -268,7 +268,7 @@ test('migration 24 is forward-only: a v23 database migrates and entries record t
 
     const store = openStore(file);
     try {
-      assert.equal(store.schemaVersion(), 39);
+      assert.equal(store.schemaVersion(), 40);
       // Pre-migration learner rows survive the forward migration.
       assert.ok(store.getMissionEnrolment('proj-a', 'm-1'));
       const entries = createLearningKnowledgeEntries(store);

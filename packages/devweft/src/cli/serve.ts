@@ -5039,6 +5039,8 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && request.path === '/v1/projects') {
       return this.handleProjectAdd(request, body);
     }
+    const autoMatch = /^\/v1\/projects\/([^/]+)\/auto-integrate(?:\/(enable|disable))?$/.exec(request.path);
+    if (autoMatch) return this.handleAutoIntegrate(request, decodeURIComponent(autoMatch[1] as string), autoMatch[2]);
     const qualityMatch = /^\/v1\/projects\/([^/]+)\/quality$/.exec(request.path);
     if (qualityMatch) return this.handleQuality(request, decodeURIComponent(qualityMatch[1] as string), body);
     const checksMatch = /^\/v1\/projects\/([^/]+)\/checks(\/detect)?$/.exec(request.path);
@@ -5205,6 +5207,18 @@ export class ServeHandler implements TaskCommandHandler {
             const reviewer = typeof body.reviewer === 'string' ? body.reviewer : actor;
             const notes = typeof body.notes === 'string' ? body.notes : undefined;
             const moved = this.controller.recordReview(taskId, verdict, reviewer, notes);
+            if (body.verdict === 'pass' && body.skipAutoIntegrate !== true && this.store.getAutoIntegrate(task.projectId)) {
+              try {
+                const done = this.controller.integrate(taskId, 'auto-integrate', { trigger: 'auto', reviewer });
+                return { status: 200, body: { task: serializeTask(done.task), autoIntegration: { status: 'integrated', mergeSha: done.mergeSha ?? '' } } };
+              } catch (err) {
+                const message = err instanceof Error ? err.message : String(err);
+                if (!/^integration (conflict|unavailable)/.test(message) || message.includes('no integration path')) {
+                  try { this.store.appendEvent({ projectId: task.projectId, taskId, kind: 'auto-integrate-failed', actor: 'auto-integrate', payload: { detail: message } }); } catch { /* the pass stands */ }
+                }
+                return { status: 200, body: { task: serializeTask(this.controller.getTask(taskId) ?? moved, this.store), autoIntegration: { status: 'refused', message } } };
+              }
+            }
             return { status: 200, body: { task: serializeTask(moved) } };
           }
           case 'resume': {
@@ -6247,6 +6261,9 @@ export class ServeHandler implements TaskCommandHandler {
     if (body.trainingConsent !== undefined && typeof body.trainingConsent !== 'boolean') {
       return envelope(400, 'bad-request', 'trainingConsent must be true or false');
     }
+    if (body.autoIntegrate !== undefined && typeof body.autoIntegrate !== 'boolean') {
+      return envelope(400, 'bad-request', 'autoIntegrate must be true or false');
+    }
     // Opt-in `create: true` (project-start-from-scratch): make the folder
     // and a first commit so a new project can start from nothing. Without
     // the flag every refusal below stays exactly as before.
@@ -6267,7 +6284,11 @@ export class ServeHandler implements TaskCommandHandler {
     if (!isGitWorkTree(canonical)) return envelope(400, 'bad-request', `repository path is not a git work tree: ${canonical}`);
     let row;
     try {
-      row = this.store.addProject({ id, repositoryPath: canonical, targetBranch });
+      row = this.store.withTransaction(() => {
+        const added = this.store.addProject({ id, repositoryPath: canonical, targetBranch, autoIntegrate: body.autoIntegrate === true });
+        if (body.autoIntegrate === true) this.store.appendEvent({ projectId: id, kind: 'auto-integrate-changed', actor: this.autoActor(request), payload: { enabled: true } });
+        return added;
+      });
     } catch (err) {
       if (err instanceof StoreError && /duplicate/.test(err.message)) {
         return envelope(409, 'duplicate-project', err.message);
@@ -6317,6 +6338,32 @@ export class ServeHandler implements TaskCommandHandler {
     }).catch(() => {
       // the store closed while the build was running
     });
+  }
+
+  private autoActor(request: TaskCommandRequest): string {
+    const p = request.principal;
+    return p?.kind === 'remote' ? p.id : p?.kind === 'ui' ? 'ui' : this.actor;
+  }
+
+  /** auto-integrate: the API has already required a passkey for a remote `enable`. */
+  private handleAutoIntegrate(request: TaskCommandRequest, projectId: string, action: string | undefined): TaskCommandResult {
+    if (action !== undefined) {
+      try {
+        requireOperator(request.principal);
+      } catch (err) {
+        return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
+      }
+    }
+    if (!this.store.getProject(projectId)) return envelope(404, 'not-found', `unknown project: ${projectId}`);
+    if (action !== undefined) {
+      const enabled = action === 'enable';
+      this.store.withTransaction(() => {
+        if (this.store.getAutoIntegrate(projectId) === enabled) return;
+        this.store.setAutoIntegrate(projectId, enabled);
+        this.store.appendEvent({ projectId, kind: 'auto-integrate-changed', actor: this.autoActor(request), payload: { enabled } });
+      });
+    }
+    return { status: 200, body: { enabled: this.store.getAutoIntegrate(projectId) } };
   }
 
   private async handleQuality(request: TaskCommandRequest, projectId: string, body: Record<string, unknown>): Promise<TaskCommandResult> {

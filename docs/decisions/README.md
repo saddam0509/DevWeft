@@ -29,7 +29,7 @@
 | DW-ADR-025 | Confirmed | [Knowledge backend: per-project SQLite FTS5 index (BM25; trigram opt-in) via an MCP search tool; XERJ and Graphify optional adapters; no embeddings by default](ADR-025-KNOWLEDGE-BACKEND.md) |
 | DW-ADR-026 | Confirmed | [Browser manager: capability-routed engines (Lightpanda for DOM, Playwright Chromium for visual/E2E), per-task contexts, route-level origin allowlist, hashed evidence](ADR-026-BROWSER-MANAGER.md) |
 | DW-ADR-027 | Confirmed | [Remote access: loopback listener behind SSH same-port forward or a private VPN with HTTPS proxy; opt-in remote mode with host allowlist, local pairing codes, `__Host-` cookies, read+approve scopes, revocation and 12 h expiry](ADR-027-REMOTE-ACCESS.md) |
-| DW-ADR-028 | Confirmed | [Releases 0.1–1.0 mapped to milestones and EXECUTION scenarios; per-PR and release gates; `main` ruleset with no agent bypass; branch naming](ADR-028-RELEASES-GATES-BRANCH-POLICY.md); amended 2027-01-02 for user-chosen pull request targets on Git hosts |
+| DW-ADR-028 | Confirmed | [Releases 0.1–1.0 mapped to milestones and EXECUTION scenarios; per-PR and release gates; `main` ruleset with no agent bypass; branch naming; opt-in automatic integration into `ai/integration` and user-chosen pull request targets on Git hosts (amended 2027-01-02)](ADR-028-RELEASES-GATES-BRANCH-POLICY.md) |
 | DW-ADR-029 | Confirmed | [Source layout: two-package npm workspace (`packages/devweft` for core, CLI and TUI; private `packages/web`); module boundaries by lint rule; `plugin-api` at M7](ADR-029-SOURCE-LAYOUT.md) |
 | DW-ADR-030 | Confirmed | [Ordewell consumed as an exact-pinned `@ordewell/core` npm dependency behind `WorkerAdapter`; gated upgrades; bundle checks; vendoring triggers](ADR-030-ORDEWELL-CONSUMPTION.md) |
 | DW-ADR-031 | Confirmed | [Configuration: JSON files with a published schema; user file plus optional repository file that may only tighten trust settings without local approval; no secrets in files](ADR-031-CONFIGURATION.md) |
@@ -47,6 +47,6 @@
 | DW-ADR-043 | Confirmed | [Freeze the `pack.json` envelope (v1) and folder-only import](ADR-043-PACK-FORMAT-FREEZE.md) |
 | DW-ADR-044 | Confirmed | [Live agent sessions on a private tmux server](ADR-044-LIVE-AGENT-SESSIONS.md) |
 | DW-ADR-045 | Confirmed | [DevWeft owns a local free-model router: Kilo built in after consent, OpenCode Zen only via OpenCode, DSH opt-in, no impersonation or account pooling](ADR-045-FREE-MODEL-ROUTER.md) |
-| DW-ADR-046 | Confirmed | [Phone control: installable web app, operate scope, passkey re-confirm, Web Push (amends ADR-027)](ADR-046-PHONE-CONTROL.md) |
+| DW-ADR-046 | Confirmed | [Phone control: installable web app, operate scope, passkey re-confirm, Web Push (amends ADR-027); passkey for raising the integration mode and undoing an integration (amended 2027-01-02)](ADR-046-PHONE-CONTROL.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

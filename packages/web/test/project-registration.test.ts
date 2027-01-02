@@ -98,3 +98,15 @@ test('the registration form CSS spans the topbar row without inline styles', () 
   assert.match(styles, /\.modal-dialog-content, \.new-task-content\s*\{[^}]*max-height:\s*85vh/, 'registration renders in the shared modal (3.6)');
   assert.doesNotMatch(styles, /project-register-form/, 'the inline topbar form rule is gone');
 });
+
+test('registration offers auto-integrate and keeps it across folder picks', async () => {
+  const { registrationBody, keepAutoChoice } = await import('../src/projects.ts');
+  const input = { id: 'a', repositoryPath: '/r', targetBranch: '' };
+  assert.equal('autoIntegrate' in registrationBody(input), false);
+  assert.equal(registrationBody({ ...input, autoIntegrate: true }).autoIntegrate, true);
+  assert.equal(keepAutoChoice(input, { ...input, autoIntegrate: true }).autoIntegrate, true);
+  const shell = src('shell.tsx');
+  assert.match(shell, /keepAutoChoice\(picked, registrationInput\)/);
+  assert.match(shell, /id="project-register-auto"/);
+  assert.match(shell, /autoIntegrate: false/);
+});

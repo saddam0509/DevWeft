@@ -17,7 +17,7 @@ import { CheckCheck } from 'lucide-react';
 const h = createElement;
 
 export type ReviewConfirmation =
-  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
+  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail'; autoNote?: string }
   | { taskId: string; kind: 'integrate' }
   | { taskId: string; kind: 'conflict'; action: ConflictAction }
   | { taskId: string; kind: 'request-changes'; note: string }
@@ -200,7 +200,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review') {
       const verdict = confirming.verdict;
       pendingRows.push(confirmRow(`${t.id}-confirm`,
-        `${verdict === 'pass' ? 'Pass' : 'Fail'} review ${t.id}?${summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.`,
+        `${verdict === 'pass' ? 'Pass' : 'Fail'} review ${t.id}?${summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.${confirming.autoNote ?? ''}`,
         inFlight ? 'Recording…' : `Confirm ${verdict} review`,
         () => props.onConfirmReview(verdict, t.id)));
     }

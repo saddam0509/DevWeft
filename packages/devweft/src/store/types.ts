@@ -668,6 +668,7 @@ export interface AddProjectInput {
   id: string;
   repositoryPath: string;
   targetBranch: string;
+  autoIntegrate?: boolean;
 }
 
 // ---------------------------------------------------------------------------

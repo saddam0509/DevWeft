@@ -1,4 +1,8 @@
+**Automatic integration (2027-01-02, on `dev`, not released):** ``auto-integrate`` (per-project opt-in: a passed review integrates into `ai/integration`, migration 40) is done and archived. Website and wiki updated. Evidence: docs/research/evidence/auto-integrate-2027-01-02.md.
+
 # DevWeft — project status
+
+**Automatic checks follow-ups (2027-01-02, on `dev`, not released):** `resume-after-checks-failed` (the same task resumes with a fresh failure count from web, TUI and CLI), `checks-ui-fixes` (turn checks off, wrapped output) and `acceptance-gate-gaps` (checks for unreported work; agent and model per run, migration 39) are done and archived. Website and wiki updated. Evidence: docs/research/evidence/checks-followups-2027-01-02.md.
 
 **Windows setup and follow-ups (2027-01-02):** typecheck, lint and `openspec validate --all --strict` (68/68) clean. Browser check of the new screens passed with findings (docs/research/evidence/web-checks-visual-2027-01-02.md). OpenSpec `resume-after-checks-failed`, `checks-ui-fixes` and `acceptance-gate-gaps` approved.
 

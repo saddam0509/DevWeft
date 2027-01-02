@@ -906,7 +906,7 @@ function overlay(ctx: Ctx): void {
     const lab: Style = S({ fg: focused ? p.accent : p.dim, bold: focused });
     if (fld.kind === 'check') {
       c.text(r.x + 2, gf.y, `[${fld.value === 'true' ? 'x' : ' '}] ${fld.label}`, lab, iw);
-      if (focused) c.text(r.x + r.w - 18, gf.y, 'Space toggles', S({ fg: p.muted }));
+      if (focused && fld.label.length + 22 <= iw) c.text(r.x + r.w - 18, gf.y, 'Space toggles', S({ fg: p.muted }));
       continue;
     }
     if (fld.kind === 'select') {
@@ -940,7 +940,7 @@ function overlay(ctx: Ctx): void {
     const label = b.id === 'submit' ? `[ ${f.busy ? 'working…' : f.submitLabel} ]` : '[ Cancel ]';
     c.text(b.x, b.y, label, S({ fg: b.id === 'submit' ? p.done : p.dim, bold: true, ...(focused ? (ctx.noColor ? { inverse: true } : { bg: p.selBg, fg: p.selFg }) : {}) }));
   }
-  c.text(r.x + 2, r.y + r.h - 2, 'Tab next · ⏎ next/submit · ^S submit · Esc', S({ fg: p.muted }), Math.max(0, (geo.buttons[0]?.x ?? r.x + r.w) - r.x - 4));
+  c.text(r.x + 2, r.y + r.h - 2, (f.fields[f.focus]?.key === 'auto' ? 'Space toggles · ⏎ submit · Esc' : 'Tab next · ⏎ next/submit · ^S submit · Esc'), S({ fg: p.muted }), Math.max(0, (geo.buttons[0]?.x ?? r.x + r.w) - r.x - 4));
 }
 
 /** Paint the whole screen. */

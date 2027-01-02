@@ -767,6 +767,9 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'projects', ':id', 'quality'], scope: 'read', kind: 'command' },
   { method: 'PUT', segments: ['v1', 'projects', ':id', 'quality'], scope: 'operate', kind: 'command' },
   // project-checks: confirmed project checks, served by the store.
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'auto-integrate'], scope: 'read', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'auto-integrate', 'enable'], scope: 'operate', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'auto-integrate', 'disable'], scope: 'operate', kind: 'command' },
   { method: 'GET', segments: ['v1', 'projects', ':id', 'checks'], scope: 'read', kind: 'command' },
   { method: 'PUT', segments: ['v1', 'projects', ':id', 'checks'], scope: 'operate', kind: 'command' },
   { method: 'GET', segments: ['v1', 'projects', ':id', 'checks', 'detect'], scope: 'read', kind: 'command' },
@@ -1360,6 +1363,7 @@ function serializeAccount(store: Store, row: StoredAccount): Record<string, unkn
 /** ADR-046: the remote actions that need a fresh passkey assertion. */
 function reconfirmRouteFor(method: string, path: string): ReconfirmRoute | null {
   if (method === 'POST' && /^\/v1\/projects\/[^/]+\/merge-integration$/.test(path)) return 'merge-integration';
+  if (method === 'POST' && /^\/v1\/projects\/[^/]+\/auto-integrate\/enable$/.test(path)) return 'auto-integrate-enable';
   if (method === 'POST' && /^\/v1\/tasks\/[^/]+\/approve-merge$/.test(path)) return 'approve-merge';
   if (method === 'DELETE' && /^\/v1\/projects\/[^/]+$/.test(path)) return 'project-remove';
   // A live session merge names its own target branch, so it is a merge too.

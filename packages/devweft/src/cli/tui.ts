@@ -299,14 +299,14 @@ export async function runTuiCommandBody(
     if (item.status !== 'awaiting-review') {
       return { ok: false, message: `approval is not supported for task ${item.taskId} in status ${item.status}` };
     }
-    const res = await client.request('POST', path, { command: 'review', verdict: 'pass' });
+    const res = await client.request('POST', path, { command: 'review', verdict: 'pass', skipAutoIntegrate: true });
     return res.ok ? { ok: true } : { ok: false, message: res.message };
   }
   if (item.command === 'review') {
     if (item.status !== 'awaiting-review') {
       return { ok: false, message: `review is not supported for task ${item.taskId} in status ${item.status}` };
     }
-    const res = await client.request('POST', path, { command: 'review', verdict: item.verdict ?? 'pass' });
+    const res = await client.request('POST', path, { command: 'review', verdict: item.verdict ?? 'pass', skipAutoIntegrate: true });
     return res.ok ? { ok: true } : { ok: false, message: res.message };
   }
   if (item.status !== 'reviewed') {
@@ -1401,7 +1401,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         // `POST /v1/tasks` with the same body the Web dialog sends.
         createTask: ink.createTaskFrom((method, path, body) => client.request<unknown>(method, path, body)).createTask,
         review: async (taskId, verdict) => {
-          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict });
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict, skipAutoIntegrate: true });
           return res.ok ? { ok: true } : { ok: false, message: res.message };
         },
         integrate: async (taskId) => {

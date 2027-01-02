@@ -44,10 +44,13 @@ export function newSessionForm(s: WsState): FormState {
   ], 'Start');
 }
 
+const autoField = { key: 'auto', label: 'Integrate automatically after a passed review', kind: 'check' as const, value: 'false' };
+
 export const newProjectForm = (home: string): FormState => makeForm('new-project', 'New project', [
   { key: 'name', label: 'Name', kind: 'text', value: '', placeholder: 'my-app' },
   { key: 'folder', label: 'Folder', kind: 'path', value: '', hint: `blank = ${home}/Projects/<name>` },
   { key: 'branch', label: 'Default branch', kind: 'text', value: 'main' },
+  { ...autoField },
 ], 'Create');
 
 export const openRepoForm = (): FormState => makeForm('open-repo', 'Open repository', [
@@ -57,6 +60,7 @@ export const openRepoForm = (): FormState => makeForm('open-repo', 'Open reposit
 export const confirmRepoForm = (path: string, id: string, branch: string): FormState => makeForm('confirm-repo', 'Register repository', [
   { key: 'id', label: 'Project id', kind: 'text', value: id },
   { key: 'branch', label: 'Target branch', kind: 'text', value: branch, hint: 'detected from the repository' },
+  { ...autoField },
 ], 'Register', { path });
 
 export const textForm = (id: FormId, title: string, label: string, submit: string, context: Record<string, string>, hint?: string): FormState =>
@@ -190,7 +194,7 @@ export function formKey(f: FormState, token: string, input: string, env: FormEnv
   if (token === 'tab' || token === 'down') return { form: focusTo(f, f.focus + 1, env) };
   if (token === 'enter') {
     if (f.focus === n + 1) return { form: f, cancel: true };
-    if (f.focus >= n - 1) return { form: f, submit: true };
+    if (f.focus >= n - 1 || (f.focus === n - 2 && f.fields[n - 1]?.key === 'auto')) return { form: f, submit: true };
     return { form: focusTo(f, f.focus + 1, env) };
   }
   if (!fld) return { form: f };
@@ -266,3 +270,5 @@ export function validate(f: FormState): string | null {
     default: return value(f, 'text') === '' ? 'Type something first' : null;
   }
 }
+
+export const autoChoice = (f: FormState): { autoIntegrate?: true } => (value(f, 'auto') === 'true' ? { autoIntegrate: true } : {});

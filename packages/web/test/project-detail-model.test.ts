@@ -195,6 +195,13 @@ test('activityTextFor words queue-blocker and spec-linked (2026-12-24)', () => {
   assert.deepEqual(activityTextFor(ev('spec-linked', { changeName: 'habit-streaks', specItemId: '1.3' })), { label: 'Linked to spec', detail: 'habit-streaks · 1.3', mono: false });
 });
 
+test('automatic integration activity labels', () => {
+  const ev = (kind: string, payload: unknown): StoredEventLike => ({ id: 1, projectId: 'alpha', taskId: 't1', kind, actor: 'auto-integrate', payload, createdAt: 1 });
+  assert.equal(activityTextFor(ev('integration-recorded', { trigger: 'auto', mergeSha: 'abcdef1234' })).label, 'Integrated automatically');
+  assert.equal(activityTextFor(ev('auto-integrate-changed', { enabled: true })).label, 'Automatic integration turned on');
+  assert.equal(activityTextFor(ev('auto-integrate-changed', { enabled: false })).label, 'Automatic integration turned off');
+});
+
 test('git-remote-fixes: selection, comments, auth pairing and branch list', async () => {
   const m = await import('../src/project-detail-model.ts');
   const rows = m.pushPreviewRows({ tasks: [{ id: 'a', branch: 'task/a-x' }, { id: 'b', branch: 'task/b-x' }], remote, repositoryPath: '/r' });

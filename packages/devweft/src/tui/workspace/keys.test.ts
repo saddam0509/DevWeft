@@ -215,3 +215,11 @@ test('one-click merge toast names tasks left unapproved', () => {
     'merged into main; approved 1 task(s). Not approved: b — illegal-transition',
   );
 });
+
+test('setup shows auto-integrate and a changes it', async () => {
+  const s = busyState({ screen: 'settings', setTab: 'setup' });
+  assert.equal(resolveKey(s, 'a')?.id, 'setup.auto');
+  const client = createWorkspaceClient(async (_m, p) => ({ ok: true, value: p.endsWith('/auto-integrate') ? { enabled: true } : {} }));
+  const t = await client.table('setup', { projectId: 'p1', query: '' });
+  assert.ok(t.ok && t.value.some((r) => r.key === 'auto-integrate' && String(r.cells[1]).startsWith('on')));
+});

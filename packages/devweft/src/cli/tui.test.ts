@@ -643,7 +643,7 @@ test('approver sends one local review-pass command, never approve-merge (m12-rev
   assert.deepEqual(client.calls[0], {
     method: 'POST',
     path: '/v1/tasks/t1/commands',
-    body: { command: 'review', verdict: 'pass' },
+    body: { command: 'review', verdict: 'pass', skipAutoIntegrate: true },
   });
   assert.ok(!client.calls.some((c) => c.path.includes('approve-merge')), 'protected merge route is never called');
 });
@@ -669,7 +669,7 @@ test('approver sends one review command carrying the confirmed verdict (m12-revi
     command: 'review', verdict: 'pass',
   });
   assert.deepEqual(result, { ok: true });
-  assert.deepEqual(client.calls[0]?.body, { command: 'review', verdict: 'pass' });
+  assert.deepEqual(client.calls[0]?.body, { command: 'review', verdict: 'pass', skipAutoIntegrate: true });
 });
 
 test('approver refuses unsupported statuses without sending any command (m12-review-workflow)', async () => {

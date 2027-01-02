@@ -1,3 +1,9 @@
+## 2027-01-02 (night): automatic integration (read first)
+- Done and archived: `auto-integrate`.
+- Next: `pinned-review-and-undo`, then `full-auto-integrate`.
+- Docs published: website 3eb9f200, wiki bea1f32. Marked as arriving after 0.1.7.
+- Implemented directly by the owner-directed lead (no lease); the OpenCode route was too slow. Evidence: docs/research/evidence/auto-integrate-2027-01-02.md.
+
 ## 2027-01-02 (evening): automatic checks follow-ups (read first)
 
 - Done and archived: `resume-after-checks-failed`, `checks-ui-fixes`, `acceptance-gate-gaps`. On `dev` only; `main` and the next release are the owner's call. Evidence: docs/research/evidence/checks-followups-2027-01-02.md.

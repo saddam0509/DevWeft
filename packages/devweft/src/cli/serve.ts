@@ -37,7 +37,7 @@ import { createOmniRouteGateway } from '../gateway/index.ts';
 import type { Gateway } from '../gateway/index.ts';
 import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
-import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, integrationConflicts, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
+import { buildSupervisionView, cleanNoteText, createController, NOTE_MAX_CHARS, createLinuxProcessIdentityProbe, integrationConflicts, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
 import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts, redoTaskBranchOnLatest } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
@@ -779,8 +779,11 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   // R-C01: a live, unstalled attempt keeps its task lease, renewed with the
   // lease's own lifetime before the scheduler's expiry sweep; a dead or
   // stalled worker stops renewing and expires as before.
+  // acceptance-gate-gaps: exited attempts whose checks are still running. Their
+  // lease is renewed, but they are outside stall detection.
+  const checking = new Map<string, LiveAttempt>();
   function renewLiveLeases(): void {
-    for (const rec of live.values()) {
+    for (const rec of [...live.values(), ...checking.values()]) {
       if (rec.stalled) continue;
       const lease = store.currentLease(rec.taskId);
       if (!lease || lease.token !== rec.token) continue;
@@ -901,7 +904,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     if (row.status !== 'leased' && row.status !== 'running') return null;
     const lease = store.currentLease(taskId);
     if (!lease) return null;
-    if (live.has(`${taskId}:${lease.token}`)) return null;
+    if (live.has(`${taskId}:${lease.token}`) || checking.has(`${taskId}:${lease.token}`)) return null;
     // M8-05 correction 2 (#79): a task still `running` with NO live attempt
     // under its lease is a dead attempt — never a fresh launch. The exit
     // handler moves exited attempts out of `running` (fenced applyAttemptExit),
@@ -1192,6 +1195,40 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       }
     }
 
+    // R-U02b (UF-08, design §2): resolve the launch definition through
+    // the registry seam when wired. The backend re-checks the disabled
+    // gate at start; a refusal here names `agent-disabled`, releases the
+    // lease and blocks the task (the skill-refusal pattern) so the tick
+    // loop cannot flood events, and the task stays schedulable elsewhere.
+    // Review item 9: the SELECTED agent wins over the default/first rule —
+    // a selected custom-cli agent is dispatched (its definition resolved
+    // even when disabled, so the refusal still names `agent-disabled`).
+    const selectedId = options.resolveAgents?.selectedDefinitionId?.();
+    const launchDefinitionId = taskAgentId !== undefined
+      ? taskAgentId
+      : options.resolveAgents !== undefined
+      ? (selectedId !== undefined && backend.definitions().some((d) => d.id === selectedId)
+          ? selectedId
+          : backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
+            ?? backend.definitions()[0]?.id
+            ?? 'opencode')
+      : undefined;
+    // acceptance-gate-gaps: every run record of this attempt names what ran.
+    let acceptance: McpAcceptanceSeam | undefined;
+    if (options.acceptance) {
+      const seam = options.acceptance;
+      const defs = backend.definitions();
+      const def = launchDefinitionId !== undefined
+        ? defs.find((d) => d.id === launchDefinitionId)
+        : defs.find((d) => d.id === options.defaultDefinitionId) ?? defs[0];
+      const agent = launchDefinitionId ?? def?.id ?? null;
+      const candidateModel = `${candidate.provider}/${candidate.model}`;
+      const model = options.executionBackend === 'agent-manager' && options.backend === undefined
+        ? candidateModel
+        : taskModel ?? (def?.candidateModel === false ? null : candidateModel);
+      acceptance = { run: (input) => seam.run({ ...input, agent, model }) };
+    }
+
     // Per-attempt socket + capability (M1-12): the capability lives only in
     // the MCP child's environment — never in opencode.json, Git or logs.
     const attemptNo = row.attempt ?? 1;
@@ -1228,7 +1265,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         store,
         ...(options.knowledge ? { knowledge: options.knowledge } : {}),
         ...(options.browser ? { browser: options.browser } : {}),
-        ...(options.acceptance ? { acceptance: options.acceptance } : {}),
+        ...(acceptance ? { acceptance } : {}),
         // M7-04b (DW-025): the dispatcher's activator, so this attempt's
         // worker lists this task's active specialist tools and calls them
         // through the fenced path. Absent ⇒ no specialist tool is exposed.
@@ -1260,24 +1297,6 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         ownerNotes.notes.unshift({ text: 'Resumed after owner pause.', earlier: false });
       }
     }
-    // R-U02b (UF-08, design §2): resolve the launch definition through
-    // the registry seam when wired. The backend re-checks the disabled
-    // gate at start; a refusal here names `agent-disabled`, releases the
-    // lease and blocks the task (the skill-refusal pattern) so the tick
-    // loop cannot flood events, and the task stays schedulable elsewhere.
-    // Review item 9: the SELECTED agent wins over the default/first rule —
-    // a selected custom-cli agent is dispatched (its definition resolved
-    // even when disabled, so the refusal still names `agent-disabled`).
-    const selectedId = options.resolveAgents?.selectedDefinitionId?.();
-    const launchDefinitionId = taskAgentId !== undefined
-      ? taskAgentId
-      : options.resolveAgents !== undefined
-      ? (selectedId !== undefined && backend.definitions().some((d) => d.id === selectedId)
-          ? selectedId
-          : backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
-            ?? backend.definitions()[0]?.id
-            ?? 'opencode')
-      : undefined;
     // ORC-15: what THIS attempt commits is measured from here, not from the task base.
     const startHead = headOf(checkout.path);
     let handle: ExecutionHandle;
@@ -1525,6 +1544,45 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         if (reason === 'completed' && !commitsAhead && !reported && commitLeftoverWork(checkout.path, taskId, activatedSkillPaths)) {
           commitsAhead = commitsAheadOfBase(checkout.path, startHead);
         }
+        // acceptance-gate-gaps: unreported work passes the project's checks too.
+        if (commitsAhead && acceptance) {
+          const owned = (): boolean => {
+            const held = store.currentLease(taskId);
+            return held?.owner === lease.owner && held.token === lease.token && store.getTask(taskId)?.status === 'running';
+          };
+          if (owned()) {
+            let verdict: Awaited<ReturnType<McpAcceptanceSeam['run']>> | null = null;
+            checking.set(liveKey, rec);
+            try {
+              verdict = await acceptance.run({ taskId, owner: lease.owner, token: lease.token });
+            } catch (err) {
+              logger.log('warn', 'serve', 'checks after exit failed to run', { task: taskId, error: err instanceof Error ? err.message : String(err) });
+            } finally {
+              checking.delete(liveKey);
+            }
+            if (rec.ownerStopped) return;
+            if (verdict === null || !owned()) {
+              commitsAhead = false;
+            } else if (verdict.status === 'failed') {
+              if (verdict.final) {
+                controller.blockTask(taskId, lease.owner, lease.token, 'checks-failed');
+                store.releaseLease(taskId, lease.owner, lease.token);
+                return;
+              }
+              store.appendEvent({
+                projectId: row.projectId,
+                taskId,
+                kind: 'operator-note',
+                actor: 'controller',
+                payload: {
+                  noteId: randomBytes(8).toString('hex'),
+                  text: cleanNoteText(`Checks failed after the previous attempt exited:\n${verdict.report}`).slice(0, NOTE_MAX_CHARS),
+                },
+              });
+              commitsAhead = false;
+            }
+          }
+        }
         controller.applyAttemptExit({
           taskId,
           owner: lease.owner,
@@ -1625,7 +1683,12 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           newest = rec;
         }
       }
-      if (!newest) return { stopped: false };
+      if (!newest) {
+        for (const rec of checking.values()) {
+          if (rec.taskId === taskId) { rec.ownerStopped = true; return { stopped: true }; }
+        }
+        return { stopped: false };
+      }
       newest.ownerStopped = true;
       try {
         await backend.stop(newest.handle, reason);
@@ -1702,6 +1765,9 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         if (rec.socketServer) await rec.socketServer.close().catch(() => {});
       }
       live.clear();
+      // Checks still running leave the task for restart reconciliation.
+      for (const rec of checking.values()) rec.ownerStopped = true;
+      checking.clear();
     },
   };
 }
@@ -4124,7 +4190,7 @@ export class ServeHandler implements TaskCommandHandler {
    */
   acceptanceSeam(): McpAcceptanceSeam {
     return {
-      run: async ({ taskId }) => {
+      run: async ({ taskId, agent, model }) => {
         const task = this.store.getTask(taskId);
         if (!task) return { status: 'none' };
         const config = this.store.getProjectChecks(task.projectId);
@@ -4164,6 +4230,8 @@ export class ServeHandler implements TaskCommandHandler {
           level: run.level,
           failures,
           results: run.results.map((r) => ({ ...r, tail: tailCap(r.tail ?? '') })),
+          agent: agent ?? null,
+          model: model ?? null,
           now: Date.now(),
         });
         if (run.passed && config.aiReview) this.startAiReview(runId, task, cwd);

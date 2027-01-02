@@ -90,7 +90,7 @@ export interface McpSpecialistSeam {
  * child never holds one. Absent ⇒ completion is unchanged.
  */
 export interface McpAcceptanceSeam {
-  run(input: { taskId: string; owner: string; token: number }): Promise<
+  run(input: { taskId: string; owner: string; token: number; agent?: string | null; model?: string | null }): Promise<
     | { status: 'none' }
     | { status: 'passed' }
     | { status: 'failed'; report: string; failures: number; final: boolean }

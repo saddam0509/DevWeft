@@ -44,7 +44,7 @@ test('resume keeps the same task, its dependents and run rows, and releases the 
     assert.deepEqual(h.store.getTask('dep'), dep);
     assert.equal(h.store.listTaskRuns('t1').length, 1);
     const last = h.store.listEvents({ taskId: 't1' }).filter((e) => e.kind === 'transition').at(-1);
-    assert.equal((last?.payload as { reason?: string }).reason, 'checks-resumed');
+    assert.equal((last?.payload as { reason?: string } | undefined)?.reason, 'checks-resumed');
     const text = promptNotes(h.store, 't1').notes[0]!.text;
     assert.match(text, /test \(failed, exit 2\)/);
     assert.match(text, /check the fixture/);

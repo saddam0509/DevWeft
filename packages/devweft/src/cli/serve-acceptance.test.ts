@@ -189,6 +189,17 @@ test('resume for other block reasons is unchanged', async () => {
     assert.equal((await resume(w)).status, 200);
     assert.equal(stopped, false);
     const last = w.store.listEvents({ taskId: 't' }).filter((e) => e.kind === 'transition').at(-1);
-    assert.equal((last?.payload as { reason?: string }).reason, 'cli-resume');
+    assert.equal((last?.payload as { reason?: string } | undefined)?.reason, 'cli-resume');
+  } finally { w.cleanup(); }
+});
+
+test('the acceptance seam records the agent and model it was given', async () => {
+  const w = world();
+  try {
+    w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', 'process.exit(0)'] }], timeoutMs: 30_000, aiReview: false }, Date.now());
+    await w.handler.acceptanceSeam().run({ taskId: 't', owner: 'w', token: 1, agent: 'opencode', model: 'free/m' });
+    const run = w.store.listTaskRuns('t')[0]!;
+    assert.deepEqual([run.agent, run.model], ['opencode', 'free/m']);
+    assert.equal(w.store.modelReport()[0]?.model, 'free/m');
   } finally { w.cleanup(); }
 });

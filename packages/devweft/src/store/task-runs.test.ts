@@ -118,3 +118,23 @@ test('modelReport: per model and role, first-try passes and average retries (tas
     cleanup(dir);
   }
 });
+
+test('runs keep agent and model; the report groups by the first run model (acceptance-gate-gaps)', () => {
+  const dir = tmpDir();
+  try {
+    const store = openStore(join(dir, 'devweft.db'));
+    const run = (taskId: string, passed: boolean, model?: string): number => store.insertTaskRun({
+      taskId, projectId: 'p', passed, level: 'L0', failures: passed ? 0 : 1, results: [], now: 1,
+      ...(model !== undefined ? { agent: 'opencode', model } : {}),
+    });
+    for (const id of ['a', 'b']) store.insertTask({ id, projectId: 'p', status: 'running' });
+    run('a', false, 'free/one'); run('a', true, 'free/two');
+    run('b', true);
+    assert.deepEqual(store.listTaskRuns('a').map((r) => [r.agent, r.model]), [['opencode', 'free/one'], ['opencode', 'free/two']]);
+    assert.deepEqual(store.listTaskRuns('b').map((r) => [r.agent, r.model]), [[null, null]]);
+    assert.deepEqual(store.modelReport().map((r) => r.model), ['free/one', 'unknown']);
+    store.close();
+  } finally {
+    cleanup(dir);
+  }
+});

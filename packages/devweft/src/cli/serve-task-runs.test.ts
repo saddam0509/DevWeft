@@ -113,14 +113,15 @@ test('GET /v1/tasks/:id/runs: 200 two runs in insertion order (oldest first)', a
     f.store.addProject({ id: 'p', repositoryPath: join(f.home, 'repo'), targetBranch: 'main' });
     mkdirSync(join(f.home, 'repo'), { recursive: true });
     f.store.insertTask({ id: 't1', projectId: 'p', status: 'running' });
-    f.store.insertTaskRun({ taskId: 't1', projectId: 'p', passed: false, level: 'L0', failures: 1, results: [{ name: 'a', outcome: 'failed', exitCode: 1, ms: 10, tail: 'first' }], now: 1_000_000 });
+    f.store.insertTaskRun({ taskId: 't1', projectId: 'p', passed: false, level: 'L0', failures: 1, results: [{ name: 'a', outcome: 'failed', exitCode: 1, ms: 10, tail: 'first' }], now: 1_000_000, agent: 'opencode', model: 'free/m' });
     f.store.insertTaskRun({ taskId: 't1', projectId: 'p', passed: true, level: 'L0', failures: 0, results: [{ name: 'b', outcome: 'passed', exitCode: 0, ms: 20, tail: 'second' }], now: 1_000_001 });
 
     const res = await request(f.port, 'GET', '/v1/tasks/t1/runs', { token: f.token });
     assert.equal(res.status, 200);
-    const body = res.json as { runs: Array<{ id: number; taskId: string; passed: boolean; level: string; failures: number; results: Array<{ name: string; outcome: string; exitCode: number; ms: number; tail: string }>; createdAt: number }> };
+    const body = res.json as { runs: Array<{ id: number; taskId: string; passed: boolean; level: string; failures: number; results: Array<{ name: string; outcome: string; exitCode: number; ms: number; tail: string }>; createdAt: number; agent: string | null; model: string | null }> };
     assert.equal(body.runs.length, 2);
     assert.equal(body.runs[0]!.taskId, 't1');
+    assert.deepEqual(body.runs.map((r) => [r.agent, r.model]), [['opencode', 'free/m'], [null, null]]);
     assert.equal(body.runs[0]!.passed, false);
     assert.equal(body.runs[0]!.failures, 1);
     assert.equal(body.runs[0]!.results[0]!.tail, 'first');

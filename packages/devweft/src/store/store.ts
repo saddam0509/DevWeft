@@ -1163,6 +1163,8 @@ ALTER TABLE projects ADD COLUMN ai_review INTEGER NOT NULL DEFAULT 0;` },
 CREATE INDEX task_runs_task ON task_runs(task_id, id);` },
   // task-acceptance-gate 3.1: advisory AI review attached to a passing run.
   { version: 38, sql: 'ALTER TABLE task_runs ADD COLUMN review_json TEXT;' },
+  // acceptance-gate-gaps: the agent and model that ran the attempt.
+  { version: 39, sql: 'ALTER TABLE task_runs ADD COLUMN agent TEXT; ALTER TABLE task_runs ADD COLUMN model TEXT;' },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1243,6 +1245,8 @@ interface TaskRunDbRow {
   results_json: string;
   created_at: number;
   review_json: string | null;
+  agent: string | null;
+  model: string | null;
 }
 
 interface ReviewDbRow {
@@ -2520,6 +2524,8 @@ function toTaskRunRow(row: TaskRunDbRow): TaskRunRow {
     results: JSON.parse(row.results_json) as TaskRunCheck[],
     createdAt: row.created_at,
     review: row.review_json === null || row.review_json === undefined ? null : (JSON.parse(row.review_json) as TaskRunReview),
+    agent: row.agent ?? null,
+    model: row.model ?? null,
   };
 }
 
@@ -4832,8 +4838,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const ts = input.now !== undefined && Number.isFinite(input.now) ? input.now : now();
       const insert = (): number => {
         const info = db
-          .prepare('INSERT INTO task_runs(task_id, project_id, passed, level, failures, results_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(input.taskId, input.projectId, input.passed ? 1 : 0, input.level, input.failures, JSON.stringify(input.results), ts);
+          .prepare('INSERT INTO task_runs(task_id, project_id, passed, level, failures, results_json, created_at, agent, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(input.taskId, input.projectId, input.passed ? 1 : 0, input.level, input.failures, JSON.stringify(input.results), ts, input.agent ?? null, input.model ?? null);
         return Number(info.lastInsertRowid);
       };
       if (db.isTransaction) return insert();
@@ -4855,12 +4861,12 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     modelReport(): ModelReportRow[] {
       assertOpen();
-      // Per task: its first run (lowest id) and its run count, then grouped by the task's model and role.
+      // Per task: its first run (lowest id) and its run count, then grouped by the first run's model (else the task's) and role.
       const rows = db.prepare(`
         WITH per AS (
           SELECT r.task_id, COUNT(*) AS n, MIN(r.id) AS first_id FROM task_runs r GROUP BY r.task_id
         )
-        SELECT COALESCE(NULLIF(t.model, ''), 'unknown') AS model, t.role AS role, COUNT(*) AS tasks,
+        SELECT COALESCE(NULLIF(f.model, ''), NULLIF(t.model, ''), 'unknown') AS model, t.role AS role, COUNT(*) AS tasks,
                SUM(f.passed) AS first_try, AVG(per.n - 1) AS avg_retries
         FROM per JOIN tasks t ON t.id = per.task_id JOIN task_runs f ON f.id = per.first_id
         GROUP BY 1, 2 ORDER BY tasks DESC, model, role`).all() as Array<{ model: string; role: string; tasks: number; first_try: number; avg_retries: number }>;

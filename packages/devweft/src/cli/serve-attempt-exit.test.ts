@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitLeftoverWork, createServeDispatcher } from './serve.ts';
 import { openStore } from '../store/index.ts';
-import { createController } from '../controller/index.ts';
+import { createController, promptNotes } from '../controller/index.ts';
+import type { McpAcceptanceSeam } from '../mcp/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Candidate } from '../models/index.ts';
 import type { ExecutionBackend, ExecutionHandle } from '../execution/index.ts';
@@ -23,19 +24,21 @@ function git(cwd: string, ...args: string[]): string {
 
 type Exit = { code: number | null; signal: string | null; reason: 'completed'; level: 'L0' };
 
-function fixture(taskComplete: boolean) {
+function fixture(taskComplete: boolean, extra: { acceptance?: McpAcceptanceSeam; now?: () => number; candidateModel?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dw-exit-'));
-  const store = openStore(join(dir, 'store.db'));
+  const store = openStore(join(dir, 'store.db'), extra.now ? { now: extra.now } : {});
   const candidates: Candidate[] = [{
     provider: 'fakeprov', model: 'm1', listed: true,
     entry: { cost: { input: 0, output: 0 }, tool_call: true, reasoning: true, limit: { context: 128000 } },
     overlay: { access: 'api-key', trainsOnPrompts: false },
   }];
-  const controller = createController(store, { candidates, projects: [{ id: 'p1', trainingConsent: true }] });
+  const controller = createController(store, { candidates, projects: [{ id: 'p1', trainingConsent: true }], ...(extra.now ? { now: extra.now } : {}) });
+  const prompts: string[] = [];
   const stops: string[] = [];
   let finish: () => void = () => undefined;
   const backend: ExecutionBackend = {
     async start(input) {
+      prompts.push(input.prompt ?? '');
       const exit = new Promise<Exit>((res) => { finish = () => res({ code: 0, signal: null, reason: 'completed', level: 'L0' }); });
       return {
         pid: process.pid, level: 'L0', label: 'fake', taskId: input.taskId, attempt: 1, exit,
@@ -44,10 +47,11 @@ function fixture(taskComplete: boolean) {
     },
     async stop(_handle, reason) { stops.push(reason); finish(); },
     async versionCheck() { return { definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' }; },
-    definitions() { return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: () => '2.4.4', testedRange: '>=2.4.0 <2.5.0' }]; },
+    definitions() { return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: () => '2.4.4', testedRange: '>=2.4.0 <2.5.0', ...(extra.candidateModel !== undefined ? { candidateModel: extra.candidateModel } : {}) }]; },
   };
   const dispatcher = createServeDispatcher({
     store, controller, backend, candidates,
+    ...(extra.acceptance ? { acceptance: extra.acceptance } : {}),
     logger: createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') }),
     checkoutsRoot: join(dir, 'checkouts'),
     runtimeRoot: join(dir, 'runtime'),
@@ -70,7 +74,7 @@ function fixture(taskComplete: boolean) {
     while (!store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'attempt-launched')) await new Promise((r) => setImmediate(r));
   };
   return {
-    dir, store, controller, dispatcher, stops, launched, finish: () => finish(),
+    dir, store, controller, dispatcher, stops, launched, prompts, finish: () => finish(),
     async cleanup() {
       finish();
       await dispatcher.shutdown().catch(() => undefined);
@@ -205,5 +209,112 @@ test('commit-leftover-work: the host user\'s global core.excludesFile still keep
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
     if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// acceptance-gate-gaps: checks for unreported work, and the agent and model per run.
+type Verdict = Awaited<ReturnType<McpAcceptanceSeam['run']>>;
+type SeamInput = Parameters<McpAcceptanceSeam['run']>[0];
+const failed = (final: boolean): Verdict => ({ status: 'failed', report: 'test: exit 2\nboom-detail', failures: final ? 3 : 1, final });
+
+async function exitWithWork(run: McpAcceptanceSeam['run'], extra: { now?: () => number; candidateModel?: boolean; model?: string } = {}) {
+  const calls: SeamInput[] = [];
+  const f = fixture(false, { ...extra, acceptance: { run: (input) => { calls.push(input); return run(input); } } });
+  f.controller.createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a', ...(extra.model ? { model: extra.model } : {}) });
+  f.controller.tick();
+  const done = f.dispatcher.dispatchLeased();
+  await f.launched();
+  const lease = f.store.currentLease('t1');
+  assert.ok(lease);
+  f.controller.markRunning('t1', lease.owner, lease.token);
+  git(join(f.dir, 'checkouts', 'p1', 't1'), 'commit', '-q', '--allow-empty', '-m', 'work');
+  f.finish();
+  const status = () => f.store.getTask('t1')?.status;
+  return { f, calls, done, lease, status };
+}
+
+function held() {
+  let release: (v: Verdict) => void = () => undefined;
+  let entered: () => void = () => undefined;
+  const started = new Promise<void>((r) => { entered = r; });
+  const verdict = new Promise<Verdict>((r) => { release = r; });
+  return { started, release: (v: Verdict) => release(v), run: () => { entered(); return verdict; } };
+}
+
+test('unreported work that passes checks goes to review; the seam gets agent and model', { skip: gitMissing }, async () => {
+  const x = await exitWithWork(async () => ({ status: 'passed' }));
+  try {
+    await x.done;
+    assert.equal(x.status(), 'awaiting-review');
+    assert.deepEqual(x.calls.map((c) => [c.agent, c.model]), [['opencode', 'fakeprov/m1']]);
+  } finally { await x.f.cleanup(); }
+});
+
+test('model per run: the chosen model wins; unknown when the CLI ignores the candidate', { skip: gitMissing }, async () => {
+  const a = await exitWithWork(async () => ({ status: 'none' }), { candidateModel: false });
+  try { await a.done; assert.equal(a.calls[0]?.model, null); assert.equal(a.status(), 'awaiting-review'); } finally { await a.f.cleanup(); }
+  const b = await exitWithWork(async () => ({ status: 'none' }), { candidateModel: false, model: 'chosen' });
+  try { await b.done; assert.equal(b.calls[0]?.model, 'chosen'); } finally { await b.f.cleanup(); }
+});
+
+test('unreported work that fails checks is retried with the report', { skip: gitMissing }, async () => {
+  const x = await exitWithWork(async () => failed(false));
+  try {
+    await x.done;
+    assert.equal(x.status(), 'retryable');
+    assert.match(promptNotes(x.f.store, 't1').notes[0]!.text, /boom-detail/);
+    for (let i = 0; i < 3 && x.status() === 'retryable'; i += 1) x.f.controller.tick();
+    void x.f.dispatcher.dispatchLeased();
+    for (let i = 0; i < 500 && x.f.prompts.length < 2; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.match(x.f.prompts[1] ?? '', /boom-detail/);
+  } finally { await x.f.cleanup(); }
+});
+
+test('the final failure blocks the task and releases the lease', { skip: gitMissing }, async () => {
+  const x = await exitWithWork(async () => failed(true));
+  try {
+    await x.done;
+    assert.equal(x.f.controller.blockedReason('t1'), 'checks-failed');
+    assert.equal(x.f.store.currentLease('t1'), null);
+  } finally { await x.f.cleanup(); }
+});
+
+test('checks that throw never send work to review', { skip: gitMissing }, async () => {
+  const x = await exitWithWork(async () => { throw new Error('sandbox broke'); });
+  try { await x.done; assert.equal(x.status(), 'retryable'); } finally { await x.f.cleanup(); }
+});
+
+test('the lease is kept while long checks run', { skip: gitMissing }, async () => {
+  let clock = Date.now();
+  const h = held();
+  const x = await exitWithWork(h.run, { now: () => clock });
+  try {
+    await h.started;
+    const ttl = x.lease.expiry - x.lease.renewedAt;
+    for (let i = 0; i < 4; i += 1) {
+      clock += ttl / 2;
+      await x.f.dispatcher.reconcileAndTick();
+      assert.deepEqual(await x.f.dispatcher.dispatchLeased(), []);
+    }
+    assert.equal(x.f.store.currentLease('t1')?.token, x.lease.token);
+    h.release({ status: 'passed' });
+    await x.done;
+    assert.equal(x.status(), 'awaiting-review');
+  } finally { h.release({ status: 'none' }); await x.f.cleanup(); }
+});
+
+test('a task cancelled during checks stays cancelled', { skip: gitMissing }, async () => {
+  for (const stop of [true, false]) {
+    const h = held();
+    const x = await exitWithWork(h.run);
+    try {
+      await h.started;
+      if (stop) await x.f.dispatcher.stopAttempt('t1', 'operator-stop');
+      x.f.controller.cancelTask('t1', 'owner');
+      h.release(failed(false));
+      await x.done;
+      assert.equal(x.status(), 'cancelled');
+      assert.equal(promptNotes(x.f.store, 't1').notes.length, 0);
+    } finally { h.release({ status: 'none' }); await x.f.cleanup(); }
   }
 });

@@ -1442,6 +1442,9 @@ export interface TaskRunRow {
   createdAt: number;
   /** AI review, when the project turned it on and the run passed (migration 38). */
   review: TaskRunReview | null;
+  /** Agent and model that ran the attempt (migration 39); null when unknown. */
+  agent: string | null;
+  model: string | null;
 }
 
 /** Input for `insertTaskRun`. */
@@ -1454,6 +1457,8 @@ export interface InsertTaskRunInput {
   failures: number;
   results: TaskRunCheck[];
   now: number;
+  agent?: string | null;
+  model?: string | null;
 }
 
 /** Base error for store failures (open, migration, closed). */

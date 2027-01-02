@@ -1,8 +1,8 @@
 ## 1. Controller and gate
-- [ ] 1.1 `controller/controller.ts`, `controller/types.ts`: `resumeAfterChecks` with lease release, `checks-resumed` transition and note in one transaction; proof in a new `controller/resume-after-checks.test.ts`
-- [ ] 1.2 `controller/classify.ts`: owner action text for `checks-failed`; proof in the classify tests
-- [ ] 1.3 `cli/serve.ts`: route `resume` for `checks-failed` through `stopLiveAttempt` and the new method, validate the note; proof in `cli/serve-acceptance.test.ts` (live worker, double resume, long note, other block reasons unchanged, read-only 403)
-- [ ] 1.4 `cli/serve.ts` `acceptanceSeam`: count failures since the latest resume; proof in `cli/serve-acceptance.test.ts`
+- [x] 1.1 `controller/controller.ts`, `controller/types.ts`: `resumeAfterChecks` with lease release, `checks-resumed` transition and note in one transaction; proof in a new `controller/resume-after-checks.test.ts`
+- [x] 1.2 `controller/classify.ts`: owner action text for `checks-failed`; proof in the classify tests
+- [x] 1.3 `cli/serve.ts`: route `resume` for `checks-failed` through `stopLiveAttempt` and the new method, validate the note; proof in `cli/serve-acceptance.test.ts` (live worker, double resume, long note, other block reasons unchanged, read-only 403)
+- [x] 1.4 `cli/serve.ts` `acceptanceSeam`: count failures since the latest resume; proof in `cli/serve-acceptance.test.ts`
 
 ## 2. Interfaces
 - [ ] 2.1 `web/src/tasks-model.ts`, `tasks-view.ts`, `main.tsx`, `api.ts`: Resume task with optional note; proof in `web/test/tasks-model.test.ts`

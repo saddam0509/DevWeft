@@ -1,10 +1,11 @@
 // task-acceptance-gate 2.1/2.2: serve's acceptance seam over the store, a task checkout and the sandbox.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
+import { promptNotes } from '../controller/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend } from '../sandbox/index.ts';
@@ -135,4 +136,59 @@ test('diffAgainstBase: the task commits since its base; empty when the base is u
     assert.equal(diffAgainstBase(dir, null), '');
     assert.equal(diffAgainstBase(dir, 'no-such-ref'), '');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+function block(w: ReturnType<typeof world>, reason = 'checks-failed') {
+  const lease = w.store.acquireLease({ taskId: 't', owner: 'w', ttlMs: 60_000 });
+  assert.ok(lease);
+  w.handler.controllerForDispatch().blockTask('t', lease.owner, lease.token, reason);
+}
+
+function resume(w: ReturnType<typeof world>, extra: Record<string, unknown> = {}, principal: { kind: 'cli' | 'remote'; id: string; scopes: string[] } = { kind: 'cli', id: 'cli', scopes: ['local'] }) {
+  return w.handler.handleCommand({
+    method: 'POST', path: '/v1/tasks/t/commands', principal, scopes: principal.scopes, body: { command: 'resume', ...extra },
+  } as Parameters<ServeHandler['handleCommand']>[0]);
+}
+
+test('resume after failed checks stops the worker, keeps the checkout and restarts the failure count', async () => {
+  const w = world();
+  try {
+    writeFileSync(join(w.checkout, 'work.txt'), 'kept');
+    w.store.setProjectChecks('p', { checks: [{ name: 'test', command: [node, '-e', 'process.exit(2)'] }], timeoutMs: 30_000, aiReview: false }, Date.now());
+    const fail = async () => { const r = await w.run() as { failures: number; final: boolean }; return [r.failures, r.final]; };
+    await fail(); await fail();
+    assert.deepEqual(await fail(), [3, true]);
+    block(w);
+    const stops: string[] = [];
+    w.handler.attachStopAttempt(async (_id, reason) => { stops.push(`${reason}:${w.store.getTask('t')?.status}`); return true; });
+    assert.equal((await resume(w, { note: 'x'.repeat(1001) })).status, 400);
+    assert.equal((await resume(w, { note: 5 })).status, 400);
+    assert.equal((await resume(w, {}, { kind: 'remote', id: 'phone', scopes: ['read'] })).status, 403);
+    assert.deepEqual(stops, []);
+    assert.equal(w.store.getTask('t')?.status, 'blocked');
+    const both = await Promise.all([resume(w, { note: 'try again' }), resume(w, { note: 'try again' })]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(stops[0], 'operator-stop:blocked');
+    assert.equal(w.store.getTask('t')?.status, 'ready');
+    assert.equal(w.store.currentLease('t'), null);
+    assert.ok(existsSync(join(w.checkout, 'work.txt')));
+    const note = promptNotes(w.store, 't').notes;
+    assert.equal(note.length, 1);
+    assert.match(note[0]!.text, /test \(failed, exit 2\)[\s\S]*try again/);
+    assert.deepEqual([await fail(), await fail(), await fail()], [[1, false], [2, false], [3, true]]);
+    assert.equal(w.store.listTaskRuns('t').length, 6);
+  } finally { w.cleanup(); }
+});
+
+test('resume for other block reasons is unchanged', async () => {
+  const w = world();
+  try {
+    block(w, 'secret-detected');
+    let stopped = false;
+    w.handler.attachStopAttempt(async () => { stopped = true; return true; });
+    assert.equal((await resume(w)).status, 200);
+    assert.equal(stopped, false);
+    const last = w.store.listEvents({ taskId: 't' }).filter((e) => e.kind === 'transition').at(-1);
+    assert.equal((last?.payload as { reason?: string }).reason, 'cli-resume');
+  } finally { w.cleanup(); }
 });

@@ -383,6 +383,10 @@ export interface Controller {
   holdTask(taskId: string, actor: string, reason?: string): TaskRow;
   /** blocked -> ready only when the latest blocked reason starts with `owner-hold`. */
   releaseHold(taskId: string, actor: string): TaskRow;
+  /** Latest recorded block reason; null unless the task is blocked with one. */
+  blockedReason(taskId: string): string | null;
+  /** resume-after-checks-failed: blocked (`checks-failed`) -> ready, lease released and a note for the next worker. */
+  resumeAfterChecks(taskId: string, actor: string, note?: string): TaskRow;
   /**
    * rk20 F6: draft only. Appends a `task-command` `{command:'hold-draft',
    * reason:'draft-held'}` marker (no status change) that withholds tick

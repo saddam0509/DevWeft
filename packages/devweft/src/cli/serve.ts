@@ -3161,7 +3161,7 @@ export class ServeHandler implements TaskCommandHandler {
       // `egm-review-restart-reconcile`, and the human `cli-resume`
       // acknowledgement) return to the SAME ready-generation whose
       // review result already landed, so they never re-anchor it.
-      if (p.to === 'ready' && p.reason !== 'egm-review-clear' && p.reason !== 'egm-review-restart-reconcile' && p.reason !== 'cli-resume') anchor = e.id;
+      if (p.to === 'ready' && p.reason !== 'egm-review-clear' && p.reason !== 'egm-review-restart-reconcile' && p.reason !== 'cli-resume' && p.reason !== 'checks-resumed') anchor = e.id;
     }
     return anchor;
   }
@@ -4134,7 +4134,13 @@ export class ServeHandler implements TaskCommandHandler {
         // The running Node's install prefix plus the configured toolchain folders, so node/npm under home stay visible at L1.
         const toolchain = [dirname(dirname(process.execPath)), ...((this.config.get('sandboxToolchainPaths') as string[] | undefined) ?? [])];
         const run = await runChecks({ checks: config.checks, cwd, timeoutMs: config.timeoutMs, sandbox: this.egmSandbox, readOnlyPaths: [...new Set(toolchain)] });
-        const earlier = this.store.listEvents({ taskId }).filter((e) => e.kind === 'checks-run' && (e.payload as { passed?: unknown }).passed === false).length;
+        // A resume after failed checks starts the count again.
+        let earlier = 0;
+        for (const e of this.store.listEvents({ taskId })) {
+          const p = (e.payload ?? {}) as { passed?: unknown; reason?: unknown };
+          if (e.kind === 'transition' && p.reason === 'checks-resumed') earlier = 0;
+          else if (e.kind === 'checks-run' && p.passed === false) earlier += 1;
+        }
         const failures = run.passed ? earlier : earlier + 1;
         this.store.appendEvent({
           projectId: task.projectId,
@@ -5134,6 +5140,20 @@ export class ServeHandler implements TaskCommandHandler {
             return { status: 200, body: { task: serializeTask(moved) } };
           }
           case 'resume': {
+            if (this.controller.blockedReason(taskId) === 'checks-failed') {
+              try {
+                requireOperator(request.principal);
+              } catch (err) {
+                return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
+              }
+              if (body.note !== undefined && (typeof body.note !== 'string' || body.note.trim().length > 1000)) {
+                return envelope(400, 'invalid-note', 'note must be text of at most 1000 characters');
+              }
+              // The blocked attempt's worker must be gone before the task is queued again.
+              await this.stopLiveAttempt(taskId, 'operator-stop');
+              const resumed = this.controller.resumeAfterChecks(taskId, actor, body.note as string | undefined);
+              return { status: 200, body: { task: serializeTask(resumed, this.store) } };
+            }
             // checkpointed/blocked -> ready is the declared recovery edge;
             // the scheduler re-leases on the next tick.
             const moved = this.controller.transition(taskId, 'ready', { actor: actor, reason: 'cli-resume' });

@@ -19,6 +19,7 @@ const OWNER_ACTIONS: Record<string, string> = {
   'human-approval-required': 'A human must approve the protected-branch merge',
   'skill-refused': 'Approve the selected skill (or remove it) so the task can be unblocked',
   'egm-review-blockers': 'Resolve the review blockers recorded for this task',
+  'checks-failed': 'Read the failing check output, fix the cause, then resume the task',
   'unmet-decision': 'Record the outstanding human decision',
   // ORC-11: a fresh install has no runner; the one fix is the free gateway recipe.
   'no-runner-configured': 'Configure a runner: let workers use the free router (Setup › Free models), or devweft recipe apply omniroute-gateway --confirm-overlay',

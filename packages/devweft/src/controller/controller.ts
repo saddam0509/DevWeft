@@ -22,7 +22,8 @@ import {
 import type { SpecsyncError } from '../specsync/index.ts';
 import { classifyEmptyQueue, dependencyIdsOf, missingFieldsOf, ownerActionFor } from './classify.ts';
 import { findScopeConflicts, parseFileScope } from '../workers/index.ts';
-import { cleanNoteText } from './notes.ts';
+import { randomBytes } from 'node:crypto';
+import { cleanNoteText, NOTE_MAX_CHARS } from './notes.ts';
 import type { QueueClassification } from './types.ts';
 import { reconcileLeadership } from '../leadership/index.ts';
 import type { LeadershipDeps } from '../leadership/index.ts';
@@ -1284,6 +1285,47 @@ export function createController(store: Store, options: ControllerOptions = {}):
     });
   }
 
+  function blockedReason(taskId: string): string | null {
+    const row = store.getTask(taskId);
+    if (!row || row.status !== 'blocked') return null;
+    return blockedReasonsFor(row.projectId)[taskId] ?? null;
+  }
+
+  /** resume-after-checks-failed: same task back to ready; the `checks-resumed` reason resets the failure count. */
+  function resumeAfterChecks(taskId: string, actor: string, note?: string): TaskRow {
+    const row = requireTask(taskId);
+    const reason = blockedReason(taskId);
+    if (reason !== 'checks-failed') {
+      const state = row.status === 'blocked' ? `blocked (${reason ?? 'no recorded reason'})` : row.status;
+      refuse(taskId, row.status, 'ready', actor, `resume refused: task ${taskId} is ${state}; only a task blocked by failed checks can be resumed this way`);
+    }
+    const ownerNote = cleanNoteText(note ?? '');
+    if (ownerNote.length > 1000) throw new ValidationError('note must be at most 1000 characters');
+    return store.withTransaction(() => {
+      if (blockedReason(taskId) !== 'checks-failed') {
+        throw new IllegalTransitionError(`resume refused: task ${taskId} is ${requireTask(taskId).status}`);
+      }
+      const failed = (store.listTaskRuns(taskId).at(-1)?.results ?? []).filter((r) => r.outcome !== 'passed');
+      const summary = failed.map((r) => `${r.name} (${r.outcome}${r.exitCode === null ? '' : `, exit ${r.exitCode}`})`).join(', ');
+      let text = 'Resumed after failed checks.';
+      if (summary !== '') text += ` Failed: ${cleanNoteText(summary).slice(0, 600)}.`;
+      if (ownerNote !== '') text += `\nOwner note: ${ownerNote}`;
+      const output = cleanNoteText(failed.filter((r) => r.tail !== '').map((r) => `[${r.name}]\n${r.tail}`).join('\n'));
+      const label = '\nOutput:\n';
+      const room = NOTE_MAX_CHARS - text.length - label.length;
+      if (output !== '' && room > 0) text += label + output.slice(-room);
+      const live = store.currentLease(taskId);
+      if (live) store.releaseLease(taskId, live.owner, live.token);
+      const moved = applyTransition(taskId, 'ready', actor, 'checks-resumed', 'blocked');
+      appendTaskCommand(moved, actor, { command: 'resume', from: 'blocked', to: 'ready', reason: 'checks-resumed' });
+      store.appendEvent({
+        projectId: row.projectId, taskId, kind: 'operator-note', actor,
+        payload: { noteId: randomBytes(8).toString('hex'), text },
+      });
+      return moved;
+    });
+  }
+
   /**
    * Draft-held marker (R-K20 F6, design D3): derive held-ness from the
    * task's latest hold-draft/mark-ready `task-command` events — the same
@@ -2332,6 +2374,8 @@ export function createController(store: Store, options: ControllerOptions = {}):
     cancelTask,
     holdTask,
     releaseHold,
+    blockedReason,
+    resumeAfterChecks,
     holdDraft,
     markReady,
     pauseTask,

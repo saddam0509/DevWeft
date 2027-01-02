@@ -46,7 +46,8 @@ export const AUTH_METHOD_HELP: Record<string, string> = {
 export function authForUrl(url: string, current: string): string {
   const u = url.trim();
   if (u.startsWith('ssh://') || /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/.test(u)) return 'ssh-agent';
-  if (u.startsWith('https://') && current === 'ssh-agent') return /^https:\/\/(www\.)?github\.com\//i.test(u) ? 'gh' : 'credential-helper';
+  // Wait for the whole host, so a half-typed github.com is not taken for another host.
+  if (/^https:\/\/[^/]+\//.test(u) && current === 'ssh-agent') return /^https:\/\/(www\.)?github\.com\//i.test(u) ? 'gh' : 'credential-helper';
   return current;
 }
 

@@ -66,6 +66,7 @@ devweft onboard --project <id> import --source issues
 
 ## Troubleshooting
 
+- **need a GitHub URL:** for GitHub Enterprise, set `DEVWEFT_GITHUB_HOSTS` to the host (and `:port` if any) before starting DevWeft.
 - **could not reach the remote:** check the URL and that `git ls-remote <url>` works in a terminal. For SSH, connect once by hand to accept the host key.
 - **gh was not found on PATH:** install the GitHub CLI and restart DevWeft.
 - **The checkout no longer exists:** DevWeft cleans up old task checkouts. If the task was integrated, push `ai/integration`.

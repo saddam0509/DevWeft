@@ -8,6 +8,7 @@ export {
   REMOTE_SCOPES,
   createRemoteService,
   githubRepoOf,
+  redactRemoteUrl,
 } from './remote.ts';
 export type {
   RemoteAuthMethod,

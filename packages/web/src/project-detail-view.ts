@@ -446,7 +446,8 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     const preview = props.pushPreview ?? [];
     const pushScopeReason = actionDisabledReason({ sessionScopes, action: 'push', remote });
     const showAll = props.pushShowAll === true;
-    const visiblePreview = showAll ? preview : preview.slice(0, 5);
+    // A row with a push outcome stays visible even past the fifth.
+    const visiblePreview = showAll ? preview : preview.filter((r, i) => i < 5 || props.pushOutcomes?.[r.branch]);
     const chosen = branchesToPush(preview, props.pushSelected ?? []);
     const pushable = preview.filter((r) => r.refused === null).map((r) => r.branch);
     const locked = !canWrite || busy !== null;
@@ -560,7 +561,8 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
       h('div', { className: 'prj-actions' }, h('button', {
         type: 'submit', className: btnClass('secondary'), disabled: commentOff || commentRequest(gh) === null, title: commentReason ?? undefined,
       }, 'Post comment')),
-      commentReason !== prReason ? note('gcr', commentReason) : null));
+      note('gcr', commentReason !== prReason ? commentReason
+        : commentReason !== null && !remote.scopes.includes('comment-issues') ? actionDisabledReason({ sessionScopes: ['local'], action: 'comment-issues', remote }) : null)));
     if (busy === 'github') gitChildren.push(h('p', { key: 'gw', className: 'note prj-note', role: 'status' }, 'Contacting GitHub…'));
     else if (props.githubOutcome) {
       const msg = githubOutcomeMessage(props.githubOutcome);

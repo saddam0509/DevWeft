@@ -3,7 +3,7 @@
 Relies on the remote port (`createRemoteService`, `GitRunner`, `GhRunner`), the checkout port and the vault leak guard (ADR-021, ADR-022, ADR-028).
 
 ## D1 Targeting
-`githubRepoOf(url)` derives `HOST/OWNER/REPO` from `https://`, `ssh://` and `user@host:` URLs and every `gh` call passes `--repo`. Local paths and URLs without exactly two path segments are refused before any `gh` call. GitHub Enterprise hosts work when `gh` is signed in to them. `ssh.github.com` maps to `github.com`.
+`githubRepoOf(url)` derives `HOST/OWNER/REPO` from `https://`, `ssh://` and `user@host:` URLs and every `gh` call passes `--repo`. Local paths and URLs without exactly two path segments are refused before any `gh` call. GitHub Enterprise hosts work only when named in `GH_HOST` or `DEVWEFT_GITHUB_HOSTS` (comma-separated, `host` or `host:port`). `ssh.github.com` maps to `github.com`.
 
 ## D2 Pull requests
 `gh pr create` gets `--title` and `--body`. The title defaults to the task title or the branch name. Only `task/<id>-<slug>` heads are accepted. `gh` runs with `GH_PROMPT_DISABLED=1`.
@@ -24,7 +24,10 @@ Any user information in an `https://` URL, a password in an `ssh://` URL, query 
 `remote push` exits 1 on refusal or failure. Text output includes the detail. `--json` for failed `issues` includes `ok`, `reason` and `detail`. The CLI waits up to 150 s for remote calls.
 
 ## D8 Web
-`GET /v1/remotes/:id` also returns `branches` for all of the project's tasks. Branches start unselected. The pull request branch is chosen explicitly.
+`GET /v1/remotes/:id` also returns `branches` for the project's started tasks. Branches start unselected. The pull request branch is chosen explicitly.
+
+## D9 Review hardening
+`scanDiffText` reads headers only outside hunks. The push scan uses `--diff-merges=first-parent --text`. A recorded commit must be an ancestor of the tip; a named or missing base resolves to the fork point. Every task branch push is scanned. Scope and URL are rechecked after `ls-remote`. Limits are 20 s to probe and 100 s to push, and a timeout kills the process tree. Older stored URLs are shown without credentials.
 
 ## Platforms
 Same behaviour on Linux, macOS and Windows. Git for Windows runs the `!gh auth git-credential` helper through its bundled shell. Path comparison ignores case on Windows.

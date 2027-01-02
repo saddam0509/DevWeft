@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
@@ -10,7 +11,7 @@ import { createRedactor } from '../log/index.ts';
 import type { GitRunner, GitRunResult } from '../checkout/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import { scanDiffText } from '../vault/index.ts';
-import { createRemoteService, githubRepoOf, RemoteError } from './index.ts';
+import { createRemoteService, githubRepoOf, redactRemoteUrl, RemoteError } from './index.ts';
 import type { GhRunner, GhRunResult } from './index.ts';
 
 // Every scenario of openspec/specs/git-remote/spec.md is exercised here
@@ -73,7 +74,7 @@ function makeFixture(): Fixture {
 
 function teardown(fx: Fixture): void {
   fx.store.close();
-  rmSync(fx.root, { recursive: true, force: true });
+  rmSync(fx.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 /** A runner that executes for real but records every invocation (push calls included). */
@@ -703,4 +704,144 @@ test('task push publishes checkout commits, scans them and explains a removed ch
     const gone = await push();
     assert.ok(!gone.ok && 'kind' in gone && gone.kind === 'local' && /no longer exists/.test(gone.detail), JSON.stringify(gone));
   } finally { teardown(fx); }
+});
+
+// ---------- git-remote-fixes review ----------
+
+test('connect refuses ambiguous or unsafe URL shapes', () => {
+  const fx = makeFixture();
+  try {
+    const service = createRemoteService({ store: fx.store });
+    for (const url of [
+      'https://good.example\\@evil.example/o/r', 'https://host/o\\r', 'https://host/o/../r', 'https://host/o/%2e%2e/r', 'git@host:o/../r', '/srv/../r',
+      'https://host/o/r?', 'https://host/o/r#', 'git@host:o/r?token=x', 'https://@host/o/r', 'ssh://git:@host/o/r', 'ssh://a@b@host/o/r',
+      'https://host/o@evil/r', 'ssh://a%3Ab@host/o/r', '//server/share/r.git', 'file://server/share/r.git', 'file:////server/share/r.git',
+    ]) {
+      assert.throws(() => service.connect({ projectId: 'p', url, scopes: [], authMethod: 'gh' }), (err: unknown) => err instanceof RemoteError && err.code === 'bad-request', url);
+    }
+    for (const url of ['https://git.example:8443/o/r.git', 'ssh://git@git.example:2222/o/r.git', 'file:///C:/r.git', 'C:\\repos\\r.git']) {
+      assert.equal(service.connect({ projectId: 'p', url, scopes: [], authMethod: 'gh' }).url, url);
+    }
+  } finally { teardown(fx); }
+});
+
+test('redactRemoteUrl strips credentials from legacy URLs', () => {
+  assert.equal(redactRemoteUrl('https://me:pw@host/o/r.git?token=x#y'), 'https://host/o/r.git');
+  assert.equal(redactRemoteUrl('https://tok@host/o/r.git'), 'https://host/o/r.git');
+  assert.equal(redactRemoteUrl('ssh://git:pw@host/o/r.git'), 'ssh://host/o/r.git');
+  assert.equal(redactRemoteUrl('me:pw@host:o/r.git'), 'host:o/r.git');
+  assert.ok(!redactRemoteUrl(`/srv/ghp_${'a'.repeat(30)}`).includes('ghp_'));
+  for (const url of ['ssh://git@host/o/r.git', 'git@host:o/r.git', 'C:\\r.git', '/srv/r.git', 'file:///srv/r.git']) assert.equal(redactRemoteUrl(url), url);
+});
+
+test('githubRepoOf accepts only GitHub and configured hosts, and respects ports', () => {
+  assert.equal(githubRepoOf('https://gitlab.com/acme/app.git', []), null);
+  assert.equal(githubRepoOf('https://github.com:443/acme/app.git', []), 'github.com/acme/app');
+  assert.equal(githubRepoOf('https://github.com:8443/acme/app.git', []), null);
+  assert.equal(githubRepoOf('https://ghe.example/acme/app.git', ['ghe.example']), 'ghe.example/acme/app');
+  assert.equal(githubRepoOf('https://ghe.example:8443/acme/app.git', ['ghe.example']), null);
+  assert.equal(githubRepoOf('https://ghe.example:8443/acme/app.git', ['ghe.example:8443']), 'ghe.example:8443/acme/app');
+  assert.equal(githubRepoOf('git@ghe.example:acme/app.git', ['ghe.example:8443']), 'ghe.example:8443/acme/app');
+});
+
+async function taskFixture() {
+  const fx = makeFixture();
+  const service = createRemoteService({ store: fx.store, scanDiff: (d) => scanDiffText(d, []) });
+  service.connect({ projectId: 'p', url: fx.bare, scopes: ['push-task'], authMethod: 'gh' });
+  const co = await createCheckoutProvider().create({ checkoutsRoot: join(fx.root, 'co'), repositoryPath: fx.repo, projectId: 'p', taskId: 't9', slug: 'real' });
+  const base = git(fx.repo, 'rev-parse', co.branch);
+  const commit = (file: string, text: string): string => {
+    writeFileSync(join(co.path, file), text);
+    git(co.path, 'add', '.');
+    git(co.path, 'commit', '-q', '-m', file);
+    return git(co.path, 'rev-parse', 'HEAD');
+  };
+  const push = (baseRef: string | null = base) => service.push({ projectId: 'p', repositoryPath: fx.repo, ref: co.branch, task: { checkoutPath: co.path, baseRef } });
+  return { fx, service, co, base, commit, push };
+}
+const SECRET = `ghp_${'c'.repeat(30)}`;
+const kindOf = (o: object): unknown => ('kind' in o ? o.kind : JSON.stringify(o));
+
+test('task push scans secrets added only in a merge commit', async () => {
+  const { fx, co, commit, push } = await taskFixture();
+  try {
+    git(co.path, 'checkout', '-q', '-b', 'side');
+    commit('side.txt', 'side\n');
+    git(co.path, 'checkout', '-q', co.branch);
+    commit('a.txt', 'a\n');
+    git(co.path, 'merge', '-q', '--no-ff', '--no-commit', 'side');
+    commit('merge.txt', `${SECRET}\n`);
+    commit('merge.txt', 'clean\n');
+    assert.equal(kindOf(await push()), 'secret');
+  } finally { teardown(fx); }
+});
+
+test('task push scans files holding NUL bytes', async () => {
+  const { fx, commit, push } = await taskFixture();
+  try {
+    commit('bin.dat', `\0\n${SECRET}\n`);
+    assert.equal(kindOf(await push()), 'secret');
+  } finally { teardown(fx); }
+});
+
+test('task push requires descent from the base and handles named or missing bases', async () => {
+  const { fx, co, base, commit, push } = await taskFixture();
+  try {
+    commit('a.txt', 'a\n');
+    assert.equal(kindOf(await push(git(fx.repo, 'rev-parse', 'task/t1-work'))), 'local');
+    assert.equal(kindOf(await push('f'.repeat(40))), 'local');
+    for (const ref of [null, 'ai/integration']) assert.equal(kindOf(await push(ref)), JSON.stringify({ ok: true, ref: co.branch, commit: git(co.path, 'rev-parse', 'HEAD'), attempts: 1 }));
+    rmSync(co.path, { recursive: true, force: true });
+    for (const ref of [null, 'ai/integration', 'gone-ref', base.slice(0, 10)]) {
+      const out = await push(ref);
+      assert.ok(!out.ok && 'detail' in out && /no longer exists/.test(out.detail), JSON.stringify(out));
+    }
+  } finally { teardown(fx); }
+});
+
+test('task pushes without a checkout are scanned too', async () => {
+  const fx = makeFixture();
+  try {
+    const service = createRemoteService({ store: fx.store, scanDiff: (d) => scanDiffText(d, []) });
+    service.connect({ projectId: 'p', url: fx.bare, scopes: ['push-task'], authMethod: 'gh' });
+    const input = { projectId: 'p', repositoryPath: fx.repo, ref: 'task/t1-work' };
+    git(fx.repo, 'checkout', '-q', 'task/t1-work');
+    writeFileSync(join(fx.repo, 'leak.txt'), `${SECRET}\n`);
+    git(fx.repo, 'add', '.');
+    git(fx.repo, 'commit', '-q', '-m', 'leak');
+    git(fx.repo, 'checkout', '-q', 'main');
+    assert.equal(kindOf(await service.push(input)), 'secret');
+    assert.equal(kindOf(await service.push({ ...input, task: { checkoutPath: join(fx.root, 'none'), baseRef: git(fx.repo, 'rev-parse', 'main') } })), 'secret');
+    assert.equal(bareRef(fx.bare, 'refs/heads/task/t1-work'), null);
+  } finally { teardown(fx); }
+});
+
+test('push rechecks scope and URL after ls-remote', async () => {
+  const fx = makeFixture();
+  try {
+    const run = countingRunner(fx);
+    let during = (): void => {};
+    const service = createRemoteService({ store: fx.store, gitRunner: (args, o) => { if (args.includes('ls-remote')) during(); return run(args, o); } });
+    const input = { projectId: 'p', repositoryPath: fx.repo, ref: 'task/t1-work' };
+    service.connect({ projectId: 'p', url: fx.bare, scopes: ['push-task'], authMethod: 'gh' });
+    during = () => { service.setScopes({ projectId: 'p', scopes: [] }); };
+    assert.deepEqual(await service.push(input), { ok: false, reason: 'scope-missing', attempts: 0 });
+    service.setScopes({ projectId: 'p', scopes: ['push-task'] });
+    during = () => { service.connect({ projectId: 'p', url: join(fx.root, 'other.git'), scopes: ['push-task'], authMethod: 'gh' }); };
+    assert.equal(kindOf(await service.push(input)), 'local');
+    assert.equal(pushCalls(fx).length, 0);
+  } finally { teardown(fx); }
+});
+
+test('a hung remote probe ends the push without a second attempt', async () => {
+  const fx = makeFixture();
+  const server = createServer((s) => { s.on('error', () => {}); setTimeout(() => s.destroy(), 3000).unref(); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = server.address() as { port: number };
+    const service = createRemoteService({ store: fx.store, networkTimeoutMs: 1500 });
+    service.connect({ projectId: 'p', url: `https://127.0.0.1:${port}/o/r.git`, scopes: ['push-task'], authMethod: 'credential-helper' });
+    const out = await service.push({ projectId: 'p', repositoryPath: fx.repo, ref: 'task/t1-work' });
+    assert.ok(!out.ok && 'detail' in out && out.kind === 'network' && /did not answer/.test(out.detail), JSON.stringify(out));
+  } finally { server.close(); server.unref(); teardown(fx); }
 });

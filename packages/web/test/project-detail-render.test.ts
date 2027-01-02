@@ -193,3 +193,11 @@ test('git tab: branch choice, full issue list and comment form', SKIP, async () 
   assert.match(await render(base({ tab: 'git', remote })), /comment-issues scope/);
   assert.doesNotMatch(await render(base({ tab: 'git' })), /keychain/);
 });
+
+test('git tab: outcomes past the fifth row and the comment scope stay visible', SKIP, async () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({ branch: `task/t${i}-x`, target: remote.url, requiredScope: 'push-task', refused: null }));
+  const html = await render(base({ tab: 'git', remote, pushPreview: rows, pushOutcomes: { 'task/t6-x': { ok: false, kind: 'local', detail: 'seventh failed', attempts: 1 } } }));
+  assert.match(html, /seventh failed/);
+  assert.equal((html.match(/<code[^>]*>task\/t\d-x/g) ?? []).length, 6);
+  assert.match(await render(base({ tab: 'git', remote, scopes: ['read'] })), /comment-issues scope/);
+});

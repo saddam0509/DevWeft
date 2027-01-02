@@ -286,9 +286,17 @@ test('remote routes validate the project, list every task branch and push only f
     const ghost = await request(f.port, 'POST', '/v1/remotes', { token: f.token, body: { projectId: 'ghost', url: f.bare, scopes: [], authMethod: 'gh' } });
     assert.equal(ghost.status, 400, ghost.body);
     f.store.upsertRemote({ projectId: 'proj-a', url: f.bare, scopes: ['push-task'], auth: 'gh' });
-    for (let i = 0; i < 25; i += 1) f.store.insertTask({ id: `t${i}`, projectId: 'proj-a', status: 'draft', branch: `task/t${i}-x` });
+    for (let i = 0; i < 25; i += 1) f.store.insertTask({ id: `t${i}`, projectId: 'proj-a', status: 'awaiting-review', branch: `task/t${i}-x` });
+    for (const status of ['draft', 'ready', 'cancelled']) f.store.insertTask({ id: `u-${status}`, projectId: 'proj-a', status, branch: `task/u-${status}` });
     const got = await request(f.port, 'GET', '/v1/remotes/proj-a', { token: f.token });
     assert.equal((got.json.branches as string[]).length, 25);
+    f.store.upsertRemote({ projectId: 'proj-a', url: 'https://me:hunter2@example.invalid/o/r.git?token=abc', scopes: ['push-task'], auth: 'gh' });
+    for (const path of ['/v1/remotes/proj-a', '/v1/remotes']) {
+      const legacy = await request(f.port, 'GET', path, { token: f.token });
+      assert.match(legacy.body, /https:\/\/example\.invalid\/o\/r\.git"/);
+      assert.doesNotMatch(legacy.body, /hunter2/);
+    }
+    f.store.upsertRemote({ projectId: 'proj-a', url: f.bare, scopes: ['push-task'], auth: 'gh' });
     const other = await request(f.port, 'POST', '/v1/projects/proj-a/push', { token: f.token, body: { ref: 'task/t1-x', repositoryPath: f.bare } });
     assert.equal(other.status, 400, other.body);
     const own = await request(f.port, 'POST', '/v1/projects/proj-a/push', { token: f.token, body: { ref: 'task/t1-x' } });

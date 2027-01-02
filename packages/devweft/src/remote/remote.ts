@@ -124,6 +124,10 @@ export interface RemoteServiceOptions {
   redactor?: Redactor;
   /** Registered repository for a project; enables the project check in `connectVerified`. */
   projectRepository?: (projectId: string) => string | null;
+  /** GitHub Enterprise hosts (host or host:port) allowed for `gh --repo`; defaults to GH_HOST and DEVWEFT_GITHUB_HOSTS. */
+  githubHosts?: readonly string[];
+  /** Overrides the network timeouts (tests). */
+  networkTimeoutMs?: number;
   /** Secret findings in a unified diff; any finding stops a task push. */
   scanDiff?: (diff: string) => ReadonlyArray<{ file: string; line: number; kind: string }>;
 }
@@ -186,23 +190,74 @@ function requireRemoteUrl(raw: string): string {
     throw new RemoteError('url must be https://, ssh://, user@host:path, file:// or an absolute local path', 'bad-request');
   }
   if (TOKEN_SHAPE_RE.test(url)) throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
-  if (url.includes('://')) {
-    let parsed: URL;
-    try { parsed = new URL(url); } catch { throw new RemoteError('url is not a valid URL', 'bad-request'); }
-    if (parsed.password !== '' || parsed.search !== '' || parsed.hash !== '' || (parsed.protocol !== 'ssh:' && parsed.username !== '')) {
+  const bad = (message: string): never => { throw new RemoteError(message, 'bad-request'); };
+  const drive = /^[A-Za-z]:[\\/]/.test(url);
+  const scp = SCP_RE.exec(url);
+  const scheme = /^(https|ssh|file):\/\//.exec(url)?.[1];
+  if (!drive && url.includes('\\')) bad('url must not contain backslashes');
+  if ((scheme || scp) && /[?#]/.test(url)) throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
+  let decoded = url;
+  try { decoded = decodeURIComponent(url); } catch { if (scheme || scp) bad('url is not a valid URL'); }
+  if (TOKEN_SHAPE_RE.test(decoded)) throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
+  if (/(^|[\\/:])\.\.([\\/]|$)/.test(decoded)) bad('url must not contain ".." path segments');
+  if (url.startsWith('//')) bad('network share paths are not supported; use a local path or a hosted URL');
+  if (scp) {
+    if (scp[1]?.startsWith('-') || scp[2]?.startsWith('-') || /[@\\]/.test(decoded.slice(decoded.indexOf('@') + 1))) {
       throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
     }
-    if (parsed.protocol !== 'file:' && (parsed.hostname === '' || parsed.pathname.replace(/\//g, '') === '')) {
-      throw new RemoteError('url must include a host and a repository path', 'bad-request');
+  } else if (scheme) {
+    if (/[\\?#\u0000-\u001f]/.test(decoded)) bad('url contains unsupported characters');
+    const rest = url.slice(scheme.length + 3);
+    const authority = rest.split('/')[0] ?? '';
+    if (scheme === 'file') {
+      if (authority !== '' || rest.startsWith('//') || decoded.startsWith('file:////')) bad('file:// URLs must name a local path, such as file:///srv/repo.git');
+      if (rest.includes('@')) throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
+    } else {
+      const at = authority.split('@');
+      const user = at.length > 1 ? (at[0] as string) : null;
+      if (at.length > 2 || decoded.slice(scheme.length + 3).split('@').length > (user === null ? 1 : 2)
+        || (user !== null && (scheme !== 'ssh' || !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(user)))) {
+        throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
+      }
+      if (!/^[A-Za-z0-9][A-Za-z0-9.-]*(:\d{1,5})?$/.test(at[at.length - 1] as string)) bad('url must include a valid host');
+      let parsed: URL;
+      try { parsed = new URL(url); } catch { throw new RemoteError('url is not a valid URL', 'bad-request'); }
+      if (parsed.hostname === '' || parsed.pathname.replace(/\//g, '') === '') bad('url must include a host and a repository path');
     }
   }
   return url;
 }
 
-/** `HOST/OWNER/REPO` for `gh --repo`, or null when the URL does not name a hosted repository. */
-export function githubRepoOf(url: string): string | null {
+/** A stored URL safe to show: legacy rows may still carry credentials. */
+export function redactRemoteUrl(url: string): string {
+  let out = url.replace(new RegExp(TOKEN_SHAPE_RE.source, 'g'), '[REDACTED]');
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*:[\\/]+)(.*)$/s.exec(out);
+  if (m && !/^[A-Za-z]:/.test(out)) {
+    const scheme = m[1] as string;
+    let rest = (m[2] as string).replace(/[?#].*$/s, '');
+    const at = rest.lastIndexOf('@');
+    if (at >= 0) {
+      const user = rest.slice(0, at);
+      rest = /^ssh:/i.test(scheme) && /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(user) ? rest : rest.slice(at + 1);
+    }
+    return scheme + rest;
+  }
+  if (/^[A-Za-z]:[\\/]|^[\\/]/.test(out)) return out;
+  out = out.replace(/[?#].*$/s, '');
+  const at = out.lastIndexOf('@');
+  if (at >= 0 && !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(out.slice(0, at))) out = out.slice(at + 1);
+  return out;
+}
+
+function configuredGithubHosts(): string[] {
+  return [process.env.GH_HOST ?? '', ...(process.env.DEVWEFT_GITHUB_HOSTS ?? '').split(',')].map((h) => h.trim()).filter(Boolean);
+}
+
+/** `HOST/OWNER/REPO` for `gh --repo`, or null unless the URL names a repository on GitHub or a configured host. */
+export function githubRepoOf(url: string, extraHosts: readonly string[] = configuredGithubHosts()): string | null {
   let host: string;
   let path: string;
+  let port = '';
   const scp = SCP_RE.exec(url);
   if (scp) {
     host = scp[2] as string;
@@ -212,13 +267,28 @@ export function githubRepoOf(url: string): string | null {
       const parsed = new URL(url);
       host = parsed.hostname;
       path = parsed.pathname;
+      // An SSH port says nothing about the API port; an https port does.
+      if (parsed.protocol === 'https:') port = parsed.port;
     } catch { return null; }
   } else return null;
   host = host.toLowerCase();
+  if (!/^[a-z0-9][a-z0-9.-]*$/.test(host)) return null;
   if (host === 'ssh.github.com' || host === 'www.github.com') host = 'github.com';
+  if (host === 'github.com') {
+    if (port !== '') return null;
+  } else {
+    const allowed = extraHosts.map((h) => h.trim().toLowerCase().replace(/:443$/, ''));
+    if (transportOf(url) === 'https') {
+      host = port === '' ? host : `${host}:${port}`;
+      if (!allowed.includes(host)) return null;
+    } else {
+      const match = allowed.find((h) => h === host) ?? allowed.find((h) => h.split(':')[0] === host);
+      if (match === undefined || !/^[a-z0-9.-]+(:\d{1,5})?$/.test(match)) return null;
+      host = match;
+    }
+  }
   const parts = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '').split('/');
   if (parts.length !== 2 || !parts.every((p) => /^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(p) && !/^\.+$/.test(p))) return null;
-  if (!/^[a-z0-9][a-z0-9.-]*$/.test(host)) return null;
   return `${host}/${parts[0]}/${parts[1]}`;
 }
 
@@ -241,18 +311,42 @@ function authArgs(url: string, auth: string): string[] {
 
 const AUTH_FAILURE_RE = /authentication failed|permission denied|could not read (username|password)|terminal prompts disabled|\b40[13]\b|invalid credentials?|host key verification failed/i;
 const PROBE_TIMEOUT_MS = 20_000;
-const NETWORK_TIMEOUT_MS = 120_000;
+// Probe plus push must finish inside the CLI's 150 s wait.
+const NETWORK_TIMEOUT_MS = 100_000;
+const LOCAL_TIMEOUT_MS = 30_000;
+const TIMED_OUT = ' did not answer within ';
 
 function runAsync(file: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<GitRunResult> {
-  return new Promise((done) => {
-    execFile(file, args, { encoding: 'utf8', env, timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+  return new Promise((resolveDone) => {
+    let settled = false;
+    const done = (r: GitRunResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveDone(r);
+    };
+    const late = { status: 124, stdout: '', stderr: `${file}${TIMED_OUT}${timeout / 1000} seconds` };
+    const windows = process.platform === 'win32';
+    const spawnOptions = { encoding: 'utf8' as const, env, maxBuffer: 16 * 1024 * 1024, windowsHide: true, detached: !windows };
+    const child = execFile(file, args, spawnOptions, (err, stdout, stderr) => {
       if (!err) { done({ status: 0, stdout, stderr: '' }); return; }
-      const e = err as NodeJS.ErrnoException & { killed?: boolean; code?: unknown };
-      let detail = stderr || e.message;
-      if (e.code === 'ENOENT') detail = `${file} was not found on PATH; install it and restart DevWeft`;
-      else if (e.killed) detail = `${file} did not answer within ${timeout / 1000} seconds`;
+      const e = err as NodeJS.ErrnoException & { code?: unknown };
+      const detail = e.code === 'ENOENT' ? `${file} was not found on PATH; install it and restart DevWeft` : stderr || e.message;
       done({ status: typeof e.code === 'number' ? e.code : 1, stdout: stdout ?? '', stderr: detail });
-    }).stdin?.end();
+    });
+    // execFile's own timeout waits for pipes that ssh or a credential helper may hold open.
+    const timer = setTimeout(() => {
+      // Take helpers such as git-remote-https down too, so a timed-out push cannot finish later.
+      try {
+        if (child.pid !== undefined && windows) execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000, windowsHide: true });
+        else if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+      } catch { /* already gone */ }
+      child.kill('SIGKILL');
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      done(late);
+    }, timeout);
+    child.stdin?.end();
   });
 }
 
@@ -265,6 +359,8 @@ function defaultGitRunner(gitPath: string, env?: NodeJS.ProcessEnv): GitRunner {
         ...(env ? { env } : {}),
         stdio: ['ignore', 'pipe', 'pipe'],
         maxBuffer: 64 * 1024 * 1024,
+        timeout: LOCAL_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
       });
       return { status: 0, stdout, stderr: '' };
     } catch (err) {
@@ -317,7 +413,7 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
   const ghRunner = options.ghRunner ?? defaultGhRunner(options.ghPath ?? 'gh');
   const safeGit = options.gitRunner ?? defaultGitRunner(options.gitPath ?? 'git', hardenedGitEnv());
   const netGit = (args: string[], timeout = NETWORK_TIMEOUT_MS): GitRunResult | Promise<GitRunResult> =>
-    options.gitRunner ? options.gitRunner(args) : runAsync(options.gitPath ?? 'git', args, { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeout);
+    options.gitRunner ? options.gitRunner(args) : runAsync(options.gitPath ?? 'git', args, { ...process.env, GIT_TERMINAL_PROMPT: '0' }, options.networkTimeoutMs ?? timeout);
   const redactor = options.redactor ?? createRedactor();
 
   function redact(text: string): string {
@@ -449,30 +545,69 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     const local = gitRunner(['-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
     let localCommit = local.status === 0 ? local.stdout.trim() : '';
     let refspec = `${branch}:${branch}`;
+    const git = (...args: string[]): GitRunResult => safeGit(hardenedGitArgs(['-C', repo, ...args]));
+    const sha = (...args: string[]): string => {
+      const r = git(...args);
+      const out = r.status === 0 ? r.stdout.trim() : '';
+      return /^[0-9a-f]{40,64}$/.test(out) ? out : '';
+    };
+    const isAncestor = (a: string, b: string): boolean => git('merge-base', '--is-ancestor', a, b).status === 0;
+    /** The commit the task started from; '' when none can be derived. */
+    const baseOf = (tip: string, recorded: string | null): string => {
+      const ref = recorded?.trim() ?? '';
+      if (/^[0-9a-f]{7,64}$/i.test(ref)) return sha('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+      // A named ref may have moved on since the task started, so use the fork point.
+      if (ref !== '' && branchName(ref) !== branch) {
+        const named = sha('rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`);
+        if (named !== '') return sha('merge-base', named, tip);
+      }
+      let best = '';
+      for (const start of [`refs/heads/${INTEGRATION_BRANCH}`, 'HEAD']) {
+        const fork = sha('merge-base', start, tip);
+        if (fork !== '' && (best === '' || isAncestor(best, fork))) best = fork;
+      }
+      return best;
+    };
 
-    if (input.task && isTaskBranch(branch)) {
-      const { checkoutPath, baseRef } = input.task;
-      if (existsSync(checkoutPath)) {
+    if (isTaskBranch(branch) && (input.task || options.scanDiff)) {
+      const checkoutPath = input.task?.checkoutPath ?? '';
+      const baseRef = input.task?.baseRef ?? null;
+      if (checkoutPath !== '' && existsSync(checkoutPath)) {
         try { validateCheckoutGitDir(checkoutPath, repo); } catch (err) { return failed('local', (err as Error).message); }
-        const fetched = safeGit(hardenedGitArgs(['-C', repo, 'fetch', '--no-tags', '--no-recurse-submodules', '--', checkoutPath, `refs/heads/${branch}`]));
+        const fetched = git('fetch', '--no-tags', '--no-recurse-submodules', '--', checkoutPath, `refs/heads/${branch}`);
         if (fetched.status !== 0) return failed('local', `could not read ${branch} from the task checkout: ${fetched.stderr}`);
-        const tip = safeGit(hardenedGitArgs(['-C', repo, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).stdout.trim();
-        if (!/^[0-9a-f]{40,64}$/.test(tip)) return failed('local', `could not read ${branch} from the task checkout`);
-        const repoAhead = localCommit !== '' && localCommit !== tip
-          && gitRunner(['-C', repo, 'merge-base', '--is-ancestor', tip, localCommit]).status === 0;
+        const tip = sha('rev-parse', '--verify', 'FETCH_HEAD^{commit}');
+        if (tip === '') return failed('local', `could not read ${branch} from the task checkout`);
+        const repoAhead = localCommit !== '' && localCommit !== tip && isAncestor(tip, localCommit);
         if (!repoAhead) localCommit = tip;
-        refspec = `${localCommit}:refs/heads/${branch}`;
-        if (options.scanDiff) {
-          // Every commit is published, so scan each one, including lines a later commit removed.
-          const base = baseRef && /^[0-9a-f]{7,64}$/i.test(baseRef) ? baseRef : local.status === 0 ? local.stdout.trim() : 'HEAD';
-          const log = safeGit(hardenedGitArgs(['-C', repo, 'log', '-p', '--no-color', '--no-ext-diff', '--no-textconv', '--format=', `${base}..${localCommit}`, '--']));
-          if (log.status !== 0) return failed('secret', 'could not scan the task commits for secrets, so nothing was pushed');
-          const hit = options.scanDiff(log.stdout)[0];
-          if (hit) return failed('secret', `possible secret (${hit.kind}) in ${hit.file} line ${hit.line}; nothing was pushed`);
+        const base = baseOf(tip, baseRef);
+        if (base === '') return failed('local', `could not find the commit ${branch} started from, so nothing was pushed`);
+        if (!isAncestor(base, tip)) return failed('local', `${branch} no longer descends from the commit the task started from, so nothing was pushed`);
+        const blocked = scan(base);
+        if (blocked) return blocked;
+      } else if (localCommit !== '') {
+        const base = baseOf(localCommit, baseRef);
+        if (input.task && (base === '' || isAncestor(localCommit, base))) {
+          return failed('local', `the checkout for ${branch} no longer exists, so its commits cannot be pushed; push ${INTEGRATION_BRANCH} if the task was integrated`);
         }
-      } else if (localCommit === '' || localCommit === baseRef) {
+        if (input.task && !isAncestor(base, localCommit)) return failed('local', `${branch} no longer descends from the commit the task started from, so nothing was pushed`);
+        const blocked = scan(base);
+        if (blocked) return blocked;
+      } else if (input.task) {
         return failed('local', `the checkout for ${branch} no longer exists, so its commits cannot be pushed; push ${INTEGRATION_BRANCH} if the task was integrated`);
       }
+      // Publish exactly the commit that was checked.
+      if (localCommit !== '') refspec = `${localCommit}:refs/heads/${branch}`;
+    }
+    function scan(base: string): PushOutcome | null {
+      if (!options.scanDiff) return null;
+      const unscanned = (): PushOutcome => failed('secret', 'could not scan the task commits for secrets, so nothing was pushed');
+      if (base === '') return unscanned();
+      // Every commit is published, so scan each one: merge results, binary-looking files and lines removed later.
+      const log = git('log', '-p', '--root', '--text', '--diff-merges=first-parent', '--no-color', '--no-ext-diff', '--no-textconv', '--format=', `${base}..${localCommit}`, '--');
+      if (log.status !== 0) return unscanned();
+      const hit = options.scanDiff(log.stdout)[0];
+      return hit ? failed('secret', `possible secret (${hit.kind}) in ${hit.file} line ${hit.line}; nothing was pushed`) : null;
     }
     if (localCommit === '') return failed('local', `branch ${branch} does not exist in ${repo}`);
 
@@ -480,6 +615,11 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     // Fast-forward check: a remote ref that does not exist is a new branch;
     // an existing remote commit must be an ancestor of the local commit.
     const remote = await netGit([...net, 'ls-remote', '--', row.url, `refs/heads/${branch}`], PROBE_TIMEOUT_MS);
+    if (remote.status === 124 && remote.stderr.includes(TIMED_OUT)) return failed('network', remote.stderr);
+    const again = checkPush({ projectId, ref: branch });
+    if (!again.allowed) return refused(projectId, branch, again.reason);
+    const now = store.getRemote(projectId);
+    if (now?.url !== row.url || now.auth !== row.auth) return failed('local', 'the remote changed while the push was starting, so nothing was pushed; try again');
     const remoteCommit = remote.status === 0 ? remote.stdout.trim().split(/\s+/)[0] ?? '' : '';
     if (remote.status === 0 && remoteCommit !== '' && remoteCommit !== localCommit) {
       const ancestor = gitRunner(['-C', repo, 'merge-base', '--is-ancestor', remoteCommit, localCommit]);
@@ -515,8 +655,8 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     } catch (err) {
       return refuse('unsupported-remote', `${(err as Error).message}. Disconnect and connect the remote again.`);
     }
-    const target = githubRepoOf(row.url);
-    if (target === null) return refuse('unsupported-remote', 'pull requests and issues need a GitHub URL such as https://github.com/owner/repo.git');
+    const target = githubRepoOf(row.url, options.githubHosts);
+    if (target === null) return refuse('unsupported-remote', 'pull requests and issues need a GitHub URL such as https://github.com/owner/repo.git; add a GitHub Enterprise host to DEVWEFT_GITHUB_HOSTS');
     const run = async (args: string[]): Promise<string | GithubOutcome> => {
       const r = await ghRunner([...args, '--repo', target]);
       return r.status === 0 ? r.stdout : refuse('gh-failed', r.stderr || r.stdout);

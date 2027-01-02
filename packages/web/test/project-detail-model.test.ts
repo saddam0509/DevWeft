@@ -206,6 +206,10 @@ test('git-remote-fixes: selection, comments, auth pairing and branch list', asyn
   assert.equal(m.commentRequest({ branch: '', issue: '7', comment: ' ' }), null);
   assert.equal(m.authForUrl('git@github.com:o/r.git', 'gh'), 'ssh-agent');
   assert.equal(m.authForUrl('https://github.com/o/r', 'ssh-agent'), 'gh');
+  let typed = 'ssh-agent';
+  const full = 'https://github.com/o/r';
+  for (let i = 1; i <= full.length; i += 1) typed = m.authForUrl(full.slice(0, i), typed);
+  assert.equal(typed, 'gh');
   assert.equal(m.authForUrl('https://git.example/o/r', 'ssh-agent'), 'credential-helper');
   assert.ok(!(m.REMOTE_AUTH_METHODS as readonly string[]).includes('keychain-token'));
   assert.deepEqual(m.parseRemote({ remote: { ...remote, branches: undefined }, branches: ['task/a-x', 3] })?.branches, ['task/a-x']);

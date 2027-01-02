@@ -60,7 +60,9 @@ export const REMOTE_USAGE =
   '  comment      --project <id> --issue <number> --body <text>\n' +
   '  settings     --project <id> --setting <name>   (always refused: DevWeft never changes repository settings)\n' +
   'Scopes: push-task, push-ai, open-pr, read-issues, comment-issues\n' +
-  'Auth: gh and credential-helper for https:// URLs, ssh-agent for SSH URLs. Pull requests and issues always use gh.\n\n';const SUBCOMMANDS = new Set(['connect', 'scopes', 'status', 'list', 'disconnect', 'push', 'open-pr', 'issues', 'comment', 'settings']);
+  'Auth: gh and credential-helper for https:// URLs, ssh-agent for SSH URLs. Pull requests and issues always use gh.\n\n';
+
+const SUBCOMMANDS = new Set(['connect', 'scopes', 'status', 'list', 'disconnect', 'push', 'open-pr', 'issues', 'comment', 'settings']);
 
 function printRemote(io: CliIo, row: RemoteView, json: boolean): void {
   if (json) {

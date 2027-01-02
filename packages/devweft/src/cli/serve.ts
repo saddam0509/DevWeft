@@ -174,7 +174,7 @@ import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, overlayRowsFromReviewed, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { refreshResourceCatalogue, resourceCatalogueStatus, seedResourceCatalogueIfEmpty } from '../resources/index.ts';
 import type { ResourceRecord } from '../resources/index.ts';
-import { createRemoteService, RemoteError } from '../remote/index.ts';
+import { createRemoteService, redactRemoteUrl, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
 import type { SkillPathPlatform, SkillScannerPort } from '../skills/index.ts';
@@ -6655,7 +6655,7 @@ function stringArrayField(value: unknown): string[] {
 function serializeRemote(row: import('../store/index.ts').StoredRemote): Record<string, unknown> {
   return {
     projectId: row.projectId,
-    url: row.url,
+    url: redactRemoteUrl(row.url),
     scopes: [...row.scopes],
     auth: row.auth,
     keychainRef: row.keychainRef,

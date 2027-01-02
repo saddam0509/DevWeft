@@ -3,7 +3,7 @@
 Depends on `pinned-review-and-undo`, and on `acceptance-gate-gaps` and `resume-after-checks-failed` being archived. Paths are under `packages/devweft/src/`; `web/` means `packages/web/`.
 
 ## 0. Approval
-- [ ] 0.1 Apply the approved text from `amendments.md` to ADR-028, ADR-046, `docs/decisions/README.md`, `docs/requirements/PRD.md` and `docs/architecture/EXECUTION.md`; proof: owner approval recorded in `design.md`
+- [x] 0.1 Apply the approved text from `amendments.md`. Done 2027-01-02: ADR-028, ADR-046, `docs/decisions/README.md`, `docs/requirements/PRD.md` and `docs/architecture/EXECUTION.md` updated.
 
 ## 1. Foundations
 - [ ] 1.1 `store/store.ts`, `store/types.ts`: migration for mode, opt-out and `auto_evaluations`; proof in `store/migrations.test.ts` and a new `store/auto-evaluations.test.ts`

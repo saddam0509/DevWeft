@@ -31,4 +31,4 @@ Same Git plumbing on Linux, macOS and Windows (ADR-023).
 - Checks that rewrite tracked files are fine; only changes present before the run unpin it.
 - The 512 KiB diff cap still applies to what a person sees.
 - A later task without a declared dependency may rely on undone work. The confirmation says so.
-- No ADR conflict beyond the proposed ADR-046 addition.
+- No ADR conflict. The ADR-046 amendment of 2027-01-02 covers undo from a phone.

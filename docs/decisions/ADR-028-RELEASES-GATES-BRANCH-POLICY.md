@@ -63,3 +63,17 @@ Owner decision: the licence check reads SPDX expressions as SPDX defines them. A
 ## Amendment 2026-12-23: one-click merge of ai/integration (owner decision)
 
 The owner asked for a one-click "Merge into main" button in the web app (2026-12-23: "add the one-click merge into main button"). For a **user's own project**, a local human may now ask DevWeft to merge `ai/integration` into the project's target branch (`POST /v1/projects/:id/merge-integration`, local human principal only, `approve` scope; remote and agent principals are refused). Safeguards: conflicts are detected before anything is written; a checked-out target with uncommitted tracked changes is refused; a failed merge is aborted so the target is unchanged; every merge is recorded as an `integration-merged` event. Agents still never merge on their own, and DevWeft's own repository policy (rulesets, `main` by pull request only) is unchanged.
+
+## Amendment 2027-01-02: opt-in automatic integration (owner decision)
+
+The owner asked for an opt-in alternative to manual integration (2027-01-02: "I initially planned never auto merge but for some people this might be annoying. So I would like to have that option."). For a **user's own project**, each project has one integration mode, stored by the controller and `manual` by default:
+
+- **Manual:** a person passes the review and integrates.
+- **After review:** when a person passes the review, the controller integrates that task into `ai/integration`.
+- **Fully automatic:** the controller may record the passing review and integrate into `ai/integration` without a person, only when the project's confirmed checks pass on the exact merged result, the change touches no protected path, the worker and checks ran at sandbox level L1 or stronger, and an AI review returns an explicit pass for that same commit.
+
+In fully automatic mode any doubt leaves the task for human review; the controller never rejects work or resolves conflicts on its own. Every automatic decision is audited, and a person can undo an integration that has not reached the target branch.
+
+This qualifies "Agents still never merge on their own" in the 2026-12-23 amendment for `ai/integration` only. Workers still cannot merge. Merging into the target branch and `approve-merge` still need a human action each time, and nothing is pushed automatically. DevWeft's own repository policy (rulesets, `main` by pull request only) is unchanged.
+
+OpenSpec changes: `auto-integrate`, `pinned-review-and-undo`, `full-auto-integrate`.

@@ -43,6 +43,6 @@ None.
 - New controls in the older `devweft tui --classic` view. A pass there still triggers integration on the server.
 
 ## Owner approval
-The owner agreed on 2027-01-02 to plan this option at project creation, to plan full automation as well, and to let a phone turn it on with a passkey. Implementation waits for approval of this proposal.
+The owner approved this change and the amendments in `../full-auto-integrate/amendments.md` on 2027-01-02. Implementation starts after the development work then in progress has landed.
 
-No new dependency, spend, install or GitHub setting. Adding this action to the passkey list extends ADR-046; the proposed text is in `../full-auto-integrate/amendments.md`, together with the ADR-028 amendment that covers both stages. Apply those amendments before this change ships.
+The ADR-028 and ADR-046 amendments of 2027-01-02 cover this change. No new dependency, spend, install or GitHub setting.

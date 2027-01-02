@@ -77,6 +77,6 @@ Quoted as it stands today. Nothing here is changed by this proposal.
 | `web-ui` › Tasks state column and review-versus-verified honesty | "an `awaiting-review` task is implemented and needs a review pass before it counts as verified" | Distinguish policy-verified work. |
 
 ## Resolved questions
-- **ADR-028.** The owner asked on 2027-01-02 for full automation to be planned. The proposed amendment covering both stages is in `../full-auto-integrate/amendments.md`.
+- **ADR-028.** The owner asked on 2027-01-02 for full automation to be planned. The ADR-028 amendment of 2027-01-02 covers both stages.
 - **Remote access.** Owner decision 2027-01-02: a phone can turn it on with a passkey. A pass from a phone triggers integration, because a phone can already integrate. Project creation stays local under ADR-046.
 - **Commit pinning.** Delivered next, in `pinned-review-and-undo`.

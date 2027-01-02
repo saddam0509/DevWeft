@@ -1,6 +1,6 @@
-# Proposed amendments
+# Approved amendments
 
-Draft text only. Nothing below is in force until the owner approves it and it is copied into the named files. Replace `<date>` with the approval date.
+Approved by the owner on 2027-01-02 and applied to the named files. `<date>` is 2027-01-02.
 
 ## ADR-028 (`docs/decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md`), append
 

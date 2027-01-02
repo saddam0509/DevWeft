@@ -44,6 +44,6 @@ Matched case-insensitively on any path segment or file name:
 - Free reviewer models may often be unavailable or return malformed JSON. Those tasks fall back to review.
 - The existing empty-queue rule "no task is auto-approved or auto-merged" concerns owner-only waits and stays true.
 
-## Open Questions
-1. Approve the amendment text in `amendments.md`.
-2. Confirm that `full` stays unavailable on native Windows without WSL2.
+## Resolved questions
+1. The owner approved the text in `amendments.md` on 2027-01-02.
+2. The owner confirmed on 2027-01-02 that `full` requires WSL2 on Windows.

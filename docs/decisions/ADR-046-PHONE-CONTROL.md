@@ -37,3 +37,9 @@ C. Hosted relay. Rejected: it reverses ADR-027 alternative D, adds a public logi
 ## Reversal
 
 Remove `operate` from new pairings and re-tag routes to `local`; disable push and the service worker. Transport and pairing are untouched.
+
+## Amendment 2027-01-02: automatic integration from a phone (owner decision)
+
+The passkey re-confirm list also covers raising a project's integration mode (to after review or fully automatic) and undoing an integration. Lowering the mode and opting a single task out need only `operate`. Removing a task's opt-out needs the same passkey re-confirm as raising the mode. Registering a project stays local, so the mode is chosen at creation on the computer and can be changed later from the phone.
+
+OpenSpec changes: `auto-integrate`, `pinned-review-and-undo`, `full-auto-integrate`.

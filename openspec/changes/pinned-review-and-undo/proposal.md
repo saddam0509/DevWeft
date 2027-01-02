@@ -38,4 +38,4 @@ None.
 - Rewriting history or resetting `ai/integration`.
 
 ## Owner approval
-The owner asked on 2027-01-02 for full automation to be planned; this change prepares it. The passkey rule for undo is part of the proposed ADR-046 text in `../full-auto-integrate/amendments.md`. No new dependency, spend, install or GitHub setting.
+The owner approved this change and the amendments in `../full-auto-integrate/amendments.md` on 2027-01-02. Implementation starts after the development work then in progress has landed. The ADR-046 amendment of 2027-01-02 covers the passkey rule for undo. No new dependency, spend, install or GitHub setting.

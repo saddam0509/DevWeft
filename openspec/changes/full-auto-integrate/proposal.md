@@ -40,4 +40,4 @@ New module `packages/devweft/src/autointegrate/`; changes in `checks`, `checkout
 - DevWeft's own repository workflow.
 
 ## Owner approval
-Required before implementation: the ADR-028, ADR-046 and PRD text in `amendments.md`, and the open questions in `design.md`. No new dependency, spend, install or GitHub setting.
+The owner approved this change and the amendments in `amendments.md` on 2027-01-02. Implementation starts after the development work then in progress has landed. The owner confirmed that fully automatic mode requires WSL2 on Windows. No new dependency, spend, install or GitHub setting.

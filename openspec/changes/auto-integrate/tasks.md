@@ -3,7 +3,7 @@
 Paths are under `packages/devweft/src/` unless they start with `web/`, `docs/` or `site/`. `web/` means `packages/web/`.
 
 ## 0. Approval
-- [ ] 0.1 Record approval of `proposal.md` and apply the approved amendments from `../full-auto-integrate/amendments.md` that cover this change; proof: amended `docs/decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md` and `ADR-046-PHONE-CONTROL.md`
+- [x] 0.1 Record approval of `proposal.md` and apply the amendments. Done 2027-01-02: ADR-028 and ADR-046 amended.
 
 ## 1. Store and controller
 - [ ] 1.1 `store/store.ts`, `store/types.ts`: next free migration for `projects.auto_integrate`, accepted by `addProject`, with get and set; update schema pins; proof in `store/projects.test.ts` and `store/migrations.test.ts`

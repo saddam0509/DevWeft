@@ -1,3 +1,14 @@
+## 2027-01-02 (evening): automatic checks follow-ups (read first)
+
+- Done and archived: `resume-after-checks-failed`, `checks-ui-fixes`, `acceptance-gate-gaps`. On `dev` only; `main` and the next release are the owner's call. Evidence: docs/research/evidence/checks-followups-2027-01-02.md.
+- Docs published: website bec8b14f, wiki 50e5656. New behaviour is marked as arriving after 0.1.7; drop the 0.1.7 notes after the release.
+- CI 53294998811 green before the web-only UI fixes were merged. Local Windows runs have known platform failures; CI is the authority.
+- Owner allowed direct implementation alongside OpenCode workers on `omniroute/auto/pro-coding`. The route was slow (minutes per step). The UI worker's code was usable but its tests needed repair; the docs worker's output was discarded and rewritten. A worker started through the shared OpenCode service kept running after its session was stopped, so use `opencode run --standalone`.
+- Skills on this machine: the 13 approved engineering skills, the graphify skill, EGM (project scope) and TokenEconomizer for OpenCode only, with its model side calls off. Claude Code 2.1.286 is too old for TokenEconomizer.
+- OpenCode 2.7 loads the `devweft/*` provider block, including the no-training header (loopback stand-in). A full task through the real router is still open, on Linux.
+- `site/scripts/check-links.mjs` fails on Windows because of its path handling.
+- Known limit: a non-final check failure after an unreported exit also uses a worker attempt, so a task can end `failed` before its third check failure.
+
 ## 2027-01-02 (later): Windows machine, follow-ups (read first)
 
 - Setup: Node 24.19, OpenSpec 2.2.0, Graphify 0.9.120, `gh` as saddam0509. No lease file; owner-directed session.

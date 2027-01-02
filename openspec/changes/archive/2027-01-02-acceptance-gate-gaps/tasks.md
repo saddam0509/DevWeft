@@ -6,9 +6,9 @@
 - [x] 2.2 `mcp/index.ts`, `cli/serve.ts`, `api/api.ts`: pass and expose agent and model; proof in `cli/serve-acceptance.test.ts` and `cli/serve-attempt-exit.test.ts`
 
 ## 3. Docs
-- [ ] 3.1 Website (`website` branch) `automatic-checks.mdx` and the matching wiki page: checks for unreported work and model grouping; publish before archiving
+- [x] 3.1 Website (`website` branch) `automatic-checks.mdx` and the matching wiki page: checks for unreported work and model grouping; publish before archiving
 
 ## 4. Close
-- [ ] 4.1 `npm run typecheck`, `npm run lint`, full `npm test` (migration)
-- [ ] 4.2 `openspec validate acceptance-gate-gaps --strict`
-- [ ] 4.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md
+- [x] 4.1 `npm run typecheck`, `npm run lint`, full `npm test` (migration)
+- [x] 4.2 `openspec validate acceptance-gate-gaps --strict`
+- [x] 4.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md

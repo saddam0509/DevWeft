@@ -10,11 +10,11 @@
 - [x] 2.3 `tui/model.ts`, `tui/workspace/keymap.ts`, `cli/tui.ts`: resume action for these tasks; proof in the TUI key and model tests
 
 ## 3. Docs
-- [ ] 3.1 Website (`website` branch): update "When a task is blocked by checks" in `automatic-checks.mdx` and the `checks-failed` entry in `troubleshooting.mdx`; check every UI string against the source; `npm run check` in `site/`
-- [ ] 3.2 Wiki: the same two pages
-- [ ] 3.3 Publish both before archiving
+- [x] 3.1 Website (`website` branch): update "When a task is blocked by checks" in `automatic-checks.mdx` and the `checks-failed` entry in `troubleshooting.mdx`; check every UI string against the source; `npm run check` in `site/`
+- [x] 3.2 Wiki: the same two pages
+- [x] 3.3 Publish both before archiving
 
 ## 4. Close
-- [ ] 4.1 `npm run typecheck`, `npm run lint`, `npm run check`
-- [ ] 4.2 `openspec validate resume-after-checks-failed --strict`
-- [ ] 4.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md
+- [x] 4.1 `npm run typecheck`, `npm run lint`, `npm run check`
+- [x] 4.2 `openspec validate resume-after-checks-failed --strict`
+- [x] 4.3 Update PROJECT-STATUS.md and SESSION-HANDOVER.md

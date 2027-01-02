@@ -34,6 +34,7 @@ import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
 import type { TaskConversationBody, TaskConversationEntry } from './types.ts';
 import { serializeSession } from '../sessions/index.ts';
+import { redactRemoteUrl } from '../remote/index.ts';
 import type { SessionService } from '../sessions/index.ts';
 import type {
   AdmitInput,
@@ -1219,7 +1220,7 @@ function matchRoute(method: string, segments: string[]): { route: Route; params:
 function serializeRemote(row: import('../store/index.ts').StoredRemote): Record<string, unknown> {
   return {
     projectId: row.projectId,
-    url: row.url,
+    url: redactRemoteUrl(row.url),
     scopes: [...row.scopes],
     auth: row.auth,
     keychainRef: row.keychainRef,
@@ -3404,7 +3405,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 404, 'not-found', `no remote connected for project "${projectId}"`, redactor);
               return;
             }
-            writeJson(res, 200, { remote: serializeRemote(row) }, redactor);
+            const branches = [...new Set(internals.store.listTasks(projectId)
+              .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+              .flatMap((t) => (t.branch && ((t.attempt ?? 0) > 0 || !['draft', 'ready', 'blocked', 'cancelled'].includes(t.status)) ? [t.branch] : [])))];
+            writeJson(res, 200, { remote: serializeRemote(row), branches }, redactor);
             return;
           }
           case 'global-search': {

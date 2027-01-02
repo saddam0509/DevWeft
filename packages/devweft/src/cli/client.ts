@@ -146,6 +146,8 @@ export function idleTimeoutMs(method: string, path: string): number {
   // Windows DPAPI writes a key file through PowerShell and can take longer
   // than the 10 s loopback limit; vault key writes get a 60 s idle window.
   if (method === 'POST' && (path === '/v1/vault/keys' || path.startsWith('/v1/vault/keys/'))) return 60_000;
+  // Remote calls wait on git or gh over the network (git-remote-fixes D7).
+  if (method === 'POST' && /^\/v1\/(remotes(\/|$)|projects\/[^/]+\/(push|github|onboarding)$)/.test(path)) return 150_000;
   return 10_000;
 }
 

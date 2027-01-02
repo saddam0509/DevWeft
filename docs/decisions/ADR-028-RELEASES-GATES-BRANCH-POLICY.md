@@ -77,3 +77,7 @@ In fully automatic mode any doubt leaves the task for human review; the controll
 This qualifies "Agents still never merge on their own" in the 2026-12-23 amendment for `ai/integration` only. Workers still cannot merge. Merging into the target branch and `approve-merge` still need a human action each time, and nothing is pushed automatically. DevWeft's own repository policy (rulesets, `main` by pull request only) is unchanged.
 
 OpenSpec changes: `auto-integrate`, `pinned-review-and-undo`, `full-auto-integrate`.
+
+## Amendment 2027-01-02: user-chosen pull request target and other Git hosts (owner decision)
+
+For a user's own project, a local human with the `open-pr` scope approved may open a pull or merge request against a target branch they choose, for example `main` or `develop`. `ai/integration` stays the default. Opening a request does not merge it, does not enable auto-merge on the host and does not widen `checkPush`: DevWeft still pushes only `task/<id>-<slug>` and `ai/integration`, never `main`, and never forces. The same rules apply on GitHub, GitLab, Gitea/Forgejo and Bitbucket. DevWeft's own repository policy is unchanged. Delivered by OpenSpec change `git-accounts-and-hosts`.

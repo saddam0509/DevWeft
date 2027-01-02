@@ -48,14 +48,10 @@ test('parseRemote accepts the serialized shape and rejects malformed bodies', ()
   assert.equal(parseRemote({ remote: { ...remote, url: 42 } }), null);
 });
 
-test('connectBody trims and carries only url/scopes/auth (+ keychain name)', () => {
+test('connectBody trims and carries only url/scopes/auth ', () => {
   assert.deepEqual(
     connectBody({ projectId: ' alpha ', url: ' https://example.test/r.git ', scopes: ['push-task'], authMethod: 'gh' }),
     { projectId: 'alpha', url: 'https://example.test/r.git', scopes: ['push-task'], authMethod: 'gh' },
-  );
-  assert.deepEqual(
-    connectBody({ projectId: 'alpha', url: '/b.git', scopes: [], authMethod: 'keychain-token', keychainRef: 'devweft-gh' }),
-    { projectId: 'alpha', url: '/b.git', scopes: [], authMethod: 'keychain-token', keychainRef: 'devweft-gh' },
   );
   // No credential-shaped field ever rides along.
   const body = connectBody({ projectId: 'alpha', url: '/b.git', scopes: [], authMethod: 'gh' });
@@ -135,7 +131,7 @@ test('onboardingBody builds scan/import/skip bodies per DW-015', () => {
 });
 
 test('manualOnboardingNote explains the server-only manual choice', () => {
-  assert.match(manualOnboardingNote(), /devweft onboard --choice manual|manual/i);
+  assert.match(manualOnboardingNote(), /devweft onboard --project <id> manual/);
 });
 
 test('removeConfirmMatches requires the exact project name', () => {
@@ -204,4 +200,25 @@ test('automatic integration activity labels', () => {
   assert.equal(activityTextFor(ev('integration-recorded', { trigger: 'auto', mergeSha: 'abcdef1234' })).label, 'Integrated automatically');
   assert.equal(activityTextFor(ev('auto-integrate-changed', { enabled: true })).label, 'Automatic integration turned on');
   assert.equal(activityTextFor(ev('auto-integrate-changed', { enabled: false })).label, 'Automatic integration turned off');
+});
+
+test('git-remote-fixes: selection, comments, auth pairing and branch list', async () => {
+  const m = await import('../src/project-detail-model.ts');
+  const rows = m.pushPreviewRows({ tasks: [{ id: 'a', branch: 'task/a-x' }, { id: 'b', branch: 'task/b-x' }], remote, repositoryPath: '/r' });
+  assert.deepEqual(m.branchesToPush(rows, []), []);
+  assert.deepEqual(m.branchesToPush(rows, ['task/b-x']), ['task/b-x']);
+  assert.deepEqual(m.branchesToPush(rows.map((r) => ({ ...r, refused: 'no' })), ['task/b-x']), []);
+  assert.deepEqual(m.commentRequest({ branch: '', issue: '#7', comment: ' hi ' }), { op: 'comment-issues', issue: 7, body: 'hi' });
+  assert.equal(m.commentRequest({ branch: '', issue: '0', comment: 'hi' }), null);
+  assert.equal(m.commentRequest({ branch: '', issue: '7', comment: ' ' }), null);
+  assert.equal(m.authForUrl('git@github.com:o/r.git', 'gh'), 'ssh-agent');
+  assert.equal(m.authForUrl('https://github.com/o/r', 'ssh-agent'), 'gh');
+  let typed = 'ssh-agent';
+  const full = 'https://github.com/o/r';
+  for (let i = 1; i <= full.length; i += 1) typed = m.authForUrl(full.slice(0, i), typed);
+  assert.equal(typed, 'gh');
+  assert.equal(m.authForUrl('https://git.example/o/r', 'ssh-agent'), 'credential-helper');
+  assert.ok(!(m.REMOTE_AUTH_METHODS as readonly string[]).includes('keychain-token'));
+  assert.deepEqual(m.parseRemote({ remote: { ...remote, branches: undefined }, branches: ['task/a-x', 3] })?.branches, ['task/a-x']);
+  assert.equal(m.githubOutcomeMessage({ ok: false, reason: 'unsupported-remote', detail: 'needs GitHub' }), 'needs GitHub');
 });

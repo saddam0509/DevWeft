@@ -72,3 +72,7 @@ Each part is behind an existing seam:
 - roles are a config section with a default equal to today's behaviour.
 
 Any of them can be removed without changing the controller.
+
+## Amendment 2027-01-02: Git tokens in the vault (owner decision)
+
+The key vault (decision 2) may also hold tokens for Git accounts. The controller may hand one account's token to a Git process it started, for a single command and only for that account's host, through a private one-command credential helper. The token never appears in arguments, environment variables, Git configuration, files, logs or API responses, and is never given to a worker. Host API calls made by the controller send it only to that account's host. All other vault rules are unchanged. Delivered by OpenSpec change `git-accounts-and-hosts`.

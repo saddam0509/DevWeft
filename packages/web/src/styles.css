@@ -1547,6 +1547,13 @@
   font-family: var(--font-mono);
   font-weight: 600;
 }
+.prj-push-row { align-items: center; overflow-wrap: anywhere; }
+.prj-push-row .prj-scope { align-items: center; }
+.prj-push-row .prj-scope input { margin-top: 0; }
+.prj-issues { max-height: 360px; overflow-y: auto; }
+.prj-issues .prj-activity-row { align-items: center; }
+.prj-issues .prj-toggle { margin-left: auto; }
+.prj-form textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
 .prj-toggle {
   align-self: flex-start;
   padding: var(--space-1) var(--space-2);

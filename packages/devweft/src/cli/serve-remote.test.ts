@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,6 +64,7 @@ function request(
 
 interface Fixture {
   home: string;
+  bare: string;
   roots: DataRoots;
   store: Store;
   handler: ServeHandler;
@@ -77,13 +79,16 @@ async function setup(): Promise<Fixture> {
   Platform.ensureRoots(roots);
   writeFileSync(join(roots.config, 'config.json'), '{"$schema":"urn:devweft:schema:config:v1"}\n', 'utf8');
   const store = openStore(join(roots.data, 'devweft.db'));
+  const bare = join(home, 'remote.git');
+  execFileSync('git', ['init', '-q', '--bare', bare]);
+  store.addProject({ id: 'proj-a', repositoryPath: home, targetBranch: 'main' });
   const config = loadConfig({ userFile: join(roots.config, 'config.json') });
   const handler = new ServeHandler(store, config, 'cli', roots.data);
   const tokenFile = join(roots.config, 'api-token');
   const server = createApiServer({ store, tokenFile, handlers: handler });
   const { port } = await server.listen();
   const token = requireBearerToken(tokenFile);
-  return { home, roots, store, handler, server, port, token };
+  return { home, bare, roots, store, handler, server, port, token };
 }
 
 async function teardown(f: Fixture): Promise<void> {
@@ -101,11 +106,11 @@ test('human connects with approved scopes over HTTP; reads serve the stored reco
   try {
     const connected = await request(f.port, 'POST', '/v1/remotes', {
       token: f.token,
-      body: { projectId: 'proj-a', url: '/tmp/proj-a.git', scopes: ['push-task'], authMethod: 'gh' },
+      body: { projectId: 'proj-a', url: f.bare, scopes: ['push-task'], authMethod: 'gh' },
     });
     assert.equal(connected.status, 201, connected.body);
     assert.equal(remoteOf(connected).projectId, 'proj-a');
-    assert.equal(remoteOf(connected).url, '/tmp/proj-a.git');
+    assert.equal(remoteOf(connected).url, f.bare);
     assert.deepEqual(remoteOf(connected).scopes, ['push-task']);
     assert.equal(remoteOf(connected).auth, 'gh');
     assert.equal(remoteOf(connected).keychainRef, null);
@@ -158,7 +163,7 @@ test('remote routes require admission: 401 without a bearer token, and no row is
 test('agent without local scope cannot connect or widen scopes: handler refuses before any write (scenario: Agent without local scope cannot connect or widen scopes)', async () => {
   const f = await setup();
   try {
-    f.store.upsertRemote({ projectId: 'proj-a', url: '/tmp/proj-a.git', scopes: ['push-task'], auth: 'gh' });
+    f.store.upsertRemote({ projectId: 'proj-a', url: f.bare, scopes: ['push-task'], auth: 'gh' });
     const refusedPrincipals: Principal[] = [
       { kind: 'remote', id: 'phone', scopes: ['read', 'approve'] },
       { kind: 'remote', id: 'phone', scopes: ['read', 'local'] },
@@ -193,7 +198,7 @@ test('agent without local scope cannot connect or widen scopes: handler refuses 
     // No refused mutation changed any stored state.
     assert.equal(f.store.getRemote('proj-b'), null);
     const row = f.store.getRemote('proj-a');
-    assert.equal(row?.url, '/tmp/proj-a.git');
+    assert.equal(row?.url, f.bare);
     assert.deepEqual([...(row?.scopes ?? [])], ['push-task']);
 
     // The local human principal still succeeds through the same handler.
@@ -218,15 +223,19 @@ test('credential-shaped body fields are never stored or returned on connect (sce
     const connected = await request(f.port, 'POST', '/v1/remotes', {
       token: f.token,
       body: {
-        projectId: 'proj-a', url: '/tmp/proj-a.git', scopes: ['push-task'], authMethod: 'keychain-token',
-        keychainRef: 'devweft/github-proj-a', token: TOKEN, password: TOKEN, apiKey: TOKEN, secret: TOKEN,
+        projectId: 'proj-a', url: f.bare, scopes: ['push-task'], authMethod: 'credential-helper', token: TOKEN, password: TOKEN, apiKey: TOKEN, secret: TOKEN,
       },
     });
     assert.equal(connected.status, 201, connected.body);
     assert.ok(!connected.body.includes(TOKEN), connected.body);
     const row = f.store.getRemote('proj-a');
-    assert.equal(row?.auth, 'keychain-token');
-    assert.equal(row?.keychainRef, 'devweft/github-proj-a');
+    assert.equal(row?.auth, 'credential-helper');
+    assert.equal(row?.keychainRef, null);
+    const keychain = await request(f.port, 'POST', '/v1/remotes', {
+      token: f.token,
+      body: { projectId: 'proj-a', url: f.bare, scopes: [], authMethod: 'keychain-token', keychainRef: 'k' },
+    });
+    assert.equal(keychain.status, 400, keychain.body);
     assert.ok(!JSON.stringify([row]).includes(TOKEN));
     assert.deepEqual(Object.keys(row ?? {}).sort(), ['auth', 'createdAt', 'keychainRef', 'projectId', 'scopes', 'updatedAt', 'url']);
   } finally {
@@ -237,7 +246,7 @@ test('credential-shaped body fields are never stored or returned on connect (sce
 test('settings command is refused with 403 before any remote call (scenario: Settings change refused before any remote call)', async () => {
   const f = await setup();
   try {
-    f.store.upsertRemote({ projectId: 'proj-a', url: '/tmp/proj-a.git', scopes: ['push-task'], auth: 'gh' });
+    f.store.upsertRemote({ projectId: 'proj-a', url: f.bare, scopes: ['push-task'], auth: 'gh' });
     const refused = await request(f.port, 'POST', '/v1/remotes/proj-a/commands', {
       token: f.token,
       body: { command: 'settings', setting: 'branch-protection' },
@@ -246,7 +255,7 @@ test('settings command is refused with 403 before any remote call (scenario: Set
     const err = (refused.json.error ?? {}) as Record<string, unknown>;
     assert.equal(err.code, 'settings-change-refused');
     const row = f.store.getRemote('proj-a');
-    assert.equal(row?.url, '/tmp/proj-a.git');
+    assert.equal(row?.url, f.bare);
     assert.deepEqual([...(row?.scopes ?? [])], ['push-task']);
   } finally {
     await teardown(f);
@@ -266,6 +275,33 @@ test('push route refuses with no remote and records the refusal (scenario: Push 
     assert.equal(res.json.attempts, 0);
     const refused = f.store.listEvents({ limit: 100 }).filter((e) => e.kind === 'remote.push-refused');
     assert.equal(refused.length, 1);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('remote routes validate the project, list every task branch and push only from the registered folder', async () => {
+  const f = await setup();
+  try {
+    const ghost = await request(f.port, 'POST', '/v1/remotes', { token: f.token, body: { projectId: 'ghost', url: f.bare, scopes: [], authMethod: 'gh' } });
+    assert.equal(ghost.status, 400, ghost.body);
+    f.store.upsertRemote({ projectId: 'proj-a', url: f.bare, scopes: ['push-task'], auth: 'gh' });
+    for (let i = 0; i < 25; i += 1) f.store.insertTask({ id: `t${i}`, projectId: 'proj-a', status: 'awaiting-review', branch: `task/t${i}-x` });
+    for (const status of ['draft', 'ready', 'cancelled']) f.store.insertTask({ id: `u-${status}`, projectId: 'proj-a', status, branch: `task/u-${status}` });
+    const got = await request(f.port, 'GET', '/v1/remotes/proj-a', { token: f.token });
+    assert.equal((got.json.branches as string[]).length, 25);
+    f.store.upsertRemote({ projectId: 'proj-a', url: 'https://me:hunter2@example.invalid/o/r.git?token=abc', scopes: ['push-task'], auth: 'gh' });
+    for (const path of ['/v1/remotes/proj-a', '/v1/remotes']) {
+      const legacy = await request(f.port, 'GET', path, { token: f.token });
+      assert.match(legacy.body, /https:\/\/example\.invalid\/o\/r\.git"/);
+      assert.doesNotMatch(legacy.body, /hunter2/);
+    }
+    f.store.upsertRemote({ projectId: 'proj-a', url: f.bare, scopes: ['push-task'], auth: 'gh' });
+    const other = await request(f.port, 'POST', '/v1/projects/proj-a/push', { token: f.token, body: { ref: 'task/t1-x', repositoryPath: f.bare } });
+    assert.equal(other.status, 400, other.body);
+    const own = await request(f.port, 'POST', '/v1/projects/proj-a/push', { token: f.token, body: { ref: 'task/t1-x' } });
+    assert.equal(own.json.kind, 'local', own.body);
+    assert.match(String(own.json.detail), /checkout/);
   } finally {
     await teardown(f);
   }

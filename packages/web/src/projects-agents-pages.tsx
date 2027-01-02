@@ -24,6 +24,10 @@ import {
   type GithubOpInput,
 } from './project-detail.ts';
 import {
+  EMPTY_GITHUB_FORM,
+  branchesToPush,
+  commentRequest,
+  type GithubFormState,
   githubOutcomeMessage,
   pushOutcomeMessage,
   pushPreviewRows,
@@ -165,7 +169,10 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
   const [busy, setBusy] = useState<BusyAction>(null);
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<StoredEventLike[]>([]);
-  const [connectForm, setConnectForm] = useState<ConnectFormState>({ url: '', scopes: [], authMethod: 'ssh-agent', keychainRef: '' });
+  const [connectForm, setConnectForm] = useState<ConnectFormState>({ url: '', scopes: [], authMethod: 'gh' });
+  const [pushSelected, setPushSelected] = useState<string[]>([]);
+  const [githubForm, setGithubForm] = useState<GithubFormState>(EMPTY_GITHUB_FORM);
+  const [taskBranches, setTaskBranches] = useState<readonly string[]>([]);
   const [selectedScopes, setSelectedScopes] = useState<string[] | null>(null);
   const [pushConfirm, setPushConfirm] = useState(false);
   const [pushShowAll, setPushShowAll] = useState(false);
@@ -291,6 +298,7 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
     if (res.ok) {
       setRemote(res.value);
       setSelectedScopes(res.value ? [...res.value.scopes] : null);
+      setTaskBranches(res.value?.branches ?? []);
       if (res.value?.url && connectForm.url === '') {
         setConnectForm((f) => (f.url === '' ? { ...f, url: res.value?.url ?? '' } : f));
       }
@@ -300,19 +308,23 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
 
-  // Task branches for the push preview + the overview current branch:
-  // one recorded branch per task (TaskDetail.branch), never merged.
-  const taskBranches = useRef<Readonly<Record<string, string | null>>>({});
+  // The remote record carries every task branch; without one, only the
+  // overview's last branch is looked up.
   const loadBranches = useCallback(async () => {
     if (!taskList) return;
+    const res = await getRemote(project.id);
+    if (res.ok && res.value) {
+      const all = res.value.branches ?? [];
+      setTaskBranches(all);
+      setBranch(all[0] ?? null);
+      return;
+    }
     const details = await Promise.all(taskList.slice(0, 20).map(async (t) => {
       const d = await getTask(t.id);
-      return [t.id, d.ok ? (d.value.branch ?? null) : null] as const;
+      return d.ok ? (d.value.branch ?? null) : null;
     }));
-    taskBranches.current = Object.fromEntries(details);
-    const first = details.find(([, b]) => b !== null);
-    setBranch(first ? first[1] : null);
-  }, [taskList]);
+    setBranch(details.find((b) => b !== null) ?? null);
+  }, [taskList, project.id]);
 
   useEffect(() => { void loadRemote(); void loadBranches(); }, [loadRemote, loadBranches]);
   useEffect(() => {
@@ -352,6 +364,7 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
       if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
       setRemote(res.value);
       setSelectedScopes([...res.value.scopes]);
+      void loadBranches();
       toast(`Remote connected for ${project.id}.`);
     });
   };
@@ -371,23 +384,28 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
       const res = await disconnectRemote(project.id);
       if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
       setRemote(null);
+      setPushSelected([]);
+      setPushOutcomes({});
+      setGithubForm(EMPTY_GITHUB_FORM);
+      setGithubOutcome(null);
+      setIssues([]);
       setSelectedScopes(null);
       setDisconnectConfirm(false);
       toast('Remote disconnected. Local branches and commits are kept.');
     });
   };
 
-  const previewSource = (taskList ?? []).map((t) => ({ id: t.id, branch: taskBranches.current[t.id] ?? null }));
+  const previewSource = taskBranches.map((b) => ({ id: b, branch: b }));
   const preview = pushPreviewRows({ tasks: previewSource, remote, repositoryPath: project.repositoryPath ?? '' });
 
   const handlePushConfirm = (): void => {
     void run('push', async () => {
       const outcomes: Record<string, PushOutcomeView> = {};
-      for (const row of preview) {
-        if (row.refused !== null || !project.repositoryPath) continue;
-        const res = await pushProjectBranch(project.id, project.repositoryPath, row.branch);
+      for (const b of branchesToPush(preview, pushSelected)) {
+        if (!project.repositoryPath) continue;
+        const res = await pushProjectBranch(project.id, project.repositoryPath, b);
         if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); continue; }
-        outcomes[row.branch] = res.value;
+        outcomes[b] = res.value;
         toast(pushOutcomeMessage(res.value));
       }
       setPushOutcomes(outcomes);
@@ -403,6 +421,7 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
       if (res.value.ok && 'issues' in res.value) {
         setIssues(res.value.issues as typeof issues);
       }
+      if (res.value.ok && 'issue' in res.value) setGithubForm((f) => ({ ...f, comment: '' }));
       toast(githubOutcomeMessage(res.value));
     });
   };
@@ -460,6 +479,10 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
       pushShowAll={pushShowAll}
       pushOutcomes={pushOutcomes}
       pushConfirm={pushConfirm}
+      pushSelected={pushSelected}
+      onPushSelect={setPushSelected}
+      githubForm={githubForm}
+      onGithubFormChange={setGithubForm}
       githubOutcome={githubOutcome}
       issues={issues}
       onboardingResult={onboardingResult}
@@ -490,7 +513,8 @@ export function ProjectDetailPage({ project, active, scopes, taskList, initialTa
       onTogglePushList={setPushShowAll}
       onPushConfirm={handlePushConfirm}
       onPushCancel={() => setPushConfirm(false)}
-      onGithubOpenPr={() => { if (branch) handleGithub({ op: 'open-pr', branch }); }}
+      onGithubOpenPr={(b) => handleGithub({ op: 'open-pr', branch: b })}
+      onGithubComment={() => { const req = commentRequest(githubForm); if (req) handleGithub(req); }}
       onGithubReadIssues={() => handleGithub({ op: 'read-issues' })}
       onOnboarding={handleOnboarding}
       onOnboardingSource={setOnboardingSource}

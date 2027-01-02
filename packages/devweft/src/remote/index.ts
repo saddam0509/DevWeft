@@ -7,6 +7,9 @@ export {
   REMOTE_AUTH_METHODS,
   REMOTE_SCOPES,
   createRemoteService,
+  githubRepoOf,
+  redactRemoteUrl,
+  stopRemoteCommands,
 } from './remote.ts';
 export type {
   RemoteAuthMethod,
@@ -17,6 +20,7 @@ export type {
   CheckPushResult,
   PushInput,
   PushOutcome,
+  PushFailureKind,
   GithubOpInput,
   GithubOutcome,
   GhRunner,

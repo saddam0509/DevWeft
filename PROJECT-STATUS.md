@@ -1,3 +1,5 @@
+**Git remote fixes (2027-01-02, on `dev`, not released):** `git-remote-fixes` is done and archived: verified connect, task pushes from the task checkout with a secret scan, `gh` aimed at the connected repository, branch choice and comments in the web app, clear CLI failures. `keychain-token` is withdrawn. Website and wiki updated. `git-accounts-and-hosts` (several accounts, other hosts, chosen pull request target) is planned, with owner amendments to DW-014, ADR-028 and ADR-041.
+
 **Automatic integration (2027-01-02, on `dev`, not released):** ``auto-integrate`` (per-project opt-in: a passed review integrates into `ai/integration`, migration 40) is done and archived. Website and wiki updated. Evidence: docs/research/evidence/auto-integrate-2027-01-02.md.
 
 # DevWeft — project status

@@ -384,3 +384,26 @@ test('control: plain git diff on the hostile repo WOULD fire the external-diff s
     rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+test('added lines that look like file headers are scanned as content', () => {
+  const diff = (lines: string[]): string => ['diff --git a/a.md b/a.md', '--- a/a.md', '+++ b/a.md', `@@ -0,0 +1,${lines.length} @@`, ...lines, ''].join('\n');
+  const want = (line: number) => [{ file: 'a.md', line, kind: 'vault-secret' }];
+  assert.deepEqual(scanDiffText(diff([`+++ ${VAULT_SECRET}`]), [VAULT_SECRET]), want(1));
+  assert.deepEqual(scanDiffText(diff(['+++ /dev/null', `+${VAULT_SECRET}`]), [VAULT_SECRET]), want(2));
+  assert.deepEqual(scanDiffText(diff(['+++ other', `+${VAULT_SECRET}`]), [VAULT_SECRET]), want(2));
+  assert.deepEqual(scanDiffText(diff(['+++ ']), [VAULT_SECRET]), []);
+  const two = `${diff(['+ok'])}--- a/b.md\n+++ b/b.md\n@@ -0,0 +1 @@\n+${VAULT_SECRET}\n`;
+  assert.deepEqual(scanDiffText(two, [VAULT_SECRET]), [{ file: 'b.md', line: 1, kind: 'vault-secret' }]);
+});
+
+test('scanBranchDiff completes for a branch adding a 2 MiB binary', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leakguard-bin-'));
+  try {
+    realGit(root, 'init', '-q', '-b', 'main');
+    realGit(root, 'commit', '-q', '--allow-empty', '-m', 'init');
+    writeFileSync(join(root, 'big.bin'), Buffer.alloc(2 * 1024 * 1024, Buffer.from('data\0line\n')));
+    realGit(root, 'add', '.');
+    realGit(root, 'commit', '-q', '-m', 'binary');
+    assert.deepEqual(scanBranchDiff(root, 'HEAD~1', []), { status: 'scanned', findings: [] });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

@@ -44,25 +44,48 @@ export function scanDiffText(diff: string, secrets: readonly string[]): LeakFind
   const exact = secrets.filter((s) => s.trim() !== '');
   let file = '';
   let newLine = 0;
+  // Lines left in the current hunk. Inside a hunk `+++ x` is an added line `++ x`, never a header.
+  let oldLeft = 0;
+  let newLeft = 0;
+  let afterHunk = false;
+  let previous = '';
   for (const rawLine of diff.split('\n')) {
-    if (rawLine.startsWith('+++ ')) {
-      const target = rawLine.slice(4).trim();
-      file = target.startsWith('b/') ? target.slice(2) : target;
+    const prev = previous;
+    previous = rawLine;
+    if (rawLine.startsWith('diff ')) {
+      // Hunk lines always carry a prefix, so this ends even a miscounted hunk.
+      oldLeft = newLeft = 0;
+      afterHunk = false;
+      file = '';
       continue;
     }
-    if (rawLine.startsWith('diff --git ') || rawLine.startsWith('index ') || rawLine.startsWith('--- ')) {
-      continue;
+    const inHunk = oldLeft > 0 || newLeft > 0;
+    if (!inHunk) {
+      if (rawLine.startsWith('+++ ') && (!afterHunk || prev.startsWith('--- '))) {
+        const target = rawLine.slice(4).trim();
+        file = target.startsWith('b/') ? target.slice(2) : target;
+        continue;
+      }
+      if (rawLine.startsWith('index ') || rawLine.startsWith('--- ')) continue;
     }
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(rawLine);
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(rawLine);
     if (hunk) {
-      newLine = Number(hunk[1]);
+      oldLeft = Number(hunk[1] ?? 1);
+      newLine = Number(hunk[2]);
+      newLeft = Number(hunk[3] ?? 1);
+      afterHunk = true;
       continue;
     }
+    if (rawLine.startsWith('\\')) continue;
     if (rawLine.startsWith('+')) {
       const content = rawLine.slice(1);
       const lineNo = newLine;
       newLine += 1;
-      if (file === '' || file === '/dev/null') continue;
+      newLeft -= 1;
+      if (file === '' || file === '/dev/null') {
+        if (!afterHunk) continue;
+        file = '(unknown file)';
+      }
       for (const secret of exact) {
         if (content.includes(secret)) {
           findings.push({ file, line: lineNo, kind: 'vault-secret' });
@@ -81,7 +104,11 @@ export function scanDiffText(diff: string, secrets: readonly string[]): LeakFind
       }
       continue;
     }
-    if (!rawLine.startsWith('-')) newLine += 1;
+    oldLeft -= 1;
+    if (!rawLine.startsWith('-')) {
+      newLeft -= 1;
+      newLine += 1;
+    }
   }
   return findings;
 }

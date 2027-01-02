@@ -10,7 +10,14 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { ProjectSummary } from './projects.ts';
 import type { TaskSummaryLine } from './projects-model.ts';
 import {
+  AUTH_METHOD_HELP,
   AUTH_METHOD_LABELS,
+  EMPTY_GITHUB_FORM,
+  authForUrl,
+  branchesToPush,
+  commentRequest,
+  taskBranchOf,
+  type GithubFormState,
   REMOTE_AUTH_METHODS,
   REMOTE_SCOPES,
   SCOPE_DESCRIPTIONS,
@@ -41,7 +48,6 @@ export interface ConnectFormState {
   url: string;
   scopes: string[];
   authMethod: string;
-  keychainRef: string;
 }
 
 export interface ProjectDetailViewProps {
@@ -64,6 +70,8 @@ export interface ProjectDetailViewProps {
   pushShowAll?: boolean;
   pushOutcomes?: Readonly<Record<string, PushOutcomeView>>;
   pushConfirm?: boolean;
+  pushSelected?: readonly string[];
+  githubForm?: GithubFormState;
   githubOutcome?: GithubOutcomeView | null;
   issues?: readonly { number?: unknown; title?: unknown; state?: unknown; url?: unknown }[];
   onboardingResult?: {
@@ -99,7 +107,10 @@ export interface ProjectDetailViewProps {
   onTogglePushList?: (showAll: boolean) => void;
   onPushConfirm?: () => void;
   onPushCancel?: () => void;
-  onGithubOpenPr?: () => void;
+  onPushSelect?: (branches: string[]) => void;
+  onGithubFormChange?: (form: GithubFormState) => void;
+  onGithubOpenPr?: (branch: string) => void;
+  onGithubComment?: () => void;
   onGithubReadIssues?: () => void;
   onOnboarding?: (choice: OnboardingChoiceView) => void;
   onOnboardingSource?: (source: ImportSourceView) => void;
@@ -347,12 +358,12 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
   if (props.remoteLoading) {
     gitChildren.push(h('p', { key: 'rl', className: 'note prj-note', role: 'status' }, 'Loading remote status…'));
   } else if (props.remote === null) {
-    const form = props.connectForm ?? { url: '', scopes: [] as string[], authMethod: 'ssh-agent', keychainRef: '' };
+    const form = props.connectForm ?? { url: '', scopes: [] as string[], authMethod: 'gh' };
     const toggle = (scope: string, on: boolean): void => {
       const next = on ? [...new Set([...form.scopes, scope])] : form.scopes.filter((s) => s !== scope);
       props.onConnectChange?.({ ...form, scopes: next });
     };
-    gitChildren.push(h('p', { key: 'none', className: 'note prj-note' }, 'No remote connected. Connecting stores only the URL, the approved scopes and the auth method name — never a credential.'));
+    gitChildren.push(h('p', { key: 'none', className: 'note prj-note' }, 'No remote connected. DevWeft checks that it can reach the repository, then stores only the URL, the approved scopes and the auth method name — never a credential.'));
     gitChildren.push(h('form', {
       key: 'cf',
       className: 'prj-form',
@@ -369,7 +380,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
         value: form.url,
         placeholder: 'https://github.com/you/repo.git or /path/to/bare.git',
         disabled: !canWrite || busy !== null,
-        onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, url: e.target.value }),
+        onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, url: e.target.value, authMethod: authForUrl(e.target.value, form.authMethod) }),
       })),
       h('fieldset', { key: 'sc', className: 'prj-fieldset' },
         h('legend', { className: 'prj-label' }, 'Approved scopes'),
@@ -391,16 +402,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
         disabled: !canWrite || busy !== null,
         onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, authMethod: e.target.value }),
       }, REMOTE_AUTH_METHODS.map((m) => h('option', { key: m, value: m }, AUTH_METHOD_LABELS[m])))),
-      form.authMethod === 'keychain-token'
-        ? field('Keychain reference (name only)', 'prj-keychain', h('input', {
-            id: 'prj-keychain',
-            type: 'text',
-            value: form.keychainRef,
-            placeholder: 'e.g. devweft-github',
-            disabled: !canWrite || busy !== null,
-            onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, keychainRef: e.target.value }),
-          }))
-        : null,
+      h('p', { key: 'ah', className: 'note prj-note' }, `${AUTH_METHOD_HELP[form.authMethod] ?? ''} Pull requests and issues always use the GitHub CLI.`),
       h('button', {
         key: 'go', type: 'submit', id: 'prj-connect', className: btnClass('primary'),
         disabled: !canWrite || busy !== null || form.url.trim() === '',
@@ -411,7 +413,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     gitChildren.push(h('div', { key: 'st', className: 'prj-remote-status' },
       h('p', null, h('span', { className: 'ok' }, 'Connected'),
         h('span', { className: 'prj-path gp-path', title: remote.url }, ` ${remote.url}`)),
-      h('p', { className: 'note prj-note' }, `Authentication: ${remote.auth}${remote.keychainRef ? ` (keychain: ${remote.keychainRef})` : ''} — method name only; no credential is stored or shown.`),
+      h('p', { className: 'note prj-note' }, `Authentication: ${remote.auth}. ${AUTH_METHOD_HELP[remote.auth] ?? ''} No credential is stored or shown.`),
       h('p', { className: 'note prj-note' }, 'Merges to protected branches stay human-approved (ADR-028): DevWeft never pushes protected branches and never changes repository settings.')));
     const selected = props.selectedScopes ?? remote.scopes;
     const toggleScope = (scope: string, on: boolean): void => {
@@ -444,72 +446,127 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     const preview = props.pushPreview ?? [];
     const pushScopeReason = actionDisabledReason({ sessionScopes, action: 'push', remote });
     const showAll = props.pushShowAll === true;
-    const visiblePreview = showAll ? preview : preview.slice(0, 5);
+    // A row with a push outcome stays visible even past the fifth.
+    const visiblePreview = showAll ? preview : preview.filter((r, i) => i < 5 || props.pushOutcomes?.[r.branch]);
+    const chosen = branchesToPush(preview, props.pushSelected ?? []);
+    const pushable = preview.filter((r) => r.refused === null).map((r) => r.branch);
+    const locked = !canWrite || busy !== null;
     gitChildren.push(h('h3', { key: 'ph', className: 'prj-h' }, `Push task branches → ${remote.url}`));
-    gitChildren.push(h('p', { key: 'pn', className: 'note prj-note' }, 'Preview first: exactly these branches go to the connected remote, one push each. Nothing is forced.'));
+    gitChildren.push(h('p', { key: 'pn', className: 'note prj-note' }, 'Select the branches to push. Each is pushed once and nothing is forced.'));
     if (preview.length === 0) {
       gitChildren.push(h('p', { key: 'pe', className: 'note prj-note' }, 'No task branches recorded yet — branches appear here once tasks run.'));
     } else {
       gitChildren.push(h('ul', { key: 'pl', className: 'prj-push-list' }, visiblePreview.map((r) => {
         const outcome = props.pushOutcomes?.[r.branch];
         return h('li', { key: r.branch, className: 'prj-push-row' },
-          h('code', { className: 'prj-push-branch' }, r.branch),
+          h('label', { className: 'prj-scope' },
+            h('input', {
+              type: 'checkbox',
+              checked: chosen.includes(r.branch),
+              disabled: locked || r.refused !== null || props.pushConfirm === true,
+              onChange: (e: { target: { checked: boolean } }) => props.onPushSelect?.(e.target.checked ? [...chosen, r.branch] : chosen.filter((b) => b !== r.branch)),
+            }),
+            h('code', { className: 'prj-push-branch' }, r.branch)),
           r.refused !== null
             ? h('span', { className: 'prj-refused' }, r.refused)
             : outcome ? h('span', { className: outcome.ok ? 'ok' : 'prj-refused', role: 'status' }, pushOutcomeMessage(outcome)) : null);
       })));
+      const toggles: ReactNode[] = [];
       if (preview.length > 5) {
-        gitChildren.push(h('button', {
+        toggles.push(h('button', {
           key: 'pt', type: 'button', className: 'prj-toggle',
           'aria-expanded': showAll,
           onClick: () => props.onTogglePushList?.(!showAll),
         }, showAll ? 'Show fewer' : `Show all ${preview.length}`));
       }
+      if (pushable.length > 1 && !props.pushConfirm) {
+        const all = chosen.length === pushable.length;
+        toggles.push(h('button', {
+          key: 'pa', type: 'button', className: 'prj-toggle', disabled: locked,
+          onClick: () => props.onPushSelect?.(all ? [] : pushable),
+        }, all ? 'Clear selection' : 'Select all'));
+      }
+      if (toggles.length > 0) gitChildren.push(h('div', { key: 'ptg', className: 'prj-actions' }, toggles));
     }
     if (props.pushConfirm) {
       gitChildren.push(h('div', { key: 'pc', className: 'prj-confirm', role: 'alertdialog', 'aria-label': 'Confirm push' },
-        h('p', null, `Push ${preview.filter((r) => r.refused === null).length} branch(es) to ${remote.url}?`),
+        h('p', null, `Push ${chosen.length} branch(es) to ${remote.url}?`),
+        h('p', { className: 'note prj-note prj-path' }, chosen.join(', ')),
         h('div', { className: 'prj-actions' },
           h('button', { type: 'button', className: btnClass('primary'), disabled: busy !== null, onClick: () => props.onPushConfirm?.() }, busy === 'push' ? 'Pushing…' : 'Confirm push'),
           h('button', { className: 'btn btn-secondary', type: 'button', onClick: () => props.onPushCancel?.(), disabled: busy !== null }, 'Cancel')) ));
     } else {
       gitChildren.push(h('button', {
         key: 'pb', type: 'button', className: btnClass('primary'),
-        disabled: !canWrite || busy !== null || preview.every((r) => r.refused !== null),
+        disabled: locked || chosen.length === 0,
         title: pushScopeReason ?? undefined,
         onClick: () => props.onPushPreview?.(),
       }, 'Preview push'));
-      if (pushScopeReason !== null && sessionScopes.includes('local')) {
+      if (pushScopeReason !== null && canWrite && pushable.length === 0) {
         gitChildren.push(h('p', { key: 'pr', className: 'note prj-note', role: 'note' }, pushScopeReason));
+      } else if (canWrite && pushable.length > 0 && chosen.length === 0) {
+        gitChildren.push(h('p', { key: 'pr', className: 'note prj-note', role: 'note' }, 'Select at least one branch to push.'));
       }
     }
 
     // GitHub.
+    const gh = props.githubForm ?? EMPTY_GITHUB_FORM;
+    const setGh = (change: Partial<GithubFormState>): void => props.onGithubFormChange?.({ ...gh, ...change });
     const prReason = actionDisabledReason({ sessionScopes, action: 'open-pr', remote });
     const issuesReason = actionDisabledReason({ sessionScopes, action: 'read-issues', remote });
+    const commentReason = actionDisabledReason({ sessionScopes, action: 'comment-issues', remote });
+    const heads = preview.map((r) => r.branch).filter((b) => taskBranchOf(b) !== null);
+    const head = heads.includes(gh.branch) ? gh.branch : '';
+    const note = (key: string, text: string | null): ReactNode => (text === null ? null : h('p', { key, className: 'note prj-note' }, text));
+    const input = (key: keyof GithubFormState) => (e: { target: { value: string } }) => setGh({ [key]: e.target.value });
     gitChildren.push(h('h3', { key: 'gh', className: 'prj-h' }, 'GitHub'));
     gitChildren.push(h('p', { key: 'gn', className: 'note prj-note' }, 'GitHub runs through the gh CLI with the approved scopes. No credential is shown here, and merges to protected branches stay human-approved (ADR-028).'));
+    gitChildren.push(h('div', { key: 'gprf', className: 'prj-form' },
+      field('Branch for pull request', 'prj-pr-branch', h('select', {
+        id: 'prj-pr-branch', value: head, disabled: prReason !== null || busy !== null || heads.length === 0, onChange: input('branch'),
+      }, h('option', { value: '' }, 'Choose a branch'), heads.map((b) => h('option', { key: b, value: b }, b)))),
+      h('div', { className: 'prj-actions' }, h('button', {
+        type: 'button', className: btnClass('primary'), disabled: prReason !== null || busy !== null || head === '',
+        title: prReason ?? undefined, onClick: () => { if (head !== '') props.onGithubOpenPr?.(head); },
+      }, 'Open pull request')),
+      note('gpr', prReason ?? (heads.length === 0 ? 'No task branches yet. Branches appear here once tasks run.'
+        : head === '' ? 'Choose a branch to open a pull request into ai/integration. Push both branches first.' : null))));
     gitChildren.push(h('div', { key: 'ga', className: 'prj-actions' },
-      h('button', {
-        type: 'button', className: btnClass('primary'), disabled: prReason !== null || busy !== null,
-        title: prReason ?? undefined, onClick: () => props.onGithubOpenPr?.(),
-      }, busy === 'github' ? 'Working…' : 'Open pull request'),
       h('button', { className: 'btn btn-secondary',
         type: 'button', disabled: issuesReason !== null || busy !== null,
         title: issuesReason ?? undefined, onClick: () => props.onGithubReadIssues?.(),
       }, 'Read issues')));
-    if (prReason !== null) gitChildren.push(h('p', { key: 'gpr', className: 'note prj-note' }, prReason));
-    if (issuesReason !== null && issuesReason !== prReason) gitChildren.push(h('p', { key: 'gir', className: 'note prj-note' }, issuesReason));
-    if (props.githubOutcome) {
-      const msg = githubOutcomeMessage(props.githubOutcome);
-      gitChildren.push(h('p', { key: 'go2', className: props.githubOutcome.ok ? 'ok' : 'prj-refused', role: 'status' }, msg));
-    }
+    if (issuesReason !== prReason) gitChildren.push(note('gir', issuesReason));
     if (props.issues && props.issues.length > 0) {
-      gitChildren.push(h('ul', { key: 'il', className: 'prj-activity' }, props.issues.slice(0, 10).map((issue, i) =>
+      gitChildren.push(h('ul', { key: 'il', className: 'prj-activity prj-issues' }, props.issues.map((issue, i) =>
         h('li', { key: i, className: 'prj-activity-row' },
           h('span', { className: 'prj-activity-kind' }, `#${String(issue.number ?? '—')}`),
           typeof issue.title === 'string' ? h('span', null, issue.title) : null,
-          typeof issue.state === 'string' ? h('span', { className: 'ov-muted' }, issue.state) : null))));
+          typeof issue.state === 'string' ? h('span', { className: 'ov-muted' }, issue.state) : null,
+          commentReason === null && typeof issue.number === 'number'
+            ? h('button', {
+                type: 'button', className: 'prj-toggle', disabled: busy !== null,
+                'aria-label': `Comment on issue ${issue.number}`,
+                onClick: () => { setGh({ issue: String(issue.number) }); document.getElementById('prj-comment')?.focus(); },
+              }, 'Comment')
+            : null))));
+    }
+    const commentOff = commentReason !== null || busy !== null;
+    gitChildren.push(h('form', {
+      key: 'gcf', className: 'prj-form',
+      onSubmit: (e: { preventDefault: () => void }) => { e.preventDefault(); props.onGithubComment?.(); },
+    },
+      field('Issue number', 'prj-issue', h('input', { id: 'prj-issue', type: 'text', inputMode: 'numeric', autoComplete: 'off', value: gh.issue, disabled: commentOff, onChange: input('issue') })),
+      field('Comment', 'prj-comment', h('textarea', { id: 'prj-comment', rows: 3, value: gh.comment, disabled: commentOff, onChange: input('comment') })),
+      h('div', { className: 'prj-actions' }, h('button', {
+        type: 'submit', className: btnClass('secondary'), disabled: commentOff || commentRequest(gh) === null, title: commentReason ?? undefined,
+      }, 'Post comment')),
+      note('gcr', commentReason !== prReason ? commentReason
+        : commentReason !== null && !remote.scopes.includes('comment-issues') ? actionDisabledReason({ sessionScopes: ['local'], action: 'comment-issues', remote }) : null)));
+    if (busy === 'github') gitChildren.push(h('p', { key: 'gw', className: 'note prj-note', role: 'status' }, 'Contacting GitHub…'));
+    else if (props.githubOutcome) {
+      const msg = githubOutcomeMessage(props.githubOutcome);
+      gitChildren.push(h('p', { key: 'go2', className: props.githubOutcome.ok ? 'ok' : 'prj-refused', role: 'status' }, msg));
     }
 
     // Disconnect.

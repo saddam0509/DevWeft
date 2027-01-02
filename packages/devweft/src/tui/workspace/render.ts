@@ -940,7 +940,7 @@ function overlay(ctx: Ctx): void {
     const label = b.id === 'submit' ? `[ ${f.busy ? 'working…' : f.submitLabel} ]` : '[ Cancel ]';
     c.text(b.x, b.y, label, S({ fg: b.id === 'submit' ? p.done : p.dim, bold: true, ...(focused ? (ctx.noColor ? { inverse: true } : { bg: p.selBg, fg: p.selFg }) : {}) }));
   }
-  c.text(r.x + 2, r.y + r.h - 2, 'Tab next · ⏎ next/submit · ^S submit · Esc', S({ fg: p.muted }), Math.max(0, (geo.buttons[0]?.x ?? r.x + r.w) - r.x - 4));
+  c.text(r.x + 2, r.y + r.h - 2, (f.fields[f.focus]?.key === 'auto' ? 'Space toggles · ⏎ submit · Esc' : 'Tab next · ⏎ next/submit · ^S submit · Esc'), S({ fg: p.muted }), Math.max(0, (geo.buttons[0]?.x ?? r.x + r.w) - r.x - 4));
 }
 
 /** Paint the whole screen. */

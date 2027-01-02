@@ -94,6 +94,22 @@ it needs your decision it is **blocked** — blocked tasks never delay
 independent ones. A **cancelled** task is final: readable, never run again,
 never satisfying a dependency.
 
+### Automatic integration
+
+*(Releases after 0.1.7.)*
+
+Each project can merge a task into `ai/integration` as soon as you pass its review. It is off by default. You still review every task, and merging into your main branch is still your step.
+
+- **When you add a project:** tick **Integrate automatically after a passed review** in the web form, or in the **New project** or **Register repository** form in the terminal UI. From the command line, add `--auto-integrate` to `devweft project add`.
+- **Later:** use the **Automatic integration** card in **Settings**, press `a` in **Settings → Setup** in the terminal UI, or run `devweft project auto-integrate <id> on` (or `off`).
+- **On a phone:** turning it on asks for your passkey. Turning it off does not.
+
+When it is on, the confirmation for a pass says the task will also be integrated. Afterwards you see the merge commit, and **Activity** marks the integration as automatic.
+
+If the merge conflicts or can't run, your pass is kept and the task stays reviewed. DevWeft tries once and tells you why. Fix the cause and integrate by hand, or use **Redo on latest** after a conflict.
+
+Turning it on leaves tasks you already passed alone. Turning it off applies from the next pass. Reviews in `devweft tui --classic` never integrate automatically.
+
 ## 4. Creating a task
 
 Three ways, all doing the same thing: the Web UI's **New task** dialog (with a

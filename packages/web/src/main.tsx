@@ -2444,7 +2444,8 @@ function TaskSheetActions({
     if (result.ok) {
       const text = reviewResultText(task.id, result.value);
       const refused = result.value.autoIntegration?.status === 'refused';
-      setRefusal(refused ? text : null);
+      setRefusal(null);
+      if (refused && onResumeRefused) { onResumeRefused(text); return; }
       onNotice(text);
       onDone();
     } else {

@@ -6,6 +6,8 @@
 // request-changes requires a non-empty note.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import type * as TuiPort from './index.ts';
 import {
   TUI_HELP_LINE,
   TUI_KEYS,
@@ -264,4 +266,111 @@ test('help and keymap document the lifecycle bindings', () => {
 test('selectedTask resolves the board selection', () => {
   const s = stateWith([task('t1', 'ready'), task('t2', 'failed')]);
   assert.equal(selectedTask(s)?.id, 't1');
+});
+
+// resume-after-checks-failed 2.3 (DW-024, ADR-020).
+const checksFailed = (): TuiTaskRow => ({ ...task('t1', 'blocked', 1), blockedReason: 'checks-failed' });
+
+test('a task blocked by failed checks offers Resume task in place of Release hold', () => {
+  const actions = lifecycleActionsFor('blocked', LOCAL, { attempt: 1, blockedReason: 'checks-failed' });
+  assert.deepEqual(actions[0], { action: 'resume', label: 'Resume task' });
+  assert.deepEqual(actions.map((a) => a.action), ['resume', 'edit', 'cancel']);
+  assert.equal(lifecycleActionsFor('blocked', LOCAL, { blockedReason: 'owner-hold' })[0]?.action, 'release-hold');
+  assert.equal(lifecycleActionsFor('ready', LOCAL, { blockedReason: 'checks-failed' })[0]?.action, 'hold');
+  const line = footerRows(stateWith([checksFailed()]), 'wide', 160).map(rowText).join(' ');
+  assert.match(line, /p resume/);
+  assert.doesNotMatch(line, /release hold/);
+});
+
+test('p requests resume and h does not release a task blocked by failed checks', () => {
+  const { focus } = stateWith([checksFailed()]);
+  const mc = { mcFocus: 'tasks', selectedStatus: 'blocked', selectedBlockedReason: 'checks-failed' } as const;
+  assert.deepEqual(tuiActionForKey('p', {}, focus, false, mc), { type: 'lifecycle-request', action: 'resume' });
+  assert.notEqual(tuiActionForKey('h', {}, focus, false, mc).type, 'lifecycle-request');
+  const held = { ...mc, selectedBlockedReason: 'owner-hold' };
+  assert.deepEqual(tuiActionForKey('h', {}, focus, false, held), { type: 'lifecycle-request', action: 'release-hold' });
+  assert.equal(tuiActionForKey('p', {}, focus, false, held).type, 'pause-request');
+});
+
+test('resuming after failed checks arms a confirmation and shows a refusal', () => {
+  const s = stateWith([checksFailed()]);
+  assert.equal(beginLifecycle(s, 't1', 'release-hold', LOCAL).lifecycleConfirm, null);
+  const armed = beginLifecycle(s, 't1', 'resume', LOCAL);
+  assert.equal(armed.lifecycleConfirm?.action, 'resume');
+  assert.match(frameRows(armed, 120, 30, Date.now()).map(rowText).join('\n'), /Resume task t1/);
+  const refused = recordLifecycleOutcome(armed, 'task t1 is no longer blocked');
+  assert.equal(refused.lifecycleConfirm, null);
+  assert.match(frameRows(refused, 120, 30, Date.now()).map(rowText).join('\n'), /task t1 is no longer blocked/);
+});
+
+test('a refresh picks up a changed block reason', () => {
+  const s = setTasks(stateWith([task('t1', 'blocked', 1)]), [checksFailed()]);
+  assert.equal(selectedTask(s)?.blockedReason, 'checks-failed');
+  assert.equal(selectedTask(setTasks(s, [checksFailed()]))?.blockedReason, 'checks-failed');
+});
+
+// resume-after-checks-failed 2.3: a fake terminal, so the real key handlers run.
+process.env['CI'] = 'false';
+process.env['CONTINUOUS_INTEGRATION'] = 'false';
+function fakeTerminal() {
+  const stdout = Object.assign(new PassThrough(), { columns: 160, rows: 45, isTTY: true });
+  const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => undefined });
+  let buf = '';
+  stdout.on('data', (chunk: Buffer) => { buf += chunk.toString('utf8'); });
+  // eslint-disable-next-line no-control-regex
+  const output = (): string => buf.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+  return { stdout, stdin, output };
+}
+async function waitFor(ok: () => boolean, label: string, output: () => string): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  while (!ok() && performance.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(ok(), `timed out waiting for ${label}: ${output().slice(-3000)}`);
+}
+
+let renderTui = undefined as unknown as typeof TuiPort.renderTui;
+const inkMissing = await import('./index.ts').then((m) => { renderTui = m.renderTui; return false as const; }, () => 'ink and react are not installed (run npm ci)');
+
+test('in the running TUI, p then y resumes a task blocked by failed checks', { skip: inkMissing }, async () => {
+  const term = fakeTerminal();
+  let row = checksFailed();
+  let refuse = true;
+  const sent: string[] = [];
+  const inst = renderTui({
+    events: { follow: (h) => { h.onStatus('connected'); return () => undefined; } },
+    tasks: { listTasks: async () => [row] },
+    approver: { approve: async () => ({ ok: true }) },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => { sent.push('pause'); return { ok: true }; },
+      resume: async (id) => {
+        sent.push(`resume ${id}`);
+        if (refuse) return { ok: false, message: 'resume refused by server' };
+        row = task('t1', 'ready', 1);
+        return { ok: true };
+      },
+    },
+    scopes: ['local'],
+    pollMs: 50,
+  }, { stdout: term.stdout, stdin: term.stdin });
+  const arm = async (): Promise<void> => {
+    const from = term.output().length;
+    term.stdin.write('p');
+    await waitFor(() => /Resume task t1/.test(term.output().slice(from)), 'confirmation', term.output);
+  };
+  try {
+    await waitFor(() => /Inspect 1 blocked\/failed task/.test(term.output()), 'blocked task', term.output);
+    await arm();
+    assert.deepEqual(sent, [], 'nothing sent before confirmation');
+    term.stdin.write('y');
+    await waitFor(() => /resume refused by server/.test(term.output()), 'refusal', term.output);
+    refuse = false;
+    await arm();
+    const from = term.output().length;
+    term.stdin.write('y');
+    await waitFor(() => /1 task ready to start/.test(term.output().slice(from)), 'ready task', term.output);
+    assert.deepEqual(sent, ['resume t1', 'resume t1']);
+  } finally {
+    inst.unmount();
+  }
 });

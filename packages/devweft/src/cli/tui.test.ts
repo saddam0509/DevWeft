@@ -14,7 +14,7 @@ import { buildLearningPathCatalogue } from '../learning/index.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
-import { createTuiModel, setTasks, viewText } from '../tui/pure.ts';
+import { beginLifecycle, createTuiModel, recordLifecycleOutcome, setTasks, viewText } from '../tui/pure.ts';
 
 function tempRoots(): { roots: DataRoots; home: string } {
   const home = mkdtempSync(join(tmpdir(), 'devweft-tui-'));
@@ -871,4 +871,40 @@ test('refresh coalescer: a replay burst runs one refresh per project, and cancel
   stopped = true;
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(runs.length, 4);
+});
+
+test('task rows carry a string blockedReason only (resume-after-checks-failed)', async () => {
+  const base = { status: 'blocked', projectId: 'p1', branch: null, attempt: 1 };
+  const rows = [{ ...base, id: 'a', blockedReason: 'checks-failed' }, { ...base, id: 'b', blockedReason: null }, { ...base, id: 'c' }];
+  const loaded = await loadProjectTasks(commandClient(() => ({ ok: true, value: { rows, total: 3 } })), 'p1');
+  assert.equal(loaded[0]?.blockedReason, 'checks-failed');
+  assert.ok(loaded[1] && !('blockedReason' in loaded[1]));
+  assert.ok(loaded[2] && !('blockedReason' in loaded[2]));
+});
+
+test('resuming a task blocked by failed checks sends resume and shows ready or the refusal (resume-after-checks-failed)', async () => {
+  let row: Record<string, unknown> = { id: 't1', status: 'blocked', projectId: 'p1', branch: 'task/t1', attempt: 1, blockedReason: 'checks-failed' };
+  let refuse = true;
+  const client = commandClient((method, _path, body) => {
+    if (method === 'GET') return { ok: true, value: { rows: [row], total: 1 } };
+    if ((body as { command: string }).command !== 'resume') return { ok: true, value: {} };
+    if (refuse) return { ok: false, exitCode: 409, message: 'resume refused by server' };
+    row = { ...row, status: 'ready', blockedReason: null };
+    return { ok: true, value: { task: row } };
+  });
+  let state = setTasks(createTuiModel(), await loadProjectTasks(client, 'p1'));
+  const confirmResume = async (): Promise<void> => {
+    const armed = beginLifecycle(state, 't1', 'resume', ['local']);
+    assert.equal(armed.lifecycleConfirm?.action, 'resume');
+    const result = await runLifecycleCommand(client, 't1', 'resume');
+    assert.deepEqual(client.calls.at(-1), { method: 'POST', path: '/v1/tasks/t1/commands', body: { command: 'resume' } });
+    state = setTasks(recordLifecycleOutcome(armed, result.ok ? null : (result.message ?? '')), await loadProjectTasks(client, 'p1'));
+  };
+  await confirmResume();
+  assert.match(viewText(state, 160, Date.now(), 45), /resume refused by server/);
+  refuse = false;
+  await confirmResume();
+  assert.equal(state.tasks[0]?.status, 'ready');
+  assert.equal(state.tasks[0]?.blockedReason, undefined);
+  assert.match(viewText(state, 160, Date.now(), 45), /1 task ready to start/);
 });

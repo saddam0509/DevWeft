@@ -807,6 +807,7 @@ interface TaskRowBody {
   attempt?: number;
   createdAt?: number;
   updatedAt?: number;
+  blockedReason?: string | null;
 }
 
 interface ProjectRowBody {
@@ -827,6 +828,7 @@ function toTaskRows(tasks: readonly TaskRowBody[]): TuiTaskRow[] {
     attempt: t.attempt ?? 0,
     ...(typeof t.createdAt === 'number' ? { createdAt: t.createdAt } : {}),
     ...(typeof t.updatedAt === 'number' ? { updatedAt: t.updatedAt } : {}),
+    ...(typeof t.blockedReason === 'string' ? { blockedReason: t.blockedReason } : {}),
   }));
 }
 

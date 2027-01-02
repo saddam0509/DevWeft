@@ -6,8 +6,8 @@
 
 ## 2. Interfaces
 - [x] 2.1 `web/src/tasks-model.ts`, `tasks-view.ts`, `main.tsx`, `api.ts`: Resume task with optional note; proof in `web/test/tasks-model.test.ts`
-- [x] 2.2 `web/src/task-page-model.ts`, `task-page.tsx`, `project-checks.ts`: banner with failing checks and Edit checks link; proof in `web/test/task-page.test.ts` and a real browser
-- [ ] 2.3 `tui/model.ts`, `tui/workspace/keymap.ts`, `cli/tui.ts`: resume action for these tasks; proof in the TUI key and model tests
+- [x] 2.2 `web/src/task-page-model.ts`, `task-page.tsx`, `failed-checks.ts`, `settings-view.tsx`: banner with failing checks and Edit checks link; proof in `web/test/task-page.test.ts` and a real browser
+- [x] 2.3 `tui/model.ts`, `tui/workspace/keymap.ts`, `cli/tui.ts`: resume action for these tasks; proof in the TUI key and model tests
 
 ## 3. Docs
 - [ ] 3.1 Website (`website` branch): update "When a task is blocked by checks" in `automatic-checks.mdx` and the `checks-failed` entry in `troubleshooting.mdx`; check every UI string against the source; `npm run check` in `site/`

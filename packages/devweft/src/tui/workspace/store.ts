@@ -10,6 +10,8 @@ export interface WsTask {
   id: string; projectId: string; status: string; title?: string | undefined; objective?: string | undefined; acceptance?: string | undefined;
   branch?: string | null | undefined; attempt: number; createdAt?: number | undefined; updatedAt?: number | undefined;
   agentId?: string | undefined; model?: string | undefined;
+  /** Latest block reason; `checks-failed` is resumed, never released. */
+  blockedReason?: string | undefined;
   /** integration-conflict-redo: the last refused integration, null once integrated or redone. */
   lastIntegrationConflict?: { at: number; paths: string[] } | null | undefined;
 }

@@ -15,7 +15,7 @@ import {
 } from './store.ts';
 import type { WsDepth, WsTheme } from './theme.ts';
 import { WS_THEMES } from './theme.ts';
-import { LIVE, approveTarget, bindingById, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, pasteClean, splitKeys, textMode } from './keymap.ts';
+import { LIVE, approveTarget, bindingById, blockedByChecks, canRun, conflictTarget, redoNoteTarget, keyToken, paletteCommands, resolveKey, pasteClean, splitKeys, textMode } from './keymap.ts';
 import { agentsGeo, centerGeo, hitTest, inRect, overlayGeometry } from './layout.ts';
 import type { Target } from './layout.ts';
 import { paintWorkspace, slugOf } from './render.ts';
@@ -652,7 +652,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
       }
       case 'center.merge': mergeConfirm(); return;
       case 'center.edit': if (t) setForm(editTaskForm(t)); return;
-      case 'center.start': if (t) taskConfirm(t, 'start', t.status === 'draft' ? 'mark-ready' : 'resume', false, t.status === 'draft' ? 'The scheduler picks it up on its next tick.' : undefined); return;
+      case 'center.start': if (t) taskConfirm(t, blockedByChecks(t) ? 'resume' : 'start', t.status === 'draft' ? 'mark-ready' : 'resume', false, t.status === 'draft' ? 'The scheduler picks it up on its next tick.' : undefined); return;
       case 'center.changes': if (t) setForm(textForm('request-changes', `Request changes — ${t.id}`, 'Comment for the agent', 'Send back', { taskId: t.id })); return;
       case 'center.steer': if (t) setForm(textForm('steer', `Message — ${t.id}`, 'Note', 'Save note', { taskId: t.id }, 'the agent reads it on its next controller call')); return;
       case 'center.cancel': if (t) taskConfirm(t, 'cancel', 'cancel', true); return;

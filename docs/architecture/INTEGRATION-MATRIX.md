@@ -31,7 +31,7 @@ Date: 2026-12-09. Decision record: [ADR-038](../decisions/ADR-038-INTEGRATION-FI
 | DW-011 OpenCode and gateway fallback | OpenCode; OmniRoute; Magpie | Eligibility over gateway routes | REUSE OpenCode; INTEGRATE OmniRoute as first gateway adapter | Low | Gateway billing must be shown, never assumed free | 015 (amended), 038 |
 | DW-012 Capabilities library | Existing skill sources; SkillSpector (optional) | Quarantine, inspection, pinning, approval, activation | BUILD | Medium | Unsafe skills never activated | 024 |
 | DW-013 Context and token efficiency | Graphify (local, deterministic) | Task-scoped retrieval; zero-dependency fallback | INTEGRATE Graphify as default adapter; DEFER built-in FTS5 to M3 | Low | No model calls in default path | 025 (amended), 037, 038 |
-| DW-014 Git and GitHub optional | git, gh | Push-scope checks, no protected-branch writes | REUSE + BUILD checks | Low | Credentials by reference only | 028, spec `git-remote` |
+| DW-014 Git and Git hosting optional | git, gh; host REST adapters planned | Push-scope checks, no protected-branch writes | REUSE + BUILD checks | Low | Credentials by reference only; vault token per command and host (planned) | 028, 041, spec `git-remote` |
 | DW-015 Optional onboarding | OpenSpec, Graphify, gh | Onboarding flow, idempotent import | INTEGRATE + BUILD flow | Low | Imported text is data | spec `project-onboarding` |
 | DW-016 Device-aware | OS facilities | Profile and concurrency recommendation | BUILD (small); DEFER to M6 | Low | Read-only detection | spec `device-profile` |
 | DW-017 Browser and test evidence | Playwright (Apache-2.0); Lightpanda (AGPL, parked) | Routing, isolation, evidence hashing | INTEGRATE Playwright; DEFER Lightpanda | Medium | Origin allowlist | 026 |

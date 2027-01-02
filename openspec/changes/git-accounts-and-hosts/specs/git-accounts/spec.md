@@ -16,7 +16,7 @@ A local human SHALL be able to add, test, edit and remove several Git accounts i
 - **THEN** the request is refused
 
 ### Requirement: Git tokens stay in the vault
-Git tokens SHALL be stored in the key vault, never returned by the API, and given to Git only for the account's host during one command. (DW-023; ADR-021, ADR-041)
+Git tokens SHALL be stored in the key vault, never returned by the API, and given to Git only for the account's host during one command, outside arguments, environment and files. (DW-023; ADR-021, ADR-041)
 
 #### Scenario: Token withheld from another host
 - **WHEN** the credential helper is asked for a different host
@@ -47,3 +47,14 @@ A user SHALL be able to trust a private certificate authority per account and co
 #### Scenario: Changed host key
 - **WHEN** a server presents a different SSH host key from the confirmed one
 - **THEN** the connection is refused
+
+### Requirement: User-chosen pull request target
+A local human SHALL be able to choose the target branch of a pull or merge request, defaulting to `ai/integration`, without merging it or widening push rules. (DW-014; ADR-028)
+
+#### Scenario: Request against main
+- **WHEN** the user opens a request from a task branch to `main` on a stubbed host
+- **THEN** the request targets `main`, auto-merge stays off and nothing is pushed to `main`
+
+#### Scenario: Invalid target
+- **WHEN** the target does not exist on the remote or equals the source
+- **THEN** the request is refused and nothing is created

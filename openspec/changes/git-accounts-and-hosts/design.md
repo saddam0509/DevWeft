@@ -9,9 +9,9 @@ Builds on `git-remote-fixes`. Uses the remote port, `checkPush`, the store port 
 | 2 | GitLab cloud and self-managed, custom CA, SSH host key confirmation | Second most requested host; builds the self-hosting basics |
 | 3 | Gitea/Forgejo, repository picker and clone | Reuses phase 2; one adapter covers both |
 | 4 | Bitbucket Cloud | Different API and no built-in issues for new workspaces |
-| 5 (optional) | OAuth device sign-in, TUI screens, Bitbucket Data Center | Needs owner-registered apps or more demand |
+| 5 (not approved) | OAuth device sign-in (deferred by the owner), TUI screens, Bitbucket Data Center | Needs owner-registered apps or more demand |
 
-Each phase ships on its own. Split later phases into their own changes when they start.
+Phases 1-4 are approved and start after auto-merge. Each phase ships on its own. Split later phases into their own changes when they start.
 
 ## D1 Accounts
 New `git_accounts` table: id, label, host kind, base URL, user name, auth kind (`token`, `ssh`, `system`), vault key id, CA path, commit name and email, timestamps. `remotes` gains a nullable `account_id`. Existing remotes keep working as `system`. One account per project, chosen explicitly, with no fallback to another account (DW-006). Removing an account in use is refused and lists the projects.
@@ -26,7 +26,7 @@ New `git_accounts` table: id, label, host kind, base URL, user name, auth kind (
 Check each API and token type against current vendor docs at the start of its phase.
 
 ## D3 Giving Git a token
-The controller runs a one-command credential helper. Git starts `devweft git-credential` with a single-use nonce; the helper asks the controller over a private local socket (named pipe on Windows) and answers only for the account's exact host. The token is never in argv, environment, Git config or a file. Other helpers are disabled for that command. API calls send the token in a header and refuse redirects to another host. GitLab, Gitea and Bitbucket token shapes join the redactor and leak guard.
+Approved in the ADR-041 amendment of 2027-01-02. The controller runs a one-command credential helper. Git starts `devweft git-credential` with a single-use nonce; the helper asks the controller over a private local socket (named pipe on Windows) and answers only for the account's exact host. The token is never in argv, environment, Git config or a file. Other helpers are disabled for that command. API calls send the token in a header and refuse redirects to another host. GitLab, Gitea and Bitbucket token shapes join the redactor and leak guard.
 
 ## D4 SSH
 An account names an existing key file or SSH config alias. DevWeft does not copy private keys. `GIT_SSH_COMMAND` is built from validated values with `IdentitiesOnly=yes` and `BatchMode=yes`.
@@ -42,10 +42,12 @@ Connections → Git accounts: list, add wizard (host, address, token or SSH key,
 ## D7 Clone
 Optional in phase 3. Clones into a new empty folder the user picks, with hooks off and no submodules, then registers it.
 
+## D8 Pull request target
+Approved in the ADR-028 amendment of 2027-01-02 and built in phase 1. The user picks a target branch in the UI or with `remote open-pr --base <branch>`; the default stays `ai/integration`. The target must exist on the remote and differ from the source. Design choice: `ai/integration` is also allowed as a source when the target is another branch, because reviewed work lives there. Requests never enable host auto-merge, and `checkPush` is unchanged.
+
 ## Platforms
 Windows uses Git for Windows' bundled SSH or Windows OpenSSH and a named pipe; Linux and macOS use OpenSSH and a Unix socket. Vault backends differ by OS as today. `ssh-keyscan` ships with OpenSSH on all three.
 
 ## Open questions
-- ADR-021 allows keys in an agent's spawn environment; the vault code is stricter. D3 needs owner sign-off and possibly an ADR-041 amendment.
-- The web-ui requirement "GitHub connect without tokens" must be revised when phase 1 starts.
+- Test accounts and local test servers are undecided. Until then only stub servers are used.
 - Whether commits should carry the account's name and email.

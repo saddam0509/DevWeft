@@ -19,7 +19,7 @@ Generated 2026-12-09 from `openspec/specs/` (living capabilities citing each PRD
 | DW-011 | OpenCode and gateway fallback | `controller-recovery`, `provider-accounts`, `provider-catalogue` |
 | DW-012 | Central evolving capabilities library | `plugin-intake`, `skill-intake`, `skill-registry`, `specialist-integrations` |
 | DW-013 | Context and token efficiency | `knowledge-index`, `knowledge-search`, `project-onboarding`, `skill-registry`, `task-lifecycle` |
-| DW-014 | Git and GitHub optional | `git-remote`, `project-onboarding`, `task-lifecycle`, `worker-sandbox` |
+| DW-014 | Git and Git hosting optional | `git-remote`, `project-onboarding`, `task-lifecycle`, `worker-sandbox` |
 | DW-015 | Optional repository onboarding | `project-onboarding` |
 | DW-016 | Device-aware infrastructure | `browser-manager`, `device-profile`, `local-models` |
 | DW-017 | Browser and test evidence | `browser-manager`, `test-evidence` |

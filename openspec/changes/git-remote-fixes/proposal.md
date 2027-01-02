@@ -19,4 +19,4 @@ PRD DW-014, DW-015, DW-023. ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-028
 Multiple Git accounts, tokens held in the key vault, GitLab and other hosts (see `git-accounts-and-hosts`); automatic pushes; pull or fetch; choosing another pull request base; TUI controls.
 
 ## Owner approval
-The owner directed these fixes on 2027-01-02. No new dependency, spend or install. Withdrawing `keychain-token` until `git-accounts-and-hosts` implements it changes a living spec requirement and should be confirmed at review.
+The owner directed these fixes on 2027-01-02. No new dependency, spend or install. The owner approved withdrawing `keychain-token` on 2027-01-02; `git-accounts-and-hosts` will add vault-held tokens.

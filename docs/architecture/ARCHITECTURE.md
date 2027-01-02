@@ -31,7 +31,7 @@ flowchart TD
 - **Capability plane:** policies, portable skills, agent-specific extensions, workflows, knowledge services, executable tools, infrastructure adapters, discovery sources. Versioned capabilities and task selection; security gating. Skill intake: quarantine, Agent Skills validation, digest pinning, optional scanners ([ADR-024](../decisions/ADR-024-SKILL-INTAKE-AND-SCANNING.md)).
 - **Environment plane:** OS adapters, hardware sensing, safe per-task checkouts (shared clones), whole-process sandbox and permission scopes ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)), bounded processes, test services and browser sessions (capability-routed browser manager, [ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md); OS tiers, [ADR-023](../decisions/ADR-023-OS-SUPPORT-MATRIX.md)). Prefer OS-native integration; use WSL2 when appropriate and disclosed.
 - **Presentation plane:** CLI/TUI, local web UI with Markdown/diagram/diff rendering, task board, agent logs, provider and skill management, test evidence; optional private remote access. Bind to loopback by default; remote mode via SSH or private VPN with paired, scoped sessions ([ADR-027](../decisions/ADR-027-REMOTE-ACCESS.md)).
-- **Integration plane:** Git commits, branch isolation, optional GitHub approved mutations, optional OpenSpec and existing project workflows. Human retains merge authority for protected targets.
+- **Integration plane:** Git commits, branch isolation, optional approved mutations on Git hosts, optional OpenSpec and existing project workflows. Human retains merge authority for protected targets.
 
 ## Selection principles
 

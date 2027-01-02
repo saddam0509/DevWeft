@@ -25,6 +25,16 @@ async function render(props: Record<string, unknown>): Promise<string> {
   return renderToStaticMarkup(React.createElement(mod.TasksView, props));
 }
 
+test('row menu offers Resume task for a task blocked by checks', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({
+    tasks: [{ id: 't-9', projectId: 'alpha', status: 'blocked', blockedReason: 'checks-failed', title: 'Blocked', attempt: 1 }],
+    filter: 'all', query: '', now: NOW, onOpenTask: () => undefined,
+    scopes: ['local'], openMenuTaskId: 't-9', onToggleMenu: () => undefined,
+  });
+  assert.match(html, /Resume task/);
+  assert.doesNotMatch(html, /Release hold/);
+});
+
 test('desktop renders a table: id, title, state chip, owner, attempt, relative age', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
   assert.match(html, /<table/);

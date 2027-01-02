@@ -16,6 +16,7 @@ import { classifyFailure, type FailureState } from './failure.ts';
 import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
 import { TaskRuns } from './task-runs.ts';
+import { FailedChecks } from './failed-checks.ts';
 import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { splitMermaidBlocks } from './markdown.ts';
 import { ConversationSection, composedText } from './conversation.ts';
@@ -27,7 +28,7 @@ import { EmptyStateView } from './primitives-view.ts';
 import { TASK_TABS, type TaskTab } from './router.ts';
 import { SkeletonRows, Tabs } from './ui.ts';
 import { relativeTime } from './time.ts';
-import { changesTaskDetail, isEmptyDiff, statusBanner, TASK_STAGES, taskStage, transcriptStatus, type BannerTone } from './task-page-model.ts';
+import { changesTaskDetail, EDIT_CHECKS_HREF, isEmptyDiff, statusBanner, TASK_STAGES, taskStage, transcriptStatus, type BannerTone } from './task-page-model.ts';
 
 const TAB_LABELS: Record<TaskTab, string> = {
   overview: 'Overview',
@@ -151,9 +152,11 @@ export interface TaskPageProps {
   renderActions?: (task: TaskDetail, reload: () => void) => ReactNode;
   /** Bumped by the parent after a command to refetch the task. */
   reloadNonce?: number;
+  /** Called before Edit checks opens Settings, which shows the current project. */
+  onEditChecks?: (projectId: string) => void;
 }
 
-export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, reloadNonce = 0 }: TaskPageProps) {
+export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, reloadNonce = 0, onEditChecks }: TaskPageProps) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [events, setEvents] = useState<StoredEventView[]>([]);
@@ -272,6 +275,7 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
   const stage = taskStage(shown.status);
   const banner = statusBanner(shown.status, shown.blockedReason ?? null);
   const BannerIcon = BANNER_ICONS[banner.tone];
+  const checksFailed = shown.status === 'blocked' && shown.blockedReason === 'checks-failed';
   const facts: Array<[string, string]> = [
     ['ID', shown.id],
     ['Agent / model', model ?? 'Not assigned yet'],
@@ -332,8 +336,19 @@ export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, relo
               <div>
                 <p className="tp-banner-title">{banner.title}</p>
                 {banner.body ? <p className="tp-banner-body">{banner.body}</p> : null}
+                {checksFailed ? (
+                  <p className="tp-banner-body">
+                    <a href={EDIT_CHECKS_HREF} onClick={() => onEditChecks?.(shown.projectId)}>Edit checks</a>
+                  </p>
+                ) : null}
               </div>
             </div>
+            {checksFailed ? (
+              <section className="sheet-section" aria-labelledby="task-failed-checks-heading">
+                <h3 id="task-failed-checks-heading">Failed checks</h3>
+                <FailedChecks taskId={shown.id} />
+              </section>
+            ) : null}
             {TaskSheet({ ...sheetProps, tab: 'overview' })}
           </>
         ) : null}

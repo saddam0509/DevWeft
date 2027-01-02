@@ -9,7 +9,9 @@ import {
   loadTasks,
   modelFromEvents,
   normalizeStateFilter,
+  resumeBody,
   stateFacets,
+  taskActions,
   taskAgeSource,
   taskAttemptLabel,
   taskChangeLabel,
@@ -23,6 +25,36 @@ import {
 import type { StoredEventView, TaskSummary } from '../src/api.ts';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
+
+test('taskActions: a task blocked by checks offers Resume task in place of Release hold', () => {
+  const actions = taskActions('blocked', ['local'], { blockedReason: 'checks-failed' });
+  assert.deepEqual(actions[0], {
+    action: 'resume',
+    label: 'Resume task',
+    optionalNote: true,
+    confirmText: 'Resume this task? The same task runs again on its existing work, with a fresh count of check failures.',
+  });
+  assert.deepEqual(actions.map((a) => a.action), ['resume', 'edit', 'cancel']);
+});
+
+test('taskActions: without local scope a task blocked by checks offers no resume', () => {
+  const actions = taskActions('blocked', ['read'], { blockedReason: 'checks-failed' });
+  assert.deepEqual(actions.map((a) => a.action), ['edit', 'cancel']);
+  assert.ok(actions.every((a) => a.disabled === true));
+});
+
+test('taskActions: other block reasons and other states are unchanged', () => {
+  for (const blockedReason of [undefined, null, 'owner-hold', 'dependency']) {
+    assert.equal(taskActions('blocked', ['local'], { blockedReason })[0]?.action, 'release-hold');
+  }
+  assert.deepEqual(taskActions('checkpointed', ['local'], { blockedReason: 'checks-failed' }), taskActions('checkpointed', ['local']));
+});
+
+test('resumeBody: sends a trimmed note only when it has text', () => {
+  assert.deepEqual(resumeBody('  use the fixture \n'), { command: 'resume', note: 'use the fixture' });
+  assert.deepEqual(resumeBody('   '), { command: 'resume' });
+  assert.deepEqual(resumeBody(), { command: 'resume' });
+});
 
 const tasks: TaskSummary[] = [
   { id: 't-1', projectId: 'p', status: 'running', title: 'Wire the CLI', objective: 'add commands', attempt: 2, updatedAt: NOW - 12 * 60_000 },

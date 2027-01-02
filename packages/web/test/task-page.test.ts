@@ -4,8 +4,23 @@
 // (TranscriptView/ChangesView logic).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changesTaskDetail, transcriptStatus, isEmptyDiff } from '../src/task-page-model.ts';
+import { changesTaskDetail, EDIT_CHECKS_HREF, statusBanner, transcriptStatus, isEmptyDiff } from '../src/task-page-model.ts';
+import { parseRoute } from '../src/router.ts';
 import { type TranscriptResult } from '../src/api.ts';
+
+test('statusBanner: a task blocked by checks explains the way out', () => {
+  assert.deepEqual(statusBanner('blocked', 'checks-failed'), {
+    tone: 'failed',
+    title: 'Blocked by automatic checks',
+    body: 'The checks failed too many times. Read the output below, then resume the task or edit the checks.',
+  });
+  assert.deepEqual(statusBanner('blocked', 'owner-hold'), { tone: 'waiting', title: 'Blocked', body: 'owner-hold' });
+  assert.equal(statusBanner('ready', 'checks-failed').title, 'Queued');
+});
+
+test('Edit checks opens general Settings for the current project, focused on checks', () => {
+  assert.deepEqual(parseRoute(EDIT_CHECKS_HREF, 'alpha'), { section: 'settings', projectId: 'alpha', query: { focus: 'checks' } });
+});
 
 test('transcriptStatus: null shows loading', () => {
   assert.equal(transcriptStatus(null), 'Loading transcript…');

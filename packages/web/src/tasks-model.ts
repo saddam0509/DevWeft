@@ -278,6 +278,8 @@ export interface TaskAction {
   label: string;
   destructive?: boolean;
   requiresNote?: boolean;
+  /** Confirms first and accepts an optional note for the agent. */
+  optionalNote?: boolean;
   confirmText?: string;
   disabled?: boolean;
   disabledReason?: string;
@@ -286,7 +288,7 @@ export interface TaskAction {
 export function taskActions(
   status: string,
   scopes: readonly string[],
-  opts?: { attempt?: number },
+  opts?: { attempt?: number; blockedReason?: string | null },
 ): TaskAction[] {
   let actions: TaskAction[] = [];
   const attempt = opts?.attempt;
@@ -310,13 +312,20 @@ export function taskActions(
         { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this ready task? Its branch and checkout are kept.' },
       ];
       break;
-    case 'blocked':
+    case 'blocked': {
+      // Release hold is refused for failed checks; without local scope the resume is left out entirely.
+      const recover: TaskAction[] = opts?.blockedReason !== 'checks-failed'
+        ? [{ action: 'release-hold', label: 'Release hold' }]
+        : scopes.includes('local')
+          ? [{ action: 'resume', label: 'Resume task', optionalNote: true, confirmText: 'Resume this task? The same task runs again on its existing work, with a fresh count of check failures.' }]
+          : [];
       actions = [
-        { action: 'release-hold', label: 'Release hold' },
+        ...recover,
         { action: 'edit', label: 'Edit task' },
         { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this blocked task? Its branch and checkout are kept.' },
       ];
       break;
+    }
     case 'checkpointed':
       actions = [
         { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
@@ -354,6 +363,12 @@ export function taskActions(
     return actions.map((a) => ({ ...a, disabled: true, disabledReason: 'Needs local access' }));
   }
   return actions;
+}
+
+/** Resume command body; a blank note is left out. */
+export function resumeBody(note?: string): { command: 'resume'; note?: string } {
+  const trimmed = note?.trim() ?? '';
+  return trimmed === '' ? { command: 'resume' } : { command: 'resume', note: trimmed };
 }
 
 /** Smallest free `<old>-r<N>` id (design §3/§6; mirrors the controller rule). */

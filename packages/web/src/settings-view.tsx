@@ -19,7 +19,8 @@ import { RunSettings } from './run-settings.tsx';
 import { ProjectChecks } from './project-checks.ts';
 import { QualityStack } from './quality-stack.ts';
 import { sessionScopes } from './api.ts';
-import { useEffect, useState } from 'react';
+import { scrollToChecks } from './failed-checks.ts';
+import { useEffect, useRef, useState } from 'react';
 import { getDiscovery, getDoctor } from './api.ts';
 import type { FailureState } from './failure.ts';
 import {
@@ -51,6 +52,12 @@ export function SettingsView({
   const [doctor, setDoctor] = useState<DoctorState>({ kind: 'loading' });
   const [canWrite, setCanWrite] = useState(false);
   useEffect(() => { void sessionScopes().then((s) => setCanWrite(s.includes('local'))); }, []);
+  // Edit checks on a task page lands here; the doctor report above can arrive late and push the card down.
+  const checksRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || projectId === '') return undefined;
+    return scrollToChecks(checksRef.current, window.location.hash);
+  }, [projectId, deviceLoaded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,7 +183,7 @@ export function SettingsView({
 
       <RunSettings canWrite={canWrite} />
       {projectId !== '' ? <QualityStack projectId={projectId} canWrite={canWrite} /> : null}
-      {projectId !== '' ? <ProjectChecks projectId={projectId} canWrite={canWrite} /> : null}
+      {projectId !== '' ? <div ref={checksRef}><ProjectChecks projectId={projectId} canWrite={canWrite} /></div> : null}
       <p role="note" className="ov-note">{SETTINGS_READONLY_NOTE}</p>
     </section>
   );

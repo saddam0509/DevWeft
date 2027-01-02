@@ -38,6 +38,9 @@ export function taskStage(status: string): { index: number; tone: 'active' | 'wa
   return { index, tone };
 }
 
+/** Settings at the current project's Automatic checks card. */
+export const EDIT_CHECKS_HREF = '#/settings/general?focus=checks';
+
 /** Status-aware banner for the task Overview (web-visual-polish): what is happening and what to do next. */
 export type BannerTone = 'info' | 'running' | 'waiting' | 'review' | 'failed' | 'done' | 'neutral';
 export function statusBanner(status: string, blockedReason?: string | null): { tone: BannerTone; title: string; body: string } {
@@ -50,6 +53,9 @@ export function statusBanner(status: string, blockedReason?: string | null): { t
     case 'checkpointed': case 'retryable':
       return { tone: 'waiting', title: 'Paused between attempts', body: 'The task will resume or retry; Activity shows the last attempt.' };
     case 'blocked':
+      if (blockedReason === 'checks-failed') {
+        return { tone: 'failed', title: 'Blocked by automatic checks', body: 'The checks failed too many times. Read the output below, then resume the task or edit the checks.' };
+      }
       return { tone: 'waiting', title: 'Blocked', body: blockedReason && blockedReason !== '' ? blockedReason : 'Waiting on a dependency or an owner decision.' };
     case 'awaiting-review': case 'review':
       return { tone: 'review', title: 'Ready for review', body: 'Inspect the Changes tab, then approve or request changes.' };

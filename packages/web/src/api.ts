@@ -1174,7 +1174,7 @@ export type TaskCommandBody =
 
   | { command: 'pause' }
 
-  | { command: 'resume' }
+  | { command: 'resume'; note?: string }
 
   | { command: 'retry' }
 

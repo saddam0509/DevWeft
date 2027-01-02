@@ -165,7 +165,7 @@ export function TasksView({
   };
 
   const menuCell = (task: TaskSummary): ReactNode => {
-    const actions = taskActions(task.status, scopes ?? [], task.attempt === undefined ? {} : { attempt: task.attempt });
+    const actions = taskActions(task.status, scopes ?? [], { ...(task.attempt === undefined ? {} : { attempt: task.attempt }), blockedReason: task.blockedReason ?? null });
     const open = openMenuTaskId === task.id;
     // The shared RowMenu floats (fixed) over the table: an in-cell menu was clipped by the table's scroll box.
     return h(

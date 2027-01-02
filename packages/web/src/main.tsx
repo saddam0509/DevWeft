@@ -202,7 +202,7 @@ import { TasksView as TasksTable } from './tasks-view.ts';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
 import { NewTaskButton } from './task-dialog-view.ts';
 import type { LifecycleActionName, StateFilter, TaskAction } from './tasks-model.ts';
-import { loadTasks, nextFollowUpId, normalizeStateFilter, taskActions, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
+import { loadTasks, nextFollowUpId, normalizeStateFilter, resumeBody, taskActions, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { type SectionId } from './sections.ts';
 import { getDiscovery, getJsonShared } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
@@ -2066,7 +2066,7 @@ function TasksView({
       case 'hold-draft': return { command: 'hold-draft' };
       case 'mark-ready': return { command: 'mark-ready' };
       case 'pause': return { command: 'pause' };
-      case 'resume': return { command: 'resume' };
+      case 'resume': return resumeBody(note);
       case 'retry': return { command: 'retry' };
       case 'request-changes': return { command: 'request-changes', note: note?.trim() ?? '' };
       case 'delete': return { command: 'delete' };
@@ -2090,12 +2090,14 @@ function TasksView({
       void reload();
     } else {
       setLifecycleRefusal(result.serverMessage ?? result.failure.message);
+      // A refused resume usually means the task moved on; show where it is now.
+      if (action.optionalNote) void reload();
     }
   };
   const handleRowCommand = (task: TaskSummary, actionName: LifecycleActionName): void => {
-    const action = taskActions(task.status, scopes, { attempt: task.attempt }).find((a) => a.action === actionName);
+    const action = taskActions(task.status, scopes, { attempt: task.attempt, blockedReason: task.blockedReason ?? null }).find((a) => a.action === actionName);
     if (!action || action.disabled) return;
-    if (action.destructive || action.requiresNote) {
+    if (action.destructive || action.requiresNote || action.optionalNote) {
       setLifecycleNote('');
       setConfirmingLifecycle({ task, action });
     } else {
@@ -2138,7 +2140,8 @@ function TasksView({
     </div>
   ) : null;
 
-  if (failure) return <><FailureView failure={failure} onRetry={() => void reload()} />{newTaskDialog}</>;
+  const refusalLine = lifecycleRefusal ? <p role="alert" className="review-refusal">{lifecycleRefusal}</p> : null;
+  if (failure) return <><FailureView failure={failure} onRetry={() => void reload()} />{refusalLine}{newTaskDialog}</>;
   if (!tasks) {
     return (
       <>
@@ -2166,6 +2169,7 @@ function TasksView({
           <h1 id="tasks-heading" className="page-title">Tasks</h1>
           {newTaskButton}
           <EmptyStateView message={copy.message} body={copy.hint} />
+          {refusalLine}
         </section>
         {newTaskDialog}
       </>
@@ -2235,25 +2239,40 @@ function TasksView({
               </p>
             </>
           ) : (
-            <p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={setHas(lifecycleInFlight, `${confirmingLifecycle.task.id}:${confirmingLifecycle.action.action}`)}
-                onClick={() => {
-                  const { task, action } = confirmingLifecycle;
-                  setConfirmingLifecycle(null);
-                  void sendLifecycle(task, action);
-                }}
-              >
-                Confirm {confirmingLifecycle.action.action === 'delete' ? 'delete' : confirmingLifecycle.action.label.toLowerCase()}
-              </button>{' '}
-              <button className="btn btn-secondary" type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
-            </p>
+            <>
+              {confirmingLifecycle.action.optionalNote ? (
+                <>
+                  <label htmlFor="lc-lifecycle-note">Note for the agent (optional)</label>
+                  <textarea
+                    id="lc-lifecycle-note"
+                    className="lc-note-input"
+                    maxLength={1000}
+                    autoFocus
+                    value={lifecycleNote}
+                    onChange={(e) => setLifecycleNote(e.target.value)}
+                  />
+                </>
+              ) : null}
+              <p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={setHas(lifecycleInFlight, `${confirmingLifecycle.task.id}:${confirmingLifecycle.action.action}`)}
+                  onClick={() => {
+                    const { task, action } = confirmingLifecycle;
+                    setConfirmingLifecycle(null);
+                    void sendLifecycle(task, action, action.optionalNote ? lifecycleNote : undefined);
+                  }}
+                >
+                  Confirm {confirmingLifecycle.action.optionalNote ? 'resume' : confirmingLifecycle.action.action === 'delete' ? 'delete' : confirmingLifecycle.action.label.toLowerCase()}
+                </button>{' '}
+                <button className="btn btn-secondary" type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
+              </p>
+            </>
           )}
         </div>
       ) : null}
-      {lifecycleRefusal ? <p role="alert" className="review-refusal">{lifecycleRefusal}</p> : null}
+      {refusalLine}
       {lifecycleToast ? (
         <div className="lc-toast" role="status">
           <span>{lifecycleToast}</span>{' '}
@@ -2282,7 +2301,7 @@ function TasksView({
  */
 function TaskSheetActions({
   task, onNotice, onDone, scopes: scopesProp, editOpen, onEditOpenChange, allTasks,
-  onLifecycleDone, onInFlightChange,
+  onLifecycleDone, onInFlightChange, onResumeRefused,
 }: {
   task: TaskSummary;
   onNotice: (text: string) => void;
@@ -2297,6 +2316,11 @@ function TaskSheetActions({
   onLifecycleDone?: (text: string) => void;
   /** Report an in-flight lifecycle action key to the row-menu set. */
   onInFlightChange?: (key: string, flying: boolean) => void;
+  /**
+   * Owner of a refused resume's message (null clears it). It lives above this
+   * component because a refreshed status remounts it.
+   */
+  onResumeRefused?: (text: string | null) => void;
 }) {
   const [fetchedScopes, setFetchedScopes] = useState<readonly string[]>([]);
   const scopes = scopesProp ?? fetchedScopes;
@@ -2346,7 +2370,7 @@ function TaskSheetActions({
   }, [showEdit, editLoaded, task.id, task.title, task.objective, task.dependencies]);
 
   const isReviewable = task.status === 'awaiting-review' || task.status === 'reviewed';
-  const actions = taskActions(task.status, scopes, { attempt: task.attempt });
+  const actions = taskActions(task.status, scopes, { attempt: task.attempt, blockedReason: task.blockedReason ?? null });
   const hasLifecycle = actions.length > 0 || showEdit;
   if (!isReviewable && !hasLifecycle && task.status !== 'integrated') return null;
   const local = scopes.includes('local');
@@ -2375,6 +2399,8 @@ function TaskSheetActions({
         onNotice(text);
         onDone();
       }
+    } else if (action.optionalNote && onResumeRefused) {
+      onResumeRefused(result.serverMessage ?? result.failure.message);
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);
     }
@@ -2392,7 +2418,7 @@ function TaskSheetActions({
       case 'hold-draft': result = await postTaskCommand(task.id, { command: 'hold-draft' }); break;
       case 'mark-ready': result = await postTaskCommand(task.id, { command: 'mark-ready' }); break;
       case 'pause': result = await postTaskCommand(task.id, { command: 'pause' }); break;
-      case 'resume': result = await postTaskCommand(task.id, { command: 'resume' }); break;
+      case 'resume': result = await postTaskCommand(task.id, resumeBody(note)); break;
       case 'retry': result = await postTaskCommand(task.id, { command: 'retry' }); break;
       case 'request-changes': result = await postTaskCommand(task.id, { command: 'request-changes', note: (note ?? '').trim() }); break;
       case 'delete': result = await postTaskCommand(task.id, { command: 'delete' }); break;
@@ -2468,6 +2494,7 @@ function TaskSheetActions({
   const beginConfirm = (kind: 'pass' | 'fail' | 'integrate' | ConflictAction): void => {
     returnRef.current = captureReturnFocus(document);
     setRefusal(null);
+    onResumeRefused?.(null);
     setConfirming(kind);
   };
   const cancelConfirm = (): void => {
@@ -2522,11 +2549,12 @@ function TaskSheetActions({
           className={a.destructive ? 'btn btn-danger-outline' : 'btn btn-secondary'}
           onClick={() => {
             setRefusal(null);
+            onResumeRefused?.(null);
             if (a.action === 'edit') {
               openEdit();
               return;
             }
-            if (a.action === 'request-changes') {
+            if (a.action === 'request-changes' || a.optionalNote) {
               setRequestNote('');
               setConfirmLifecycle(a);
               return;
@@ -2574,17 +2602,36 @@ function TaskSheetActions({
           </p>
         </>
       ) : (
-        <p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={inFlight}
-            onClick={() => void sendLifecycle(confirmLifecycle)}
-          >
-            {inFlight ? 'Sending…' : confirmLifecycle.action === 'delete' ? 'Confirm delete' : `Confirm ${confirmLifecycle.label.toLowerCase()}`}
-          </button>{' '}
-          <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={() => setConfirmLifecycle(null)}>Cancel</button>
-        </p>
+        <>
+          {confirmLifecycle.optionalNote ? (
+            <>
+              <label htmlFor={`lc-resume-note-${task.id}`}>Note for the agent (optional)</label>
+              <textarea
+                id={`lc-resume-note-${task.id}`}
+                ref={revealOnMount}
+                className="lc-note-input"
+                maxLength={1000}
+                autoFocus
+                value={requestNote}
+                onChange={(e) => setRequestNote(e.target.value)}
+              />
+            </>
+          ) : null}
+          <p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={inFlight}
+              onClick={() => {
+                onResumeRefused?.(null);
+                void sendLifecycle(confirmLifecycle, confirmLifecycle.optionalNote ? requestNote : undefined);
+              }}
+            >
+              {inFlight ? 'Sending…' : confirmLifecycle.optionalNote ? 'Confirm resume' : confirmLifecycle.action === 'delete' ? 'Confirm delete' : `Confirm ${confirmLifecycle.label.toLowerCase()}`}
+            </button>{' '}
+            <button className="btn btn-secondary" type="button" disabled={inFlight} onClick={() => setConfirmLifecycle(null)}>Cancel</button>
+          </p>
+        </>
       )}
     </div>
   ) : null;
@@ -2798,14 +2845,16 @@ function useSidebarCounts(projectId: string, tick: number): SidebarCounts {
 const SETUP_AUTO_KEY = 'devweft-setup-auto-opened';
 
 /** Task page route: the page plus the review/lifecycle actions. */
-function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice }: {
+function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice, onEditChecks }: {
   taskId: string;
   tab: TaskTab;
   projectId: string;
   onTabChange: (tab: TaskTab) => void;
   onBack: () => void;
   onNotice: (text: string) => void;
+  onEditChecks: (projectId: string) => void;
 }) {
+  const [resumeRefusal, setResumeRefusal] = useState<string | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [siblings, setSiblings] = useState<TaskSummary[]>([]);
@@ -2820,7 +2869,8 @@ function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice }
       tab={tab}
       onTabChange={onTabChange}
       onBack={onBack}
-      renderActions={(task, reload) => (
+      onEditChecks={onEditChecks}
+      renderActions={(task, reload) => (<>
         <TaskSheetActions
           key={`${task.id}:${task.status}`}
           task={task}
@@ -2829,10 +2879,12 @@ function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice }
           onEditOpenChange={setEditOpen}
           allTasks={siblings}
           onNotice={onNotice}
-          onDone={() => { setEditOpen(false); reload(); }}
-          onLifecycleDone={(text) => { onNotice(text); reload(); }}
+          onDone={() => { setResumeRefusal(null); setEditOpen(false); reload(); }}
+          onLifecycleDone={(text) => { setResumeRefusal(null); onNotice(text); reload(); }}
+          onResumeRefused={(text) => { setResumeRefusal(text); if (text !== null) reload(); }}
         />
-      )}
+        {resumeRefusal ? <p role="alert" className="review-refusal">{resumeRefusal}</p> : null}
+      </>)}
     />
   );
 }
@@ -3171,6 +3223,14 @@ function App() {
           onTabChange={(tab) => navigate({ section: 'tasks', projectId, taskId: route.taskId, taskTab: tab }, { replace: true })}
           onBack={() => go({ section: 'tasks', query: lastTasksQuery.current })}
           onNotice={stableNotice}
+          // A task opened from Agents or Activity can belong to another project than the URL's.
+          onEditChecks={(id) => {
+            if (id === '' || id === projectId) return;
+            storedRef.current = id;
+            setStoredProject(id);
+            rememberProject(id);
+            setKnownTasks(null);
+          }}
         />
       );
     }

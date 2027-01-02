@@ -9,7 +9,7 @@ Today a finished task needs two separate actions before it reaches `ai/integrati
 - A conflict or refusal keeps the review pass and leaves the task `reviewed`. The existing Redo on latest, Reject and manual Integrate actions still apply.
 - The setting is offered when creating a project in the web UI, the TUI and the CLI (`devweft project add --auto-integrate`). It can be changed later in web Settings, TUI Settings and with `devweft project auto-integrate <id> on|off`.
 - The review confirmation says that passing will also integrate. The result and the activity history show what happened.
-- Only a person at the local machine can turn it on. A paired remote session can turn it off.
+- A person at the local machine can turn it on. A paired phone can turn it on after a passkey confirmation and can turn it off without one. Creating a project stays local (ADR-046).
 
 ## Capabilities
 
@@ -22,6 +22,7 @@ None.
 - `cli`: the new flag, subcommand and review output.
 - `web-ui`: the creation checkbox, the Settings control, the confirmation and result text. Two existing requirements are clarified so the new behaviour does not contradict them.
 - `tui`: the same controls in the workspace TUI.
+- `remote-access`: passkey confirmation before a phone turns it on.
 
 ## Impact
 `packages/devweft/src/{store,controller,api,cli,tui/workspace}` and `packages/web/src`. One forward-only store migration. Website docs, wiki and `docs/user/TASKS-PROJECTS-AND-OPENSPEC.md`.
@@ -33,15 +34,15 @@ None.
 - EXECUTION.md scenarios: 2 (review waits with no leader), 5 (no cross-project leakage), 8 (target branch unchanged until human approval), 9 (restart).
 
 ## Out of scope
-- Stage two: letting checks and AI review replace the human pass. design.md describes it as a follow-up.
+- Stage two: letting checks and AI review replace the human pass, planned in `full-auto-integrate`.
 - Any automatic merge into the target branch, automatic `approve-merge`, or automatic push.
 - Automatic conflict resolution, automatic Redo on latest and automatic retries.
 - Integrating tasks that were already `reviewed` before the setting was turned on.
 - Per-task overrides, a global default, and any use of the existing `approvalMode` key.
-- An undo action and pinning the merged commit to the reviewed commit.
+- Undo and pinning the merged commit to the reviewed commit, planned in `pinned-review-and-undo`.
 - New controls in the older `devweft tui --classic` view. A pass there still triggers integration on the server.
 
 ## Owner approval
-The owner agreed on 2027-01-02 to this proposal for stage one and asked for the option at project creation. That is agreement to draft; implementation waits for approval of this proposal.
+The owner agreed on 2027-01-02 to plan this option at project creation, to plan full automation as well, and to let a phone turn it on with a passkey. Implementation waits for approval of this proposal.
 
-No new dependency, spend, install or GitHub setting. No ADR change is proposed for stage one: a person still passes each review, and ADR-028 and ADR-022 already allow reviewed work into `ai/integration`. The owner should confirm that reading of "Agents still never merge on their own" (ADR-028 amendment 2026-12-23) and the remote-access rule. Both are open questions in design.md. Stage two needs an owner-approved ADR-028 amendment.
+No new dependency, spend, install or GitHub setting. Adding this action to the passkey list extends ADR-046; the proposed text is in `../full-auto-integrate/amendments.md`, together with the ADR-028 amendment that covers both stages. Apply those amendments before this change ships.

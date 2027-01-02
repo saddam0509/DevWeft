@@ -3,18 +3,18 @@
 ## ADDED Requirements
 
 ### Requirement: Auto-integrate setting routes
-The API SHALL expose `GET /v1/projects/:id/auto-integrate` (`read`) and `PUT /v1/projects/:id/auto-integrate` (`operate`), both answering `{ "enabled": boolean }`. `PUT` SHALL require a boolean `enabled`, and the controller SHALL decide who may turn it on. (DW-014; ADR-018, ADR-046)
+The API SHALL expose `GET /v1/projects/:id/auto-integrate` (`read`), `POST /v1/projects/:id/auto-integrate/enable` (`operate`, passkey for remote principals) and `POST /v1/projects/:id/auto-integrate/disable` (`operate`). Each SHALL answer `{ "enabled": boolean }`. (DW-014; ADR-018, ADR-046)
 
-#### Scenario: Read and write
-- **WHEN** a local client sends `PUT` with `{ "enabled": true }` and then `GET`
+#### Scenario: Enable and read
+- **WHEN** a local client calls `enable` and then `GET`
 - **THEN** both answer 200 with `{ "enabled": true }`
 
-#### Scenario: Invalid value
-- **WHEN** `enabled` is missing or is not a boolean
-- **THEN** the API answers 400 and the setting is unchanged
+#### Scenario: Repeating a call
+- **WHEN** `disable` is called for a project where the setting is already off
+- **THEN** the API answers 200 with `{ "enabled": false }` and records no event
 
 #### Scenario: Unknown project
-- **WHEN** either route names a project that is not registered
+- **WHEN** any of the routes names a project that is not registered
 - **THEN** the API answers 404
 
 ### Requirement: Project creation accepts auto-integrate

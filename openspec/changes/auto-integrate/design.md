@@ -14,7 +14,7 @@
 
 ## Decisions
 1. **Store a column on `projects`.** A forward-only migration adds `auto_integrate INTEGER NOT NULL DEFAULT 0`, like `training_consent`. `addProject` writes it in the same insert, and removing the project drops it. A repository config file is rejected because a worker could edit it (ADR-031). `approvalMode` is rejected because it is global and a user who once set `auto` would be opted in silently.
-2. **Separate route.** `GET/PUT /v1/projects/:id/auto-integrate`. `PUT` is declared `operate`; the handler calls `requireHumanPrincipal` to enable and `requireOperator` to disable. Keeping it out of `/quality` avoids mixing permission rules in one body. The setting and its event are written in one transaction; writing the same value records nothing.
+2. **Separate enable and disable routes.** The passkey gate in `api/api.ts` (`reconfirmRouteFor`) matches on method and path before the body is read. `POST .../auto-integrate/enable` gets a new `auto-integrate-enable` entry in `api/phone.ts`, so disabling needs no passkey. Both handlers call `requireOperator`. The setting and its event are written in one transaction; repeating the same value records nothing. The web client uses `withReconfirm` in `web/src/phone.ts`.
 3. **Validate before creating.** `handleProjectAdd` checks `autoIntegrate` beside `trainingConsent`, before `prepareNewRepository`.
 4. **Trigger in the review handler.** After `recordReview` succeeds, if `body.verdict === 'pass'` and the setting is on, call `controller.integrate` synchronously. This keeps the empty-diff and leadership checks in front, covers web, TUI and CLI at once, and integrates before the next scheduler tick can start dependents. A background sweep was rejected: it would sweep up older reviewed tasks and need retry state.
 5. **Never use the legacy path.** The automatic call is skipped when no integration seam is wired, so a task is never marked `integrated` without a merge.
@@ -27,21 +27,23 @@
 The same on Linux, macOS and Windows (ADR-023). It reuses the existing Git plumbing and adds no sandbox or process handling. Because a person reviews every task, stage one is allowed at L0, including native Windows.
 
 ## Risks / Trade-offs
-- **The merged commit is not pinned to the reviewed one.** A worker still alive after `task_complete` could add a commit. Manual integration has the same gap and the automatic path shortens the window. Pinning is part of stage two.
+- **The merged commit is not pinned to the reviewed one yet.** A worker still alive after `task_complete` could add a commit. Manual integration has the same gap. `pinned-review-and-undo` closes it.
 - **Crash between pass and integration** leaves the task `reviewed` for manual integration. A crash between the merge and the status write is recovered by manual integration, which is idempotent.
-- **No undo.** `integrated` only leads to `approved-merge`. Recovery is a manual `git revert` on `ai/integration`, and the task status stays `integrated`.
+- **No undo yet.** Until `pinned-review-and-undo` ships, recovery is a manual `git revert` on `ai/integration` and the task status stays `integrated`.
 - **A local process holding the CLI token counts as a local human.** This is the existing trust model.
 - **Clients that expect `reviewed` after a pass** see `integrated`. Both web review handlers and the TUI are updated.
 - **Stale wording elsewhere.** `readiness/index.ts` says "DevWeft never merges automatically" about the target branch. It stays true for that branch; the docs task checks it.
 
 ## Follow-up: stage two (not part of this change)
+Delivery order: `auto-integrate`, then `pinned-review-and-undo`, then `full-auto-integrate`. Those changes hold the binding plan; this section is background.
+
 Stage two would add a third mode in which confirmed checks and an AI review can replace the human pass. It needs its own OpenSpec change and owner approval. Projects using stage one would not be moved into it.
 
 - **Entry conditions:** `acceptance-gate-gaps` and `resume-after-checks-failed` are finished and archived.
 - **Preconditions:** confirmed checks and a clean leak scan on the exact commit, run in a fresh checkout; an explicit `task_complete` and an exited worker; a structured AI pass over the whole diff; all dependencies integrated and no foreign commits; size limits and excluded paths (CI, dependencies, test configuration, migrations, agent instructions).
 - **Execution:** one task at a time per project; rerun checks on the merged result when `ai/integration` moved; pin both SHAs; hold dependents until integration succeeds.
 - **Fallback:** anything missing, skipped, failed or conflicting goes to a person.
-- **Control:** local-only enablement, per-task opt-out, automatic disable when checks change, a fuller audit record, and a human-only revert with a new transition out of `integrated`. The one-click merge would list automatically reviewed tasks and be pinned to the SHA shown.
+- **Control:** enablement locally or from a phone with a passkey, per-task opt-out, automatic disable when checks change, a fuller audit record, and a human-only revert with a new transition out of `integrated`. The one-click merge would list automatically reviewed tasks and be pinned to the SHA shown.
 - **Sandbox:** L1 or stronger for worker and checks. Native Windows needs WSL2.
 
 ### Wording stage two would need to amend
@@ -74,7 +76,7 @@ Quoted as it stands today. Nothing here is changed by this proposal.
 | `web-ui` › Integrated tasks show the merge step | "DevWeft SHALL NOT run the merge itself (ADR-028)." | Already stale; align it. |
 | `web-ui` › Tasks state column and review-versus-verified honesty | "an `awaiting-review` task is implemented and needs a review pass before it counts as verified" | Distinguish policy-verified work. |
 
-## Open Questions
-1. **ADR-028 reading for stage one.** This design reads "Agents still never merge on their own" as allowing a controller merge that directly follows a human pass. If the owner disagrees, a short clarifying amendment is needed before implementation.
-2. **Remote access.** Proposed: a phone can turn the setting off but not on, and a pass from a phone triggers integration because a phone can already integrate. Alternatives: allow enabling with a passkey, or trigger only on local passes.
-3. **Commit pinning.** Proposed for stage two. It could be pulled into stage one at extra cost.
+## Resolved questions
+- **ADR-028.** The owner asked on 2027-01-02 for full automation to be planned. The proposed amendment covering both stages is in `../full-auto-integrate/amendments.md`.
+- **Remote access.** Owner decision 2027-01-02: a phone can turn it on with a passkey. A pass from a phone triggers integration, because a phone can already integrate. Project creation stays local under ADR-046.
+- **Commit pinning.** Delivered next, in `pinned-review-and-undo`.

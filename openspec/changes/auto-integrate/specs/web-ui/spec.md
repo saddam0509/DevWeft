@@ -18,15 +18,19 @@ The web project registration form SHALL offer an unchecked "Integrate automatica
 - **THEN** the form shows the refusal and keeps the checkbox value
 
 ### Requirement: Auto-integrate control in Settings
-Web Settings SHALL show the current project's auto-integrate setting and let a local user change it. A remote session SHALL see the value and SHALL be able only to turn it off. (DW-003, DW-014; ADR-019, ADR-046)
+Web Settings SHALL show the current project's auto-integrate setting and let the user change it. Turning it on from a remote session SHALL ask for the passkey first. (DW-003, DW-014; ADR-019, ADR-046)
 
 #### Scenario: Change in Settings
 - **WHEN** a local user turns the setting on
 - **THEN** the control shows on and the state is still on after a reload
 
 #### Scenario: Remote session
-- **WHEN** a remote session opens Settings for a project with the setting off
-- **THEN** the control cannot be turned on and says it can be turned on only on the computer running DevWeft
+- **WHEN** a remote session turns the setting on and confirms with the passkey
+- **THEN** the control shows on
+
+#### Scenario: Passkey cancelled or missing
+- **WHEN** the passkey prompt is cancelled or the phone has no registered passkey
+- **THEN** the control stays off and shows why
 
 #### Scenario: Save or load fails
 - **WHEN** loading or saving the setting fails

@@ -21,19 +21,23 @@ The controller SHALL keep one auto-integrate setting per registered project in t
 - **WHEN** a project with auto-integrate on is removed and the same id is registered again without the setting
 - **THEN** auto-integrate is off
 
-### Requirement: Only a local person turns auto-integrate on
-The controller SHALL let only a local human principal turn auto-integrate on, SHALL also let a remote principal with `operate` scope turn it off, and SHALL record each change as an `auto-integrate-changed` event naming the actor and the new value. (DW-014, DW-022; ADR-028, ADR-046)
+### Requirement: Turning auto-integrate on needs a local person or a passkey
+The controller SHALL let a local human principal, or a remote principal with `operate` scope and a fresh passkey confirmation, turn auto-integrate on. Either principal SHALL be able to turn it off without a passkey. Each change SHALL be recorded as an `auto-integrate-changed` event naming the actor and the new value. (DW-014, DW-022; ADR-028, ADR-046)
 
 #### Scenario: Local change is audited
 - **WHEN** a local human turns auto-integrate on
 - **THEN** the setting is on and one `auto-integrate-changed` event names that actor and `enabled: true`
 
-#### Scenario: Remote session cannot turn it on
-- **WHEN** a remote principal with `operate` scope asks to turn auto-integrate on
-- **THEN** the request is refused with 403 and the setting is unchanged
+#### Scenario: Remote session with a passkey
+- **WHEN** a remote principal with `operate` scope and a fresh passkey confirmation turns auto-integrate on
+- **THEN** the setting is on and the event names that principal
+
+#### Scenario: Remote session without a passkey
+- **WHEN** a remote principal with `operate` scope asks to turn auto-integrate on without a fresh confirmation
+- **THEN** the request is refused with 403 `reconfirm-required` and the setting is unchanged
 
 #### Scenario: Remote session can turn it off
-- **WHEN** a remote principal with `operate` scope turns auto-integrate off
+- **WHEN** a remote principal with `operate` scope turns auto-integrate off without a passkey
 - **THEN** the setting is off and the change is recorded
 
 #### Scenario: Read-only principal

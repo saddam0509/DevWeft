@@ -52,12 +52,13 @@ export function fixture(config: Record<string, unknown> = {}, extra: Record<stri
     return h;
   };
   let handler = make();
+  const shas = new Map<string, string>();
   const call = async (method: string, path: string, body: Record<string, unknown> = {}, principal: TestPrincipal = LOCAL) => {
     const r = await handler.handleCommand({ method: method as 'POST', path, principal: principal as never, scopes: principal.scopes as never, body });
     return { status: r.status, body: (r.body ?? {}) as any };
   };
   return {
-    home, repo, store, roots, call,
+    home, repo, store, roots, call, shas,
     get handler() { return handler; },
     restart() { handler = make(); },
     cmd: (id: string, body: Record<string, unknown>, principal?: TestPrincipal) => call('POST', `/v1/tasks/${id}/commands`, body, principal),
@@ -75,6 +76,7 @@ export function fixture(config: Record<string, unknown> = {}, extra: Record<stri
       const sha = commit(checkout, file, content);
       store.recordTaskBaseRef(id, base);
       for (const to of ['ready', 'leased', 'running', 'awaiting-review'] as const) c.transition(id, to, { actor: 'scheduler' });
+      shas.set(id, sha);
       return { checkout, sha, branch, base };
     },
     events: (kind: string) => store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === kind),

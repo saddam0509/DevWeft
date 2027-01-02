@@ -14,7 +14,7 @@ export { reconcileStartup, createLinuxProcessIdentityProbe } from './reconcile.t
 export { StaleTokenError } from '../store/index.ts';
 export type { Store, TaskRow } from '../store/index.ts';
 export type { Candidate, SpendPolicy } from '../models/index.ts';
-export { IllegalTransitionError, ValidationError } from './types.ts';
+export { IntegrationRefusedError, IllegalTransitionError, ValidationError } from './types.ts';
 export type {
   AmbiguousAttempt,
   AttemptExitInput,

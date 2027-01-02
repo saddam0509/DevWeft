@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { hardenedGitArgs, hardenedGitEnv } from './index.ts';
+import { fetchTaskTip } from './merge.ts';
 
 export const DIFF_CAP_BYTES = 512 * 1024;
 const TIMEOUT_MS = 10_000;
@@ -69,4 +70,22 @@ export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: 
   const out = await git(dir, ['diff', '--no-color', depMerge !== undefined && /^[0-9a-f]{40}$/.test(depMerge) ? `${depMerge}..HEAD` : `${base}...HEAD`]);
   if (!out.ok) return '';
   return capped(out.stdout);
+}
+
+/**
+ * Diff of exactly one commit, computed in the source repository against its
+ * own ai/integration, so nothing the worker wrote in its clone can hide lines.
+ */
+export async function pinnedTaskDiff(input: { repositoryPath: string; taskBranch: string; checkoutPath: string; targetBranch: string }): Promise<{ diff: string; headSha: string } | null> {
+  if (!BRANCH_RE.test(input.targetBranch) || input.targetBranch.includes('..')) return null;
+  const headSha = fetchTaskTip(input);
+  if (headSha === null) return null;
+  let base = '';
+  for (const ref of ['refs/heads/ai/integration', `refs/heads/${input.targetBranch}`]) {
+    const r = await git(input.repositoryPath, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    if (r.ok) { base = r.stdout.trim(); break; }
+  }
+  if (base === '') return null;
+  const out = await git(input.repositoryPath, ['diff', '--no-color', `${base}...${headSha}`]);
+  return out.ok && out.stdout.trim() !== '' ? { diff: capped(out.stdout), headSha } : null;
 }

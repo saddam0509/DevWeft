@@ -1,6 +1,7 @@
 // Automatic integration: Settings card and the review wording. JSX-free so tests can render it.
 import { createElement as h, useEffect, useState, type ReactElement } from 'react';
-import { getAutoIntegrate, sessionScopes, setAutoIntegrate, type AutoIntegration } from './api.ts';
+import { getAutoIntegrate, getPinnedDiff, sessionScopes, setAutoIntegrate, undoIntegration, type AutoIntegration } from './api.ts';
+import { btnClass } from './primitives-view.ts';
 import { withReconfirm } from './phone.ts';
 
 export const AUTO_LABEL = 'Integrate automatically after a passed review';
@@ -26,9 +27,50 @@ export function autoConfirmText(enabled: boolean | null): string {
   return enabled ? ' The task will also be integrated into ai/integration.' : '';
 }
 
-export async function readAutoConfirmText(projectId: string): Promise<string> {
+/** What a pass confirmation promises and which commit it sends. */
+export interface PassPlan { note: string; loading?: boolean; headSha?: string; diff?: string }
+export const LOADING_PLAN: PassPlan = { note: ' Checking the work…', loading: true };
+export const STALE_TEXT = 'The work changed since you looked. Review the reloaded changes, then confirm again.';
+
+export async function loadPassPlan(projectId: string, taskId: string, shown?: { diff: string; headSha: string } | null): Promise<PassPlan> {
   const r = await loadAutoIntegrate(projectId);
-  return autoConfirmText(r.ok ? r.enabled : null);
+  if (!r.ok) return { note: autoConfirmText(null) };
+  if (!r.enabled) return { note: '' };
+  const pinned = shown ?? await getPinnedDiff(taskId);
+  if (!pinned) return { note: ' No pinned diff is available, so the task will be passed without automatic integration.' };
+  return { ...pinned, note: `${autoConfirmText(true)} Commit ${pinned.headSha.slice(0, 7)}.` };
+}
+
+export const reviewBody = (verdict: 'pass' | 'fail', plan: PassPlan | null | undefined) =>
+  ({ command: 'review' as const, verdict, ...(verdict === 'pass' && plan?.headSha ? { headSha: plan.headSha } : {}) });
+
+export const undoText = (taskId: string): string =>
+  `Undo the integration of ${taskId}? A revert commit is added to ai/integration and the task becomes rejected. Later work may rely on it even without a declared dependency.`;
+
+export async function sendUndo(taskId: string, reason: string): Promise<{ ok: boolean; text: string }> {
+  const r = await withReconfirm('undo-integration', (h) => undoIntegration(taskId, reason.trim(), h));
+  if (!r.ok) return { ok: false, text: r.serverMessage ?? r.failure.message };
+  return { ok: true, text: `Integration of ${taskId} undone · ${String((r.value as { revertSha?: unknown }).revertSha ?? '').slice(0, 7)}.` };
+}
+
+export function UndoIntegration({ taskId, onDone }: { taskId: string; onDone: (text: string) => void }): ReactElement {
+  const [reason, setReason] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (): Promise<void> => {
+    setBusy(true); setError(null);
+    const r = await sendUndo(taskId, reason ?? '');
+    setBusy(false);
+    if (r.ok) onDone(r.text); else setError(r.text);
+  };
+  if (reason === null) return h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), onClick: () => { setReason(''); setError(null); } }, 'Undo integration');
+  return h('div', { className: 'lc-confirm', role: 'group', 'aria-label': 'Confirm undo' },
+    h('p', null, undoText(taskId)),
+    h('textarea', { className: 'lc-note-input', 'aria-label': 'Reason for undoing', placeholder: 'Why undo it?', maxLength: 1000, autoFocus: true, value: reason, onChange: (e: { target: { value: string } }) => setReason(e.target.value) }),
+    h('p', null,
+      h('button', { type: 'button', className: btnClass('primary', 'btn-sm'), disabled: busy || reason.trim() === '', onClick: () => void send() }, busy ? 'Sending…' : 'Confirm undo'), ' ',
+      h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), disabled: busy, onClick: () => setReason(null) }, 'Cancel')),
+    error ? h('p', { role: 'alert', className: 'review-refusal' }, error) : null);
 }
 
 export function reviewResultText(taskId: string, result: { status: string; autoIntegration?: AutoIntegration | undefined }): string {

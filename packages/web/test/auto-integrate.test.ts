@@ -2,7 +2,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AutoIntegrateView, autoConfirmText, changeAutoIntegrate, loadAutoIntegrate, readAutoConfirmText, reviewResultText } from '../src/auto-integrate.ts';
+import { AutoIntegrateView, autoConfirmText, changeAutoIntegrate, loadAutoIntegrate, loadPassPlan, reviewBody, reviewResultText, sendUndo } from '../src/auto-integrate.ts';
 
 const realFetch = globalThis.fetch;
 const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
@@ -45,7 +45,7 @@ test('cancelled or missing passkey explains why', async () => {
 test('failed or malformed reads claim no value', async () => {
   globalThis.fetch = (async () => json(500, { error: { code: 'x', message: 'boom' } })) as typeof fetch;
   assert.equal((await loadAutoIntegrate('p')).ok, false);
-  assert.match(await readAutoConfirmText('p'), /may also be integrated/);
+  assert.match((await loadPassPlan('p', 't')).note, /may also be integrated/);
   globalThis.fetch = (async () => json(200, {})) as typeof fetch;
   assert.equal((await loadAutoIntegrate('p')).ok, false);
   const view = (enabled: boolean | null, error: string | null) => renderToStaticMarkup(createElement(AutoIntegrateView, { enabled, canWrite: true, busy: false, error, onChange: () => undefined }));
@@ -67,4 +67,17 @@ test('activity feed labels automatic integration', async () => {
   assert.equal(eventSummary('integration-recorded', { trigger: 'auto' }), 'integrated automatically');
   assert.equal(eventSummary('integration-recorded', {}), 'integration recorded');
   assert.equal(eventSummary('auto-integrate-changed', { enabled: false }), 'automatic integration turned off');
+});
+
+test('a pass plan carries the commit of the diff it shows', async () => {
+  let pinned: object = { diff: '+x', source: 'git', headSha: 'abcdef1234' };
+  globalThis.fetch = (async (path: string) => json(200, path.endsWith('/auto-integrate') ? { enabled: true } : path.endsWith('?pinned=1') ? pinned : { revertSha: '1234567890' })) as typeof fetch;
+  const plan = await loadPassPlan('p', 't');
+  assert.equal(plan.diff, '+x');
+  assert.match(plan.note, /abcdef1/);
+  assert.deepEqual(reviewBody('pass', plan), { command: 'review', verdict: 'pass', headSha: 'abcdef1234' });
+  assert.deepEqual(reviewBody('fail', plan), { command: 'review', verdict: 'fail' });
+  pinned = { diff: '', source: 'none' };
+  assert.match((await loadPassPlan('p', 't')).note, /without automatic integration/);
+  assert.deepEqual(await sendUndo('t', 'why'), { ok: true, text: 'Integration of t undone · 1234567.' });
 });

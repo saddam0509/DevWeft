@@ -234,14 +234,40 @@ test('setup toggles auto-integrate after confirmation and keeps the value on ref
 
 test('approving with auto-integrate on names ai/integration and shows the merge', { skip: inkMissing }, async () => {
   const row = { id: 't1', projectId: 'demo', title: 'Checked', status: 'awaiting-review', attempt: 1 };
-  await drive((m, p) => {
+  let sent: any;
+  await drive((m, p, b) => {
     if (p.endsWith('/auto-integrate')) return { enabled: true };
+    if (p.endsWith('?pinned=1')) return { diff: '', source: 'git', headSha: '1234abcd99' };
     if (p.startsWith('/v1/tasks?')) return { rows: [row], total: 1 };
-    if (m === 'POST' && p.endsWith('/commands')) return { task: row, autoIntegration: { status: 'integrated', mergeSha: 'abcdef0123' } };
+    if (m === 'POST' && p.endsWith('/commands')) return (sent = b), { task: row, autoIntegration: { status: 'integrated', mergeSha: 'abcdef0123' } };
     return undefined;
   }, createWsState({ projects: demo, tasks: [toTask(row)!], screen: 'center' }), async (press, seen) => {
     await seen(/Checked/);
     await press('a', /will also be integrated into ai\/integration/);
     await press('y', /integrated abcdef01/);
   });
+  assert.equal(sent.headSha, '1234abcd99');
+});
+
+test('merge sends the previewed commit and undo asks for a reason', { skip: inkMissing }, async () => {
+  const row = { id: 't1', projectId: 'demo', title: 'Merged', status: 'integrated', attempt: 1 };
+  const sent: unknown[] = []; let refuse = true;
+  await drive((m, p, b) => {
+    if (p.startsWith('/v1/tasks?')) return { rows: [row], total: 1 };
+    if (p.endsWith('/merge-preview')) return { sha: 'feedface00', target: 'main', tasks: [{ id: 't1' }] };
+    if (m === 'POST') sent.push(b);
+    if (p.endsWith('/merge-integration')) return 'moved meanwhile';
+    if (p.endsWith('/undo-integration')) return refuse ? 'already in target' : { revertSha: 'cafebabe00' };
+    return undefined;
+  }, createWsState({ projects: demo, tasks: [toTask(row)!], screen: 'center' }), async (press, seen) => {
+    await seen(/Merged/);
+    await press('M', /commit feedface/);
+    await press('y', /moved meanwhile/);
+    await press('u', /Undo integration/);
+    await press('why', /why▏/);
+    await press('\r', /already in target/);
+    refuse = false;
+    await press('\r', /revert cafebabe/);
+  });
+  assert.deepEqual(sent, [{ expectedSha: 'feedface00' }, { reason: 'why' }, { reason: 'why' }]);
 });

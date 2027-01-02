@@ -87,7 +87,7 @@ export async function registerPasskey(): Promise<void> {
   });
 }
 
-export type ReconfirmRoute = 'merge-integration' | 'approve-merge' | 'project-remove' | 'auto-integrate-enable';
+export type ReconfirmRoute = 'merge-integration' | 'approve-merge' | 'project-remove' | 'auto-integrate-enable' | 'undo-integration';
 
 /** Ask for the passkey and return the server's assertion id. */
 export async function reconfirm(route: ReconfirmRoute): Promise<string> {

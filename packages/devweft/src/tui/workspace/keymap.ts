@@ -115,6 +115,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'center.integrate', keys: ['i'], label: 'integrate', help: 'Merge a reviewed task into ai/integration (confirm)', scope: 'center', check: taskIn('integrate', ['reviewed']) },
   { id: 'center.redo', keys: ['r'], label: 'redo on latest', help: 'Keep a task\'s work on a backup branch and run it again from ai/integration (conflict: confirm; review: add a note)', scope: 'center', check: (s) => (redoNoteTarget(s) ?? conflictTarget(s) ? null : 'select a task in review, or one with an integration conflict') },
   { id: 'center.merge', keys: ['M'], label: 'merge into main', help: 'Merge ai/integration into the target branch, approve merged tasks (confirm)', scope: 'center', check: (s) => (centerTasks(s).some((t) => t.status === 'integrated') ? null : 'nothing integrated to merge') },
+  { id: 'center.undo', keys: ['u'], label: 'undo integration', help: 'Revert an integrated task on ai/integration and reject it (reason required)', scope: 'center', check: taskIn('undo', ['integrated']) },
   { id: 'center.newTask', keys: ['n'], label: 'new task', help: 'Create a task', scope: 'center', check: needProject },
   { id: 'center.edit', keys: ['e'], label: 'fill in', help: 'Edit title, objective and acceptance of the task', scope: 'center', check: taskIn('edit', ['draft', 'ready', 'blocked', 'retryable']) },
   { id: 'center.start', keys: ['s'], label: 'start', help: 'Mark a draft ready (or resume a paused task, or one blocked by failed checks)', scope: 'center', check: (s) => {
@@ -255,7 +256,7 @@ const FOOTERS: Record<string, string[]> = {
   agents: ['back', 'agents.open', 'agents.newTask', 'agents.newAgent', 'agents.raw', 'screen.center', 'screen.chat', 'filter', 'palette', 'help'],
   'agents.diff': ['back', 'diff.nextHunk', 'diff.prevHunk', 'diff.nextFile', 'diff.prevFile', 'agents.diff', 'screen.center', 'palette', 'help'],
   'agents.pane': ['back', 'agents.send', 'agents.raw', 'agents.diff', 'agents.ponytail', 'screen.center', 'screen.chat', 'palette', 'help'],
-  center: ['screen.agents', 'center.open', 'center.approve', 'center.integrate', 'center.redo', 'center.merge', 'center.newTask', 'screen.chat', 'learn', 'help'],
+  center: ['screen.agents', 'center.open', 'center.approve', 'center.integrate', 'center.redo', 'center.merge', 'center.undo', 'center.newTask', 'screen.chat', 'learn', 'help'],
   chat: ['screen.agents', 'screen.center', 'chat.new', 'chat.open', 'chat.brs', 'chat.spec', 'chat.tasks', 'chat.model', 'chat.rename', 'chat.delete', 'help'],
   'chat.input': ['back', 'chat.send', 'screen.agents', 'screen.center', 'palette', 'help'],
 };

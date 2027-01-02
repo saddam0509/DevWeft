@@ -406,11 +406,12 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
 
   return { create, remove };
 }
-export { taskBranchDiff } from './diff.ts';
-export { integrateTaskBranch, integrationBranchName, mergeDependencyBranches, redoTaskBranchOnLatest } from './merge.ts';
+export { taskBranchDiff, pinnedTaskDiff } from './diff.ts';
+export { revertIntegration, type RevertResult } from './revert.ts';
+export { fetchTaskTip, cleanCheckoutHead, integrateTaskBranch, integrationBranchName, mergeDependencyBranches, redoTaskBranchOnLatest } from './merge.ts';
 export type { DependencyBranch, IntegrateBranchInput, IntegrateBranchResult, RedoBranchResult } from './merge.ts';
 export { CHECKOUT_RETENTION_MS, pruneCheckouts } from './prune.ts';
 export type { PruneCheckoutsInput, PrunedCheckout } from './prune.ts';
 
 // Integration-branch merge (used by `devweft serve`).
-export { MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from './merge-integration.ts';
+export { integrationTip, MergeIntegrationError, mergeIntegrationIntoTarget, type MergeIntegrationResult } from './merge-integration.ts';

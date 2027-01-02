@@ -1167,6 +1167,8 @@ CREATE INDEX task_runs_task ON task_runs(task_id, id);` },
   { version: 39, sql: 'ALTER TABLE task_runs ADD COLUMN agent TEXT; ALTER TABLE task_runs ADD COLUMN model TEXT;' },
   // auto-integrate: per-project opt-in.
   { version: 40, sql: 'ALTER TABLE projects ADD COLUMN auto_integrate INTEGER NOT NULL DEFAULT 0;' },
+  // pinned-review-and-undo: the tested and the reviewed commit.
+  { version: 41, sql: 'ALTER TABLE task_runs ADD COLUMN head_sha TEXT; ALTER TABLE reviews ADD COLUMN head_sha TEXT;' },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1249,6 +1251,7 @@ interface TaskRunDbRow {
   review_json: string | null;
   agent: string | null;
   model: string | null;
+  head_sha?: string | null;
 }
 
 interface ReviewDbRow {
@@ -1259,6 +1262,7 @@ interface ReviewDbRow {
   verdict: string | null;
   notes: string | null;
   created_at: number;
+  head_sha?: string | null;
 }
 
 interface AccountDbRow {
@@ -1898,6 +1902,7 @@ export interface Store {
   /** Whether this project allows sources that may train on prompts (default false). */
   getTrainingConsent(projectId: string): boolean;
   setTrainingConsent(projectId: string, allowed: boolean): void;
+  setReviewHeadSha(id: number, sha: string): void;
   getAutoIntegrate(projectId: string): boolean;
   setAutoIntegrate(projectId: string, enabled: boolean): void;
   /** The confirmed checks, confirmation time, timeout and AI-review flag for one project. */
@@ -2530,6 +2535,7 @@ function toTaskRunRow(row: TaskRunDbRow): TaskRunRow {
     review: row.review_json === null || row.review_json === undefined ? null : (JSON.parse(row.review_json) as TaskRunReview),
     agent: row.agent ?? null,
     model: row.model ?? null,
+    ...(row.head_sha ? { headSha: row.head_sha } : {}),
   };
 }
 
@@ -2854,6 +2860,7 @@ function toReview(row: ReviewDbRow): StoredReview {
     verdict: row.verdict,
     notes: row.notes,
     createdAt: row.created_at,
+    ...(row.head_sha ? { headSha: row.head_sha } : {}),
   };
 }
 
@@ -3899,6 +3906,11 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       db.prepare('UPDATE projects SET ponytail_level = ? WHERE id = ?').run(level, projectId);
     },
 
+    setReviewHeadSha(id: number, sha: string): void {
+      assertOpen();
+      db.prepare('UPDATE reviews SET head_sha = ? WHERE id = ?').run(sha, id);
+    },
+
     getAutoIntegrate(projectId: string): boolean {
       assertOpen();
       const row = db.prepare('SELECT auto_integrate AS a FROM projects WHERE id = ?').get(projectId) as { a: number } | undefined;
@@ -4854,8 +4866,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const ts = input.now !== undefined && Number.isFinite(input.now) ? input.now : now();
       const insert = (): number => {
         const info = db
-          .prepare('INSERT INTO task_runs(task_id, project_id, passed, level, failures, results_json, created_at, agent, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(input.taskId, input.projectId, input.passed ? 1 : 0, input.level, input.failures, JSON.stringify(input.results), ts, input.agent ?? null, input.model ?? null);
+          .prepare('INSERT INTO task_runs(task_id, project_id, passed, level, failures, results_json, created_at, agent, model, head_sha) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(input.taskId, input.projectId, input.passed ? 1 : 0, input.level, input.failures, JSON.stringify(input.results), ts, input.agent ?? null, input.model ?? null, input.headSha ?? null);
         return Number(info.lastInsertRowid);
       };
       if (db.isTransaction) return insert();

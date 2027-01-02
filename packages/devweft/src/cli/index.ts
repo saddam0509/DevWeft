@@ -116,7 +116,7 @@ Commands:
   companions list|status|show <id>|import <file>|manual|launch <id>  design companion catalogue, probe status, owner-run install guidance, manual import, the manual-route offer and explicit-action launch (R-P01d, R-P01f, R-P01h)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
-  task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
+  task plan|list|status|diff|review|integrate|undo-integration|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
   project add|list|remove|auto-integrate <args> register (--create starts a new repo, --auto-integrate), list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
@@ -187,7 +187,7 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `review` requires `--verdict pass|fail`, `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
+  task: 'Usage: devweft task plan|list|status|diff|review|integrate|undo-integration|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `review` requires `--verdict pass|fail` (add `--sha` from `task diff --pinned` for automatic integration), `undo-integration` requires `--reason`, `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove|auto-integrate <args>\n  Register (--auto-integrate), list and remove projects; `project auto-integrate <id> [on|off]` shows or changes automatic integration.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
@@ -1114,18 +1114,32 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
-    io.stdout(`Usage: devweft task plan|list|status|diff|review|integrate|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. ` +
-      `\`task diff <id>\` prints the task branch diff. Lifecycle commands post { command } to POST /v1/tasks/:id/commands: \`integrate\` (merge into ai/integration), \`cancel\`|\`hold\` (--reason), \`release-hold\`, \`hold-draft\`, \`mark-ready\`, \`pause\`, \`retry\`, \`request-changes\` (--note required), \`edit\` (--title/--objective/--acceptance/--depends-on/--role), \`delete\`.\n\nExit codes:\n${EXIT_TABLE}\n`);
+    io.stdout(`Usage: devweft task plan|list|status|diff|review|integrate|undo-integration|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. ` +
+      `\`task diff <id> [--pinned]\` prints the task branch diff; \`task review <id> --verdict pass --sha <sha>\` pins the review; \`task undo-integration <id> --reason <text>\` reverts an integration. Lifecycle commands post { command } to POST /v1/tasks/:id/commands: \`integrate\` (merge into ai/integration), \`cancel\`|\`hold\` (--reason), \`release-hold\`, \`hold-draft\`, \`mark-ready\`, \`pause\`, \`retry\`, \`request-changes\` (--note required), \`edit\` (--title/--objective/--acceptance/--depends-on/--role), \`delete\`.\n\nExit codes:\n${EXIT_TABLE}\n`);
     return sub === '' ? EXIT_USAGE : EXIT_OK;
   }
 
   // ORC-16: the review loop from the terminal — `task diff <id>` prints the
   // task branch diff (the same API the Web UI reads).
-  if (sub === 'diff') {
-    const p = parseSub(rest, []);
+  if (sub === 'undo-integration') {
+    const p = parseSub(rest, ['reason']);
     if ('error' in p) return usageError(io, p.error);
     const id = p.positionals[0];
-    if (!id) return subUsage(io, 'task diff', '<id> [--json]');
+    const reason = typeof p.values.reason === 'string' ? p.values.reason.trim() : '';
+    if (!id || reason === '') return subUsage(io, 'task undo-integration', '<id> --reason <text>');
+    const c = client ?? await connect(io, roots, host, port);
+    if (typeof c === 'number') return c;
+    const res = await c.request<{ task: TaskView; revertSha: string }>('POST', `/v1/tasks/${encodeURIComponent(id)}/undo-integration`, { reason });
+    if (!res.ok) { io.stderr(`devweft task undo-integration: ${res.message}\n`); return res.exitCode; }
+    io.stdout(json ? `${jsonLine({ ...res.value.task, revertSha: res.value.revertSha })}\n` : `${res.value.task.id}  ${res.value.task.status}  reverted in ${res.value.revertSha}\n`);
+    return EXIT_OK;
+  }
+
+  if (sub === 'diff') {
+    const p = parseSub(rest, [], ['pinned']);
+    if ('error' in p) return usageError(io, p.error);
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, 'task diff', '<id> [--pinned] [--json]');
     let resolvedClient: { request: LoopbackClient['request'] };
     if (client !== undefined) {
       resolvedClient = client;
@@ -1135,11 +1149,12 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
       if (!realClient) return connected as number;
       resolvedClient = realClient;
     }
-    const res = await resolvedClient.request<{ taskId?: string; diff?: string; source?: string }>('GET', `/v1/tasks/${encodeURIComponent(id)}/diff`);
+    const res = await resolvedClient.request<{ taskId?: string; diff?: string; source?: string; headSha?: string }>('GET', `/v1/tasks/${encodeURIComponent(id)}/diff${p.values.pinned === true ? '?pinned=1' : ''}`);
     if (!res.ok) {
       io.stderr(`devweft task diff: ${res.message}\n`);
       return res.exitCode;
     }
+    if (!json && p.values.pinned === true) io.stdout(res.value.headSha ? `sha ${res.value.headSha}\n` : 'no pinned diff available\n');
     if (json) io.stdout(`${jsonLine(res.value)}\n`);
     else if ((res.value.diff ?? '') === '') io.stdout(`(no diff recorded for ${id})\n`);
     else io.stdout(res.value.diff!.endsWith('\n') ? res.value.diff! : `${res.value.diff!}\n`);
@@ -1318,7 +1333,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
   }
 
   if (sub === 'review' || sub === 'resume' || sub === 'checkout') {
-    const p = parseSub(rest, ['verdict', 'reviewer', 'notes']);
+    const p = parseSub(rest, ['verdict', 'reviewer', 'notes', 'sha']);
     if ('error' in p) return usageError(io, p.error);
     const id = p.positionals[0];
     if (!id) return subUsage(io, `task ${sub}`, '<id>');
@@ -1356,6 +1371,7 @@ export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; j
       body.verdict = verdict;
       if (p.values.reviewer) body.reviewer = p.values.reviewer;
       if (p.values.notes) body.notes = p.values.notes;
+      if (p.values.sha) body.headSha = p.values.sha;
     }
     const cmd = await client.request<{ task: TaskView; autoIntegration?: { status: string; mergeSha?: string; message?: string } }>('POST', `/v1/tasks/${encodeURIComponent(id)}/commands`, body);
     if (!cmd.ok) {

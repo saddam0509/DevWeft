@@ -1146,7 +1146,7 @@ export type TaskReviewVerdict = 'pass' | 'fail';
 
 export type TaskCommandBody =
 
-  | { command: 'review'; verdict: TaskReviewVerdict }
+  | { command: 'review'; verdict: TaskReviewVerdict; headSha?: string }
 
   | { command: 'integrate' }
 
@@ -1255,7 +1255,7 @@ export async function postTaskCommand(
 
   body: TaskCommandBody,
 
-): Promise<ApiResult<TaskSummary & LifecycleCommandResult> & { serverMessage?: string | undefined }> {
+): Promise<ApiResult<TaskSummary & LifecycleCommandResult> & { serverMessage?: string | undefined; code?: string | undefined }> {
 
   const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/commands`, 'POST', body);
 
@@ -3638,6 +3638,21 @@ const autoPath = (projectId: string): string => `/v1/projects/${encodeURICompone
 export function getAutoIntegrate(projectId: string) { return sendJson(autoPath(projectId), 'GET'); }
 export function setAutoIntegrate(projectId: string, enabled: boolean, headers?: Record<string, string>) {
   return sendJson(`${autoPath(projectId)}/${enabled ? 'enable' : 'disable'}`, 'POST', {}, headers);
+}
+
+export async function getPinnedDiff(taskId: string): Promise<{ diff: string; headSha: string } | null> {
+  const r = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/diff?pinned=1`, 'GET');
+  const b = (r.ok ? r.value : null) as { diff?: unknown; headSha?: unknown } | null;
+  return typeof b?.diff === 'string' && typeof b.headSha === 'string' && b.headSha !== '' ? { diff: b.diff, headSha: b.headSha } : null;
+}
+export interface MergePreview { sha: string | null; target: string; tasks: Array<{ id: string; title: string | null; mergeSha: string; auto: boolean; reviewer: string | null }> }
+export async function getMergePreview(projectId: string): Promise<MergePreview | null> {
+  const r = await sendJson(`/v1/projects/${encodeURIComponent(projectId)}/merge-preview`, 'GET');
+  const b = (r.ok ? r.value : null) as MergePreview | null;
+  return b && Array.isArray(b.tasks) ? b : null;
+}
+export function undoIntegration(taskId: string, reason: string, headers?: Record<string, string>) {
+  return sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/undo-integration`, 'POST', { reason }, headers);
 }
 
 // --- Automatic checks (task-acceptance-gate) --------------------------------

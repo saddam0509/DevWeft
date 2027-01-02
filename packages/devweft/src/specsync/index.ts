@@ -58,6 +58,8 @@ export interface SyncTaskRef {
   changeName: string;
   specItemId: string;
   status: string;
+  /** Its integration was undone: a tick on the line is stale, not a hand tick. */
+  untick?: boolean;
 }
 
 /** A hand tick the store could not accept (or an untick with no legal path). */
@@ -705,7 +707,7 @@ function prepareChangeEdits(
     }
     if (seenIds.has(parsed.id)) continue; // first line wins (duplicate rule)
     seenIds.add(parsed.id);
-    if (tickedIds.has(parsed.id) && !ticksForStatus(task.status)) {
+    if (tickedIds.has(parsed.id) && !ticksForStatus(task.status) && !task.untick) {
       // Hand-tick candidate: applied only after every guard passes.
       // The committed line is left exactly as-is for now — acceptance
       // (post-guards) rewrites it ticked; refusal leaves it ticked.
@@ -728,7 +730,7 @@ function prepareChangeEdits(
       const parsed = parseTaskLine(line);
       if (!parsed?.id || !parsed.ticked || seenIds.has(parsed.id)) continue;
       const task = byId.get(parsed.id);
-      if (!task || ticksForStatus(task.status)) continue;
+      if (!task || ticksForStatus(task.status) || task.untick) continue;
       seenIds.add(parsed.id);
       handTicks.push(task);
       handTickBaseTicked.set(parsed.id, false);

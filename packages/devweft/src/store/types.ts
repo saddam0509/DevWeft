@@ -171,6 +171,8 @@ export interface StoredReview {
   verdict: string | null;
   notes: string | null;
   createdAt: number;
+  /** The reviewed commit, when pinned. */
+  headSha?: string;
 }
 
 /** Input for `insertReview`. `projectId` is required (NOT NULL on the row). */
@@ -1446,6 +1448,8 @@ export interface TaskRunRow {
   /** Agent and model that ran the attempt (migration 39); null when unknown. */
   agent: string | null;
   model: string | null;
+  /** The tested commit, when pinned. */
+  headSha?: string;
 }
 
 /** Input for `insertTaskRun`. */
@@ -1460,6 +1464,7 @@ export interface InsertTaskRunInput {
   now: number;
   agent?: string | null;
   model?: string | null;
+  headSha?: string | null;
 }
 
 /** Base error for store failures (open, migration, closed). */

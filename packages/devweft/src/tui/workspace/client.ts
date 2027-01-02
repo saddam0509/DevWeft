@@ -395,6 +395,19 @@ export function createWorkspaceClient(req: Req) {
         return str(o.source) === 'none' ? [] : parseUnifiedDiff(str(o.diff) ?? '');
       });
     },
+    async pinnedDiff(taskId: string): Promise<{ files: DiffFile[]; headSha: string } | null> {
+      const r = await call(req, 'GET', `/v1/tasks/${enc(taskId)}/diff?pinned=1`, undefined, (v) => obj(v));
+      const headSha = r.ok ? str(r.value.headSha) : null;
+      return r.ok && headSha ? { files: parseUnifiedDiff(str(r.value.diff) ?? ''), headSha } : null;
+    },
+    mergePreview(projectId: string): Promise<Result<{ sha: string; tasks: string[] }>> {
+      return call(req, 'GET', `/v1/projects/${enc(projectId)}/merge-preview`, undefined, (v) => ({
+        sha: str(obj(v).sha) ?? '', tasks: Array.isArray(obj(v).tasks) ? (obj(v).tasks as unknown[]).map((x) => str(obj(x).id) ?? '') : [],
+      }));
+    },
+    undoIntegration(taskId: string, reason: string): Promise<Result<string>> {
+      return call(req, 'POST', `/v1/tasks/${enc(taskId)}/undo-integration`, { reason }, (v) => str(obj(v).revertSha) ?? '');
+    },
     /** Acceptance-gate check runs for a task; absent route ⇒ unavailable. */
     async runs(taskId: string): Promise<Result<WsRun[]>> {
       const r = await call(req, 'GET', `/v1/tasks/${enc(taskId)}/runs`, undefined, (v) => {
@@ -436,8 +449,8 @@ export function createWorkspaceClient(req: Req) {
       return r.ok && typeof r.value === 'boolean' ? r.value : null;
     },
     /** one-click-merge: ai/integration → the project's target branch (local human only). */
-    mergeIntegration(projectId: string): Promise<Result<{ status: string; approved: string[]; skipped: Array<{ taskId: string; reason: string }> }>> {
-      return call(req, 'POST', `/v1/projects/${enc(projectId)}/merge-integration`, {}, (v) => ({
+    mergeIntegration(projectId: string, expectedSha?: string): Promise<Result<{ status: string; approved: string[]; skipped: Array<{ taskId: string; reason: string }> }>> {
+      return call(req, 'POST', `/v1/projects/${enc(projectId)}/merge-integration`, expectedSha ? { expectedSha } : {}, (v) => ({
         status: str(obj(v).status) ?? '', approved: Array.isArray(obj(v).approved) ? (obj(v).approved as unknown[]).map(String) : [],
         skipped: Array.isArray(obj(v).skipped)
           ? (obj(v).skipped as unknown[]).map((x) => ({ taskId: str(obj(x).taskId) ?? '', reason: str(obj(x).reason) ?? '' }))

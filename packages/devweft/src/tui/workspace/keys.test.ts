@@ -223,3 +223,13 @@ test('setup shows auto-integrate and a changes it', async () => {
   const t = await client.table('setup', { projectId: 'p1', query: '' });
   assert.ok(t.ok && t.value.some((r) => r.key === 'auto-integrate' && String(r.cells[1]).startsWith('on')));
 });
+
+test('u undoes only an integrated task', async () => {
+  const { canRun } = await import('./keymap.ts');
+  const base = busyState({ screen: 'center' });
+  const at = (status: string) => ({ ...base, tasks: [{ ...base.tasks![0]!, status }] });
+  const b = resolveKey(at('integrated'), 'u')!;
+  assert.equal(b.id, 'center.undo');
+  assert.equal(canRun(at('integrated'), b), null);
+  assert.match(canRun(at('reviewed'), b) ?? '', /cannot undo/);
+});

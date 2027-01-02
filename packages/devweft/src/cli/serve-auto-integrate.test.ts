@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commit, fixture, git, PHONE, READER } from './auto-integrate.test-helper.ts';
+import { fixture, git, PHONE, READER } from './auto-integrate.test-helper.ts';
 
 const URL = '/v1/projects/p1/auto-integrate';
 const PASS = { command: 'review', verdict: 'pass' };
@@ -26,14 +26,14 @@ test('a pass integrates when on; off, fail, missing verdict and older passes do 
   try {
     const main = git(f.repo, 'rev-parse', 'main');
     f.task('t1');
-    const off = await f.cmd('t1', PASS);
+    const off = await f.cmd('t1', { ...PASS, headSha: f.shas.get('t1') });
     assert.equal(off.body.task.status, 'reviewed');
     assert.equal(off.body.autoIntegration, undefined);
 
     await f.call('POST', `${URL}/enable`);
     assert.equal(f.status('t1'), 'reviewed');
     const t2 = f.task('t2');
-    const on = await f.cmd('t2', { ...PASS, reviewer: 'ana' });
+    const on = await f.cmd('t2', { ...PASS, reviewer: 'ana', headSha: t2.sha });
     assert.equal(on.status, 200);
     assert.equal(on.body.task.status, 'integrated');
     const tip = git(f.repo, 'rev-parse', 'ai/integration');
@@ -56,7 +56,7 @@ test('a pass integrates when on; off, fail, missing verdict and older passes do 
     assert.equal((await f.cmd('t4', { command: 'review' })).body.task.status, 'reviewed');
     await f.call('POST', `${URL}/disable`);
     f.task('t5');
-    assert.equal((await f.cmd('t5', PASS)).body.task.status, 'reviewed');
+    assert.equal((await f.cmd('t5', { ...PASS, headSha: f.shas.get('t5') })).body.task.status, 'reviewed');
   } finally { f.cleanup(); }
 });
 
@@ -66,8 +66,8 @@ test('a refused attempt keeps the pass and is not retried', async () => {
     await f.call('POST', `${URL}/enable`);
     f.task('t1', 'f.txt', 'one\n');
     f.task('t2', 'f.txt', 'two\n');
-    await f.cmd('t1', PASS);
-    const r = await f.cmd('t2', PASS);
+    await f.cmd('t1', { ...PASS, headSha: f.shas.get('t1') });
+    const r = await f.cmd('t2', { ...PASS, headSha: f.shas.get('t2') });
     assert.equal(r.status, 200);
     assert.equal(r.body.task.status, 'reviewed');
     assert.equal(r.body.autoIntegration.status, 'refused');
@@ -75,9 +75,8 @@ test('a refused attempt keeps the pass and is not retried', async () => {
     assert.equal((await f.cmd('t2', { command: 'redo-on-latest' })).status, 200);
 
     const t3 = f.task('t3');
-    commit(t3.checkout, 'more.txt', 'x\n');
     git(f.repo, 'checkout', '-q', 'ai/integration');
-    const held = await f.cmd('t3', PASS);
+    const held = await f.cmd('t3', { ...PASS, headSha: f.shas.get('t3') });
     assert.match(held.body.autoIntegration.message, /switch that worktree/);
     git(f.repo, 'checkout', '-q', 'main');
     f.restart();

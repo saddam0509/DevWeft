@@ -39,7 +39,7 @@ import { buildCandidates, candidateVerdicts } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, cleanNoteText, createController, NOTE_MAX_CHARS, createLinuxProcessIdentityProbe, integrationConflicts, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
-import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts, redoTaskBranchOnLatest } from '../checkout/index.ts';
+import { cleanCheckoutHead, fetchTaskTip, integrationTip, pinnedTaskDiff, revertIntegration, createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, integrateTaskBranch, mergeDependencyBranches, pruneCheckouts, redoTaskBranchOnLatest } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { adapterDefinition, agentManagerDefinition, cliAdapter, expandHome, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition, qualityStackForProject, buildGraph, findOnPath, graphifyStatus, initOpenSpec, installGraphify, installOpenSpec, isPonytailLevel, openSpecStatus, ponytailInstalled, applyPonytail, graphIsTracked, type PonytailLevel } from '../execution/index.ts';
@@ -574,6 +574,8 @@ export function commitIsInBranch(repositoryPath: string, sha: string, branch: st
 }
 
 /** The task's change as a diff against its base, capped; '' when unknown. */
+const isFullSha = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v);
+
 export function diffAgainstBase(checkoutPath: string, base: string | null): string {
   if (base === null || base === '') return '';
   try {
@@ -2831,7 +2833,7 @@ export class ServeHandler implements TaskCommandHandler {
       // ai/integration refuses from the plumbing itself. The task tip
       // comes from the per-task checkout (R-N15 B1) — the source repo's
       // own task ref is stale by design.
-      integration: ({ taskId, projectId, branch, checkoutPath }) => {
+      integration: ({ taskId, projectId, branch, checkoutPath, expectedTaskSha }) => {
         if (branch === null) {
           return { status: 'unavailable' as const, message: `task has no branch recorded` };
         }
@@ -2855,15 +2857,23 @@ export class ServeHandler implements TaskCommandHandler {
           taskBranch: branch,
           checkoutPath,
           targetBranch: project.targetBranch,
+          expectedTaskSha,
         });
         if (r.status === 'merged') {
           this.refreshGraph(projectId);
-          return { status: 'merged' as const, mergeSha: r.mergeSha, created: r.created };
+          return r;
         }
         if (r.status === 'conflict') {
           return { status: 'conflict' as const, paths: r.paths };
         }
-        return { status: 'unavailable' as const, message: r.message };
+        return { status: 'unavailable' as const, message: r.message, ...(r.code ? { code: r.code } : {}) };
+      },
+      revert: ({ taskId, projectId, branch, mergeSha, taskSha }) => {
+        const project = this.store.getProject(projectId);
+        if (!project) return { status: 'refused' as const, code: 'undo-unavailable', message: `no repository registered for project ${projectId}` };
+        const r = revertIntegration({ repositoryPath: project.repositoryPath, targetBranch: project.targetBranch, mergeSha, taskSha, taskBranch: branch, taskId });
+        if (r.status === 'reverted') this.refreshGraph(projectId);
+        return r;
       },
       projects: [...this.projects.values()],
       capacity,
@@ -4199,7 +4209,9 @@ export class ServeHandler implements TaskCommandHandler {
         if (!existsSync(cwd)) return { status: 'none' };
         // The running Node's install prefix plus the configured toolchain folders, so node/npm under home stay visible at L1.
         const toolchain = [dirname(dirname(process.execPath)), ...((this.config.get('sandboxToolchainPaths') as string[] | undefined) ?? [])];
+        const headBefore = cleanCheckoutHead(cwd, task.branch ?? null);
         const run = await runChecks({ checks: config.checks, cwd, timeoutMs: config.timeoutMs, sandbox: this.egmSandbox, readOnlyPaths: [...new Set(toolchain)] });
+        const headSha = headBefore !== null && cleanCheckoutHead(cwd, task.branch ?? null, false) === headBefore ? headBefore : null;
         // A resume after failed checks starts the count again.
         let earlier = 0;
         for (const e of this.store.listEvents({ taskId })) {
@@ -4232,6 +4244,7 @@ export class ServeHandler implements TaskCommandHandler {
           results: run.results.map((r) => ({ ...r, tail: tailCap(r.tail ?? '') })),
           agent: agent ?? null,
           model: model ?? null,
+          headSha,
           now: Date.now(),
         });
         if (run.passed && config.aiReview) this.startAiReview(runId, task, cwd);
@@ -5199,15 +5212,28 @@ export class ServeHandler implements TaskCommandHandler {
         switch (command) {
           case 'review': {
             const verdict = body.verdict === 'fail' ? 'fail' : 'pass';
+            if (body.headSha !== undefined && !isFullSha(body.headSha)) return envelope(400, 'bad-request', 'headSha must be a full commit SHA');
+            const pin = verdict === 'pass' && this.store.getAutoIntegrate(task.projectId) ? body.headSha as string | undefined : undefined;
             // WFN-14: a pass needs something to pass — refuse an empty diff.
-            if (verdict === 'pass' && task.status === 'awaiting-review' && !(await this.taskHasDiff(task))) {
+            if (verdict === 'pass' && pin === undefined && task.status === 'awaiting-review' && !(await this.taskHasDiff(task))) {
               this.store.appendEvent({ projectId: task.projectId, taskId, kind: 'transition-refused', actor: actor, payload: { from: task.status, to: 'reviewed', reason: 'empty-diff' } });
               return envelope(409, 'empty-diff', `task ${taskId} has no changes on its branch; nothing to pass (request changes or fail the review instead)`);
             }
             const reviewer = typeof body.reviewer === 'string' ? body.reviewer : actor;
             const notes = typeof body.notes === 'string' ? body.notes : undefined;
-            const moved = this.controller.recordReview(taskId, verdict, reviewer, notes);
+            if (pin !== undefined && task.status === 'awaiting-review') {
+              const where = this.taskGit(taskId);
+              const tip = where && fetchTaskTip(where);
+              if (tip !== pin) return envelope(409, 'stale-review', `the work on ${taskId} changed since you looked; review it again`);
+              if (where && /^[0-9a-f]{7,64}$/i.test(task.baseRef ?? '') && !commitsAheadOfBase(where.checkoutPath, task.baseRef ?? null)) {
+                return envelope(409, 'empty-diff', `task ${taskId} has no changes on its branch; nothing to pass`);
+              }
+            }
+            const moved = this.controller.recordReview(taskId, verdict, reviewer, notes, pin);
             if (body.verdict === 'pass' && body.skipAutoIntegrate !== true && this.store.getAutoIntegrate(task.projectId)) {
+              if (pin === undefined) {
+                return { status: 200, body: { task: serializeTask(moved), autoIntegration: { status: 'refused', message: 'automatic integration needs a pinned review; integrate by hand' } } };
+              }
               try {
                 const done = this.controller.integrate(taskId, 'auto-integrate', { trigger: 'auto', reviewer });
                 return { status: 200, body: { task: serializeTask(done.task), autoIntegration: { status: 'integrated', mergeSha: done.mergeSha ?? '' } } };
@@ -5460,6 +5486,34 @@ export class ServeHandler implements TaskCommandHandler {
         }
       }
 
+      const previewMatch = /^\/v1\/projects\/([^/]+)\/merge-preview$/.exec(request.path);
+      if (previewMatch) {
+        const project = this.store.getProject(decodeURIComponent(previewMatch[1] as string));
+        if (!project) return envelope(404, 'not-found', 'unknown project');
+        const sha = integrationTip(project.repositoryPath);
+        const tasks = sha === null ? [] : this.store.listTasks(project.id).filter((t) => t.status === 'integrated').flatMap((t) => {
+          const rec = this.store.listEvents({ taskId: t.id }).filter((e) => e.kind === 'integration-recorded').at(-1)?.payload as { mergeSha?: string; trigger?: string; reviewer?: string } | undefined;
+          if (!rec?.mergeSha || !commitIsInBranch(project.repositoryPath, rec.mergeSha, 'ai/integration')) return [];
+          return [{ id: t.id, title: t.title ?? null, mergeSha: rec.mergeSha, auto: rec.trigger === 'auto', reviewer: rec.reviewer ?? null }];
+        });
+        return { status: 200, body: { sha, target: project.targetBranch, tasks } };
+      }
+
+      const undoMatch = /^\/v1\/tasks\/([^/]+)\/undo-integration$/.exec(request.path);
+      if (undoMatch) {
+        try {
+          requireOperator(request.principal);
+        } catch (err) {
+          return envelope(403, 'insufficient-scope', err instanceof Error ? err.message : String(err));
+        }
+        const task = this.controller.getTask(decodeURIComponent(undoMatch[1] as string));
+        if (!task) return envelope(404, 'not-found', 'unknown task');
+        if (typeof body.reason !== 'string') return envelope(400, 'bad-request', 'undo needs a reason of 1 to 1000 characters');
+        this.ensureProject(task.projectId);
+        const done = this.controller.undoIntegration(task.id, this.autoActor(request), body.reason);
+        return { status: 200, body: { task: serializeTask(done.task, this.store), revertSha: done.revertSha } };
+      }
+
       const mergeMatch = /^\/v1\/projects\/([^/]+)\/merge-integration$/.exec(request.path);
       if (mergeMatch) {
         // one-click-merge (ADR-028 amendment 2026-12-23): a local human asks
@@ -5473,9 +5527,10 @@ export class ServeHandler implements TaskCommandHandler {
         }
         const project = this.store.getProject(projectId);
         if (!project) return envelope(404, 'not-found', `unknown project: ${projectId}`);
+        if (body.expectedSha !== undefined && !isFullSha(body.expectedSha)) return envelope(400, 'bad-request', 'expectedSha must be a full commit SHA');
         let merged: MergeIntegrationResult;
         try {
-          merged = mergeIntegrationIntoTarget(project.repositoryPath, project.targetBranch);
+          merged = mergeIntegrationIntoTarget(project.repositoryPath, project.targetBranch, body.expectedSha as string | undefined);
         } catch (err) {
           if (err instanceof MergeIntegrationError) {
             const status = err.code === 'bad-request' ? 400 : err.code === 'git-failed' ? 500 : 409;
@@ -5563,6 +5618,7 @@ export class ServeHandler implements TaskCommandHandler {
       if (err instanceof RemoteError) return envelope(400, err.code, err.message);
       const message = err instanceof Error ? err.message : String(err);
       const name = err instanceof Error ? err.name : '';
+      if (name === 'IntegrationRefusedError') return envelope(409, (err as { code: string }).code, message);
       if (name === 'IllegalTransitionError') return envelope(409, 'illegal-transition', message);
       if (name === 'ValidationError') return envelope(400, 'bad-request', message);
       if (name === 'StaleTokenError') return envelope(409, 'stale-token', message);
@@ -6325,6 +6381,18 @@ export class ServeHandler implements TaskCommandHandler {
     }).catch(() => {
       // the store closed while the build was running
     });
+  }
+
+  private taskGit(taskId: string): { repositoryPath: string; taskBranch: string; checkoutPath: string; targetBranch: string } | null {
+    const task = this.store.getTask(taskId);
+    const project = task && this.store.getProject(task.projectId);
+    if (!task?.branch || !project) return null;
+    return { repositoryPath: project.repositoryPath, taskBranch: task.branch, checkoutPath: join(this.dataRootPath, 'checkouts', task.projectId, taskId), targetBranch: project.targetBranch };
+  }
+
+  async pinnedDiff(taskId: string): Promise<{ diff: string; headSha: string } | null> {
+    const where = this.taskGit(taskId);
+    return where ? pinnedTaskDiff(where) : null;
   }
 
   private autoActor(request: TaskCommandRequest): string {
@@ -7807,6 +7875,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // R-H10: task branch diff from the task checkout (git, argv only).
       taskDiff: {
         diff: (input) => taskBranchDiff({ checkoutsRoot: join(roots.data, 'checkouts'), ...input }),
+        pinned: (taskId) => activeHandler.pinnedDiff(taskId),
       },
       doctor: {
         report: () => {

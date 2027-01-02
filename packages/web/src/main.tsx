@@ -197,7 +197,7 @@ import { SecurityView } from './security-view.tsx';
 import { DeviceView } from './device-view.tsx';
 import { LocalModelsView } from './local-models-view.tsx';
 import { VaultContainer } from './vault-view.ts';
-import { autoConfirmText, readAutoConfirmText, reviewResultText } from './auto-integrate.ts';
+import { LOADING_PLAN, STALE_TEXT, loadPassPlan, reviewBody, reviewResultText, sendUndo, type PassPlan } from './auto-integrate.ts';
 import { ApprovalsTable, conflictConfirmText, redoNoteText, conflictLine, type ConflictAction, type ReviewConfirmation } from './approvals-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
@@ -459,11 +459,13 @@ function LogsView({ onSummary, projectId, onOpenTask }: { onSummary: (text: stri
 /** Dedicated diff viewer (M5-02): patch text as data only — React text
  * children, leading-glyph text markers plus colour. Empty diff and load
  * failures are explicit states, never a blank panel. */
-function DiffViewer({ taskId }: { taskId: string }) {
-  const [diff, setDiff] = useState<string | null>(null);
+function DiffViewer({ taskId, pinned }: { taskId: string; pinned?: string | undefined }) {
+  const [loaded, setDiff] = useState<string | null>(null);
+  const diff = pinned ?? loaded;
   const [failure, setFailure] = useState<FailureState | null>(null);
   useEffect(() => {
     let cancelled = false;
+    if (pinned !== undefined) return undefined;
     void (async () => {
       const result = await getTaskDiff(taskId);
       if (cancelled) return;
@@ -471,7 +473,7 @@ function DiffViewer({ taskId }: { taskId: string }) {
       else setFailure(result.failure);
     })();
     return () => { cancelled = true; };
-  }, [taskId]);
+  }, [taskId, pinned]);
   if (failure) return <FailureView failure={failure} />;
   if (diff === null) return <p role="status">Loading diff…</p>;
   if (diff === '') return <p>No diff recorded for this task yet.</p>;
@@ -561,9 +563,9 @@ function ApprovalsView({
     confirmReturnRef.current = captureReturnFocus(document);
     setRefusal(null);
     if (verdict === 'fail') { setConfirming({ taskId, kind: 'review', verdict }); return; }
-    const armed: ReviewConfirmation = { taskId, kind: 'review', verdict, autoNote: autoConfirmText(null) };
+    const armed: ReviewConfirmation = { taskId, kind: 'review', verdict, plan: LOADING_PLAN };
     setConfirming(armed);
-    void readAutoConfirmText(projectId).then((autoNote) => setConfirming((c) => (c === armed ? { ...armed, autoNote } : c)));
+    void loadPassPlan(projectId, taskId).then((plan) => setConfirming((c) => (c === armed ? { ...armed, plan } : c)));
   };
   const openIntegrate = (taskId: string): void => {
     confirmReturnRef.current = captureReturnFocus(document);
@@ -624,8 +626,9 @@ function ApprovalsView({
   const confirmReview = async (verdict: 'pass' | 'fail', taskId: string): Promise<void> => {
     if (inFlight) return;
     setInFlight(true);
-    const result = await postTaskCommand(taskId, { command: 'review', verdict });
+    const result = await postTaskCommand(taskId, reviewBody(verdict, confirming?.kind === 'review' ? confirming.plan : null));
     setInFlight(false);
+    if (!result.ok && result.code === 'stale-review') { openReview(taskId, 'pass'); setRefusal(STALE_TEXT); return; }
     setConfirming(null);
     if (result.ok) {
       const text = reviewResultText(taskId, result.value);
@@ -636,6 +639,20 @@ function ApprovalsView({
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);
     }
+  };
+  const openUndo = (taskId: string): void => {
+    confirmReturnRef.current = captureReturnFocus(document);
+    setRefusal(null);
+    setRequestChangesNote('');
+    setConfirming({ taskId, kind: 'undo' });
+  };
+  const confirmUndo = async (taskId: string, reason: string): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const r = await sendUndo(taskId, reason);
+    setInFlight(false);
+    setConfirming(null);
+    if (r.ok) { setRefusal(null); say(r.text); void reload(); } else setRefusal(r.text);
   };
   const confirmIntegrate = async (taskId: string): Promise<void> => {
     if (inFlight) return;
@@ -704,6 +721,8 @@ function ApprovalsView({
       onOpenConflict={openConflict}
       onConfirmConflict={(taskId, action) => void confirmConflict(taskId, action)}
       onConfirmRequestChanges={(taskId, note) => void confirmRequestChanges(taskId, note)}
+      onOpenUndo={canReviewLocally || scopes.includes('operate') ? openUndo : undefined}
+      onConfirmUndo={(taskId, reason) => void confirmUndo(taskId, reason)}
       onOpenRedo={openRedo}
       onConfirmRedo={(taskId, note) => void confirmRedo(taskId, note)}
       requestChangesNote={requestChangesNote}
@@ -711,7 +730,7 @@ function ApprovalsView({
       openMenuId={openMenuId}
       onToggleMenu={setOpenMenuId}
       onOpenTask={onOpenTask}
-      diff={pending.map((t) => (confirming?.taskId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
+      diff={pending.map((t) => (confirming?.taskId === t.id ? (confirming.kind === 'review' && confirming.plan?.loading ? null : <DiffViewer key={`diff-${t.id}`} taskId={t.id} pinned={confirming.kind === 'review' ? confirming.plan?.diff : undefined} />) : null))}
     />
   );
 }
@@ -2307,7 +2326,7 @@ function TasksView({
  */
 function TaskSheetActions({
   task, onNotice, onDone, scopes: scopesProp, editOpen, onEditOpenChange, allTasks,
-  onLifecycleDone, onInFlightChange, onResumeRefused,
+  onLifecycleDone, onInFlightChange, onResumeRefused, onPin,
 }: {
   task: TaskSummary;
   onNotice: (text: string) => void;
@@ -2326,12 +2345,14 @@ function TaskSheetActions({
    * Owner of a refused resume's message (null clears it). It lives above this
    * component because a refreshed status remounts it.
    */
+  onPin?: (diff: string | undefined) => void;
   onResumeRefused?: (text: string | null) => void;
 }) {
   const [fetchedScopes, setFetchedScopes] = useState<readonly string[]>([]);
   const scopes = scopesProp ?? fetchedScopes;
   const [confirming, setConfirming] = useState<'pass' | 'fail' | 'integrate' | ConflictAction | null>(null);
-  const [autoNote, setAutoNote] = useState('');
+  const [plan, setPlan] = useState<PassPlan | null>(null);
+  const planSeq = useRef(0);
   const [confirmLifecycle, setConfirmLifecycle] = useState<TaskAction | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
@@ -2438,8 +2459,9 @@ function TaskSheetActions({
   const confirmReview = async (verdict: 'pass' | 'fail'): Promise<void> => {
     if (inFlight) return;
     setInFlight(true);
-    const result = await postTaskCommand(task.id, { command: 'review', verdict });
+    const result = await postTaskCommand(task.id, reviewBody(verdict, plan));
     setInFlight(false);
+    if (!result.ok && result.code === 'stale-review') { setConfirming('pass'); armPass(); setRefusal(STALE_TEXT); onDone(); return; }
     setConfirming(null);
     if (result.ok) {
       const text = reviewResultText(task.id, result.value);
@@ -2501,19 +2523,28 @@ function TaskSheetActions({
     else if (confirming === 'redo-on-latest' || confirming === 'conflict-reject') void confirmConflict(confirming);
     else if (confirming !== null) void confirmReview(confirming);
   };
+  const armPass = (): void => {
+    const seq = ++planSeq.current;
+    setPlan(LOADING_PLAN);
+    onPin?.(undefined);
+    void loadPassPlan(task.projectId, task.id).then((p) => {
+      if (seq !== planSeq.current) return;
+      setPlan(p);
+      onPin?.(p.diff);
+    });
+  };
   const beginConfirm = (kind: 'pass' | 'fail' | 'integrate' | ConflictAction): void => {
     returnRef.current = captureReturnFocus(document);
     setRefusal(null);
     onResumeRefused?.(null);
     setConfirming(kind);
-    if (kind === 'pass') {
-      setAutoNote(autoConfirmText(null));
-      void readAutoConfirmText(task.projectId).then(setAutoNote);
-    }
+    if (kind === 'pass') armPass();
   };
   const cancelConfirm = (): void => {
     setConfirming(null);
     setRefusal(null);
+    planSeq.current++;
+    onPin?.(undefined);
     const target = returnRef.current as HTMLElement | null;
     returnRef.current = null;
     if (target) deferredRestoreReturnFocus(target, null, document);
@@ -2692,14 +2723,14 @@ function TaskSheetActions({
       ? conflictConfirmText(task.id, confirming, conflict?.paths ?? [])
       : confirming === 'integrate'
       ? `Integrate ${task.id} (${taskTitle(task)}) into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`
-      : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.${confirming === 'pass' ? autoNote : ''}`;
+      : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.${confirming === 'pass' ? plan?.note ?? '' : ''}`;
     return (
       <>
         {lifecycleBar}
         {lifecycleConfirmDialog}
         {editForm}
         <span>{label} </span>
-        <button type="button" className="btn btn-primary" autoFocus disabled={inFlight} onClick={confirmCurrent}>
+        <button type="button" className="btn btn-primary" autoFocus disabled={inFlight || (confirming === 'pass' && plan?.loading === true)} onClick={confirmCurrent}>
           {inFlight ? 'Recording…' : 'Confirm'}
         </button>
         <button ref={revealOnMount} className="btn btn-secondary" type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
@@ -2745,7 +2776,7 @@ function TaskSheetActions({
           </div>
         )
       ) : null}
-      {task.status === 'integrated' ? <MergeStep taskId={task.id} projectId={task.projectId} onDone={onDone} /> : null}
+      {task.status === 'integrated' ? <MergeStep taskId={task.id} projectId={task.projectId} onDone={onDone} onUndone={(text) => { onNotice(text); onDone(); }} /> : null}
       {refusal && !showEdit ? <p role="alert" className="review-refusal">{refusal}</p> : null}
     </>
   );
@@ -2869,6 +2900,7 @@ function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice, 
   onEditChecks: (projectId: string) => void;
 }) {
   const [resumeRefusal, setResumeRefusal] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | undefined>(undefined);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [siblings, setSiblings] = useState<TaskSummary[]>([]);
@@ -2884,6 +2916,7 @@ function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice, 
       onTabChange={onTabChange}
       onBack={onBack}
       onEditChecks={onEditChecks}
+      pinnedDiff={pinned}
       renderActions={(task, reload) => (<>
         <TaskSheetActions
           key={`${task.id}:${task.status}`}
@@ -2893,8 +2926,9 @@ function TaskPageRoute({ taskId, tab, projectId, onTabChange, onBack, onNotice, 
           onEditOpenChange={setEditOpen}
           allTasks={siblings}
           onNotice={onNotice}
-          onDone={() => { setResumeRefusal(null); setEditOpen(false); reload(); }}
+          onDone={() => { setPinned(undefined); setResumeRefusal(null); setEditOpen(false); reload(); }}
           onLifecycleDone={(text) => { setResumeRefusal(null); onNotice(text); reload(); }}
+          onPin={(d) => { setPinned(d); if (d !== undefined && tab !== 'changes') onTabChange('changes'); }}
           onResumeRefused={(text) => { setResumeRefusal(text); if (text !== null) reload(); }}
         />
         {resumeRefusal ? <p role="alert" className="review-refusal">{resumeRefusal}</p> : null}

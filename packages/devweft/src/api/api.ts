@@ -718,6 +718,7 @@ export interface RecoverySeam {
  */
 export interface TaskDiffSeam {
   diff(input: { projectId: string; taskId: string; targetBranch: string }): Promise<string>;
+  pinned?(taskId: string): Promise<{ diff: string; headSha: string } | null>;
 }
 
 /**
@@ -769,6 +770,8 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'projects', ':id', 'auto-integrate'], scope: 'read', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'auto-integrate', 'enable'], scope: 'operate', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'auto-integrate', 'disable'], scope: 'operate', kind: 'command' },
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'merge-preview'], scope: 'read', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'undo-integration'], scope: 'operate', kind: 'command' },
   { method: 'GET', segments: ['v1', 'projects', ':id', 'checks'], scope: 'read', kind: 'command' },
   { method: 'PUT', segments: ['v1', 'projects', ':id', 'checks'], scope: 'operate', kind: 'command' },
   { method: 'GET', segments: ['v1', 'projects', ':id', 'checks', 'detect'], scope: 'read', kind: 'command' },
@@ -1363,6 +1366,7 @@ function serializeAccount(store: Store, row: StoredAccount): Record<string, unkn
 function reconfirmRouteFor(method: string, path: string): ReconfirmRoute | null {
   if (method === 'POST' && /^\/v1\/projects\/[^/]+\/merge-integration$/.test(path)) return 'merge-integration';
   if (method === 'POST' && /^\/v1\/projects\/[^/]+\/auto-integrate\/enable$/.test(path)) return 'auto-integrate-enable';
+  if (method === 'POST' && /^\/v1\/tasks\/[^/]+\/undo-integration$/.test(path)) return 'undo-integration';
   if (method === 'POST' && /^\/v1\/tasks\/[^/]+\/approve-merge$/.test(path)) return 'approve-merge';
   if (method === 'DELETE' && /^\/v1\/projects\/[^/]+$/.test(path)) return 'project-remove';
   // A live session merge names its own target branch, so it is a merge too.
@@ -3132,6 +3136,11 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const task = internals.store.getTask(id);
             if (task === null) {
               writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            if (url.searchParams.get('pinned') === '1') {
+              const pinned = await internals.taskDiff?.pinned?.(id).catch(() => null) ?? null;
+              writeJson(res, 200, pinned ? { taskId: id, diff: pinned.diff, source: 'git', headSha: pinned.headSha } : { taskId: id, diff: '', source: 'none' }, redactor);
               return;
             }
             const checkpoint = internals.store.latestCheckpoint(id);

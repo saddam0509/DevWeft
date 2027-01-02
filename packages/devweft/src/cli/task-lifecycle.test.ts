@@ -446,3 +446,25 @@ test('task review reports automatic integration in text and json', async () => {
   assert.match(await run({ status: 'refused', message: 'conflict here' }), /Review passed, but integration did not happen: conflict here\n.*devweft task integrate t1/);
   assert.deepEqual(JSON.parse(await run(done, true)).autoIntegration, done);
 });
+
+test('task diff --pinned, review --sha and undo-integration', async () => {
+  const roots = await setupRoots();
+  const client = makeFakeClient({
+    'GET /v1/tasks/t1': { ok: true, value: baseTask },
+    'GET /v1/tasks/t1/diff?pinned=1': { ok: true, value: { taskId: 't1', diff: '+x\n', source: 'git', headSha: 'abc123' } },
+    'POST /v1/tasks/t1/commands': { ok: true, value: { task: baseTask } },
+    'POST /v1/tasks/t1/undo-integration': { ok: true, value: { task: { ...baseTask, status: 'rejected' }, revertSha: 'def456' } },
+  });
+  const cap = captureIo(roots.config);
+  const run = (...args: string[]) => runTaskCommand({ roots, args, json: false, client }, cap.io);
+  assert.equal(await run('undo-integration', 't1'), 2);
+  assert.equal(client.calls.length, 0);
+  assert.equal(await run('diff', 't1', '--pinned'), 0);
+  assert.match(cap.out.join(''), /sha abc123/);
+  assert.equal(await run('review', 't1', '--verdict', 'pass', '--sha', 'abc123'), 0);
+  assert.match(client.calls.at(-1)!, /"headSha":"abc123"/);
+  assert.equal(await run('undo-integration', 't1', '--reason', 'why'), 0);
+  assert.match(cap.out.join(''), /t1  rejected  reverted in def456/);
+  assert.notEqual(await run('undo-integration', 't9', '--reason', 'why'), 0);
+  assert.match(cap.err.join(''), /unexpected POST/);
+});

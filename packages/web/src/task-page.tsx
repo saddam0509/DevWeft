@@ -150,20 +150,24 @@ export interface TaskPageProps {
   onBack: () => void;
   /** Lifecycle/review actions for the current task (main.tsx owns the commands). */
   renderActions?: (task: TaskDetail, reload: () => void) => ReactNode;
+  /** The diff a pass confirmation is pinned to. */
+  pinnedDiff?: string | undefined;
   /** Bumped by the parent after a command to refetch the task. */
   reloadNonce?: number;
   /** Called before Edit checks opens Settings, which shows the current project. */
   onEditChecks?: (projectId: string) => void;
 }
 
-export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, reloadNonce = 0, onEditChecks }: TaskPageProps) {
+export function TaskPage({ taskId, tab, onTabChange, onBack, renderActions, reloadNonce = 0, onEditChecks, pinnedDiff }: TaskPageProps) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [events, setEvents] = useState<StoredEventView[]>([]);
   const [learningAids, setLearningAids] = useState<LearningAidsView | null>(null);
   const [learningExplanations, setLearningExplanations] = useState<LearningExplanationView[]>([]);
-  const [diff, setDiff] = useState<string | null>(null);
-  const [diffSource, setDiffSource] = useState<DiffSource | null>(null);
+  const [loadedDiff, setDiff] = useState<string | null>(null);
+  const diff = pinnedDiff ?? loadedDiff;
+  const [loadedSource, setDiffSource] = useState<DiffSource | null>(null);
+  const diffSource = pinnedDiff !== undefined ? 'git' : loadedSource;
   const [conversation, setConversation] = useState<ConversationEntry[]>([]);
   const [transcript, setTranscript] = useState<TranscriptResult | null>(null);
   const [draft, setDraft] = useState('');

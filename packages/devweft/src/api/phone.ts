@@ -11,8 +11,8 @@ import type { PasskeyCredential } from './webauthn.ts';
 import { generateVapidKeys, isAllowedPushEndpoint, sendPush } from './webpush.ts';
 import type { PushSubscriptionKeys, VapidKeys } from './webpush.ts';
 
-export type ReconfirmRoute = 'merge-integration' | 'approve-merge' | 'project-remove' | 'session-merge' | 'auto-integrate-enable';
-export const RECONFIRM_ROUTES: readonly ReconfirmRoute[] = ['merge-integration', 'approve-merge', 'project-remove', 'session-merge', 'auto-integrate-enable'];
+export type ReconfirmRoute = 'merge-integration' | 'approve-merge' | 'project-remove' | 'session-merge' | 'auto-integrate-enable' | 'undo-integration';
+export const RECONFIRM_ROUTES: readonly ReconfirmRoute[] = ['merge-integration', 'approve-merge', 'project-remove', 'session-merge', 'auto-integrate-enable', 'undo-integration'];
 export type PushKind = 'awaiting-review' | 'failed' | 'stalled' | 'merge-ready' | 'worker-question';
 
 const PASSKEY_ENROL_WINDOW_MS = 10 * 60_000;

@@ -347,6 +347,8 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
         .filter((s) => s !== '').join(' ');
       return { label: strField(p, 'trigger') === 'auto' ? 'Integrated automatically' : 'Integrated', detail, mono: false };
     }
+    case 'integration-undone':
+      return { label: 'Integration undone', detail: [eventTaskId(event, p), strField(p, 'reason') ?? ''].filter((s) => s !== '').join(' · '), mono: false };
     case 'auto-integrate-changed':
       return { label: (p as { enabled?: unknown } | null)?.enabled === true ? 'Automatic integration turned on' : 'Automatic integration turned off', detail: '', mono: false };
     case 'auto-integrate-failed':

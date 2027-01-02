@@ -361,13 +361,14 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     if (a.cmd === 'task') {
       const body: Record<string, unknown> = { command: a.args.command };
       if (a.args.command === 'review') body.verdict = 'pass';
+      if (a.args.headSha) body.headSha = a.args.headSha;
       const r = await client.command(a.args.taskId as string, body);
       const auto = r.ok ? autoResult(a.args.taskId as string, r.value) : null;
       if (auto) toast(auto.text, auto.ok ? 'ok' : 'err');
       else toast(r.ok ? `${a.args.verb} ${a.args.taskId}` : `${a.args.taskId}: ${r.message}`, r.ok ? 'ok' : 'err');
       void loadProjectsAndTasks();
     } else if (a.cmd === 'merge') {
-      const r = await client.mergeIntegration(a.args.projectId as string);
+      const r = await client.mergeIntegration(a.args.projectId as string, a.args.expectedSha);
       toast(r.ok ? mergeToast(r.value, String(a.args.target)) : r.message, r.ok ? 'ok' : 'err');
       void loadProjectsAndTasks();
     } else if (a.cmd === 'session-kill') {
@@ -392,10 +393,15 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
   };
   // Approving without seeing the change is a blind verdict: show what changed first.
   const approveConfirm = (t: WsTask): void => {
-    void Promise.all([client.diff(t.id), client.autoIntegrate(t.projectId)]).then(([r, auto]) => {
+    void (async () => {
+      const auto = await client.autoIntegrate(t.projectId);
+      const pinned = auto ? await client.pinnedDiff(t.id) : null;
+      const r = pinned ? { ok: true as const, value: pinned.files } : await client.diff(t.id);
       const lines = r.ok ? diffSummaryLines(r.value) : [`diff unavailable: ${r.message}`];
-      confirm('Approve task?', [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...autoConfirmLines(auto), ...lines], { cmd: 'task', args: { taskId: t.id, command: 'review', verb: 'approve:' } });
-    });
+      const note = pinned ? [...autoConfirmLines(true), `commit ${pinned.headSha.slice(0, 8)}`]
+        : auto ? ['No pinned diff: it will be approved without automatic integration.'] : autoConfirmLines(auto);
+      confirm('Approve task?', [`${t.id}${t.title ? ` — ${t.title}` : ''}`, `status ${t.status} · project ${t.projectId}`, ...note, ...lines], { cmd: 'task', args: { taskId: t.id, command: 'review', verb: 'approve:', ...(pinned ? { headSha: pinned.headSha } : {}) } });
+    })();
   };
   const redoConfirm = (t: WsTask): void => taskConfirm(t, 'redo on latest', 'redo-on-latest', false,
     `Conflicts with ai/integration at ${(t.lastIntegrationConflict?.paths ?? []).join(', ')}. The work is kept on a backup branch; the task runs again from ai/integration.`);
@@ -403,7 +409,12 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
     const pid = currentProject(ref.current);
     if (pid === null) return;
     const target = ref.current.projects?.find((p) => p.id === pid)?.branch ?? 'main';
-    confirm(`Merge into ${target}?`, [`ai/integration → ${target} in project ${pid}`, 'Uncommitted changes or conflicts stop it with nothing changed.'], { cmd: 'merge', args: { projectId: pid, target } });
+    void client.mergePreview(pid).then((p) => {
+      if (!p.ok) { toast(`cannot read ai/integration: ${p.message}`, 'err'); return; }
+      const { sha, tasks } = p.value;
+      const seen = sha ? [`commit ${sha.slice(0, 8)}${tasks.length ? ` · ${tasks.join(', ')}` : ''}`] : [];
+      confirm(`Merge into ${target}?`, [`ai/integration → ${target} in project ${pid}`, ...seen, 'Uncommitted changes or conflicts stop it with nothing changed.'], { cmd: 'merge', args: { projectId: pid, target, expectedSha: sha } });
+    });
   };
   const attach = (x: WsSession): void => {
     if (!props.onAttach) { toast('attach needs an interactive terminal', 'err'); return; }
@@ -653,6 +664,7 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         return;
       }
       case 'center.merge': mergeConfirm(); return;
+      case 'center.undo': if (t) setForm(textForm('undo-integration', `Undo integration — ${t.id}`, 'Reason', 'Undo', { taskId: t.id }, 'reverts the merge on ai/integration and rejects the task')); return;
       case 'center.edit': if (t) setForm(editTaskForm(t)); return;
       case 'center.start': if (t) taskConfirm(t, blockedByChecks(t) ? 'resume' : 'start', t.status === 'draft' ? 'mark-ready' : 'resume', false, t.status === 'draft' ? 'The scheduler picks it up on its next tick.' : undefined); return;
       case 'center.changes': if (t) setForm(textForm('request-changes', `Request changes — ${t.id}`, 'Comment for the agent', 'Send back', { taskId: t.id })); return;
@@ -902,6 +914,14 @@ export function WorkspaceApp(props: WorkspaceProps): React.ReactElement {
         const r = await client.command(f.context.taskId as string, { command: 'redo-on-latest', note: value(f, 'text') });
         if (!r.ok) { fail(r.message); return; }
         done(`${f.context.taskId} restarts from ai/integration`);
+        void loadProjectsAndTasks();
+        return;
+      }
+      case 'undo-integration': {
+        if (value(f, 'text') === '') { fail('a reason is required'); return; }
+        const r = await client.undoIntegration(f.context.taskId as string, value(f, 'text'));
+        if (!r.ok) { fail(r.message); return; }
+        done(`undid ${f.context.taskId} · revert ${r.value.slice(0, 8)}`);
         void loadProjectsAndTasks();
         return;
       }

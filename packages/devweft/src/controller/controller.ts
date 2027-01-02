@@ -27,7 +27,7 @@ import { cleanNoteText, NOTE_MAX_CHARS } from './notes.ts';
 import type { QueueClassification } from './types.ts';
 import { reconcileLeadership } from '../leadership/index.ts';
 import type { LeadershipDeps } from '../leadership/index.ts';
-import { IllegalTransitionError, ValidationError } from './types.ts';
+import { IntegrationRefusedError, IllegalTransitionError, ValidationError } from './types.ts';
 import type {
   CheckpointCallInput,
   Controller,
@@ -56,7 +56,7 @@ const ALLOWED: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   // reason 'redo-on-latest', reviewed -> rejected only with 'conflict-reject' (see transition()).
   'awaiting-review': ['reviewed', 'rejected', 'ready'],
   reviewed: ['integrated', 'ready', 'rejected'],
-  integrated: ['approved-merge'],
+  integrated: ['approved-merge', 'rejected'],
   'approved-merge': [],
   rejected: [],
   failed: [],
@@ -66,6 +66,8 @@ const ALLOWED: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
 /** integration-conflict-redo: edges that only the conflict recovery commands may take. */
 function reasonGated(from: string, to: string, reason: string | undefined): boolean {
   if (to === 'ready' && (from === 'reviewed' || from === 'awaiting-review')) return reason !== 'redo-on-latest';
+  // Only undoIntegration takes this edge, after the revert is written.
+  if (to === 'rejected' && from === 'integrated') return true;
   if (to === 'rejected' && from === 'reviewed') return reason !== 'conflict-reject';
   return false;
 }
@@ -961,7 +963,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return transition(taskId, 'blocked', { actor: 'scheduler', reason });
   }
 
-  function recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow {
+  function recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string, headSha?: string): TaskRow {
     // No leader, no new architectural decision (architect-leadership): while
     // the project's leadership is vacant the review stays queued.
     const currentRow = store.getTask(taskId);
@@ -1002,12 +1004,13 @@ export function createController(store: Store, options: ControllerOptions = {}):
         // No queued row (legacy task): insert the verdict row so traceability holds.
         store.insertReview({ taskId, projectId: moved.projectId, reviewer, verdict, notes: notes ?? null });
       }
+      if (headSha !== undefined) store.setReviewHeadSha((store.latestReviewForTask(taskId) as { id: number }).id, headSha);
       store.appendEvent({
         projectId: moved.projectId,
         taskId,
         kind: 'review-recorded',
         actor: reviewer,
-        payload: { verdict, reviewer, notes: notes ?? null },
+        payload: { verdict, reviewer, notes: notes ?? null, ...(headSha !== undefined ? { headSha } : {}) },
       });
       return moved;
     });
@@ -1039,12 +1042,14 @@ export function createController(store: Store, options: ControllerOptions = {}):
     }
     const branch = before.branch ?? null;
     let result: ReturnType<NonNullable<ControllerOptions['integration']>>;
+    const pinned = store.latestReviewForTask(taskId)?.headSha;
     try {
       result = options.integration({
         taskId,
         projectId: before.projectId,
         branch,
         checkoutPath: options.checkoutPathFor?.(before.projectId, taskId) ?? null,
+        ...(pinned !== undefined ? { expectedTaskSha: pinned } : {}),
       });
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -1079,8 +1084,9 @@ export function createController(store: Store, options: ControllerOptions = {}):
         taskId,
         kind: 'transition-refused',
         actor,
-        payload: { from, to: 'integrated', reason: 'integration-unavailable', detail: message },
+        payload: { from, to: 'integrated', reason: result.status === 'unavailable' && result.code ? result.code : 'integration-unavailable', detail: message },
       });
+      if (result.status === 'unavailable' && result.code) throw new IntegrationRefusedError(result.code, `integration unavailable: ${message}; task ${taskId} stays reviewed`);
       throw new IllegalTransitionError(
         `integration unavailable: ${message}; task ${taskId} stays reviewed`,
       );
@@ -1097,6 +1103,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
           targetBranch: 'ai/integration',
           taskBranch: branch,
           created: result.created === true,
+          ...(result.taskSha ? { taskSha: result.taskSha, baseSha: result.baseSha } : {}),
           ...(auto ?? {}),
         },
       });
@@ -1104,6 +1111,34 @@ export function createController(store: Store, options: ControllerOptions = {}):
     });
     tickSpecLineIfLinked(moved, actor);
     return { task: moved, mergeSha: result.mergeSha };
+  }
+
+  function undoIntegration(taskId: string, actor: string, reason: string): { task: TaskRow; revertSha: string } {
+    const row = requireTask(taskId);
+    const cleaned = cleanNoteText(reason);
+    if (cleaned === '' || reason.trim().length > 1000) throw new ValidationError('undo needs a reason of 1 to 1000 characters');
+    const no = (code: string, message: string): never => {
+      store.appendEvent({ projectId: row.projectId, taskId, kind: 'transition-refused', actor, payload: { from: row.status, to: 'rejected', reason: code, detail: message } });
+      throw new IntegrationRefusedError(code, message);
+    };
+    if (row.status !== 'integrated') no('not-integrated', `task ${taskId} is ${row.status}; only an integrated task can be undone`);
+    const root = resolveProjectRoot(row.projectId);
+    if (row.changeName && root && isArchivedChange(root, row.changeName)) no('undo-unavailable', `task ${taskId} is linked to archived change "${row.changeName}"`);
+    const started = store.listTasks(row.projectId).filter((t) => t.status !== 'draft' && dependencyIdsOf(t).includes(taskId)).map((t) => t.id);
+    if (started.length > 0) no('dependents-started', `tasks that depend on ${taskId} have started: ${started.join(', ')}`);
+    let rec: { mergeSha?: unknown; taskSha?: unknown } = {};
+    for (const e of store.listEvents({ taskId })) if (e.kind === 'integration-recorded') rec = (e.payload ?? {}) as typeof rec;
+    if (!options.revert || typeof rec.mergeSha !== 'string') return no('undo-unavailable', `no merge commit is recorded for task ${taskId}`);
+    const mergeSha = rec.mergeSha;
+    const r = options.revert({ taskId, projectId: row.projectId, branch: row.branch ?? null, mergeSha, taskSha: typeof rec.taskSha === 'string' ? rec.taskSha : null });
+    if (r.status !== 'reverted') return no(r.code, r.message);
+    const task = store.withTransaction(() => {
+      const moved = applyTransition(taskId, 'rejected', actor, 'integration-undone', 'integrated');
+      store.appendEvent({ projectId: row.projectId, taskId, kind: 'integration-undone', actor, payload: { mergeSha, revertSha: r.revertSha, reason: cleaned } });
+      return moved;
+    });
+    tickSpecLineIfLinked(task, actor, true);
+    return { task, revertSha: r.revertSha };
   }
 
   function approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow {
@@ -1140,13 +1175,13 @@ export function createController(store: Store, options: ControllerOptions = {}):
    * (`handTickSyncDepth > 0`), so the nested refusal stays silent.
    */
   let handTickSyncDepth = 0;
-  function tickSpecLineIfLinked(row: TaskRow, actor: string): void {
+  function tickSpecLineIfLinked(row: TaskRow, actor: string, untick = false): void {
     if (!row.changeName || !row.specItemId) return;
     const root = resolveProjectRoot(row.projectId);
     if (!root) return;
     try {
       const result = syncChange(root, row.changeName, [
-        { taskId: row.id, changeName: row.changeName, specItemId: row.specItemId, status: row.status },
+        { taskId: row.id, changeName: row.changeName, specItemId: row.specItemId, status: row.status, ...(untick ? { untick } : {}) },
       ]);
       if (result.status === 'refused') {
         const reason = result.message ?? 'refused';
@@ -2268,10 +2303,14 @@ export function createController(store: Store, options: ControllerOptions = {}):
       applySpecSync(result, projectId, actor);
       return result;
     }
-    const linked = store
-      .listTasks(projectId)
-      .filter((t) => t.changeName && t.specItemId)
-      .map((t) => ({ taskId: t.id, changeName: t.changeName as string, specItemId: t.specItemId as string, status: t.status }));
+    const linkedRows = store.listTasks(projectId).filter((t) => t.changeName && t.specItemId);
+    // A tick left from an undone integration is stale for that line, follow-ups included.
+    const undone = new Set<string>();
+    if (linkedRows.length > 0) {
+      const ids = new Set(store.listEvents({ projectId }).filter((e) => e.kind === 'integration-undone').map((e) => e.taskId));
+      for (const t of linkedRows) if (ids.has(t.id)) undone.add(`${t.changeName}\0${t.specItemId}`);
+    }
+    const linked = linkedRows.map((t) => ({ taskId: t.id, changeName: t.changeName as string, specItemId: t.specItemId as string, status: t.status, ...(undone.has(`${t.changeName}\0${t.specItemId}`) ? { untick: true } : {}) }));
     const onHandTick = (ref: { taskId: string }): boolean => {
       try {
         completeFromHandTick(ref.taskId, actor);
@@ -2387,6 +2426,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     deleteTask,
     recordReview,
     integrate,
+    undoIntegration,
     approveMerge,
     tick,
     listChanges: listChangesFor,

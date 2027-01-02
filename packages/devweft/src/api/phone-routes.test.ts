@@ -378,6 +378,9 @@ test('turning auto-integrate on remotely needs a passkey; turning it off does no
     assert.equal(code(await enable(fresh)), 'reconfirm-required');
     assert.equal((await phoneCall(f, sid, 'POST', '/v1/projects/p1/auto-integrate/disable', {})).status, 200);
     assert.equal(f.commands.length, 2);
+    const undo = (id?: string) => phoneCall(f, sid, 'POST', '/v1/tasks/t1/undo-integration', { reason: 'x' }, id === undefined ? {} : { 'x-devweft-reconfirm': id });
+    assert.equal(code(await undo()), 'reconfirm-required');
+    assert.equal((await undo(await confirm(f, sid, key, 'undo-integration'))).status, 200);
   } finally { await teardown(f); }
 });
 

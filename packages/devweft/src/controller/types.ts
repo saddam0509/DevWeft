@@ -170,7 +170,9 @@ export interface ControllerOptions {
     projectId: string;
     branch: string | null;
     checkoutPath: string | null;
+    expectedTaskSha?: string;
   }) => IntegrationMergeResult) | undefined;
+  revert?: ((input: { taskId: string; projectId: string; branch: string | null; mergeSha: string; taskSha: string | null }) => { status: 'reverted'; revertSha: string } | { status: 'refused'; code: string; message: string }) | undefined;
   /**
    * Registered project roots for specsync (R-U03b): projectId → absolute
    * repository path. Serve passes its `repositories` map; the store's
@@ -189,9 +191,9 @@ export interface ControllerOptions {
  * controller depends only on this shared shape.
  */
 export type IntegrationMergeResult =
-  | { status: 'merged'; mergeSha: string; created: boolean }
+  | { status: 'merged'; mergeSha: string; created: boolean; taskSha?: string; baseSha?: string }
   | { status: 'conflict'; paths: string[] }
-  | { status: 'unavailable'; message: string };
+  | { status: 'unavailable'; message: string; code?: string };
 
 /**
  * Result of the leak guard (R-M04, #115): `scanned` means the branch diff
@@ -413,7 +415,8 @@ export interface Controller {
   editTask(taskId: string, actor: string, patch: TaskEditPatch): TaskRow;
   /** draft/cancelled with attempt 0 and no attempts rows; audit event survives. */
   deleteTask(taskId: string, actor: string): { deleted: true };
-  recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow;
+  recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string, headSha?: string): TaskRow;
+  undoIntegration(taskId: string, actor: string, reason: string): { task: TaskRow; revertSha: string };
   integrate(taskId: string, actor: string, auto?: { trigger: 'auto'; reviewer: string }): { task: TaskRow; mergeSha: string | null };
   approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow;
   /**
@@ -539,5 +542,15 @@ export class ValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ValidationError';
+  }
+}
+
+/** A refused integration or undo with a stable code. */
+export class IntegrationRefusedError extends IllegalTransitionError {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'IntegrationRefusedError';
   }
 }

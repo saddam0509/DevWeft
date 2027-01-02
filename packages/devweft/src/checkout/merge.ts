@@ -18,9 +18,9 @@ import { resolve } from 'node:path';
 import { hardenedGitArgs, hardenedGitEnv, type GitRunner } from './index.ts';
 
 export type IntegrateBranchResult =
-  | { status: 'merged'; mergeSha: string; created: boolean }
+  | { status: 'merged'; mergeSha: string; created: boolean; taskSha?: string; baseSha?: string }
   | { status: 'conflict'; paths: string[] }
-  | { status: 'refusing'; message: string };
+  | { status: 'refusing'; message: string; code?: 'tip-moved' };
 
 export interface IntegrateBranchInput {
   /** Project source repository (may be bare). */
@@ -36,6 +36,8 @@ export interface IntegrateBranchInput {
   checkoutPath: string;
   /** Project target branch; `ai/integration` is created from it when missing. */
   targetBranch: string;
+  /** Refuse unless the fetched tip is this commit. */
+  expectedTaskSha?: string | undefined;
 }
 
 const INTEGRATION_BRANCH = 'ai/integration';
@@ -81,7 +83,7 @@ function validBranch(name: string): boolean {
   );
 }
 
-function defaultRunner(gitPath: string): GitRunner {
+export function defaultRunner(gitPath: string): GitRunner {
   return (args, options) => {
     try {
       const stdout = execFileSync(gitPath, args, {
@@ -158,6 +160,10 @@ export function integrateTaskBranch(
   const taskSha = shaOf('FETCH_HEAD');
   if (taskSha === null) {
     return { status: 'refusing', message: `task checkout ${input.checkoutPath} has no tip for ${input.taskBranch}` };
+  }
+
+  if (input.expectedTaskSha !== undefined && taskSha !== input.expectedTaskSha) {
+    return { status: 'refusing', code: 'tip-moved', message: `tip-moved: ${input.taskBranch} is at ${taskSha.slice(0, 8)}, but ${input.expectedTaskSha.slice(0, 8)} was reviewed` };
   }
 
   // Checked-out guard (R-N15 B2): `update-ref` moves the branch under
@@ -249,7 +255,7 @@ export function integrateTaskBranch(
       message: `${INTEGRATION_BRANCH} moved during integration; refusing to clobber: ${tail(moved)}`,
     };
   }
-  return { status: 'merged', mergeSha, created };
+  return { status: 'merged', mergeSha, created, taskSha, baseSha: integSha };
 }
 
 export interface DependencyBranch {
@@ -357,4 +363,28 @@ export function redoTaskBranchOnLatest(
     return { status: 'redone', backupBranch, oldSha, baseSha };
   }
   return { status: 'refusing', message: `too many backup branches for ${input.taskBranch}` };
+}
+
+/** The task tip as integration would fetch it; null when unavailable. */
+export function fetchTaskTip(input: { repositoryPath: string; taskBranch: string; checkoutPath: string }): string | null {
+  if (!validBranch(input.taskBranch) || checkoutPathProblem(input.checkoutPath) !== null) return null;
+  const run = defaultRunner('git');
+  const git = (args: string[]) => run(hardenedGitArgs(['-C', input.repositoryPath, ...args]));
+  if (git(['fetch', '--no-tags', input.checkoutPath, `refs/heads/${input.taskBranch}`]).status !== 0) return null;
+  const r = git(['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}']);
+  return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : null;
+}
+
+/** The commit a checkout's working tree matches; null when HEAD is off the task branch or tracked files changed. */
+export function cleanCheckoutHead(checkoutPath: string, taskBranch: string | null, requireClean = true): string | null {
+  if (taskBranch === null || !validBranch(taskBranch) || checkoutPathProblem(checkoutPath) !== null) return null;
+  const run = defaultRunner('git');
+  const git = (args: string[]) => run(hardenedGitArgs(['-C', checkoutPath, ...args]));
+  if (git(['symbolic-ref', '--quiet', 'HEAD']).stdout.trim() !== `refs/heads/${taskBranch}`) return null;
+  if (requireClean) {
+    const st = git(['status', '--porcelain', '--untracked-files=no']);
+    if (st.status !== 0 || st.stdout.trim() !== '') return null;
+  }
+  const r = git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+  return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : null;
 }

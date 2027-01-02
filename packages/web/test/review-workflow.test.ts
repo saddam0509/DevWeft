@@ -122,8 +122,8 @@ test('review controls send nothing before explicit confirmation (scenario: Human
   // The task command POST happens only inside the confirm handlers,
   // never directly on a verdict/integrate opener button.
   assert.match(main, /onConfirmReview|confirmReview/);
-  assert.match(main, /postTaskCommand\(taskId, \{ command: 'review', verdict \}\)/);
-  assert.match(main, /postTaskCommand\(task\.id, \{ command: 'review', verdict \}\)/);
+  assert.match(main, /postTaskCommand\(taskId, reviewBody\(verdict,/);
+  assert.match(main, /postTaskCommand\(task\.id, reviewBody\(verdict,/);
   assert.match(main, /postTaskCommand\(taskId, \{ command: 'integrate' \}\)/);
   assert.match(main, /postTaskCommand\(task\.id, \{ command: 'integrate' \}\)/);
   // R-H18: the Approvals rows live in approvals-view.ts; row openers
@@ -158,7 +158,7 @@ test('local integration is labelled ai/integration, never as protected approval 
 
 test('both review surfaces show automatic integration', async () => {
   const main = src('main.tsx');
-  assert.equal(main.match(/readAutoConfirmText\(/g)?.length, 2);
+  assert.equal(main.match(/loadPassPlan\(/g)?.length, 2);
   assert.equal(main.match(/reviewResultText\(/g)?.length, 2);
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -166,7 +166,7 @@ test('both review surfaces show automatic integration', async () => {
   const noop = () => undefined;
   const html = renderToStaticMarkup(createElement(ApprovalsTable, {
     pending: [{ id: 't1', projectId: 'p', status: 'awaiting-review', objective: 'o', updatedAt: 1 }],
-    reviewed: [], canReviewLocally: true, confirming: { taskId: 't1', kind: 'review', verdict: 'pass', autoNote: ' AUTO-NOTE' },
+    reviewed: [], canReviewLocally: true, confirming: { taskId: 't1', kind: 'review', verdict: 'pass', plan: { note: ' AUTO-NOTE' } },
     inFlight: false, summaries: {}, notice: null, refusal: null, now: 2,
     onOpenReview: noop, onOpenIntegrate: noop, onCancel: noop, onConfirmReview: noop, onConfirmIntegrate: noop,
   } as never));

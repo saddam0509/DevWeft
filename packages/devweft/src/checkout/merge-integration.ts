@@ -26,7 +26,7 @@ function git(repo: string, args: readonly string[]): GitResult {
 }
 const tail = (r: GitResult): string => (r.stderr || r.stdout).trim().split('\n').slice(-3).join(' | ').slice(0, 300);
 
-export type MergeIntegrationCode = 'bad-request' | 'nothing-to-merge' | 'dirty' | 'conflict' | 'git-failed';
+export type MergeIntegrationCode = 'bad-request' | 'nothing-to-merge' | 'dirty' | 'conflict' | 'git-failed' | 'integration-moved';
 export class MergeIntegrationError extends Error {
   readonly code: MergeIntegrationCode;
   readonly paths: string[];
@@ -42,7 +42,12 @@ export type MergeIntegrationResult =
   | { status: 'merged'; target: string; mergeSha: string; fastForward: boolean; checkout: string | null }
   | { status: 'up-to-date'; target: string };
 
-export function mergeIntegrationIntoTarget(repoRoot: string, target: string): MergeIntegrationResult {
+export function integrationTip(repoRoot: string): string | null {
+  const r = git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${INTEGRATION}^{commit}`]);
+  return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : null;
+}
+
+export function mergeIntegrationIntoTarget(repoRoot: string, target: string, expectedSha?: string): MergeIntegrationResult {
   if (!BRANCH_RE.test(target) || target.includes('..') || target.endsWith('.lock') || target === INTEGRATION) {
     throw new MergeIntegrationError('bad-request', 'invalid target branch');
   }
@@ -53,6 +58,7 @@ export function mergeIntegrationIntoTarget(repoRoot: string, target: string): Me
   const targetSha = sha(`refs/heads/${target}`);
   const integSha = sha(`refs/heads/${INTEGRATION}`);
   if (targetSha === null) throw new MergeIntegrationError('bad-request', `target branch ${target} not found`);
+  if (expectedSha !== undefined && integSha !== expectedSha) throw new MergeIntegrationError('integration-moved', `${INTEGRATION} changed since you looked; review it again`);
   if (integSha === null) throw new MergeIntegrationError('nothing-to-merge', 'nothing is integrated yet (no ai/integration branch)');
   if (git(repoRoot, ['merge-base', '--is-ancestor', integSha, targetSha]).status === 0) return { status: 'up-to-date', target };
   const fastForward = git(repoRoot, ['merge-base', '--is-ancestor', targetSha, integSha]).status === 0;
@@ -83,8 +89,8 @@ export function mergeIntegrationIntoTarget(repoRoot: string, target: string): Me
         blocking.map((l) => l.slice(3)));
     }
     const merged = fastForward
-      ? git(checkout, ['merge', '--ff-only', INTEGRATION])
-      : git(checkout, [...IDENTITY, 'merge', '--no-ff', '--no-edit', '-m', `Merge ${INTEGRATION} into ${target} (DevWeft one-click)`, INTEGRATION]);
+      ? git(checkout, ['merge', '--ff-only', expectedSha ?? INTEGRATION])
+      : git(checkout, [...IDENTITY, 'merge', '--no-ff', '--no-edit', '-m', `Merge ${INTEGRATION} into ${target} (DevWeft one-click)`, expectedSha ?? INTEGRATION]);
     if (merged.status !== 0) {
       if (sha('MERGE_HEAD') !== null) git(checkout, ['merge', '--abort']);
       throw new MergeIntegrationError('git-failed', `git merge failed; ${target} is unchanged: ${tail(merged)}`);

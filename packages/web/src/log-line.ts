@@ -24,6 +24,7 @@ export function eventSummary(kind: string, payload: unknown): string {
     case 'review-recorded':
       return text(p['verdict']) === '' ? 'review recorded' : `review recorded: ${words(text(p['verdict']))}`;
     case 'integration-recorded': return p['trigger'] === 'auto' ? 'integrated automatically' : `${words(kind)}${reason}`;
+    case 'integration-undone': return `integration undone${text(p['reason']) ? `: ${text(p['reason'])}` : ''}`;
     case 'auto-integrate-changed': return `automatic integration turned ${p['enabled'] === true ? 'on' : 'off'}`;
     default: return `${words(kind)}${reason}`;
   }

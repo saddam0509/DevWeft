@@ -8,6 +8,7 @@
 // from a row button.
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { TaskSummary } from './api.ts';
+import { undoText, type PassPlan } from './auto-integrate.ts';
 import { StatusBadge } from './state-chip.ts';
 import { nextFollowUpId, taskAgeSource, taskTitle } from './tasks-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
@@ -17,7 +18,8 @@ import { CheckCheck } from 'lucide-react';
 const h = createElement;
 
 export type ReviewConfirmation =
-  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail'; autoNote?: string }
+  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail'; plan?: PassPlan }
+  | { taskId: string; kind: 'undo' }
   | { taskId: string; kind: 'integrate' }
   | { taskId: string; kind: 'conflict'; action: ConflictAction }
   | { taskId: string; kind: 'request-changes'; note: string }
@@ -71,6 +73,8 @@ export interface ApprovalsTableProps {
   /** R-N01: note draft for the request-changes and redo confirmations. */
   requestChangesNote?: string;
   onRequestChangesNoteChange?: (note: string) => void;
+  onOpenUndo?: (taskId: string) => void;
+  onConfirmUndo?: (taskId: string, reason: string) => void;
   /** Diff viewer for the item under confirmation (container-owned). */
   diff?: ReactNode;
   /** Row kebab state (container-owned; absent ⇒ menus closed). */
@@ -136,11 +140,11 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     );
   };
 
-  const confirmRow = (key: string, text: string, confirmLabel: string, onConfirm: () => void): ReactElement =>
+  const confirmRow = (key: string, text: string, confirmLabel: string, onConfirm: () => void, wait = false): ReactElement =>
     h('tr', { key, className: 'gp-confirm' }, h('td', { colSpan: 4 },
       h('span', null, text, ' '),
       // R-H20 loading state: spinner + aria-busy while in flight.
-      h('button', { type: 'button', className: btnClass('primary'), autoFocus: true, disabled: inFlight, 'aria-busy': inFlight || undefined, onClick: onConfirm },
+      h('button', { type: 'button', className: btnClass('primary'), autoFocus: true, disabled: inFlight || wait, 'aria-busy': inFlight || undefined, onClick: onConfirm },
         inFlight ? h('span', { className: 'br-spinner', 'aria-hidden': 'true' }) : null,
         inFlight ? ' ' : null,
         confirmLabel),
@@ -200,9 +204,9 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review') {
       const verdict = confirming.verdict;
       pendingRows.push(confirmRow(`${t.id}-confirm`,
-        `${verdict === 'pass' ? 'Pass' : 'Fail'} review ${t.id}?${summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.${confirming.autoNote ?? ''}`,
+        `${verdict === 'pass' ? 'Pass' : 'Fail'} review ${t.id}?${summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.${confirming.plan?.note ?? ''}`,
         inFlight ? 'Recording…' : `Confirm ${verdict} review`,
-        () => props.onConfirmReview(verdict, t.id)));
+        () => props.onConfirmReview(verdict, t.id), confirming.plan?.loading === true));
     }
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'request-changes') {
       const note = props.requestChangesNote ?? confirming.note ?? '';
@@ -274,9 +278,15 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     reviewed.length > 0 ? h('h2', { className: 'section-title' }, 'Ready to integrate', h('span', { className: 'count-badge' }, String(reviewed.length))) : null,
     reviewed.length > 0 ? table('reviewed', reviewedRows) : null,
     integrated.length > 0 ? h('h2', { className: 'section-title' }, 'Waiting for your merge', h('span', { className: 'count-badge' }, String(integrated.length))) : null,
-    integrated.length > 0 ? table('integrated', integrated.map((t) => row(t, props.onOpenTask
-      ? h('button', { type: 'button', className: btnClass('secondary', 'btn-sm'), 'aria-label': `Merge and approve ${t.id}`, onClick: () => props.onOpenTask?.(t.id) }, 'Merge and approve')
-      : null))) : null,
+    integrated.length > 0 ? table('integrated', integrated.flatMap((t) => {
+      const undoing = confirming?.taskId === t.id && confirming.kind === 'undo';
+      const main = row(t, [
+        props.onOpenTask ? h('button', { key: 'm', type: 'button', className: btnClass('secondary', 'btn-sm'), 'aria-label': `Merge and approve ${t.id}`, onClick: () => props.onOpenTask?.(t.id) }, 'Merge and approve') : null,
+        props.onOpenUndo && !undoing ? h('button', { key: 'u', type: 'button', className: btnClass('ghost', 'btn-sm'), 'aria-label': `Undo integration of ${t.id}`, onClick: () => props.onOpenUndo?.(t.id) }, 'Undo integration') : null,
+      ]);
+      const reason = props.requestChangesNote ?? '';
+      return undoing ? [main, noteRow(`${t.id}-confirm`, undoText(t.id), `Reason for undoing ${t.id}`, 'Why undo it?', 'Confirm undo', reason, () => props.onConfirmUndo?.(t.id, reason))] : [main];
+    })) : null,
     props.diff ?? null,
   );
 }

@@ -37,3 +37,13 @@ You are the DevWeft lead architect, starting on a NEW machine. Nothing local fro
 5. Website edits: clone branch `website` into a separate worktree (`git worktree add ../DevWeft-website origin/website -b website-docs`); `cd site && npm ci && npm run check`; pushing `website` publishes devweft.pages.dev.
 6. Start with: finish the three open OpenSpec changes (parallel-worker-guard, store-recovery-and-portability, architect-tiers — `openspec show <name>`), then the follow-ups listed above. Commit in small groups, push `dev` only after tests, `main` only by fast-forward after green CI.
 ---
+
+### If the new machine is Windows
+
+Add to the prompt: "This machine is Windows 11." Then:
+- Use PowerShell or Git Bash; Node 24 via nvm-windows or the official installer; `npm ci`. Clone to a short path (e.g. `C:\dev\DevWeft`) and set `git config core.autocrlf false` before cloning work starts.
+- No bubblewrap: the L1 sandbox and the `isolation` tests are Linux-only; some tests skip on Windows (`linuxOnly`). Expect a different pass/skip count — CI (Linux, macOS, Windows jobs) is the authority, not a local Windows run.
+- Watchdog: `lease check` works on Windows; `status`/`run` need Linux/macOS (they are not used here).
+- Live agent sessions (TUI `Ctrl+T`) need tmux: not available on native Windows (documented).
+- Windows-specific past fixes to respect: npm `.cmd` shims, `os.homedir`, Windows Terminal truecolor (`WT_SESSION`).
+- Live E2E with a real worker (checks in the sandbox) should stay on Linux; on Windows do code, docs, review and CI-verified changes.

@@ -104,6 +104,8 @@ export interface TuiTaskRow {
   projectId: string;
   branch: string | null;
   attempt: number;
+  /** Latest block reason; `checks-failed` offers resume in place of release-hold. */
+  blockedReason?: string | undefined;
   /** Dashboard enrichment (M9-06): optional view fields; absent reads as ''. */
   title?: string | undefined;
   /** Dashboard enrichment: last event cross-reference used by the live log pane. */
@@ -912,7 +914,7 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; architectureOpen?: boolean | undefined; openProjectOpen?: boolean | undefined; ideaOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined; infoPanelOpen?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; selectedBlockedReason?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; packsOpen?: boolean | undefined; recoveryOpen?: boolean | undefined; architectureOpen?: boolean | undefined; openProjectOpen?: boolean | undefined; ideaOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined; infoPanelOpen?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
     // T09: the Setup/Settings panel opens from the palette — deepest overlay.
     if (mc?.infoPanelOpen) return { type: 'info-panel-close' };
@@ -1132,7 +1134,7 @@ export function tuiActionForKey(input: string, key: {
   if ((input === 'h' || input === 'l') && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) {
     if (input === 'h' && mc?.view !== 'agents'
       && (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks'
-      && (mc?.selectedStatus === 'ready' || mc?.selectedStatus === 'blocked')) {
+      && (mc?.selectedStatus === 'ready' || (mc?.selectedStatus === 'blocked' && mc.selectedBlockedReason !== 'checks-failed'))) {
       return { type: 'lifecycle-request', action: mc.selectedStatus === 'ready' ? 'hold' : 'release-hold' };
     }
     const collapsed = input === 'h';
@@ -1217,7 +1219,7 @@ export function tuiActionForKey(input: string, key: {
     if (input === '[') return { type: 'review-diff-nav', nav: 'prev-file' };
   }
   if (input === 'p') {
-    if (boardTasks && selectedStatus === 'checkpointed') return { type: 'lifecycle-request', action: 'resume' };
+    if (boardTasks && (selectedStatus === 'checkpointed' || (selectedStatus === 'blocked' && mc?.selectedBlockedReason === 'checks-failed'))) return { type: 'lifecycle-request', action: 'resume' };
     if (boardTasks && (selectedStatus === 'leased' || selectedStatus === 'running')) {
       return { type: 'lifecycle-request', action: 'pause' };
     }
@@ -2073,6 +2075,7 @@ export function streamOpened(state: TuiModelState): TuiModelState {
 function taskRowEqual(a: TuiTaskRow, b: TuiTaskRow): boolean {
   return a.id === b.id && a.status === b.status && a.projectId === b.projectId
     && a.branch === b.branch && a.attempt === b.attempt
+    && a.blockedReason === b.blockedReason
     && a.title === b.title && a.lastEventId === b.lastEventId
     && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
     && a.startedAt === b.startedAt && a.leasedAt === b.leasedAt
@@ -2335,7 +2338,7 @@ export function recordApprovalOutcome(state: TuiModelState, message: string | nu
 export function lifecycleActionsFor(
   status: string,
   scopes: readonly string[],
-  opts?: { attempt?: number },
+  opts?: { attempt?: number; blockedReason?: string | undefined },
 ): TuiLifecycleAction[] {
   let actions: TuiLifecycleAction[] = [];
   const attempt = opts?.attempt;
@@ -2358,7 +2361,7 @@ export function lifecycleActionsFor(
       break;
     case 'blocked':
       actions = [
-        { action: 'release-hold', label: 'Release hold' },
+        opts?.blockedReason === 'checks-failed' ? { action: 'resume', label: 'Resume task' } : { action: 'release-hold', label: 'Release hold' },
         { action: 'edit', label: 'Edit task' },
         { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this blocked task? Its branch and checkout are kept.' },
       ];
@@ -2423,7 +2426,7 @@ export function beginLifecycle(
   if (!task) {
     return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
   }
-  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt }).find((a) => a.action === action);
+  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt, blockedReason: task.blockedReason }).find((a) => a.action === action);
   if (!entry || entry.disabled === true) {
     return { ...state, lifecycleConfirm: null, approvalMessage: `no lifecycle action ${sanitize(action)} for task ${sanitize(task.id)} in status ${sanitize(task.status)}` };
   }
@@ -2468,7 +2471,7 @@ export function beginLifecycleNote(state: TuiModelState, taskId: string, scopes:
   }
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
-  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt })
+  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt, blockedReason: task.blockedReason })
     .find((a) => a.action === 'request-changes');
   if (!entry || entry.disabled === true) {
     return { ...state, lifecycleNote: null, approvalMessage: `request changes is not available for task ${sanitize(task.id)} in status ${sanitize(task.status)}` };
@@ -6890,7 +6893,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'stan
   const selected = selectedTask(state);
   const lifecycleHints: TuiSeg[][] = [];
   if (selected !== null) {
-    for (const entry of lifecycleActionsFor(selected.status, ['local'], { attempt: selected.attempt })) {
+    for (const entry of lifecycleActionsFor(selected.status, ['local'], { attempt: selected.attempt, blockedReason: selected.blockedReason })) {
       if (entry.disabled === true) continue;
       if (entry.action === 'cancel') lifecycleHints.push(hint('c', 'cancel'));
       else if (entry.action === 'hold') lifecycleHints.push(hint('h', 'hold'));

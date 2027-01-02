@@ -1,12 +1,14 @@
 // Regressions found by driving the workspace in a real PTY (change task 4.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import type * as WsApp from './app.ts';
 import { recipePlanLines } from './tables.ts';
 import { createWsState, sessionForTask } from './store.ts';
 import type { WsSession } from './store.ts';
 import { bindingById, canRun } from './keymap.ts';
 import { newTaskForm, providerForm, taskBody, validate } from './forms.ts';
-import { draftSourceText } from './client.ts';
+import { createWorkspaceClient, draftSourceText, toTask } from './client.ts';
 
 test('new-task body omits branch so the controller derives a valid one', () => {
   const form = newTaskForm(createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], clis: [] }));
@@ -93,4 +95,81 @@ test('R retry is offered exactly where the server retries: failed, rejected, can
   const at = (status: string) => createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], tasks: [{ id: 't1', projectId: 'demo', status, attempt: 1 }], screen: 'center' });
   for (const ok of ['failed', 'rejected', 'cancelled']) assert.equal(canRun(at(ok), bindingById('center.retry')), null, ok);
   for (const no of ['blocked', 'retryable', 'running']) assert.notEqual(canRun(at(no), bindingById('center.retry')), null, no);
+});
+
+test('a task blocked by failed checks can be resumed with s but its hold cannot be released', () => {
+  const raw = { id: 't1', projectId: 'demo', status: 'blocked', attempt: 1 };
+  const t = toTask({ ...raw, blockedReason: 'checks-failed' })!;
+  assert.equal(t.blockedReason, 'checks-failed');
+  assert.ok(!('blockedReason' in toTask({ ...raw, blockedReason: null })!));
+  const at = (task: typeof t) => createWsState({ projects: [{ id: 'demo', path: '/d', branch: 'main' }], tasks: [task], screen: 'center' });
+  assert.equal(canRun(at(t), bindingById('center.release')), 'blocked by checks: press s to resume');
+  assert.equal(canRun(at({ ...t, blockedReason: 'owner-hold' }), bindingById('center.release')), null);
+  assert.equal(canRun(at(t), bindingById('center.start')), null);
+  assert.match(bindingById('center.start').help, /failed checks/);
+});
+
+// resume-after-checks-failed 2.3: a fake terminal, so the real key handlers run.
+process.env['CI'] = 'false';
+process.env['CONTINUOUS_INTEGRATION'] = 'false';
+function fakeTerminal() {
+  const stdout = Object.assign(new PassThrough(), { columns: 160, rows: 45, isTTY: true });
+  const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => undefined });
+  let buf = '';
+  stdout.on('data', (chunk: Buffer) => { buf += chunk.toString('utf8'); });
+  // eslint-disable-next-line no-control-regex
+  const output = (): string => buf.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+  return { stdout, stdin, output };
+}
+async function waitFor(ok: () => boolean, label: string, output: () => string): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  while (!ok() && performance.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(ok(), `timed out waiting for ${label}: ${output().slice(-3000)}`);
+}
+
+let renderWorkspace = undefined as unknown as typeof WsApp.renderWorkspace;
+const inkMissing = await import('./app.ts').then((m) => { renderWorkspace = m.renderWorkspace; return false as const; }, () => 'ink and react are not installed (run npm ci)');
+
+test('in the Command Center, s then y resumes a task blocked by failed checks', { skip: inkMissing }, async () => {
+  const term = fakeTerminal();
+  let row: Record<string, unknown> = { id: 't1', projectId: 'demo', title: 'Checked', status: 'blocked', attempt: 1, blockedReason: 'checks-failed' };
+  let refuse = true;
+  let loadsAfterResume = 0;
+  const sent: unknown[] = [];
+  const client = createWorkspaceClient(async (method, path, body) => {
+    if (path.startsWith('/v1/projects')) return { ok: true, value: { rows: [{ id: 'demo', repositoryPath: '/d' }], total: 1 } };
+    if (path.startsWith('/v1/tasks?')) {
+      if (row.status === 'ready') loadsAfterResume += 1;
+      return { ok: true, value: { rows: [row], total: 1 } };
+    }
+    if (method === 'POST' && path === '/v1/tasks/t1/commands') {
+      sent.push(body);
+      if (refuse) return { ok: false, message: 'resume refused by server' };
+      row = { ...row, status: 'ready', blockedReason: null };
+      return { ok: true, value: { task: row } };
+    }
+    return { ok: false, message: 'not found' };
+  });
+  const initialState = createWsState({ projects: [{ id: 'demo', path: '/d', branch: null }], tasks: [toTask(row)!], screen: 'center' });
+  const inst = renderWorkspace({ client, home: '/d', initialState, pollMs: { tasks: 60_000, sessions: 60_000, detail: 60_000, screen: 60_000 } },
+    { stdout: term.stdout as unknown as NodeJS.WriteStream, stdin: term.stdin as unknown as NodeJS.ReadStream });
+  const press = async (key: string, pattern: RegExp): Promise<void> => {
+    const from = term.output().length;
+    term.stdin.write(key);
+    await waitFor(() => pattern.test(term.output().slice(from)), String(pattern), term.output);
+  };
+  try {
+    await waitFor(() => /Checked/.test(term.output()), 'task list', term.output);
+    await press('U', /blocked by checks: press s to resume/);
+    await press('s', /Resume task\?/);
+    assert.deepEqual(sent, [], 'nothing sent before confirmation');
+    await press('y', /resume refused by server/);
+    refuse = false;
+    await press('s', /Resume task\?/);
+    await press('y', /resume: t1/);
+    await waitFor(() => loadsAfterResume > 0, 'reload of the ready task', term.output);
+    assert.deepEqual(sent, [{ command: 'resume' }, { command: 'resume' }]);
+  } finally {
+    inst.unmount();
+  }
 });

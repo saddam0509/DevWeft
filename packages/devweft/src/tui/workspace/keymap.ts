@@ -32,6 +32,8 @@ const taskIn = (verb: string, ok: readonly string[]) => (s: WsState): string | n
   if (t === null) return 'select a task first';
   return ok.includes(t.status) ? null : `cannot ${verb} ${t.id}: it is ${t.status}`;
 };
+/** resume-after-checks-failed: a task the automatic checks blocked. */
+export const blockedByChecks = (t: WsTask | null): boolean => t?.status === 'blocked' && t.blockedReason === 'checks-failed';
 /** integration-conflict-redo: the selected conflicted task, else the first one. */
 export const conflictTarget = (s: WsState): WsTask | null => {
   const t = selectedTask(s);
@@ -115,7 +117,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'center.merge', keys: ['M'], label: 'merge into main', help: 'Merge ai/integration into the target branch, approve merged tasks (confirm)', scope: 'center', check: (s) => (centerTasks(s).some((t) => t.status === 'integrated') ? null : 'nothing integrated to merge') },
   { id: 'center.newTask', keys: ['n'], label: 'new task', help: 'Create a task', scope: 'center', check: needProject },
   { id: 'center.edit', keys: ['e'], label: 'fill in', help: 'Edit title, objective and acceptance of the task', scope: 'center', check: taskIn('edit', ['draft', 'ready', 'blocked', 'retryable']) },
-  { id: 'center.start', keys: ['s'], label: 'start', help: 'Mark a draft ready (or resume a paused task)', scope: 'center', check: (s) => {
+  { id: 'center.start', keys: ['s'], label: 'start', help: 'Mark a draft ready (or resume a paused task, or one blocked by failed checks)', scope: 'center', check: (s) => {
     const why = taskIn('start', ['draft', 'checkpointed', 'blocked'])(s);
     const t = selectedTask(s);
     if (why !== null || t === null || t.status !== 'draft') return why;
@@ -132,7 +134,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 'center.cancel', keys: ['c'], label: 'cancel', help: 'Cancel the task (confirm)', scope: 'center', check: taskIn('cancel', ['draft', 'ready', 'leased', 'running', 'checkpointed', 'blocked', 'retryable', 'awaiting-review', 'escalated']) },
   { id: 'center.retry', keys: ['R'], label: 'retry', help: 'Run a failed task again (confirm)', scope: 'center', check: taskIn('retry', ['failed', 'rejected', 'cancelled']) },
   { id: 'center.hold', keys: ['H'], label: 'hold', help: 'Keep the task from being scheduled (confirm)', scope: 'center', check: taskIn('hold', ['draft', 'ready', 'blocked', 'retryable']) },
-  { id: 'center.release', keys: ['U'], label: 'release hold', help: 'Let a held task be scheduled again', scope: 'center', check: taskIn('release the hold on', ['draft', 'ready', 'blocked', 'retryable']) },
+  { id: 'center.release', keys: ['U'], label: 'release hold', help: 'Let a held task be scheduled again', scope: 'center', check: (s) => (blockedByChecks(selectedTask(s)) ? 'blocked by checks: press s to resume' : taskIn('release the hold on', ['draft', 'ready', 'blocked', 'retryable'])(s)) },
   { id: 'center.delete', keys: ['D'], label: 'delete', help: 'Delete the task (confirm, cannot be undone)', scope: 'center', check: taskIn('delete', ['draft', 'ready', 'cancelled', 'failed', 'rejected']) },
   // chat & spec
   { id: 'chat.new', keys: ['n'], label: 'new chat', help: 'Start a new chat (created with your first message)', scope: 'chat.list' },

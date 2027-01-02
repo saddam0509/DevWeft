@@ -61,6 +61,7 @@ export function toTask(v: unknown): WsTask | null {
     branch: str(o.branch) ?? null, attempt: num(o.attempt) ?? 0, createdAt: num(o.createdAt), updatedAt: num(o.updatedAt),
     agentId: str(o.agentId), model: str(o.model),
     lastIntegrationConflict: toConflict(o.lastIntegrationConflict),
+    ...(typeof o.blockedReason === 'string' ? { blockedReason: o.blockedReason } : {}),
   };
 }
 function toConflict(v: unknown): { at: number; paths: string[] } | null {

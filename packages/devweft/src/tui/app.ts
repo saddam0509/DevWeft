@@ -1939,6 +1939,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       treeOverlayOpen: current.treeOverlayOpen,
       view: current.view,
       selectedStatus: selectedTask(current)?.status,
+      selectedBlockedReason: selectedTask(current)?.blockedReason,
       // r arms a review when any task awaits review (navigation mode, §08).
       reviewEligible: current.tasks.some((t) => t.status === 'awaiting-review'),
       confirmingReview: current.confirming !== null && current.confirming.command === 'review',

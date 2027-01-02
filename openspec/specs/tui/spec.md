@@ -1102,3 +1102,14 @@ After a one-click merge, the TUI SHALL report the merge and the number of approv
 #### Scenario: Merged task left unapproved is named
 - **WHEN** the merge succeeds and the response lists task `b` in `skipped` with reason `illegal-transition`
 - **THEN** the toast reads that the merge happened and names `b` as not approved with that reason
+
+### Requirement: Resume after failed checks in the TUI
+The TUI SHALL offer a resume action for a task blocked with `checks-failed` wherever it lists that task's lifecycle actions (DW-024, ADR-020).
+
+#### Scenario: Resume from the terminal
+- **WHEN** a person selects a task blocked with `checks-failed` and confirms the resume action
+- **THEN** the TUI sends the `resume` command and shows the task as ready
+
+#### Scenario: Resume refused in the terminal
+- **WHEN** the server refuses the resume
+- **THEN** the TUI shows the server's message

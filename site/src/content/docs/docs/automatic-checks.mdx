@@ -19,6 +19,8 @@ Nothing runs until you confirm the commands.
 
 If you change a command later, press **Save and confirm** again. Until then the card says `Unsaved changes.`
 
+To turn checks off, press **Remove** on every check, then **Turn off checks**. The card says `Automatic checks are off.` *(Releases after 0.1.7.)*
+
 <Aside>
 A read-only session cannot change checks. The card says `Your session is read-only — changing checks needs operate scope.`
 </Aside>
@@ -29,15 +31,23 @@ A read-only session cannot change checks. The card says `Your session is read-on
 2. DevWeft runs each confirmed check in the task's folder, inside the sandbox, with no network access.
 3. **All pass:** the task goes to review as usual.
 4. **One fails:** the worker gets the last lines of the failing output and the message `Checks failed:`, fixes the problem and tries again.
-5. **Third failure:** the task stops and waits for you. It shows as **Blocked** with the reason `checks-failed`.
+5. **Third failure:** the task stops and waits for you. It shows as **Blocked** with the reason `checks-failed`. In releases after 0.1.7 the task page says **Blocked by automatic checks**.
 
 So a worker gets two retries, then it is your turn.
+
+### When a worker exits without reporting
+
+*(Releases after 0.1.7.)* Sometimes a worker exits normally and leaves new work, but never reports the task as complete. DevWeft runs the checks then too.
+
+- **All pass:** the task goes to review.
+- **One fails:** the task goes back to the queue and the next attempt gets the failing output. This counts toward the same three failures, and it also uses one of the task's attempts. If the task runs out of attempts first, it ends as failed.
+- **The checks could not run:** the work does not go to review, and the task is treated as if the worker was lost.
 
 ## See the results
 
 - **Web:** open the task, then the **Evidence** tab. **Automatic checks** lists every run, newest first, for example `Run 2 · passed · L1 · 4.5 s`. Each check shows `passed`, `failed (exit 1)`, `timed out` or `did not start`; open **Output** to read the end of its output.
 - **Terminal UI:** open the agent's **info** tab. The `checks` line sums up the latest run, for example `failed 2x · test: exit 1`. Press `ctrl-e` to show every run and the last 15 output lines of each failure; press it again to hide them.
-- **Which models pass first time:** **Connections → Models** has a **Check results by model** table: tasks, **Passed first try** and **Average retries** for each model and role.
+- **Which models pass first time:** **Connections → Models** has a **Check results by model** table: tasks, **Passed first try** and **Average retries** for each model and role. In releases after 0.1.7, each task counts under the model that actually ran its first check run. For older runs, or when that model is not known, the table uses the model chosen on the task, or `unknown`.
 
 ## Optional: a second opinion from the reviewer model
 
@@ -49,6 +59,18 @@ It follows your spend policy. If no free reviewer model is available, the review
 
 ## When a task is blocked by checks
 
-1. Open the run record and read the failing output.
-2. Fix the cause: a wrong command on the **Automatic checks** card, a flaky test, or a task that needs a clearer description.
-3. To run the task again, press **Cancel task**, then **Retry task**. The retry is a new follow-up task, so it gets its two retries again.
+*(Releases after 0.1.7.)*
+
+1. Open the task. On the **Overview** tab, read the output under **Failed checks**.
+2. Fix the cause. If a command is wrong, choose **Edit checks** to open the **Automatic checks** card in **Settings**.
+3. Press **Resume task**. You can add a hint in **Note for the agent (optional)**, up to 1000 characters.
+4. Press **Confirm resume**.
+
+The same task runs again and keeps its work. Tasks that depend on it are untouched, and earlier runs stay in the record. The failure count starts again, so the worker gets two more retries. The next worker is told which checks failed, along with your note.
+
+- **Terminal UI:** select the task in the Command Center, press `s` and confirm. In the classic view (`devweft tui --classic`), press `p`.
+- **Command line:** `devweft task resume <id>`.
+
+A read-only session cannot resume a task.
+
+**On 0.1.7:** read the output on the **Evidence** tab, fix the cause, then press **Cancel task** and **Retry task**. The retry is a new follow-up task.

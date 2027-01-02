@@ -19,7 +19,7 @@ If all three look right and the task still waits, please [open an issue](https:/
 
 ## Task is blocked with `checks-failed`
 
-The project's automatic checks failed three times, so DevWeft stopped the worker and handed the task to you. Open the task's **Evidence** tab and read the failing output under **Automatic checks**. Fix the command on the **Automatic checks** card in **Settings**, or the cause in the code, then press **Cancel task** and **Retry task**. See [Automatic checks before review](../automatic-checks/).
+The project's automatic checks failed three times, so DevWeft stopped the worker and handed the task to you. In releases after 0.1.7, read **Failed checks** on the task's **Overview** tab. Choose **Edit checks** if a command is wrong, then press **Resume task** and **Confirm resume** (or run `devweft task resume <id>`). The same task runs again with a fresh failure count. On 0.1.7, read the output on the **Evidence** tab, fix the cause, then press **Cancel task** and **Retry task**. See [Automatic checks before review](../automatic-checks/).
 
 ## AI review skipped
 

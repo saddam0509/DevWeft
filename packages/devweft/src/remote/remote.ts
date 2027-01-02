@@ -15,6 +15,7 @@
 // and stubbed runners only).
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { isIPv6 } from 'node:net';
 import type { Store, StoredRemote } from '../store/index.ts';
 import { REMOTE_SCOPES } from '../store/index.ts';
 import { createRedactor } from '../log/index.ts';
@@ -168,10 +169,10 @@ const INTEGRATION_BRANCH = 'ai/integration';
 // Accepted remote URL forms. A leading '-' would reach git as an option
 // (`--upload-pack=<cmd>`) and '<transport>::' forms (ext::) run commands,
 // so only these shapes are stored; git also receives the URL after '--'.
-const REMOTE_URL_RE = /^(?:(?:https|ssh|file):\/\/[^\s]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]+|\/[^\s]*|[A-Za-z]:[\\/][^\s]*)$/;
+const REMOTE_URL_RE = /^(?:(?:https|ssh|file):\/\/[^\s]+|[A-Za-z0-9._-]+@(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\]):[^\s]+|\/[^\s]*|[A-Za-z]:[\\/][^\s]*)$/;
 
 const TOKEN_SHAPE_RE = /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,})/;
-const SCP_RE = /^([A-Za-z0-9._-]+)@([A-Za-z0-9.-]+):(.+)$/;
+const SCP_RE = /^([A-Za-z0-9._-]+)@([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\]):(.+)$/;
 const CREDENTIAL_IN_URL = 'url must not contain a user name, password, token or query string; sign in with gh, Git or SSH instead';
 const KEYCHAIN_UNSUPPORTED = 'keychain-token is not supported yet; use gh, credential-helper or ssh-agent';
 
@@ -186,7 +187,7 @@ function requireRemoteUrl(raw: string): string {
   const url = raw.trim();
   if (url === '') throw new RemoteError('url is required', 'bad-request');
   // eslint-disable-next-line no-control-regex
-  if (url.startsWith('-') || url.includes('::') || /[\u0000-\u001f\u007f]/.test(url) || !REMOTE_URL_RE.test(url)) {
+  if (url.startsWith('-') || url.replace(/^((?:https|ssh):\/\/(?:[^/@]*@)?|[^/@:]+@)\[[0-9A-Fa-f:.]+\]/, '$1').includes('::') || /[\u0000-\u001f\u007f]/.test(url) || !REMOTE_URL_RE.test(url)) {
     throw new RemoteError('url must be https://, ssh://, user@host:path, file:// or an absolute local path', 'bad-request');
   }
   if (TOKEN_SHAPE_RE.test(url)) throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
@@ -202,7 +203,9 @@ function requireRemoteUrl(raw: string): string {
   if (/(^|[\\/:])\.\.([\\/]|$)/.test(decoded)) bad('url must not contain ".." path segments');
   if (url.startsWith('//')) bad('network share paths are not supported; use a local path or a hosted URL');
   if (scp) {
-    if (scp[1]?.startsWith('-') || scp[2]?.startsWith('-') || /[@\\]/.test(decoded.slice(decoded.indexOf('@') + 1))) {
+    const path = decodeURIComponent(scp[3] as string);
+    if (scp[2]?.startsWith('[') && !isIPv6(scp[2].slice(1, -1))) bad('url must include a valid host');
+    if (scp[1]?.startsWith('-') || scp[2]?.startsWith('-') || /[\\?#]/.test(path) || path.startsWith('//') || path.replace(/^\/+/, '').split('/')[0]?.includes('@')) {
       throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
     }
   } else if (scheme) {
@@ -215,11 +218,14 @@ function requireRemoteUrl(raw: string): string {
     } else {
       const at = authority.split('@');
       const user = at.length > 1 ? (at[0] as string) : null;
-      if (at.length > 2 || decoded.slice(scheme.length + 3).split('@').length > (user === null ? 1 : 2)
+      const hostPort = at[at.length - 1] as string;
+      const path = decodeURIComponent(rest.slice(authority.length));
+      // `user:1234/secret@host` parses as host:port, so '@' in a path is refused after a port.
+      if (at.length > 2 || (path.includes('@') && /:\d+$/.test(hostPort))
         || (user !== null && (scheme !== 'ssh' || !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(user)))) {
         throw new RemoteError(CREDENTIAL_IN_URL, 'bad-request');
       }
-      if (!/^[A-Za-z0-9][A-Za-z0-9.-]*(:\d{1,5})?$/.test(at[at.length - 1] as string)) bad('url must include a valid host');
+      if (!/^(?:[A-Za-z0-9_][A-Za-z0-9._-]*|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/.test(hostPort)) bad('url must include a valid host');
       let parsed: URL;
       try { parsed = new URL(url); } catch { throw new RemoteError('url is not a valid URL', 'bad-request'); }
       if (parsed.hostname === '' || parsed.pathname.replace(/\//g, '') === '') bad('url must include a host and a repository path');
@@ -230,6 +236,7 @@ function requireRemoteUrl(raw: string): string {
 
 /** A stored URL safe to show: legacy rows may still carry credentials. */
 export function redactRemoteUrl(url: string): string {
+  try { return requireRemoteUrl(url); } catch { /* legacy or unsafe: strip below */ }
   let out = url.replace(new RegExp(TOKEN_SHAPE_RE.source, 'g'), '[REDACTED]');
   const m = /^([A-Za-z][A-Za-z0-9+.-]*:[\\/]+)(.*)$/s.exec(out);
   if (m && !/^[A-Za-z]:/.test(out)) {
@@ -272,7 +279,7 @@ export function githubRepoOf(url: string, extraHosts: readonly string[] = config
     } catch { return null; }
   } else return null;
   host = host.toLowerCase();
-  if (!/^[a-z0-9][a-z0-9.-]*$/.test(host)) return null;
+  if (!/^[a-z0-9_][a-z0-9._-]*$/.test(host)) return null;
   if (host === 'ssh.github.com' || host === 'www.github.com') host = 'github.com';
   if (host === 'github.com') {
     if (port !== '') return null;
@@ -283,7 +290,7 @@ export function githubRepoOf(url: string, extraHosts: readonly string[] = config
       if (!allowed.includes(host)) return null;
     } else {
       const match = allowed.find((h) => h === host) ?? allowed.find((h) => h.split(':')[0] === host);
-      if (match === undefined || !/^[a-z0-9.-]+(:\d{1,5})?$/.test(match)) return null;
+      if (match === undefined || !/^[a-z0-9._-]+(:\d{1,5})?$/.test(match)) return null;
       host = match;
     }
   }
@@ -315,6 +322,14 @@ const PROBE_TIMEOUT_MS = 20_000;
 const NETWORK_TIMEOUT_MS = 100_000;
 const LOCAL_TIMEOUT_MS = 30_000;
 const TIMED_OUT = ' did not answer within ';
+const TOO_LARGE = 'git output exceeded 64 MB';
+
+const STOPPING = 'DevWeft is stopping';
+const inFlight = new Set<(detail: string) => void>();
+/** Kill every network git or gh command still running; the controller calls this when it stops. */
+export function stopRemoteCommands(): void {
+  for (const stop of [...inFlight]) stop(STOPPING);
+}
 
 function runAsync(file: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<GitRunResult> {
   return new Promise((resolveDone) => {
@@ -323,6 +338,7 @@ function runAsync(file: string, args: string[], env: NodeJS.ProcessEnv, timeout:
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      inFlight.delete(stop);
       resolveDone(r);
     };
     const late = { status: 124, stdout: '', stderr: `${file}${TIMED_OUT}${timeout / 1000} seconds` };
@@ -335,7 +351,7 @@ function runAsync(file: string, args: string[], env: NodeJS.ProcessEnv, timeout:
       done({ status: typeof e.code === 'number' ? e.code : 1, stdout: stdout ?? '', stderr: detail });
     });
     // execFile's own timeout waits for pipes that ssh or a credential helper may hold open.
-    const timer = setTimeout(() => {
+    const stop = (stderr: string): void => {
       // Take helpers such as git-remote-https down too, so a timed-out push cannot finish later.
       try {
         if (child.pid !== undefined && windows) execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000, windowsHide: true });
@@ -344,8 +360,11 @@ function runAsync(file: string, args: string[], env: NodeJS.ProcessEnv, timeout:
       child.kill('SIGKILL');
       child.stdout?.destroy();
       child.stderr?.destroy();
-      done(late);
-    }, timeout);
+      done({ status: 124, stdout: '', stderr });
+    };
+    const timer = setTimeout(() => stop(late.stderr), timeout);
+    if (inFlight.size === 0 && !process.listeners('exit').includes(stopRemoteCommands)) process.once('exit', stopRemoteCommands);
+    inFlight.add(stop);
     child.stdin?.end();
   });
 }
@@ -364,7 +383,8 @@ function defaultGitRunner(gitPath: string, env?: NodeJS.ProcessEnv): GitRunner {
       });
       return { status: 0, stdout, stderr: '' };
     } catch (err) {
-      const e = err as { status?: number | null; stdout?: unknown; stderr?: unknown; message?: string };
+      const e = err as { status?: number | null; code?: unknown; stdout?: unknown; stderr?: unknown; message?: string };
+      if (e.code === 'ENOBUFS' || e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return { status: 1, stdout: '', stderr: TOO_LARGE };
       return {
         status: typeof e.status === 'number' ? e.status : 1,
         stdout: typeof e.stdout === 'string' ? e.stdout : '',
@@ -605,6 +625,7 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
       if (base === '') return unscanned();
       // Every commit is published, so scan each one: merge results, binary-looking files and lines removed later.
       const log = git('log', '-p', '--root', '--text', '--diff-merges=first-parent', '--no-color', '--no-ext-diff', '--no-textconv', '--format=', `${base}..${localCommit}`, '--');
+      if (log.status !== 0 && log.stderr === TOO_LARGE) return failed('secret', 'the task commits hold more than 64 MB of changes, too much to scan for secrets, so nothing was pushed');
       if (log.status !== 0) return unscanned();
       const hit = options.scanDiff(log.stdout)[0];
       return hit ? failed('secret', `possible secret (${hit.kind}) in ${hit.file} line ${hit.line}; nothing was pushed`) : null;
@@ -615,7 +636,7 @@ export function createRemoteService(options: RemoteServiceOptions): RemoteServic
     // Fast-forward check: a remote ref that does not exist is a new branch;
     // an existing remote commit must be an ancestor of the local commit.
     const remote = await netGit([...net, 'ls-remote', '--', row.url, `refs/heads/${branch}`], PROBE_TIMEOUT_MS);
-    if (remote.status === 124 && remote.stderr.includes(TIMED_OUT)) return failed('network', remote.stderr);
+    if (remote.status === 124 && (remote.stderr.includes(TIMED_OUT) || remote.stderr === STOPPING)) return failed('network', remote.stderr);
     const again = checkPush({ projectId, ref: branch });
     if (!again.allowed) return refused(projectId, branch, again.reason);
     const now = store.getRemote(projectId);

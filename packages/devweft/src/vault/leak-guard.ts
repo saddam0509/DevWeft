@@ -274,7 +274,7 @@ export function scanBranchDiff(
   }
   if (!effectiveBase.ok) return effectiveBase.result;
   const diffBase = effectiveBase.ref;
-  const args = hardenedGitArgs(['-C', checkoutPath, 'diff', '--no-color', '--text', `${diffBase}...HEAD`], { diff: true });
+  const args = hardenedGitArgs(['-C', checkoutPath, 'diff', '--no-color', `${diffBase}...HEAD`], { diff: true });
   let res: { status: number; stdout: string };
   try {
     res = runner(gitPath, args, undefined, env);

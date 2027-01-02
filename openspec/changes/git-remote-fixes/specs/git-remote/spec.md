@@ -81,6 +81,10 @@ A task branch push SHALL publish the tip in the task's checkout, or the reposito
 - **WHEN** a secret is added only in a merge commit, in a file holding NUL bytes, or on a line that looks like a diff header
 - **THEN** the push fails and nothing is pushed
 
+#### Scenario: Too much to scan
+- **WHEN** the task commits hold more than 64 MB of changes
+- **THEN** the push fails, names the limit and nothing is pushed
+
 #### Scenario: No task checkout
 - **WHEN** a task branch is pushed from the repository ref
 - **THEN** its commits are scanned in the same way

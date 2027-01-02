@@ -11,7 +11,7 @@ import { createRedactor } from '../log/index.ts';
 import type { GitRunner, GitRunResult } from '../checkout/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import { scanDiffText } from '../vault/index.ts';
-import { createRemoteService, githubRepoOf, redactRemoteUrl, RemoteError } from './index.ts';
+import { createRemoteService, githubRepoOf, redactRemoteUrl, RemoteError, stopRemoteCommands } from './index.ts';
 import type { GhRunner, GhRunResult } from './index.ts';
 
 // Every scenario of openspec/specs/git-remote/spec.md is exercised here
@@ -715,12 +715,15 @@ test('connect refuses ambiguous or unsafe URL shapes', () => {
     for (const url of [
       'https://good.example\\@evil.example/o/r', 'https://host/o\\r', 'https://host/o/../r', 'https://host/o/%2e%2e/r', 'git@host:o/../r', '/srv/../r',
       'https://host/o/r?', 'https://host/o/r#', 'git@host:o/r?token=x', 'https://@host/o/r', 'ssh://git:@host/o/r', 'ssh://a@b@host/o/r',
-      'https://host/o@evil/r', 'ssh://a%3Ab@host/o/r', '//server/share/r.git', 'file://server/share/r.git', 'file:////server/share/r.git',
+      'https://user:1234/secret@host/r', 'git@user:secret@host/r', 'https://[zz::1]/o/r', 'https://[::1]/o::r', 'ssh://a%3Ab@host/o/r', '//server/share/r.git', 'file://server/share/r.git', 'file:////server/share/r.git',
     ]) {
       assert.throws(() => service.connect({ projectId: 'p', url, scopes: [], authMethod: 'gh' }), (err: unknown) => err instanceof RemoteError && err.code === 'bad-request', url);
     }
-    for (const url of ['https://git.example:8443/o/r.git', 'ssh://git@git.example:2222/o/r.git', 'file:///C:/r.git', 'C:\\repos\\r.git']) {
+    for (const url of ['https://git.example:8443/o/r.git', 'ssh://git@git.example:2222/o/r.git', 'file:///C:/r.git', 'C:\\repos\\r.git',
+      'https://[2001:db8::1]:8443/o/r.git', 'ssh://git@[::1]/o/r.git', 'git@[::1]:o/r.git', 'https://git_server/o/r.git', 'git@git_server:o/r.git',
+      'https://host/o/r@v2.git', 'ssh://git@host/o/r@v2.git', 'git@host:o/r@v2.git']) {
       assert.equal(service.connect({ projectId: 'p', url, scopes: [], authMethod: 'gh' }).url, url);
+      assert.equal(redactRemoteUrl(url), url);
     }
   } finally { teardown(fx); }
 });
@@ -843,5 +846,29 @@ test('a hung remote probe ends the push without a second attempt', async () => {
     service.connect({ projectId: 'p', url: `https://127.0.0.1:${port}/o/r.git`, scopes: ['push-task'], authMethod: 'credential-helper' });
     const out = await service.push({ projectId: 'p', repositoryPath: fx.repo, ref: 'task/t1-work' });
     assert.ok(!out.ok && 'detail' in out && out.kind === 'network' && /did not answer/.test(out.detail), JSON.stringify(out));
+  } finally { server.close(); server.unref(); teardown(fx); }
+});
+
+test('an oversized scan names the size limit', async () => {
+  const fx = makeFixture();
+  try {
+    const run = countingRunner(fx);
+    const service = createRemoteService({ store: fx.store, scanDiff: () => [], gitRunner: (a, o) => (a.includes('log') ? { status: 1, stdout: '', stderr: 'git output exceeded 64 MB' } : run(a, o)) });
+    service.connect({ projectId: 'p', url: fx.bare, scopes: ['push-task'], authMethod: 'gh' });
+    const out = await service.push({ projectId: 'p', repositoryPath: fx.repo, ref: 'task/t1-work' });
+    assert.ok(!out.ok && 'detail' in out && out.detail.includes('64 MB'), JSON.stringify(out));
+  } finally { teardown(fx); }
+});
+
+test('stopRemoteCommands ends a command still in flight', async () => {
+  const fx = makeFixture();
+  const server = createServer((s) => { s.on('error', () => {}); stopRemoteCommands(); s.destroy(); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = server.address() as { port: number };
+    const service = createRemoteService({ store: fx.store });
+    service.connect({ projectId: 'p', url: `https://127.0.0.1:${port}/o/r.git`, scopes: ['push-task'], authMethod: 'credential-helper' });
+    const out = await service.push({ projectId: 'p', repositoryPath: fx.repo, ref: 'task/t1-work' });
+    assert.ok(!out.ok && 'detail' in out && /stopping/.test(out.detail), JSON.stringify(out));
   } finally { server.close(); server.unref(); teardown(fx); }
 });

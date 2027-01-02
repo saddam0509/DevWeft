@@ -174,7 +174,7 @@ import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, overlayRowsFromReviewed, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { refreshResourceCatalogue, resourceCatalogueStatus, seedResourceCatalogueIfEmpty } from '../resources/index.ts';
 import type { ResourceRecord } from '../resources/index.ts';
-import { createRemoteService, redactRemoteUrl, RemoteError } from '../remote/index.ts';
+import { createRemoteService, redactRemoteUrl, RemoteError, stopRemoteCommands } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
 import type { SkillPathPlatform, SkillScannerPort } from '../skills/index.ts';
@@ -7941,6 +7941,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   });
 
   clearInterval(timer);
+  stopRemoteCommands();
   if (pushTimer !== undefined) clearInterval(pushTimer);
   if (dispatcher) await dispatcher.shutdown().catch(() => {});
   activeHandler.closeKnowledgeIndex();

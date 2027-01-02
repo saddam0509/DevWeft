@@ -9,6 +9,7 @@ export {
   createRemoteService,
   githubRepoOf,
   redactRemoteUrl,
+  stopRemoteCommands,
 } from './remote.ts';
 export type {
   RemoteAuthMethod,

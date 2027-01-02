@@ -27,7 +27,7 @@ Any user information in an `https://` URL, a password in an `ssh://` URL, query 
 `GET /v1/remotes/:id` also returns `branches` for the project's started tasks. Branches start unselected. The pull request branch is chosen explicitly.
 
 ## D9 Review hardening
-`scanDiffText` reads headers only outside hunks. The push scan uses `--diff-merges=first-parent --text`. A recorded commit must be an ancestor of the tip; a named or missing base resolves to the fork point. Every task branch push is scanned. Scope and URL are rechecked after `ls-remote`. Limits are 20 s to probe and 100 s to push, and a timeout kills the process tree. Older stored URLs are shown without credentials.
+`scanDiffText` reads headers only outside hunks. The push scan uses `--diff-merges=first-parent --text`. A recorded commit must be an ancestor of the tip; a named or missing base resolves to the fork point. Every task branch push is scanned. Scope and URL are rechecked after `ls-remote`. Limits are 20 s to probe and 100 s to push, and a timeout or controller stop kills the process tree. The push scan stops above 64 MB of diff; the completion scan keeps git's binary detection. Older stored URLs are shown without credentials.
 
 ## Platforms
 Same behaviour on Linux, macOS and Windows. Git for Windows runs the `!gh auth git-credential` helper through its bundled shell. Path comparison ignores case on Windows.
